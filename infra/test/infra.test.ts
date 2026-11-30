@@ -4,8 +4,8 @@ import { MtgServerStack, StageName } from '../lib/infra-stack';
 
 const stages: StageName[] = ['test', 'beta', 'gamma', 'prod'];
 
-/** Pinned: the real epoch feeds the image asset hash, which would move the snapshot every month. */
-const OS_PATCH_EPOCH = '2026-09';
+/** Pinned: the real epoch feeds the image asset hash, which would move the snapshot every week. */
+const OS_PATCH_EPOCH = '2026-11-30';
 
 describe.each(stages)('MtgServerStack (%s)', (stage) => {
 	const app = new cdk.App();

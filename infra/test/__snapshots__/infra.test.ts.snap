@@ -1061,7 +1061,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
             ],
             "Essential": true,
             "Image": {
-              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:40c2f4c59410fb353d916174191897b38020e158fa3f28c427a41cd1243597a7",
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:2e31fb99f8a6cc5a40e3b73570b8854749ffacc833445c6ea48b9bd68b9c25b2",
             },
             "LogConfiguration": {
               "LogDriver": "awslogs",
@@ -2723,7 +2723,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
             ],
             "Essential": true,
             "Image": {
-              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:40c2f4c59410fb353d916174191897b38020e158fa3f28c427a41cd1243597a7",
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:2e31fb99f8a6cc5a40e3b73570b8854749ffacc833445c6ea48b9bd68b9c25b2",
             },
             "LogConfiguration": {
               "LogDriver": "awslogs",
@@ -4423,7 +4423,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
             ],
             "Essential": true,
             "Image": {
-              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:40c2f4c59410fb353d916174191897b38020e158fa3f28c427a41cd1243597a7",
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:2e31fb99f8a6cc5a40e3b73570b8854749ffacc833445c6ea48b9bd68b9c25b2",
             },
             "LogConfiguration": {
               "LogDriver": "awslogs",
@@ -6121,7 +6121,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
             ],
             "Essential": true,
             "Image": {
-              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:40c2f4c59410fb353d916174191897b38020e158fa3f28c427a41cd1243597a7",
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:2e31fb99f8a6cc5a40e3b73570b8854749ffacc833445c6ea48b9bd68b9c25b2",
             },
             "LogConfiguration": {
               "LogDriver": "awslogs",

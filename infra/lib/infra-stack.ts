@@ -14,7 +14,7 @@ export type StageName = 'test' | 'beta' | 'gamma' | 'prod';
 
 export interface MtgServerStackProps extends cdk.StackProps {
 	readonly stage: StageName;
-	/** `YYYY-MM` build arg that moves the container asset hash monthly. See `os-patch-epoch.ts`. */
+	/** `YYYY-MM-DD` build arg that moves the container asset hash weekly. See `os-patch-epoch.ts`. */
 	readonly osPatchEpoch: string;
 }
 
