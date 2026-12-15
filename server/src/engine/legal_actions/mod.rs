@@ -1,26 +1,28 @@
-use crate::game::ability::{all_activated, AbilityCost, AbilityEffect};
-use crate::game::card::CardType;
+use crate::game::ability::{all_activated, AbilityEffect};
+use crate::game::card::ObjectId;
+use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::ManaProduction;
-use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
-use super::actions::can_play_at_sorcery_speed;
+use super::actions::legality::{
+    check_castable, check_declare_attackers, check_declare_blockers, check_land_play,
+    check_mana_ability, check_priority, legal_targets,
+};
 
-/// A legal action a player can take.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LegalAction {
     PassPriority,
     PlayLand {
-        object_id: u64,
+        object_id: ObjectId,
     },
     CastSpell {
-        object_id: u64,
-        target_requirements: Vec<Vec<crate::game::effect::TargetKind>>,
+        object_id: ObjectId,
+        target_requirements: Vec<Vec<TargetKind>>,
         mana_cost_symbols: Vec<String>,
     },
     ActivateManaAbility {
-        object_id: u64,
+        object_id: ObjectId,
         ability_index: usize,
         // TODO: also surface positive effects (e.g., Arena of Glory haste grant)
         mana_produced: Vec<ManaProduction>,
@@ -30,125 +32,102 @@ pub enum LegalAction {
     Concede,
 }
 
-/// Compute all legal actions for a player in the current game state.
+/// The actions the player can take now. Each one passes the check that the
+/// action handler runs. While the game waits on a choice, the only action is
+/// a concession, and the player who has to answer reads the choice from the
+/// game state.
 pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     let mut actions = vec![LegalAction::Concede];
 
-    // CR 509.1: declaring blockers is a turn-based action, so the defending
-    // player does not need priority.
-    if matches!(state.phase, Phase::Combat(CombatStep::DeclareBlockers)) {
-        if let Some(combat) = &state.combat {
-            let is_defending = combat.attackers.iter().any(|a| {
-                matches!(&a.target, crate::game::state::AttackTarget::Player(pid) if pid == player_id)
-            });
-            if is_defending && !combat.blockers_declared {
-                actions.push(LegalAction::DeclareBlockers);
-            }
-        }
+    if check_declare_blockers(state, player_id).is_ok() {
+        actions.push(LegalAction::DeclareBlockers);
     }
 
-    if !state.has_priority(player_id) {
+    if check_priority(state, player_id).is_err() {
         return actions;
     }
-
     actions.push(LegalAction::PassPriority);
 
-    let sorcery_speed = can_play_at_sorcery_speed(state, player_id);
-    let is_active = state.active_player().id == player_id;
+    actions.extend(mana_abilities(state, player_id));
+    actions.extend(land_plays(state, player_id));
+    actions.extend(castable_spells(state, player_id));
 
-    // Mana abilities — can activate anytime you have priority
-    for &obj_id in &state.battlefield {
-        let card = match state.objects.get(&obj_id) {
-            Some(c) => c,
-            None => continue,
-        };
-        if card.controller.as_deref() != Some(player_id) {
-            continue;
-        }
-        for (idx, ability) in all_activated(&card.definition, ZoneType::Battlefield).iter().enumerate() {
-            if !ability.is_mana_ability {
-                continue;
-            }
-            let can_pay = ability.costs.iter().all(|cost| match cost {
-                AbilityCost::TapSelf => {
-                    !card.tapped
-                        && !(card.is_summoning_sick()
-                            && card.definition.card_types.contains(&CardType::Creature))
-                }
-                _ => false,
-            });
-            if can_pay {
-                let mana_produced = match &ability.effect {
-                    AbilityEffect::AddMana(prods) => prods.clone(),
-                    _ => vec![],
-                };
-                actions.push(LegalAction::ActivateManaAbility {
-                    object_id: obj_id,
-                    ability_index: idx,
-                    mana_produced,
-                });
-            }
-        }
-    }
-
-    // Play a land
-    if sorcery_speed && state.lands_played_this_turn < 1 {
-        if let Some(zones) = state.player_zones.get(player_id) {
-            for &obj_id in &zones.hand {
-                if let Some(card) = state.objects.get(&obj_id) {
-                    if card.definition.card_types.contains(&CardType::Land) {
-                        actions.push(LegalAction::PlayLand { object_id: obj_id });
-                    }
-                }
-            }
-        }
-    }
-
-    // Cast spells
-    if let Some(zones) = state.player_zones.get(player_id) {
-        for &obj_id in &zones.hand {
-            let card = match state.objects.get(&obj_id) {
-                Some(c) => c,
-                None => continue,
-            };
-            if card.definition.mana_cost.is_none() {
-                continue;
-            }
-            let is_instant = card.definition.card_types.contains(&CardType::Instant);
-            if is_instant || sorcery_speed {
-                let target_requirements = card
-                    .definition
-                    .spell_effect
-                    .as_ref()
-                    .map(|e| crate::game::effect::target_requirements(e))
-                    .unwrap_or_default();
-                let mana_cost_symbols = card
-                    .definition
-                    .mana_cost
-                    .as_ref()
-                    .map(|mc| mc.symbols.iter().map(|s| format!("{:?}", s)).collect())
-                    .unwrap_or_default();
-                actions.push(LegalAction::CastSpell {
-                    object_id: obj_id,
-                    target_requirements,
-                    mana_cost_symbols,
-                });
-            }
-        }
-    }
-
-    // Declare attackers — active player during declare attackers step,
-    // only once per combat (CR 508.1). Once attackers are declared,
-    // `state.combat` is set, so don't offer it again.
-    if is_active
-        && matches!(state.phase, Phase::Combat(CombatStep::DeclareAttackers))
-        && state.combat.is_none()
-    {
+    if check_declare_attackers(state, player_id).is_ok() {
         actions.push(LegalAction::DeclareAttackers);
     }
 
     actions
 }
 
+fn mana_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
+    let mut actions = vec![];
+    for &object_id in &state.battlefield {
+        let Some(card) = state.objects.get(&object_id) else {
+            continue;
+        };
+        let ability_count = all_activated(&card.definition, ZoneType::Battlefield).len();
+        for ability_index in 0..ability_count {
+            let Ok(ability) = check_mana_ability(state, player_id, object_id, ability_index) else {
+                continue;
+            };
+            let AbilityEffect::AddMana(mana_produced) = ability.effect else {
+                continue;
+            };
+            actions.push(LegalAction::ActivateManaAbility {
+                object_id,
+                ability_index,
+                mana_produced,
+            });
+        }
+    }
+    actions
+}
+
+fn land_plays(state: &GameState, player_id: &str) -> Vec<LegalAction> {
+    hand(state, player_id)
+        .filter(|&object_id| check_land_play(state, player_id, object_id).is_ok())
+        .map(|object_id| LegalAction::PlayLand { object_id })
+        .collect()
+}
+
+/// CR 601.2c: a spell with a target that has no legal choice cannot be cast.
+fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
+    hand(state, player_id)
+        .filter_map(|object_id| {
+            let (card, mana_cost) = check_castable(state, player_id, object_id).ok()?;
+            let target_requirements = card
+                .definition
+                .spell_effect
+                .as_ref()
+                .map(target_requirements)
+                .unwrap_or_default();
+            let has_targets = target_requirements
+                .iter()
+                .all(|kinds| !legal_targets(state, player_id, kinds).is_empty());
+            has_targets.then(|| LegalAction::CastSpell {
+                object_id,
+                target_requirements,
+                mana_cost_symbols: mana_cost
+                    .symbols
+                    .iter()
+                    .map(|symbol| format!("{symbol:?}"))
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+fn hand<'a>(state: &'a GameState, player_id: &str) -> impl Iterator<Item = ObjectId> + 'a {
+    state
+        .player_zones
+        .get(player_id)
+        .into_iter()
+        .flat_map(|zones| zones.hand.iter().copied())
+}
+
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_legality;
+#[cfg(test)]
+mod tests_pending_choice;

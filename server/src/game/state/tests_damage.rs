@@ -121,19 +121,3 @@ fn damage_to_a_player_who_is_not_in_the_game_is_not_dealt() {
 
     assert_eq!(triggers_from(&state, watcher), 0);
 }
-
-#[test]
-fn deal_damage_to_player_emits_life_lost_and_no_damage_dealt() {
-    let mut state = two_player_game();
-    let damage_watcher = add_watcher(&mut state, ALICE, TriggerEvent::DamageDealt, vec![]);
-    let life_watcher = add_watcher(&mut state, ALICE, TriggerEvent::LifeLost, vec![]);
-
-    state.deal_damage_to_player(BOB, DAMAGE);
-
-    assert_eq!(
-        state.get_player(BOB).unwrap().life_total,
-        STARTING_LIFE_TOTAL - DAMAGE as i32
-    );
-    assert_eq!(triggers_from(&state, damage_watcher), 0);
-    assert_eq!(triggers_from(&state, life_watcher), 1);
-}

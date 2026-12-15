@@ -1,5 +1,9 @@
-use super::*;
+use std::collections::BTreeSet;
+
+use super::{for_player, LegalAction};
+use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::tests_helper::two_player_game;
+use crate::game::state::{AttackTarget, AttackerInfo, CombatState};
 
 #[test]
 fn non_active_player_can_only_concede() {
@@ -20,9 +24,6 @@ fn active_player_can_pass_and_concede() {
 
 #[test]
 fn declare_attackers_offered_only_before_attackers_declared() {
-    use crate::game::state::{AttackTarget, AttackerInfo, CombatState};
-    use std::collections::BTreeSet;
-
     let mut state = two_player_game();
     let active = state.active_player().id.clone();
     state.phase = Phase::Combat(CombatStep::DeclareAttackers);
@@ -53,9 +54,6 @@ fn declare_attackers_offered_only_before_attackers_declared() {
 
 #[test]
 fn declare_blockers_offered_only_before_blockers_declared() {
-    use crate::game::state::{AttackTarget, AttackerInfo, CombatState};
-    use std::collections::BTreeSet;
-
     let mut state = two_player_game();
     state.phase = Phase::Combat(CombatStep::DeclareBlockers);
     state.combat = Some(CombatState {

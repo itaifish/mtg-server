@@ -134,6 +134,11 @@ impl From<crate::engine::actions::ActionError> for mtg_server_sdk::error::Submit
             crate::engine::actions::ActionError::Illegal(msg) => {
                 Self::IllegalActionError(mtg_server_sdk::error::IllegalActionError { message: msg })
             }
+            unimplemented @ crate::engine::actions::ActionError::Unimplemented(_) => {
+                Self::ServerError(mtg_server_sdk::error::ServerError {
+                    message: unimplemented.to_string(),
+                })
+            }
         }
     }
 }

@@ -1,87 +1,106 @@
-use crate::game::card::PlayerId;
+use crate::engine::actions::legality::legal_targets;
+use crate::game::card::{ObjectId, PlayerId};
+use crate::game::effect::target_requirements;
 use crate::game::event::PendingTrigger;
-use crate::game::stack::{StackEntry, StackEntryKind};
-use crate::game::state::GameState;
+use crate::game::stack::{SpellTarget, StackEntry};
+use crate::game::state::{ChoiceKind, GameState, PendingChoice};
 
-/// Process pending triggers: group by controller, check if ordering input
-/// is needed, and put them on the stack in APNAP order.
-///
-/// Returns the player ID that needs to order their triggers, if any.
-/// If `None`, all triggers were auto-ordered and placed on the stack.
-pub fn process_pending_triggers(state: &mut GameState) -> Option<PlayerId> {
-    if state.pending_triggers.is_empty() {
-        return None;
-    }
-
-    // Group triggers by controller in APNAP order
-    let mut by_controller: Vec<(PlayerId, Vec<PendingTrigger>)> = vec![];
-    for player_id in &state.living_turn_order.clone() {
-        let player_triggers: Vec<PendingTrigger> = state
-            .pending_triggers
+/// CR 603.3b: puts the abilities that triggered on the stack in APNAP order.
+/// The abilities of one player go on the stack in the order they triggered.
+/// CR 603.3d: an ability with targets gets them as it goes on the stack. If
+/// its controller has to choose, the game waits on `pending_choice` and the
+/// abilities that are left stay in `pending_triggers`.
+/// TODO: CR 603.3b, a player chooses the order of the abilities they control
+pub fn process_pending_triggers(state: &mut GameState) {
+    while state.pending_choice.is_none() {
+        let Some(index) = next_trigger_index(state) else {
+            // Abilities of players who left the game.
+            state.pending_triggers.clear();
+            return;
+        };
+        let trigger = &state.pending_triggers[index];
+        let candidates: Vec<Vec<SpellTarget>> = target_requirements(&trigger.effect)
             .iter()
-            .filter(|t| t.controller == *player_id)
-            .cloned()
+            .map(|kinds| legal_targets(state, &trigger.controller, kinds))
             .collect();
-        if !player_triggers.is_empty() {
-            by_controller.push((player_id.clone(), player_triggers));
-        }
-    }
 
-    // For each player's group, check if ordering matters
-    for (player_id, triggers) in by_controller {
-        if needs_ordering(&triggers) {
-            // Player needs to choose order — leave triggers in pending
-            // and return the player who needs to act.
-            // TODO: add a game state field to track who we're waiting on
-            // for trigger ordering, and a SubmitAction variant to submit
-            // the ordering.
-            // For now, just put them on in the order they were collected.
-            put_triggers_on_stack(state, &triggers);
+        if candidates.iter().any(Vec::is_empty) {
+            // CR 603.3d: an ability with no legal target is removed.
+            state.pending_triggers.remove(index);
+        } else if candidates.iter().all(|options| options.len() == 1) {
+            let targets = candidates.into_iter().flatten().collect();
+            put_trigger_on_stack(state, index, targets);
         } else {
-            // All identical or single trigger — auto-order
-            put_triggers_on_stack(state, &triggers);
+            state.pending_choice = Some(target_choice(state, trigger, &candidates));
         }
     }
-
-    state.pending_triggers.clear();
-    None
 }
 
-/// Check if a set of triggers from the same controller needs player input
-/// to determine ordering. If all triggers have the same effect and neither
-/// needs targets, ordering doesn't matter.
-fn needs_ordering(triggers: &[PendingTrigger]) -> bool {
-    if triggers.len() <= 1 {
-        return false;
-    }
-
-    // If any trigger needs targets, player must order (target choice may differ)
-    if triggers.iter().any(|t| t.needs_targets) {
-        return true;
-    }
-
-    // If all effects are identical, ordering doesn't matter
-    let first = &triggers[0].description;
-    !triggers.iter().all(|t| t.description == *first)
+/// CR 101.4: the index in `pending_triggers` of the ability that goes on
+/// the stack next. `None` if no player in the game controls one.
+pub(crate) fn next_trigger_index(state: &GameState) -> Option<usize> {
+    let players = state.living_turn_order.len();
+    (0..players)
+        .map(|offset| &state.living_turn_order[(state.active_player_index + offset) % players])
+        .find_map(|player_id| controlled_trigger_index(state, player_id))
 }
 
-/// Put triggers on the stack as entries. Last in the list goes on top
-/// (resolves first), matching APNAP: active player's triggers go on first
-/// (bottom), so they resolve last.
-fn put_triggers_on_stack(state: &mut GameState, triggers: &[PendingTrigger]) {
-    for trigger in triggers {
-        state.stack.push(StackEntry {
-            kind: StackEntryKind::Ability {
-                source_id: trigger.source_id,
-                effect: trigger.effect.clone(),
-                description: trigger.description.clone(),
-            },
-            controller: trigger.controller.clone(),
-            targets: vec![],
-            mode_choices: vec![],
-        });
+fn controlled_trigger_index(state: &GameState, player_id: &PlayerId) -> Option<usize> {
+    state
+        .pending_triggers
+        .iter()
+        .position(|trigger| trigger.controller == *player_id)
+}
+
+/// CR 117.4: a new object on the stack starts a new round of passes.
+pub(crate) fn put_trigger_on_stack(state: &mut GameState, index: usize, targets: Vec<SpellTarget>) {
+    let trigger = state.pending_triggers.remove(index);
+    state
+        .stack
+        .push(StackEntry::triggered_ability(trigger, targets));
+    state.players_passed.clear();
+}
+
+/// Whether the game waits on the targets of a triggered ability. Nothing
+/// else asks a player to choose objects.
+pub(crate) fn is_target_choice(choice: &PendingChoice) -> bool {
+    matches!(choice.kind, ChoiceKind::ChooseObjects { .. })
+}
+
+fn target_choice(
+    state: &GameState,
+    trigger: &PendingTrigger,
+    candidates: &[Vec<SpellTarget>],
+) -> PendingChoice {
+    let mut objects: Vec<ObjectId> = candidates
+        .iter()
+        .flatten()
+        .filter_map(|target| match target {
+            SpellTarget::Object(object_id) => Some(*object_id),
+            SpellTarget::Player(_) => None,
+        })
+        .collect();
+    objects.sort_unstable();
+    objects.dedup();
+
+    let source_name = state
+        .objects
+        .get(&trigger.source_id)
+        .map_or("", |card| card.definition.name.as_str());
+
+    PendingChoice {
+        player_id: trigger.controller.clone(),
+        kind: ChoiceKind::ChooseObjects {
+            count: u32::try_from(candidates.len()).unwrap_or(u32::MAX),
+            from: objects,
+        },
+        prompt: format!("Choose targets for {source_name}: {}", trigger.description),
     }
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_order;
+#[cfg(test)]
+mod tests_targets;

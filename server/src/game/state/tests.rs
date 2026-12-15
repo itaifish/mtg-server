@@ -95,6 +95,7 @@ fn push_to_stack_moves_from_hand() {
         controller: "alice".into(),
         targets: vec![],
         mode_choices: vec![],
+        x: 0,
     });
 
     assert!(gs.stack.contains(&1));

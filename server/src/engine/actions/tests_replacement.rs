@@ -3,7 +3,6 @@ use crate::engine::actions::{play_land, resolve_choice};
 use crate::game::card::CardInstance;
 use crate::game::phases_and_steps::Phase;
 use crate::game::state::tests_helper::{add_to_hand, two_player_game};
-use crate::game::zone::ZoneType;
 
 fn game_ready_for_land() -> crate::game::state::GameState {
     let mut state = two_player_game();
@@ -44,7 +43,10 @@ fn sacred_foundry_prompts_choice() {
     let id = add_to_hand(&mut state, "Sacred Foundry", "alice");
     play_land(&mut state, "alice", id).unwrap();
 
-    assert!(!state.battlefield.contains(&id), "should not be on battlefield yet");
+    assert!(
+        !state.battlefield.contains(&id),
+        "should not be on battlefield yet"
+    );
     assert!(state.pending_choice.is_some());
     assert_eq!(state.pending_choice.as_ref().unwrap().player_id, "alice");
 }
@@ -60,7 +62,10 @@ fn sacred_foundry_pay_life_enters_untapped() {
 
     assert!(state.battlefield.contains(&id));
     assert!(!state.objects.get(&id).unwrap().tapped);
-    assert_eq!(state.get_player("alice").unwrap().life_total, life_before - 2);
+    assert_eq!(
+        state.get_player("alice").unwrap().life_total,
+        life_before - 2
+    );
     assert!(state.pending_choice.is_none());
 }
 

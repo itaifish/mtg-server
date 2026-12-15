@@ -1,0 +1,35 @@
+use crate::engine::triggers::is_target_choice;
+use crate::game::state::{GameState, GameStatus};
+
+use super::legality::validate_player;
+use super::{check_state_and_triggers, ActionError};
+
+const LAST_PLAYER_STANDING: usize = 1;
+
+/// CR 104.3a: a player can concede at any time, even while the game waits
+/// on a choice.
+pub fn concede(state: &mut GameState, player_id: &str) -> Result<(), ActionError> {
+    validate_player(state, player_id)?;
+
+    // A choice that the player who leaves had to make has no one to answer
+    // it. A choice of targets is asked again, because the abilities that
+    // wait and the legal targets change when a player leaves.
+    let drops_choice = state
+        .pending_choice
+        .as_ref()
+        .is_some_and(|choice| choice.player_id == player_id || is_target_choice(choice));
+    if drops_choice {
+        state.pending_choice = None;
+    }
+
+    state.eliminate_player(player_id);
+    state.record_action();
+
+    // CR 104.2a
+    if state.alive_count() <= LAST_PLAYER_STANDING {
+        state.status = GameStatus::Finished;
+    }
+
+    check_state_and_triggers(state);
+    Ok(())
+}
