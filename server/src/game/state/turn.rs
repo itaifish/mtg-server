@@ -212,6 +212,10 @@ impl GameState {
         // CR 514.3: "this turn" facts belong to the turn that just ended.
         self.turn_trackers.reset_for_new_turn();
         self.begin_step();
+        // CR 502.4: no player receives priority during the untap step, so
+        // the upkeep begins as soon as the permanents untap.
+        self.phase = Phase::Beginning(BeginningStep::Upkeep);
+        self.begin_step();
         self.reset_priority_to_active();
     }
 }

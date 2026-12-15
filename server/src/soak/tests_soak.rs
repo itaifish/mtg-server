@@ -1,0 +1,38 @@
+use std::env;
+
+use super::soak;
+
+/// Seeds per matchup in the test that runs on every build: 20 games in all.
+const SAMPLE_SEEDS_PER_MATCHUP: u64 = 5;
+/// Seeds per matchup in the ignored soak: 1000 games in all.
+const FULL_SEEDS_PER_MATCHUP: u64 = 250;
+/// Overrides `FULL_SEEDS_PER_MATCHUP`.
+const SEEDS_ENV_VAR: &str = "MTG_SOAK_SEEDS";
+/// Overrides the first seed of the ignored soak.
+const FIRST_SEED_ENV_VAR: &str = "MTG_SOAK_FIRST_SEED";
+const FIRST_SEED: u64 = 1;
+
+fn env_or(name: &str, default: u64) -> u64 {
+    env::var(name)
+        .ok()
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(default)
+}
+
+#[test]
+fn soak_sample_plays_every_matchup_cleanly() {
+    let (summary, _) = soak(FIRST_SEED, SAMPLE_SEEDS_PER_MATCHUP);
+    println!("{summary}");
+    assert_eq!(summary.failure_count(), 0, "{summary}");
+}
+
+/// Run with `cargo test --release -- --ignored soak --nocapture`.
+#[test]
+#[ignore = "plays 1000 games; run in release"]
+fn soak_full_plays_every_matchup_cleanly() {
+    let seeds = env_or(SEEDS_ENV_VAR, FULL_SEEDS_PER_MATCHUP);
+    let first = env_or(FIRST_SEED_ENV_VAR, FIRST_SEED);
+    let (summary, _) = soak(first, seeds);
+    println!("{summary}");
+    assert_eq!(summary.failure_count(), 0, "{summary}");
+}

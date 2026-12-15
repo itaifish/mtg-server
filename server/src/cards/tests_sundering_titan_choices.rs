@@ -6,6 +6,7 @@ use crate::engine::actions::{cast_spell_with, resolve_choice};
 use crate::game::card::ObjectId;
 use crate::game::casting::CastRequest;
 use crate::game::mana::ManaType;
+use crate::game::stack::SpellTarget;
 use crate::game::state::{DecisionAnswer, DecisionKind, GameState};
 
 const TITAN_COST: u32 = 8;
@@ -32,23 +33,42 @@ fn in_graveyard(state: &GameState, object_id: ObjectId) -> bool {
     state.player_zones[BOB].graveyard.contains(&object_id)
 }
 
+fn legal_lands(state: &GameState) -> Vec<SpellTarget> {
+    match &state
+        .pending_decision
+        .as_ref()
+        .expect("a land question")
+        .kind
+    {
+        DecisionKind::ChooseObjects {
+            min: 1,
+            max: 1,
+            legal,
+            ..
+        } => legal.clone(),
+        other => panic!("expected one land to choose, got {other:?}"),
+    }
+}
+
+/// Each basic land type gets a question whose legal lands all have that
+/// type, so every legal answer is right.
 #[test]
-fn the_choice_allows_one_land_for_several_types() {
+fn each_basic_land_type_is_a_question_of_its_own() {
     let mut state = game();
-    permanent(&mut state, BOB, "Sacred Foundry");
+    let foundry = permanent(&mut state, BOB, "Sacred Foundry");
+    let plains = permanent(&mut state, BOB, "Plains");
 
     titan_waits_for_lands(&mut state);
+    let first = legal_lands(&state);
+    answer(
+        &mut state,
+        ALICE,
+        DecisionAnswer::Objects(vec![object(plains)]),
+    );
+    let second = legal_lands(&state);
 
-    let decision = state.pending_decision.as_ref().unwrap();
-    assert!(matches!(
-        decision.kind,
-        DecisionKind::ChooseObjects {
-            min: 2,
-            max: 2,
-            allow_repeats: true,
-            ..
-        }
-    ));
+    assert_eq!(first, vec![object(foundry), object(plains)]);
+    assert_eq!(second, vec![object(foundry)]);
 }
 
 #[test]
@@ -61,9 +81,15 @@ fn a_dual_land_and_a_basic_can_cover_both_types() {
     answer(
         &mut state,
         ALICE,
-        DecisionAnswer::Objects(vec![object(mountain), object(foundry)]),
+        DecisionAnswer::Objects(vec![object(foundry)]),
+    );
+    answer(
+        &mut state,
+        ALICE,
+        DecisionAnswer::Objects(vec![object(mountain)]),
     );
 
+    assert!(state.pending_decision.is_none());
     assert!(in_graveyard(&state, foundry));
     assert!(in_graveyard(&state, mountain));
 }
@@ -78,11 +104,11 @@ fn a_land_cannot_stand_for_a_type_it_does_not_have() {
     let result = resolve_choice(
         &mut state,
         ALICE,
-        DecisionAnswer::Objects(vec![object(plains), object(plains)]),
+        DecisionAnswer::Objects(vec![object(mountain)]),
     );
 
     assert!(result.is_err());
-    assert!(state.pending_decision.is_some());
+    assert_eq!(legal_lands(&state), vec![object(plains)]);
     assert!(!in_graveyard(&state, plains));
     assert!(!in_graveyard(&state, mountain));
 }
@@ -96,7 +122,12 @@ fn a_land_chosen_for_two_types_is_destroyed_once() {
     answer(
         &mut state,
         ALICE,
-        DecisionAnswer::Objects(vec![object(foundry), object(foundry)]),
+        DecisionAnswer::Objects(vec![object(foundry)]),
+    );
+    answer(
+        &mut state,
+        ALICE,
+        DecisionAnswer::Objects(vec![object(foundry)]),
     );
 
     let copies = state.player_zones[BOB]

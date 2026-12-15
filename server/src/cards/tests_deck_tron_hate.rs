@@ -60,17 +60,15 @@ fn sundering_titan_destroys_one_land_of_each_basic_type() {
     .unwrap();
     resolve(&mut state);
     resolve(&mut state);
-    answer(
-        &mut state,
-        ALICE,
-        DecisionAnswer::Objects(vec![
-            object(plains),
-            object(island),
-            object(swamp),
-            object(mountain),
-            object(forest),
-        ]),
-    );
+    // One question per basic land type, in the order Plains, Island,
+    // Swamp, Mountain, Forest.
+    for land in [plains, island, swamp, mountain, forest] {
+        answer(
+            &mut state,
+            ALICE,
+            DecisionAnswer::Objects(vec![object(land)]),
+        );
+    }
     resolve(&mut state);
 
     for land in [plains, island, swamp, mountain, forest] {

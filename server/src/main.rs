@@ -22,6 +22,8 @@ mod game_seed;
 mod handler_helpers;
 mod handlers;
 mod player_tokens;
+#[cfg(test)]
+mod soak;
 mod store;
 #[cfg(test)]
 mod tests_boros_game;

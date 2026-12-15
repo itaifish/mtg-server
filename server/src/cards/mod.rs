@@ -48,7 +48,7 @@ mod tests_deck_tron_hate;
 #[cfg(test)]
 mod tests_deck_tron_rules;
 #[cfg(test)]
-mod tests_decklists;
+pub(crate) mod tests_decklists;
 #[cfg(test)]
 mod tests_flute_as_enters;
 #[cfg(test)]

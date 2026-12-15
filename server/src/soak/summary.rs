@@ -1,0 +1,111 @@
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::fmt;
+
+use super::failure::FailureKind;
+use super::matchup::{Matchup, FIRST_SEAT};
+use super::runner::{GameReport, Outcome};
+
+/// Game lengths are grouped into buckets of this many turns.
+const TURN_BUCKET: u32 = 5;
+/// Failing games listed in the report, so a large soak stays readable.
+const LISTED_FAILURES: usize = 40;
+const LISTED_ANOMALIES: usize = 15;
+
+#[derive(Debug, Default, Clone, Copy)]
+struct Results {
+    first_seat_wins: u32,
+    second_seat_wins: u32,
+    draws: u32,
+    capped: u32,
+    failures: u32,
+}
+
+/// The totals of a soak run.
+#[derive(Debug, Default)]
+pub(crate) struct Summary {
+    games: u32,
+    results: BTreeMap<Matchup, Results>,
+    failures: BTreeMap<FailureKind, u32>,
+    turn_buckets: BTreeMap<u32, u32>,
+    failing: Vec<String>,
+    anomalies: BTreeMap<String, u32>,
+}
+
+impl Summary {
+    pub(crate) fn add(&mut self, report: &GameReport) {
+        self.games += 1;
+        let results = self.results.entry(report.matchup).or_default();
+        match &report.outcome {
+            Outcome::Won { seat } if seat == FIRST_SEAT => results.first_seat_wins += 1,
+            Outcome::Won { .. } => results.second_seat_wins += 1,
+            Outcome::Draw => results.draws += 1,
+            Outcome::Capped => results.capped += 1,
+            Outcome::Stopped => {}
+            Outcome::Failed(failure) => {
+                results.failures += 1;
+                *self.failures.entry(failure.kind).or_default() += 1;
+                self.failing.push(format!(
+                    "{:?} seed {} step {} turn {}: {failure}\n      last actions: {:?}",
+                    report.matchup,
+                    report.seed,
+                    report.steps,
+                    report.turns,
+                    report.trail.iter().rev().take(4).collect::<Vec<_>>()
+                ));
+            }
+        }
+        *self
+            .turn_buckets
+            .entry(report.turns / TURN_BUCKET * TURN_BUCKET)
+            .or_default() += 1;
+        for anomaly in &report.anomalies {
+            *self.anomalies.entry(anomaly.clone()).or_default() += 1;
+        }
+    }
+
+    pub(crate) fn failure_count(&self) -> u32 {
+        self.failures.values().sum()
+    }
+}
+
+impl fmt::Display for Summary {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            out,
+            "soak: {} games, {} failed",
+            self.games,
+            self.failure_count()
+        )?;
+        for (matchup, results) in &self.results {
+            writeln!(
+                out,
+                "  {:?} vs {:?}: first seat {} wins, second seat {} wins, {} draws, {} at the \
+                 turn cap, {} failures",
+                matchup.first,
+                matchup.second,
+                results.first_seat_wins,
+                results.second_seat_wins,
+                results.draws,
+                results.capped,
+                results.failures
+            )?;
+        }
+        writeln!(out, "  failures by kind: {:?}", self.failures)?;
+        let buckets: Vec<String> = self
+            .turn_buckets
+            .iter()
+            .map(|(start, count)| format!("{start}-{}: {count}", start + TURN_BUCKET - 1))
+            .collect();
+        writeln!(out, "  game length in turns: {}", buckets.join(", "))?;
+        for line in self.failing.iter().take(LISTED_FAILURES) {
+            writeln!(out, "  FAIL {line}")?;
+        }
+        let mut anomalies: Vec<(&String, &u32)> = self.anomalies.iter().collect();
+        anomalies.sort_by_key(|(_, count)| Reverse(**count));
+        for (anomaly, count) in anomalies.into_iter().take(LISTED_ANOMALIES) {
+            writeln!(out, "  anomaly x{count}: {anomaly}")?;
+        }
+        Ok(())
+    }
+}

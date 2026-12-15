@@ -234,7 +234,9 @@ fn an_exerted_permanent_stays_tapped_for_one_untap_step_of_its_controller() {
     state.advance_turn();
     assert!(state.objects[&exerted].tapped);
     state.advance_turn();
-    assert_eq!(state.phase, Phase::Beginning(BeginningStep::Untap));
+    // CR 502.4: the untap step gives no priority, so the turn waits in the
+    // upkeep.
+    assert_eq!(state.phase, Phase::Beginning(BeginningStep::Upkeep));
     assert!(state.objects[&exerted].tapped);
     assert!(!state.objects[&other].tapped);
 

@@ -11,6 +11,7 @@ use crate::game::phases_and_steps::{EndingStep, Phase};
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
+use crate::game::zone::ZoneType;
 
 use super::ability_cost::can_pay_costs;
 use super::card_name::ask_card_name;
@@ -137,12 +138,12 @@ pub(crate) fn enter_battlefield_resuming(
 /// CR 400.7: it is a new object, so nothing from an earlier time on the
 /// battlefield stays on it.
 pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tapped: bool) {
-    // CR 608.3: a resolving permanent spell is in no zone. So is a token
-    // that is being created, and a token has no cast record.
+    // CR 608.3: a resolving permanent spell enters from the stack. A token
+    // that is being created is in no zone and has no cast record.
     let from_zone = state.find_zone(object_id).map(|(zone, _)| zone);
-    let was_spell = from_zone.is_none();
+    let was_spell = matches!(from_zone, None | Some(ZoneType::Stack));
     // CR 603.6d: an effect can stop a card from entering the battlefield.
-    if let Some(from_zone) = from_zone {
+    if let Some(from_zone) = from_zone.filter(|zone| *zone != ZoneType::Stack) {
         if state.entry_from_zone_prohibited(object_id, from_zone) {
             return;
         }

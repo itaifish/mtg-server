@@ -1,6 +1,6 @@
 use crate::deck::loader::DeckEntry;
 
-pub(super) const BOROS_MAIN: [(&str, u32); 20] = [
+pub(crate) const BOROS_MAIN: [(&str, u32); 20] = [
     ("Ajani, Nacatl Pariah", 4),
     ("Arena of Glory", 3),
     ("Elegant Parlor", 2),
@@ -23,7 +23,7 @@ pub(super) const BOROS_MAIN: [(&str, u32); 20] = [
     ("Arid Mesa", 4),
 ];
 
-pub(super) const BOROS_SIDEBOARD: [(&str, u32); 10] = [
+pub(crate) const BOROS_SIDEBOARD: [(&str, u32); 10] = [
     ("Blood Moon", 2),
     ("Sanctifier en-Vec", 2),
     ("Celestial Purge", 1),
@@ -36,7 +36,7 @@ pub(super) const BOROS_SIDEBOARD: [(&str, u32); 10] = [
     ("Orim's Chant", 1),
 ];
 
-pub(super) const TRON_MAIN: [(&str, u32); 20] = [
+pub(crate) const TRON_MAIN: [(&str, u32); 20] = [
     ("All Is Dust", 1),
     ("Chalice of the Void", 1),
     ("Trinisphere", 1),
@@ -59,7 +59,7 @@ pub(super) const TRON_MAIN: [(&str, u32); 20] = [
     ("Urza's Tower", 4),
 ];
 
-pub(super) const TRON_SIDEBOARD: [(&str, u32); 12] = [
+pub(crate) const TRON_SIDEBOARD: [(&str, u32); 12] = [
     ("Walking Ballista", 1),
     ("Disruptor Flute", 4),
     ("The Filigree Sylex", 1),
@@ -74,7 +74,7 @@ pub(super) const TRON_SIDEBOARD: [(&str, u32); 12] = [
     ("Trinisphere", 1),
 ];
 
-pub(super) fn entries(deck: &[(&str, u32)]) -> Vec<DeckEntry> {
+pub(crate) fn entries(deck: &[(&str, u32)]) -> Vec<DeckEntry> {
     deck.iter()
         .map(|(name, count)| DeckEntry {
             card_name: (*name).into(),
