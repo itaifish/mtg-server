@@ -1,5 +1,7 @@
 import type { GameSummary } from '@/stores/lobbyStore';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/shared';
+import { watchPath } from '@/components/spectate/watchLink';
 import { gameStatusLabel, seatsLabel } from '@/utils/gameStatusLabels';
 
 interface GameListProps {
@@ -24,9 +26,12 @@ export function GameList({ games, onJoin }: GameListProps) {
             <span style={{ fontWeight: 600 }}>{g.name}</span>
             <span style={{ color: 'var(--color-text-muted)', marginLeft: '12px', fontSize: '0.85rem' }}>{seatsLabel(g.playerCount)} · {gameStatusLabel(g.status)}</span>
           </div>
-          {g.status === 'WAITING_FOR_PLAYERS' && (
-            <Button variant="secondary" onClick={() => onJoin(g.gameId)} aria-label={`Join ${g.name}`}>Join</Button>
-          )}
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <Link to={watchPath(g.gameId)} aria-label={`Watch ${g.name}`}>Watch</Link>
+            {g.status === 'WAITING_FOR_PLAYERS' && (
+              <Button variant="secondary" onClick={() => onJoin(g.gameId)} aria-label={`Join ${g.name}`}>Join</Button>
+            )}
+          </div>
         </div>
       ))}
     </div>

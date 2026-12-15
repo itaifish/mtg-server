@@ -1,10 +1,87 @@
 import { create } from 'zustand';
-import type { MtgApiClient } from '../api/client';
-import { rememberedSeats } from '../api/playerTokens';
-import type { GameFormat, GameStatus } from '../types/enums';
+import { ApiError } from '../api/client';
+import type { ApiErrorType, MtgApiClient } from '../api/client';
+import {
+  activeSeatFor,
+  forgetAllPlayerTokens,
+  forgetPlayerToken,
+  markActiveSeat,
+  rememberedSeats,
+} from '../api/playerTokens';
+import type { Seat } from '../api/playerTokens';
+import { GameStatus } from '../types/enums';
+import type { GameFormat } from '../types/enums';
+import type { GetGameStateResponse } from '../types/api';
 import type { DecklistEntry } from '../types/models';
 
 const REMATCH_SUFFIX = ' (rematch)';
+
+export const SEAT_GONE_MESSAGE =
+  'A saved game could not be resumed because it no longer exists or no longer accepts your seat. It was removed from this browser.';
+export const GAME_FINISHED_MESSAGE = 'That game has finished, so it was removed from your saved games.';
+export const SEAT_CHECK_FAILED_MESSAGE = 'Could not reach the server to resume the game. Try again.';
+
+/** The server answers these when the game is gone or the token no longer holds the seat. */
+const SEAT_GONE_ERRORS: ReadonlySet<ApiErrorType> = new Set<ApiErrorType>(['NotFoundError', 'UnauthorizedError']);
+
+/** A seat saved in this browser that the server still accepts. */
+export interface SavedGame {
+  gameId: string;
+  playerId: string;
+  playerName: string;
+  opponentNames: string[];
+  status: GameStatus;
+  turnNumber: number;
+}
+
+type SeatCheck =
+  | { kind: 'live'; game: SavedGame }
+  | { kind: 'finished' }
+  | { kind: 'gone' }
+  | { kind: 'unreachable' };
+
+const NOTICE_BY_FAILED_CHECK = {
+  finished: GAME_FINISHED_MESSAGE,
+  gone: SEAT_GONE_MESSAGE,
+  unreachable: SEAT_CHECK_FAILED_MESSAGE,
+} as const satisfies Record<Exclude<SeatCheck['kind'], 'live'>, string>;
+
+function savedGameOf(seat: Seat, state: GetGameStateResponse): SavedGame | null {
+  const me = state.players.find((player) => player.playerId === seat.playerId);
+  if (!me) return null;
+  return {
+    gameId: seat.gameId,
+    playerId: seat.playerId,
+    playerName: me.name,
+    opponentNames: state.players.filter((player) => player.playerId !== seat.playerId).map((player) => player.name),
+    status: state.status,
+    turnNumber: state.turnNumber,
+  };
+}
+
+/** Fetches the seat's state with its token. A seat the server no longer knows is forgotten. */
+async function checkSeat(client: MtgApiClient, seat: Seat): Promise<SeatCheck> {
+  let state: GetGameStateResponse;
+  try {
+    state = await client.getGameState({ gameId: seat.gameId, playerId: seat.playerId });
+  } catch (e) {
+    if (e instanceof ApiError && SEAT_GONE_ERRORS.has(e.errorType)) {
+      forgetPlayerToken(seat.gameId, seat.playerId);
+      return { kind: 'gone' };
+    }
+    return { kind: 'unreachable' };
+  }
+  if (state.status === GameStatus.FINISHED) {
+    forgetPlayerToken(seat.gameId, seat.playerId);
+    return { kind: 'finished' };
+  }
+  const game = savedGameOf(seat, state);
+  if (!game) {
+    forgetPlayerToken(seat.gameId, seat.playerId);
+    return { kind: 'gone' };
+  }
+  return { kind: 'live', game };
+}
 
 export interface GameSummary {
   gameId: string;
@@ -32,6 +109,10 @@ export interface LobbyState {
   error: string | null;
   /** `null` after a page reload, and for a joined game the lobby list did not show. */
   lastSetup: GameSetup | null;
+  /** The in-progress games this browser holds a seat in, as the server last confirmed them. */
+  savedGames: SavedGame[];
+  /** Why a saved game left the list, shown once on the lobby home. */
+  notice: string | null;
 }
 
 export interface LobbyActions {
@@ -54,11 +135,22 @@ export interface LobbyActions {
   leaveGame: (client: MtgApiClient) => Promise<void>;
   setReady: (client: MtgApiClient, ready: boolean) => Promise<void>;
   /**
-   * Takes back a seat this tab still holds a token for, after a page reload
-   * emptied the store. With `gameId`, a seat in that game. Without it, the
-   * seat when the tab holds exactly one. Returns whether a seat was taken.
+   * Takes back a seat this browser still holds a token for, after a page
+   * reload emptied the store. With `gameId`, the seat this tab played in that
+   * game, or the only saved seat in it. Without it, the seat when the browser
+   * holds exactly one. Returns whether a seat was taken.
    */
   restoreSeat: (gameId?: string) => boolean;
+  /** Lists the saved seats the server still accepts and forgets the rest. */
+  loadSavedGames: (client: MtgApiClient) => Promise<void>;
+  /**
+   * Checks the seat with the server and takes it. Returns the game's status,
+   * or `null` when the seat could not be taken; `notice` then says why.
+   */
+  resumeGame: (client: MtgApiClient, seat: Seat) => Promise<GameStatus | null>;
+  /** Removes every saved seat from this browser. */
+  forgetSavedGames: () => void;
+  clearNotice: () => void;
   /**
    * Creates a new game with the format, name and deck of the last one. The
    * server has no rematch, so the opponent joins the new game from the lobby.
@@ -79,6 +171,8 @@ const initialState: LobbyState = {
   isJoining: false,
   error: null,
   lastSetup: null,
+  savedGames: [],
+  notice: null,
 };
 
 function rematchName(gameName: string): string {
@@ -154,12 +248,45 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
   },
 
   restoreSeat: (gameId) => {
-    const seats = rememberedSeats(gameId);
-    const seat = gameId === undefined && seats.length !== 1 ? undefined : seats[0];
+    const tabSeat = gameId === undefined ? undefined : activeSeatFor(gameId);
+    const seats = tabSeat ? [tabSeat] : rememberedSeats(gameId);
+    const seat = seats.length === 1 ? seats[0] : undefined;
     if (!seat) return false;
+    markActiveSeat(seat.gameId, seat.playerId);
     set({ gameId: seat.gameId, playerId: seat.playerId });
     return true;
   },
+
+  loadSavedGames: async (client) => {
+    const checks = await Promise.all(rememberedSeats().map((seat) => checkSeat(client, seat)));
+    const savedGames = checks.flatMap((check) => (check.kind === 'live' ? [check.game] : []));
+    const lostSeat = checks.some((check) => check.kind === 'gone');
+    set((state) => ({ savedGames, notice: lostSeat ? SEAT_GONE_MESSAGE : state.notice }));
+  },
+
+  resumeGame: async (client, seat) => {
+    const check = await checkSeat(client, seat);
+    if (check.kind === 'live') {
+      markActiveSeat(seat.gameId, seat.playerId);
+      set({ gameId: seat.gameId, playerId: seat.playerId, playerName: check.game.playerName, notice: null });
+      return check.game.status;
+    }
+    const notice = NOTICE_BY_FAILED_CHECK[check.kind];
+    set((state) => ({
+      notice,
+      savedGames: check.kind === 'unreachable'
+        ? state.savedGames
+        : state.savedGames.filter((game) => game.gameId !== seat.gameId || game.playerId !== seat.playerId),
+    }));
+    return null;
+  },
+
+  forgetSavedGames: () => {
+    forgetAllPlayerTokens();
+    set({ savedGames: [], notice: null });
+  },
+
+  clearNotice: () => set({ notice: null }),
 
   rematch: async (client) => {
     const { lastSetup, playerName, gameId: finishedGameId } = get();

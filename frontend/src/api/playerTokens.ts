@@ -3,19 +3,32 @@
  * accepts a request for a player only when the request carries that player's
  * token.
  *
- * Tokens are kept in sessionStorage, so a page reload keeps the seat and
- * closing the tab ends it. A browser that refuses sessionStorage keeps the
- * tokens in memory only.
+ * Tokens are kept in localStorage for `PLAYER_TOKEN_TTL_MS`, so a player can
+ * close the browser and resume the game later. Anyone who opens the same
+ * browser profile in that time can resume the seat as well. A browser that
+ * refuses localStorage keeps the tokens in memory only.
+ *
+ * Every tab sees every saved seat. Each tab also records in sessionStorage
+ * which seat it plays, so two tabs seated in one game keep their seats apart.
  */
 const STORAGE_KEY_PREFIX = 'mtg-player-token:';
+const ACTIVE_SEAT_KEY_PREFIX = 'mtg-active-seat:';
 const KEY_PART_SEPARATOR = '/';
+const MS_PER_HOUR = 60 * 60 * 1000;
+export const PLAYER_TOKEN_TTL_HOURS = 24;
+export const PLAYER_TOKEN_TTL_MS = PLAYER_TOKEN_TTL_HOURS * MS_PER_HOUR;
 
 export interface Seat {
   gameId: string;
   playerId: string;
 }
 
-const tokens = new Map<string, string>();
+interface SavedToken {
+  token: string;
+  expiresAt: number;
+}
+
+const tokens = new Map<string, SavedToken>();
 
 function seatKey(gameId: string, playerId: string): string {
   return `${encodeURIComponent(gameId)}${KEY_PART_SEPARATOR}${encodeURIComponent(playerId)}`;
@@ -32,12 +45,42 @@ function seatOfKey(key: string): Seat | null {
 }
 
 /** Reading the property throws in a browser that blocks storage for the page. */
-function sessionStore(): Storage | null {
+function storageOf(read: () => Storage | undefined): Storage | null {
   try {
-    return globalThis.sessionStorage ?? null;
+    return read() ?? null;
   } catch {
     return null;
   }
+}
+
+const savedStore = (): Storage | null => storageOf(() => globalThis.localStorage);
+const tabStore = (): Storage | null => storageOf(() => globalThis.sessionStorage);
+
+function writeItem(store: Storage | null, key: string, value: string): void {
+  try {
+    store?.setItem(key, value);
+  } catch {
+    // Storage is full or blocked. The value still works until the page reloads.
+  }
+}
+
+function isSavedToken(value: unknown): value is SavedToken {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.token === 'string' && typeof candidate.expiresAt === 'number';
+}
+
+function parseSavedToken(raw: string): SavedToken | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isSavedToken(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isExpired(saved: SavedToken): boolean {
+  return saved.expiresAt <= Date.now();
 }
 
 function storedSeatKeys(store: Storage): string[] {
@@ -49,46 +92,87 @@ function storedSeatKeys(store: Storage): string[] {
   return keys;
 }
 
+function dropSeat(key: string): void {
+  tokens.delete(key);
+  savedStore()?.removeItem(STORAGE_KEY_PREFIX + key);
+  const seat = seatOfKey(key);
+  const tab = tabStore();
+  if (seat && tab?.getItem(ACTIVE_SEAT_KEY_PREFIX + encodeURIComponent(seat.gameId)) === seat.playerId) {
+    tab.removeItem(ACTIVE_SEAT_KEY_PREFIX + encodeURIComponent(seat.gameId));
+  }
+}
+
+/** The live token of a seat. An expired or unreadable entry is removed. */
+function liveToken(key: string): SavedToken | undefined {
+  const remembered = tokens.get(key);
+  const raw = remembered ? null : savedStore()?.getItem(STORAGE_KEY_PREFIX + key);
+  const saved = remembered ?? (raw ? parseSavedToken(raw) : null);
+  if (!saved) {
+    if (raw) dropSeat(key);
+    return undefined;
+  }
+  if (isExpired(saved)) {
+    dropSeat(key);
+    return undefined;
+  }
+  tokens.set(key, saved);
+  return saved;
+}
+
+/** Records that this tab plays `playerId` in `gameId`. */
+export function markActiveSeat(gameId: string, playerId: string): void {
+  writeItem(tabStore(), ACTIVE_SEAT_KEY_PREFIX + encodeURIComponent(gameId), playerId);
+}
+
+/** The seat this tab plays in `gameId`, when it still has a live token. */
+export function activeSeatFor(gameId: string): Seat | undefined {
+  const playerId = tabStore()?.getItem(ACTIVE_SEAT_KEY_PREFIX + encodeURIComponent(gameId));
+  if (!playerId || !playerTokenFor(gameId, playerId)) return undefined;
+  return { gameId, playerId };
+}
+
 export function rememberPlayerToken(gameId: string, playerId: string, token: string): void {
   const key = seatKey(gameId, playerId);
-  tokens.set(key, token);
-  try {
-    sessionStore()?.setItem(STORAGE_KEY_PREFIX + key, token);
-  } catch {
-    // Storage is full or blocked. The token still works until the page reloads.
-  }
+  const saved: SavedToken = { token, expiresAt: Date.now() + PLAYER_TOKEN_TTL_MS };
+  tokens.set(key, saved);
+  writeItem(savedStore(), STORAGE_KEY_PREFIX + key, JSON.stringify(saved));
+  markActiveSeat(gameId, playerId);
 }
 
 export function playerTokenFor(gameId: string, playerId: string): string | undefined {
-  const key = seatKey(gameId, playerId);
-  const remembered = tokens.get(key);
-  if (remembered) return remembered;
-  const stored = sessionStore()?.getItem(STORAGE_KEY_PREFIX + key);
-  if (!stored) return undefined;
-  tokens.set(key, stored);
-  return stored;
+  return liveToken(seatKey(gameId, playerId))?.token;
 }
 
 export function forgetPlayerToken(gameId: string, playerId: string): void {
-  const key = seatKey(gameId, playerId);
-  tokens.delete(key);
-  sessionStore()?.removeItem(STORAGE_KEY_PREFIX + key);
+  dropSeat(seatKey(gameId, playerId));
 }
 
 export function forgetAllPlayerTokens(): void {
-  tokens.clear();
-  const store = sessionStore();
-  if (!store) return;
-  for (const key of storedSeatKeys(store)) {
-    store.removeItem(STORAGE_KEY_PREFIX + key);
+  const store = savedStore();
+  const keys = new Set([...tokens.keys(), ...(store ? storedSeatKeys(store) : [])]);
+  for (const key of keys) dropSeat(key);
+}
+
+/** Moves the plain tokens that earlier builds kept in sessionStorage into localStorage. */
+function migrateTabTokens(): void {
+  const tab = tabStore();
+  if (!tab) return;
+  for (const key of storedSeatKeys(tab)) {
+    const token = tab.getItem(STORAGE_KEY_PREFIX + key);
+    tab.removeItem(STORAGE_KEY_PREFIX + key);
+    const seat = seatOfKey(key);
+    if (token && seat) rememberPlayerToken(seat.gameId, seat.playerId, token);
   }
 }
 
-/** Every seat this tab holds a token for. With `gameId`, only the seats in that game. */
+migrateTabTokens();
+
+/** Every seat this browser holds a live token for. With `gameId`, only the seats in that game. */
 export function rememberedSeats(gameId?: string): Seat[] {
-  const store = sessionStore();
+  const store = savedStore();
   const keys = new Set([...tokens.keys(), ...(store ? storedSeatKeys(store) : [])]);
   return [...keys]
+    .filter((key) => liveToken(key) !== undefined)
     .map(seatOfKey)
     .filter((seat): seat is Seat => seat !== null && (gameId === undefined || seat.gameId === gameId));
 }

@@ -9,6 +9,7 @@ import { CreateGameForm } from './CreateGameForm';
 import { GameList } from './GameList';
 import { JoinGameDialog } from './JoinGameDialog';
 import { WaitingRoom } from './WaitingRoom';
+import { ResumeGames } from './ResumeGames';
 
 const PAGE_SIZE = 10;
 
@@ -51,6 +52,7 @@ export function LobbyPage() {
     <div className="page-container" style={{ maxWidth: '800px', margin: '0 auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <h1>{APP_NAME} Lobby</h1>
       {error && <ErrorBanner message={error} onDismiss={clearError} />}
+      <ResumeGames />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
         <CreateGameForm />
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

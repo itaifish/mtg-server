@@ -1,12 +1,12 @@
-import { useState, useMemo, useLayoutEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { ApiClientProvider } from './api/hooks';
 import { ThemeProvider } from '@/theme';
 import { APP_NAME } from './constants';
 import { useUiStore } from './stores/uiStore';
-import { useLobbyStore } from './stores/lobbyStore';
 import { LobbyPage } from './components/lobby';
 import { GamePage } from './components/game';
+import { SpectatePage, WATCH_ROUTE } from './components/spectate';
 import { DeckBuilderPage } from './components/deckbuilder';
 import { SettingsPanel } from './components/settings';
 import { browserSafeBaseUrl } from './api/devProxy';
@@ -58,10 +58,6 @@ export function App() {
   const [configVersion, setConfigVersion] = useState(0);
   const config = useMemo(() => getConfig(), [configVersion]);
 
-  useLayoutEffect(() => {
-    useLobbyStore.getState().restoreSeat();
-  }, []);
-
   const handleCloseSettings = () => {
     toggleSettings();
     setConfigVersion((v) => v + 1);
@@ -74,6 +70,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<><Nav /><LobbyPage /></>} />
             <Route path="/game/:gameId" element={<GamePage />} />
+            <Route path={WATCH_ROUTE} element={<SpectatePage />} />
             <Route path="/deckbuilder" element={<><Nav /><DeckBuilderPage /></>} />
           </Routes>
           {showSettings && <SettingsPanel onClose={handleCloseSettings} />}
