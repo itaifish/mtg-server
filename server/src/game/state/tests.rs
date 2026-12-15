@@ -96,6 +96,7 @@ fn push_to_stack_moves_from_hand() {
         targets: vec![],
         mode_choices: vec![],
         x: 0,
+        id: 1,
     });
 
     assert!(gs.stack.contains(&1));

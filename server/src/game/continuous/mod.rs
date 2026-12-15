@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::ability::{all_activated, Abilities, ActivatedAbility};
 use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId, PlayerId, Supertype};
-use crate::game::effect::ControllerFilter;
+use crate::game::effect::{ControllerFilter, Selector};
 use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
 use crate::game::map_as_pairs;
@@ -21,7 +21,8 @@ pub use delayed::DelayedTrigger;
 pub use rules::{CastWindow, RuleAbility, RuleEffect, RuleEffectKind};
 #[cfg(test)]
 pub use rules::{
-    CostChanges, SpellFilter, CANT_CAST_FROM_ZONE, CANT_CAST_SPELLS, SPELL_LIMIT_REACHED,
+    CostChanges, SpellFilter, ACTIVATED_ABILITIES_CANT_BE_ACTIVATED, CANT_CAST_FROM_ZONE,
+    CANT_CAST_SPELLS, SPELL_LIMIT_REACHED,
 };
 pub use statics::{StaticCondition, StaticContinuous};
 
@@ -151,6 +152,8 @@ pub enum AffectedSelector {
     Object(ObjectId),
     Objects(Vec<ObjectId>),
     Filter(AffectedFilter),
+    /// CR 301.5a, 301.5f: the permanent the source is attached to.
+    AttachedTo,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,6 +185,17 @@ pub enum Modification {
     /// types, and loses the abilities of its rules text. It applies in
     /// layer 4. The mana abilities of the new types are intrinsic.
     SetLandTypes(Vec<String>),
+    /// CR 613.1f
+    RemoveKeyword(Keyword),
+    /// CR 613.1f: "This permanent gains '[ability]'."
+    AddActivatedAbility(Box<ActivatedAbility>),
+    /// CR 613.4c: +`power`/+`toughness` for each permanent `count` matches,
+    /// from the point of view of the controller of the effect's source.
+    ModifyPTPerCount {
+        power: i32,
+        toughness: i32,
+        count: Selector,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,7 +243,9 @@ impl ContinuousEffect {
         match &self.affected {
             AffectedSelector::Object(object_id) => std::slice::from_ref(object_id),
             AffectedSelector::Objects(objects) => objects,
-            AffectedSelector::Source | AffectedSelector::Filter(_) => &[],
+            AffectedSelector::Source
+            | AffectedSelector::Filter(_)
+            | AffectedSelector::AttachedTo => &[],
         }
     }
 
@@ -369,6 +385,8 @@ impl ContinuousEffects {
 mod tests;
 #[cfg(test)]
 mod tests_layers;
+#[cfg(test)]
+mod tests_per_count;
 #[cfg(test)]
 mod tests_rules;
 #[cfg(test)]

@@ -1,13 +1,12 @@
 use crate::game::card::CardInstance;
 use crate::game::continuous::{Duration, Layer, Modification};
 use crate::game::effect::{Effect, TargetSpec};
-use crate::game::keyword::Keyword;
 use crate::game::state::{GameState, ResolutionContext};
 use crate::game::zone::ZoneType;
 
 use super::super::ActionError;
 use super::extended::add_continuous;
-use super::refs::{eval_value, permanent, permanent_mut, referenced_objects};
+use super::refs::{eval_value, permanent_mut, referenced_objects};
 use super::unimplemented;
 
 /// Effects that change, move or remove objects.
@@ -83,18 +82,13 @@ pub(super) fn resolve(
 }
 
 /// CR 701.8a
-/// CR 702.12b: a permanent with indestructible cannot be destroyed.
 fn destroy(
     state: &mut GameState,
     target: &TargetSpec,
     context: &ResolutionContext,
 ) -> Result<(), ActionError> {
     for object_id in referenced_objects(state, target, context)? {
-        let can_be_destroyed = permanent(state, object_id).is_some()
-            && !state.has_effective_keyword(object_id, &Keyword::Indestructible);
-        if can_be_destroyed {
-            state.send_to_graveyard(object_id);
-        }
+        state.destroy(object_id);
     }
     Ok(())
 }

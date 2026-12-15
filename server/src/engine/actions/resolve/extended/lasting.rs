@@ -1,8 +1,11 @@
 use crate::engine::actions::ActionError;
 use crate::game::card::CardType;
-use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
+use crate::game::continuous::{
+    AffectedSelector, ContinuousEffect, Duration, Layer, Modification, RuleEffectKind,
+};
 use crate::game::effect::extended::ExtendedEffect;
 use crate::game::state::{GameState, ResolutionContext};
+use crate::game::zone::ZoneType;
 
 use super::super::refs::referenced_objects;
 use super::{add_continuous, unhandled};
@@ -44,6 +47,22 @@ pub(super) fn resolve(
                 effect.clone(),
                 description.clone(),
             );
+        }
+        ExtendedEffect::MayCastFromGraveyard { target } => {
+            for object_id in referenced_objects(state, target, context)? {
+                let in_graveyard =
+                    matches!(state.find_zone(object_id), Some((ZoneType::Graveyard, _)));
+                let Some(object) = state.object_epoch(object_id).filter(|_| in_graveyard) else {
+                    continue;
+                };
+                state.add_rule_effect(
+                    RuleEffectKind::MayCastFromGraveyard {
+                        object,
+                        player: context.controller.clone(),
+                    },
+                    Duration::UntilEndOfTurn,
+                );
+            }
         }
         ExtendedEffect::AnimateArtifact { target } => {
             for object_id in referenced_objects(state, target, context)? {

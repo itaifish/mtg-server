@@ -140,7 +140,7 @@ fn add_generic(cost: &mut ManaCost, amount: u32) {
 }
 
 /// CR 118.7c: a reduction of generic mana lowers only the generic part.
-fn reduce_generic(cost: &mut ManaCost, amount: u32) {
+pub(super) fn reduce_generic(cost: &mut ManaCost, amount: u32) {
     let mut remaining = amount;
     for symbol in &mut cost.symbols {
         if let ManaSymbol::Generic(generic) = symbol {
@@ -149,6 +149,24 @@ fn reduce_generic(cost: &mut ManaCost, amount: u32) {
             remaining -= reduced;
         }
     }
+}
+
+/// The generic mana in `cost`, with each {X} as `x`.
+pub(super) fn generic_mana(cost: &ManaCost, x: u32) -> u32 {
+    cost.symbols
+        .iter()
+        .map(|symbol| match symbol {
+            ManaSymbol::Generic(amount) => *amount,
+            ManaSymbol::X => x,
+            _ => 0,
+        })
+        .sum()
+}
+
+/// CR 601.2h: the mana in `payments`.
+pub(super) fn mana_spent(payments: &[SymbolPayment]) -> u32 {
+    let spent: usize = payments.iter().map(|payment| payment.paid_with.len()).sum();
+    u32::try_from(spent).unwrap_or(u32::MAX)
 }
 
 /// The mana that pays `cost` when every symbol is paid with mana.
@@ -264,7 +282,7 @@ impl Remaining {
 /// `purpose`, without a choice by the player. Each symbol that names a type of mana is paid
 /// first, then the generic symbols and X. A Phyrexian symbol with no mana of
 /// its color is paid with life, as an empty payment.
-pub(super) fn automatic_payment(
+pub(crate) fn automatic_payment(
     pool: &ManaPool,
     cost: &ManaCost,
     x: u32,

@@ -8,7 +8,7 @@ use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
 use crate::game::keyword::Keyword;
 use crate::game::zone::ZoneType;
 
-use super::{artifact, chosen, statics};
+use super::super::builders::{artifact, chosen, statics};
 
 pub(super) fn disruptor_flute() -> CardDefinition {
     // CR 614.1c: "As this artifact enters" is a replacement effect.

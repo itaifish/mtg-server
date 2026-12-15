@@ -182,6 +182,7 @@ pub(super) fn eldrazi_spawn() -> TokenDefinition {
         is_mana_ability: true,
         activate_only_as_sorcery: false,
         target_optional: false,
+        condition: None,
     };
     TokenDefinition {
         abilities: Abilities {

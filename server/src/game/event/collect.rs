@@ -1,4 +1,4 @@
-use crate::game::ability::TriggeredAbility;
+use crate::game::ability::{keyword_triggers, TriggeredAbility};
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::effect::extended::bind_event_subjects;
 use crate::game::effect::Effect;
@@ -39,6 +39,7 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
 
     let mut sources = battlefield_sources(state);
     sources.extend(left_battlefield_source(state, event));
+    sources.extend(keyword_source(state, event));
     sources.extend(hand_and_graveyard_sources(state));
     sources.extend(stack_sources(state));
 
@@ -94,6 +95,17 @@ fn battlefield_sources(state: &GameState) -> Vec<TriggerSource> {
         ));
     }
     sources
+}
+
+/// CR 702.21a: a permanent with ward that becomes a target triggers the
+/// ability its keyword stands for. Only the target can trigger it.
+fn keyword_source(state: &GameState, event: &GameEvent) -> Option<TriggerSource> {
+    let GameEvent::BecameTarget { object_id, .. } = event else {
+        return None;
+    };
+    let card = state.objects.get(object_id)?;
+    let abilities = keyword_triggers(&state.effective_card(*object_id)?.keywords);
+    (!abilities.is_empty()).then(|| (*object_id, card.controller().clone(), abilities))
 }
 
 fn left_battlefield_source(state: &GameState, event: &GameEvent) -> Option<TriggerSource> {

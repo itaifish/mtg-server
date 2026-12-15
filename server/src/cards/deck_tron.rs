@@ -1,4 +1,7 @@
-use super::builders::{cost, on_battlefield, subtypes, FIRST_TARGET, M1, M2, M8, X};
+use super::builders::{
+    any_target, artifact, card_type, charge, chosen, colored, cost, enters, enters_with, not,
+    on_battlefield, restricted, subtypes, FIRST_TARGET, M1, M2, M8, X,
+};
 use crate::game::ability::{
     Abilities, AbilityCost, ActivatedAbility, StaticAbility, TriggeredAbility,
 };
@@ -7,16 +10,13 @@ use crate::game::continuous::{
     AffectedSelector, Layer, Modification, StaticCondition, StaticContinuous,
 };
 use crate::game::counter::CounterType;
-use crate::game::effect::extended::{
-    ExtendedEffect, ExtendedFilter, ExtendedTargetKind, ExtendedValue,
-};
+use crate::game::effect::extended::{ExtendedEffect, ExtendedValue};
 use crate::game::effect::{
-    target_requirements, ControllerFilter, Effect, Filter, LibraryFilter, PlayerSpec, Selector,
-    TargetKind, TargetSpec, Value,
+    ControllerFilter, Effect, LibraryFilter, PlayerSpec, Selector, TargetKind, TargetSpec, Value,
 };
-use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
+use crate::game::event::{TriggerEvent, TriggerFilter};
 use crate::game::keyword::Keyword;
-use crate::game::mana::{ManaCost, ManaSymbol, ManaType};
+use crate::game::mana::{ManaSymbol, ManaType};
 use crate::game::zone::ZoneType;
 
 mod hate;
@@ -31,7 +31,6 @@ mod planeswalkers;
 use planeswalkers::{karn_the_great_creator, ugin_eye_of_the_storms};
 
 const ONE: Value = Value::Constant(1);
-const CHARGE: &str = "charge";
 const OIL: &str = "oil";
 const STATION_CHARGE: u32 = 5;
 const SYLEX_DAMAGE: u32 = 10;
@@ -54,85 +53,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_stone_brain(),
         tormods_crypt(),
     ]
-}
-
-fn card(card_type: CardType, name: &str, oracle_id: &str, mana_cost: ManaCost) -> CardDefinition {
-    CardDefinition {
-        name: name.into(),
-        oracle_id: oracle_id.into(),
-        mana_cost: Some(mana_cost),
-        card_types: vec![card_type],
-        ..Default::default()
-    }
-}
-
-fn artifact(name: &str, oracle_id: &str, mana_cost: ManaCost) -> CardDefinition {
-    card(CardType::Artifact, name, oracle_id, mana_cost)
-}
-
-fn statics(abilities: Vec<StaticAbility>) -> Abilities {
-    Abilities {
-        static_abilities: on_battlefield(abilities),
-        ..Default::default()
-    }
-}
-
-fn triggered(
-    trigger: TriggerEvent,
-    filters: Vec<TriggerFilter>,
-    effect: Effect,
-    description: &str,
-) -> TriggeredAbility {
-    TriggeredAbility {
-        trigger,
-        filters,
-        needs_targets: !target_requirements(&effect).is_empty(),
-        target_optional: false,
-        effect,
-        description: description.into(),
-    }
-}
-
-fn enters(effect: Effect, description: &str) -> TriggeredAbility {
-    triggered(
-        TriggerEvent::EntersZone {
-            zone: ZoneType::Battlefield,
-        },
-        vec![TriggerFilter::IsSelf],
-        effect,
-        description,
-    )
-}
-
-fn chosen(index: usize, kinds: Vec<TargetKind>) -> TargetSpec {
-    TargetSpec::Chosen {
-        index,
-        valid_kinds: kinds,
-    }
-}
-
-fn filter(extended: ExtendedFilter) -> Filter {
-    Filter::Extended(extended)
-}
-
-fn not(filter: Filter) -> Filter {
-    Filter::Extended(ExtendedFilter::Not(Box::new(filter)))
-}
-
-fn card_type(card_type: CardType) -> Filter {
-    filter(ExtendedFilter::CardType(card_type))
-}
-
-fn colored() -> Filter {
-    filter(ExtendedFilter::Colored)
-}
-
-fn restricted(kind: TargetKind, controller: ControllerFilter, filters: Vec<Filter>) -> TargetKind {
-    TargetKind::Extended(ExtendedTargetKind::Restricted {
-        kind: Box::new(kind),
-        controller,
-        filters,
-    })
 }
 
 fn colored_permanent() -> TargetKind {
@@ -159,31 +79,8 @@ fn noncreature_artifact() -> TargetKind {
     )
 }
 
-fn any_target() -> Vec<TargetKind> {
-    vec![
-        TargetKind::Player,
-        TargetKind::Creature,
-        TargetKind::Planeswalker,
-    ]
-}
-
-fn charge() -> CounterType {
-    CounterType::Named(CHARGE.into())
-}
-
 fn oil() -> CounterType {
     CounterType::Named(OIL.into())
-}
-
-fn enters_with(counter: CounterType, count: Value) -> StaticAbility {
-    StaticAbility::Replacement {
-        applies_to: TriggerEvent::EntersZone {
-            zone: ZoneType::Battlefield,
-        },
-        filters: vec![TriggerFilter::IsSelf],
-        modification: EventModification::EntersWithValue { counter, count },
-        is_self_replacement: true,
-    }
 }
 
 fn expedition_map() -> CardDefinition {

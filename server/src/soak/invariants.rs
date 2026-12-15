@@ -220,9 +220,14 @@ fn no_priority_in_untap(state: &GameState) -> Result<(), Failure> {
     Ok(())
 }
 
+/// CR 111.1, 707.10: tokens and copies of spells are not cards.
 fn cards_per_owner(state: &GameState) -> BTreeMap<PlayerId, usize> {
     let mut counts: BTreeMap<PlayerId, usize> = BTreeMap::new();
-    for card in state.objects.values().filter(|card| !card.is_token()) {
+    for card in state
+        .objects
+        .values()
+        .filter(|card| !card.is_token() && !card.is_copy)
+    {
         *counts.entry(card.owner.clone()).or_default() += 1;
     }
     counts

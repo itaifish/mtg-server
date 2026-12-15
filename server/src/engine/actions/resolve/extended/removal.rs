@@ -3,7 +3,6 @@ use crate::game::card::{CardType, ObjectId};
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{ExtendedEffect, ObjectAction, ObjectRef};
 use crate::game::effect::Effect;
-use crate::game::keyword::Keyword;
 use crate::game::state::{GameState, ResolutionCompletion, ResolutionContext};
 use crate::game::zone::ZoneType;
 
@@ -35,9 +34,7 @@ pub(super) fn resolve(
                 ObjectRef::EventObject => vec![],
             };
             for object_id in spells {
-                if state.stack.contains(&object_id) {
-                    state.send_to_graveyard(object_id);
-                }
+                state.counter_stack_entry(object_id);
             }
         }
         ExtendedEffect::ExileIfManaValueAtMost { target, limit } => {
@@ -57,6 +54,11 @@ pub(super) fn resolve(
                 destroy_chosen(state, &chosen);
             }
         }
+        ExtendedEffect::Regenerate { target } => {
+            for object_id in referenced_objects(state, target, context)? {
+                state.add_regeneration_shield(object_id);
+            }
+        }
         ExtendedEffect::OnObjects { objects, action } => {
             for object in objects {
                 if !state.is_at_epoch(object) {
@@ -67,6 +69,7 @@ pub(super) fn resolve(
                     ObjectAction::ReturnToHand => {
                         state.move_object(object.object_id, ZoneType::Hand);
                     }
+                    ObjectAction::Warp => state.exile_warped(object.object_id),
                 }
             }
         }
@@ -91,10 +94,10 @@ fn destroy_nonland_with_mana_value_of_counters(
         .filter(|id| {
             state.effective_card(*id).is_some_and(|card| {
                 !card.card_types.contains(&CardType::Land) && state.mana_value(*id) == amount
-            }) && !state.has_effective_keyword(*id, &Keyword::Indestructible)
+            })
         })
         .collect();
     for object_id in victims {
-        state.send_to_graveyard(object_id);
+        state.destroy(object_id);
     }
 }

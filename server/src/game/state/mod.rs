@@ -12,19 +12,24 @@ use super::map_as_pairs;
 use super::phases_and_steps::{BeginningStep, Phase};
 use super::stack::Stack;
 
+mod attachments;
 mod choice;
 mod combat;
 mod damage;
 mod damage_division;
+mod destroy;
 mod event_log;
 mod events;
 mod player;
 mod priority;
 mod resources;
+mod sagas;
+mod targeting;
 mod tracking;
 mod turn;
 mod zones;
 
+pub use attachments::EQUIPMENT_SUBTYPE;
 pub use choice::{
     AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, PendingDecision,
     ResolutionCompletion, ResolutionContext,
@@ -35,6 +40,9 @@ pub(crate) use damage_division::TRAMPLE_NEEDS_LETHAL_DAMAGE;
 pub use event_log::{EventLog, LogEntry};
 pub use player::Player;
 pub use priority::AutoPassMode;
+#[cfg(test)]
+pub use sagas::lore_counter;
+pub use sagas::{LORE_PER_STEP, SAGA_SUBTYPE};
 pub use tracking::TurnTrackers;
 pub use zones::PlayerZones;
 
@@ -213,6 +221,8 @@ mod tests_events;
 mod tests_player;
 #[cfg(test)]
 mod tests_resources;
+#[cfg(test)]
+mod tests_sagas;
 #[cfg(test)]
 mod tests_tracking;
 #[cfg(test)]

@@ -2,6 +2,7 @@ mod basics;
 mod boros_energy;
 mod builders;
 mod creatures;
+mod deck_affinity;
 mod deck_boros;
 mod deck_tron;
 pub(crate) mod lands;
@@ -13,6 +14,20 @@ pub(crate) mod tokens;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_affinity_artifacts;
+#[cfg(test)]
+mod tests_affinity_creatures;
+#[cfg(test)]
+mod tests_affinity_equipment;
+#[cfg(test)]
+mod tests_affinity_lands;
+#[cfg(test)]
+mod tests_affinity_oracle;
+#[cfg(test)]
+mod tests_affinity_spells;
+#[cfg(test)]
+mod tests_affinity_support;
 #[cfg(test)]
 mod tests_audit_flute;
 #[cfg(test)]
@@ -47,6 +62,8 @@ mod tests_deck_tron_game;
 mod tests_deck_tron_hate;
 #[cfg(test)]
 mod tests_deck_tron_rules;
+#[cfg(test)]
+mod tests_decklist_affinity;
 #[cfg(test)]
 pub(crate) mod tests_decklists;
 #[cfg(test)]

@@ -12,6 +12,8 @@ pub(super) mod basic_lands;
 mod decision;
 pub(super) mod deck;
 mod extended;
+
+pub(super) use extended::set_copy_targets;
 mod flow;
 mod imprint;
 mod look;
@@ -118,6 +120,21 @@ fn resolution_targets(
 
     let all_targets_illegal = !targets.is_empty() && targets.iter().all(Option::is_none);
     (!all_targets_illegal).then_some(targets)
+}
+
+/// CR 605.3b: resolves the effect of a mana ability, which does not use
+/// the stack.
+pub(super) fn resolve_without_stack(
+    state: &mut GameState,
+    effect: &Effect,
+    context: &ResolutionContext,
+) -> Result<(), ActionError> {
+    run_work(
+        state,
+        context,
+        &mut vec![effect.clone()],
+        &ResolutionCompletion::Nothing,
+    )
 }
 
 /// Resumes a resolution saved in a continuation. `remaining` is a stack, so

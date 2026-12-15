@@ -6,6 +6,7 @@ use crate::engine::actions::resolve::basic_lands::{ask_basic_land, destroy_chose
 use crate::engine::actions::resolve::deck::{
     continue_type_cull, finish_discard_then_draw, TypeCull,
 };
+use crate::engine::actions::resolve::set_copy_targets;
 use crate::engine::actions::ActionError;
 use crate::game::ability::chosen_name_counter;
 use crate::game::card::{ObjectId, PlayerId};
@@ -62,6 +63,11 @@ pub(super) fn apply(
         }
         (ExtendedAnswer::NameChoice { purpose, names }, DecisionAnswer::Modes(indices)) => {
             name_choice(state, purpose, &names, &indices, continuation, decision)
+        }
+        (ExtendedAnswer::CopyTargets { copy_id }, DecisionAnswer::Objects(targets)) => {
+            state.pending_decision = None;
+            set_copy_targets(state, copy_id, targets);
+            resume_continuation(state, continuation, decision)
         }
         (ExtendedAnswer::StoneBrainExile { player }, DecisionAnswer::Objects(targets)) => {
             let act = |state: &mut GameState, objects: Vec<ObjectId>| {

@@ -3,9 +3,9 @@ use std::env;
 use super::soak;
 use super::style::Style;
 
-/// Seeds per matchup in the test that runs on every build: 20 games in all.
+/// Seeds per matchup in the test that runs on every build: 45 games in all.
 const SAMPLE_SEEDS_PER_MATCHUP: u64 = 5;
-/// Seeds per matchup in the ignored soak: 1000 games in all.
+/// Seeds per matchup in the ignored soak: 2250 games in all.
 const FULL_SEEDS_PER_MATCHUP: u64 = 250;
 /// Overrides `FULL_SEEDS_PER_MATCHUP`.
 const SEEDS_ENV_VAR: &str = "MTG_SOAK_SEEDS";

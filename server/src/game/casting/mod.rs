@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::game::card::ObjectId;
+use crate::game::card::{CardType, ObjectId};
+use crate::game::effect::extended::ExtendedFilter;
 use crate::game::effect::extended::{bind_x, shift_target_indices};
-use crate::game::effect::{target_requirements, Effect, Value};
+use crate::game::effect::{target_requirements, ControllerFilter, Effect, Filter, Selector, Value};
 use crate::game::mana::{ManaCost, SymbolPayment};
 use crate::game::stack::SpellTarget;
 use crate::game::zone::ZoneType;
@@ -34,6 +35,28 @@ pub struct CastingRules {
     pub generic_reduction: Option<Value>,
     /// "Cast this spell only ...".
     pub timing: Option<CastTiming>,
+    /// CR 702.126a: the caster may tap untapped artifacts, each of which
+    /// pays for {1}.
+    pub improvise: bool,
+    /// CR 702.56a: an additional cost the caster may pay any number of
+    /// times. The spell is copied once for each payment.
+    pub replicate: Option<ManaCost>,
+}
+
+impl CastingRules {
+    /// CR 702.41a: "This spell costs {1} less to cast for each artifact you
+    /// control."
+    pub fn affinity_for_artifacts() -> Self {
+        Self {
+            generic_reduction: Some(Value::Count(Selector::Permanents {
+                controller: ControllerFilter::You,
+                filters: vec![Filter::Extended(ExtendedFilter::CardType(
+                    CardType::Artifact,
+                ))],
+            })),
+            ..Default::default()
+        }
+    }
 }
 
 /// CR 118.9: a cost paid in place of the mana cost.
@@ -55,6 +78,11 @@ impl AlternativeCost {
     /// CR 702.74a
     pub fn evoke(mana: ManaCost) -> Self {
         Self::from_hand(AlternativeCostKind::Evoke, mana)
+    }
+
+    /// CR 702.185a
+    pub fn warp(mana: ManaCost) -> Self {
+        Self::from_hand(AlternativeCostKind::Warp, mana)
     }
 
     /// CR 702.138a: cast from the graveyard for `mana` and by exiling
@@ -86,6 +114,8 @@ pub enum AlternativeCostKind {
     Escape,
     /// CR 702.74
     Evoke,
+    /// CR 702.185
+    Warp,
 }
 
 impl AlternativeCostKind {
@@ -94,6 +124,7 @@ impl AlternativeCostKind {
             Self::Dash => "Dash",
             Self::Escape => "Escape",
             Self::Evoke => "Evoke",
+            Self::Warp => "Warp",
         }
     }
 }
@@ -333,6 +364,12 @@ pub struct CastRequest {
     pub mode_targets: Vec<Vec<SpellTarget>>,
     /// A decision was asked, so the cost is paid from the mana pool.
     pub asked: bool,
+    /// CR 702.126a: the untapped artifacts tapped to pay for {1} each.
+    #[serde(default)]
+    pub improvise: Option<Vec<ObjectId>>,
+    /// CR 702.56a: how many times the replicate cost is paid.
+    #[serde(default)]
+    pub replicate: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -343,6 +380,8 @@ pub enum CastChoice {
     CostObjects,
     X,
     ModeTargets,
+    Improvise,
+    Replicate,
 }
 
 #[cfg(test)]

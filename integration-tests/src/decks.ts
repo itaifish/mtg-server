@@ -87,6 +87,47 @@ export const ELDRAZI_TRON: Deck = {
 	]),
 };
 
+/// Pinnacle Affinity (mtgtop8 deck 923679) as frozen in
+/// server/src/cards/tests_decklists.rs. The server cannot build Salvage
+/// Titan yet, so two more Islands stand in for its two copies, as in the
+/// soak.
+export const PINNACLE_AFFINITY: Deck = {
+	decklist: entries([
+		['Arcbound Ravager', 1],
+		['Emry, Lurker of the Loch', 2],
+		['Pinnacle Emissary', 4],
+		['Kappa Cannoneer', 4],
+		['Krang, Master Mind', 1],
+		["Mishra's Bauble", 4],
+		["Tormod's Crypt", 4],
+		['Engineered Explosives', 4],
+		['Claws of Gix', 4],
+		['Welding Jar', 1],
+		['Mox Opal', 4],
+		['Pithing Needle', 1],
+		['Shadowspear', 1],
+		['Skateboard', 1],
+		['Sink into Stupor', 1],
+		["Urza's Saga", 4],
+		['Weapons Manufacturing', 4],
+		['Steam Vents', 2],
+		['Spirebluff Canal', 4],
+		['Island', 5],
+		['Fiery Islet', 2],
+		['Shivan Reef', 2],
+	]),
+	sideboard: entries([
+		['Vexing Bauble', 1],
+		['Consign to Memory', 3],
+		['Galvanic Blast', 2],
+		['Shattering Spree', 1],
+		['Damping Sphere', 2],
+		['Whipflare', 2],
+		['Blood Moon', 1],
+		['Metallic Rebuke', 3],
+	]),
+};
+
 export function cardCount(list: DecklistEntry[]): number {
 	return list.reduce((sum, entry) => sum + (entry.count ?? 0), 0);
 }

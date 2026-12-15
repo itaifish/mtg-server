@@ -100,14 +100,6 @@ pub(super) fn damage_target(target: SpellTarget) -> DamageTarget {
     }
 }
 
-pub(super) fn permanent(state: &GameState, object_id: ObjectId) -> Option<&CardInstance> {
-    state
-        .battlefield
-        .contains(&object_id)
-        .then(|| state.objects.get(&object_id))
-        .flatten()
-}
-
 pub(super) fn permanent_mut(
     state: &mut GameState,
     object_id: ObjectId,

@@ -313,6 +313,36 @@ fn remove_counters_among(
     }
 }
 
+/// CR 602.2b: the mana payment sent with an activation must pay its
+/// mana cost from the pool, before any choice of the activation is asked.
+/// A cost paid as the choices end must not turn out unpayable then.
+pub(crate) fn check_mana_payment(
+    state: &GameState,
+    player_id: &str,
+    source_id: ObjectId,
+    costs: &[AbilityCost],
+    mana_payment: Option<&[SymbolPayment]>,
+) -> Result<(), ActionError> {
+    let mut pool = state
+        .get_player(player_id)
+        .ok_or_else(|| ActionError::PlayerNotFound(player_id.to_string()))?
+        .mana_pool
+        .clone();
+    let purpose = state.ability_purpose(source_id);
+    for cost in costs {
+        let AbilityCost::Mana(cost) = cost else {
+            continue;
+        };
+        let payment = mana_payment
+            .map(<[SymbolPayment]>::to_vec)
+            .or_else(|| only_payment(cost))
+            .ok_or_else(|| illegal(MANA_PAYMENT_REQUIRED))?;
+        pool.try_pay_for(cost, &payment, &purpose)
+            .map_err(|error| illegal(&error.to_string()))?;
+    }
+    Ok(())
+}
+
 fn pay_mana(
     state: &mut GameState,
     player_id: &str,

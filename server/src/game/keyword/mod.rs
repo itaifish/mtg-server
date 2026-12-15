@@ -36,4 +36,10 @@ pub enum Keyword {
     Landwalk(String),
     /// CR 702.21
     Ward(u32),
+
+    /// CR 509.1b: "can't be blocked". It is not a keyword of CR 702, and the
+    /// engine keeps it with the keywords so an effect can grant it.
+    Unblockable,
+    /// CR 509.1b: "can block only creatures with flying".
+    CanBlockOnlyFlyers,
 }

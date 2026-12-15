@@ -6,7 +6,7 @@ use super::ability::{Abilities, Activation};
 use super::card::{CardDefinition, CardType, ObjectId};
 use super::counter::CounterType;
 use super::keyword::Keyword;
-use super::mana::{Color, ManaType};
+use super::mana::{Color, ManaCost, ManaType};
 use super::map_as_pairs;
 use super::state::AttackTarget;
 use super::zone::ZoneType;
@@ -23,7 +23,7 @@ use extended::{
 };
 
 /// One node of the tree that says what a spell or ability does.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Effect {
     DealDamage {
         amount: Value,
@@ -348,6 +348,10 @@ pub struct LibraryFilter {
     pub mana_value_at_most: Option<u32>,
     pub mana_value_at_least: Option<u32>,
     pub name: Option<String>,
+    /// The card's mana cost must be one of these, such as "mana cost {0}
+    /// or {1}". A card with no mana cost matches none.
+    #[serde(default)]
+    pub mana_cost_in: Vec<ManaCost>,
 }
 
 impl LibraryFilter {
@@ -380,6 +384,12 @@ impl LibraryFilter {
             .name
             .as_ref()
             .is_none_or(|name| card.name.eq_ignore_ascii_case(name));
+        let has_listed_cost = self.mana_cost_in.is_empty()
+            || card.mana_cost.as_ref().is_some_and(|cost| {
+                self.mana_cost_in
+                    .iter()
+                    .any(|listed| listed.same_symbols(cost))
+            });
         has_required_type
             && !has_excluded_type
             && has_required_subtype
@@ -389,6 +399,7 @@ impl LibraryFilter {
             && within_max
             && within_min
             && has_name
+            && has_listed_cost
     }
 }
 
@@ -433,7 +444,7 @@ pub struct LookState {
     pub top_ordered: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TokenSource {
     Defined(Box<TokenDefinition>),
     /// A predefined token from the token table, by name.
@@ -443,7 +454,7 @@ pub enum TokenSource {
 }
 
 /// CR 111.3: the characteristics of a token.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenDefinition {
     pub name: String,
     pub card_types: Vec<CardType>,

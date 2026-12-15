@@ -1,10 +1,19 @@
 use crate::game::ability::Abilities;
 use crate::game::card::{CardInstance, CardType, ObjectId};
+use crate::game::effect::{ControllerFilter, Selector};
+use crate::game::event::effective_matches_filters;
 use crate::game::keyword::Keyword;
 use crate::game::state::GameState;
+use crate::game::zone::ZoneType;
 
 use super::statics::has_static_continuous;
 use super::{AffectedSelector, ContinuousEffect, EffectiveCard, Layer, Modification};
+
+/// CR 613.1: the number of the last layer.
+const LAST_LAYER: u8 = 7;
+/// CR 613.1g: layers 1 to 6 set every characteristic but power and
+/// toughness.
+const TYPE_LAYERS_END: u8 = 6;
 
 /// CR 205.3i: the land types. A land that gets a new basic land type keeps
 /// every subtype that is not on this list.
@@ -78,11 +87,17 @@ impl GameState {
 
         // CR 613.6: a static ability that another effect removed has no
         // effect. One pass with every static ability shows which sources
-        // keep theirs.
+        // keep theirs. Abilities are set by layer 6 (CR 613.1f), so the
+        // pass skips power and toughness. With no effect that removes
+        // abilities, every source keeps them and the pass is skipped.
         let mut with_statics = effects.clone();
         with_statics.extend(statics.iter().cloned());
+        if !with_statics.iter().any(removes_abilities) {
+            effects.extend(statics);
+            return effects;
+        }
         effects.extend(statics.into_iter().filter(|effect| {
-            self.characteristics(effect.source, &with_statics, false)
+            self.characteristics_through(effect.source, &with_statics, false, TYPE_LAYERS_END)
                 .is_some_and(|source| has_static_continuous(&source.abilities))
         }));
         effects
@@ -94,6 +109,17 @@ impl GameState {
         effects: &[ContinuousEffect],
         as_entering: bool,
     ) -> Option<EffectiveCard> {
+        self.characteristics_through(object_id, effects, as_entering, LAST_LAYER)
+    }
+
+    /// The characteristics after the layers up to `last_layer` (CR 613.1).
+    fn characteristics_through(
+        &self,
+        object_id: ObjectId,
+        effects: &[ContinuousEffect],
+        as_entering: bool,
+        last_layer: u8,
+    ) -> Option<EffectiveCard> {
         let card = self.objects.get(&object_id)?;
         let mut effective = EffectiveCard::from_printed(card);
         if let Some(colors) = self.split_spell_colors(object_id) {
@@ -101,7 +127,10 @@ impl GameState {
         }
 
         if as_entering || self.battlefield.contains(&object_id) {
-            for layer in Layer::ORDER {
+            for layer in Layer::ORDER
+                .into_iter()
+                .filter(|layer| layer.number() <= last_layer)
+            {
                 let mut in_layer: Vec<&ContinuousEffect> = effects
                     .iter()
                     .filter(|effect| effect.layer == layer)
@@ -109,7 +138,8 @@ impl GameState {
                 in_layer.sort_by_key(|effect| (effect.timestamp, effect.source));
                 for effect in in_layer {
                     if self.effect_affects(effect, card, &effective) {
-                        apply(self, card.id, effect, layer, &mut effective);
+                        let counted = self.counted_for(effect, effects);
+                        apply(self, card.id, effect, layer, counted, &mut effective);
                     }
                 }
             }
@@ -124,6 +154,60 @@ impl GameState {
                 .map(|toughness| toughness + modifier.toughness);
         }
         Some(effective)
+    }
+
+    /// CR 613.4c: how many permanents a "for each" power and toughness
+    /// effect counts. Their types come from layers 1 to 6, so two such
+    /// effects never wait on each other.
+    fn counted_for(&self, effect: &ContinuousEffect, effects: &[ContinuousEffect]) -> u32 {
+        let Modification::ModifyPTPerCount { count, .. } = &effect.modification else {
+            return 0;
+        };
+        let Some(source) = self.objects.get(&effect.source) else {
+            return 0;
+        };
+        let (controller, filters, creatures_only) = match count {
+            Selector::Creatures {
+                controller,
+                filters,
+            } => (controller, filters, true),
+            Selector::Permanents {
+                controller,
+                filters,
+            } => (controller, filters, false),
+            Selector::Players { .. } => return 0,
+        };
+        let matching = self
+            .battlefield
+            .iter()
+            .filter(|object_id| {
+                let Some(card) = self.objects.get(object_id) else {
+                    return false;
+                };
+                let controller_matches = match controller {
+                    ControllerFilter::You => card.controller() == source.controller(),
+                    ControllerFilter::Opponent => card.controller() != source.controller(),
+                    ControllerFilter::Any => true,
+                };
+                if !controller_matches {
+                    return false;
+                }
+                let Some(typed) =
+                    self.characteristics_through(**object_id, effects, false, TYPE_LAYERS_END)
+                else {
+                    return false;
+                };
+                (!creatures_only || typed.is_creature())
+                    && effective_matches_filters(
+                        self,
+                        **object_id,
+                        &typed,
+                        filters,
+                        Some(effect.source),
+                    )
+            })
+            .count();
+        u32::try_from(matching).unwrap_or(u32::MAX)
     }
 
     fn effect_affects(
@@ -146,6 +230,13 @@ impl GameState {
                 };
                 filter.matches(card, effective, effect.source, source.controller())
             }
+            AffectedSelector::AttachedTo => self
+                .objects
+                .get(&effect.source)
+                .and_then(|source| source.attached_to)
+                .is_some_and(|attached| {
+                    attached.object_id == card.id && attached.zone_timestamp == card.zone_timestamp
+                }),
         }
     }
 }
@@ -176,6 +267,7 @@ fn apply(
     object_id: ObjectId,
     effect: &ContinuousEffect,
     layer: Layer,
+    counted: u32,
     effective: &mut EffectiveCard,
 ) {
     match (layer, &effect.modification) {
@@ -218,6 +310,17 @@ fn apply(
         (Layer::Ability, Modification::AddKeyword(keyword)) => {
             *effective.keywords.entry(keyword.clone()).or_insert(0) += 1;
         }
+        (Layer::Ability, Modification::RemoveKeyword(keyword)) => {
+            effective.keywords.remove(keyword);
+        }
+        (Layer::Ability, Modification::AddActivatedAbility(ability)) => {
+            effective
+                .abilities
+                .activated
+                .entry(ZoneType::Battlefield)
+                .or_default()
+                .push((**ability).clone());
+        }
         (Layer::Ability, Modification::RemoveAbilities) => {
             effective.keywords.clear();
             effective.abilities = Abilities::default();
@@ -235,14 +338,39 @@ fn apply(
             effective.toughness = Some(mana_value);
         }
         (Layer::PowerToughnessC, Modification::ModifyPT { power, toughness }) => {
-            if let Some(current) = effective.power {
-                effective.power = Some(current + *power);
-            }
-            if let Some(current) = effective.toughness {
-                effective.toughness = Some(current + *toughness);
-            }
+            modify_pt(effective, *power, *toughness);
+        }
+        (
+            Layer::PowerToughnessC,
+            Modification::ModifyPTPerCount {
+                power, toughness, ..
+            },
+        ) => {
+            let times = i32::try_from(counted).unwrap_or(i32::MAX);
+            modify_pt(
+                effective,
+                power.saturating_mul(times),
+                toughness.saturating_mul(times),
+            );
         }
         _ => {}
+    }
+}
+
+/// CR 305.7, 613.1f: the modifications that take abilities away.
+fn removes_abilities(effect: &ContinuousEffect) -> bool {
+    matches!(
+        effect.modification,
+        Modification::RemoveAbilities | Modification::SetLandTypes(_)
+    )
+}
+
+fn modify_pt(effective: &mut EffectiveCard, power: i32, toughness: i32) {
+    if let Some(current) = effective.power {
+        effective.power = Some(current + power);
+    }
+    if let Some(current) = effective.toughness {
+        effective.toughness = Some(current + toughness);
     }
 }
 

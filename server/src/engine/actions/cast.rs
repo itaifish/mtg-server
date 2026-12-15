@@ -3,8 +3,9 @@ use std::ops::ControlFlow;
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{effect_as_cast, CastChoice, CastRequest, CastWay, Modes};
 use crate::game::continuous::CastRecord;
+use crate::game::effect::extended::ExtendedEffect;
 use crate::game::effect::{target_requirements, Effect};
-use crate::game::event::GameEvent;
+use crate::game::event::{GameEvent, PendingTrigger};
 use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry};
 use crate::game::state::{DecisionAnswer, GameState};
@@ -17,6 +18,7 @@ use super::{check_state_and_triggers, ActionError};
 mod ask;
 mod checks;
 mod cost;
+mod improvise;
 mod payment;
 mod targets;
 #[cfg(test)]
@@ -25,14 +27,18 @@ mod tests_x;
 mod tests_x_announced;
 
 pub(super) use checks::check_fuse_zone;
+pub(crate) use cost::{automatic_payment, NOT_ENOUGH_MANA};
 #[cfg(test)]
-pub(crate) use cost::{NOT_ENOUGH_MANA, UNEQUAL_X, X_NOT_PAID};
+pub(crate) use cost::{UNEQUAL_X, X_NOT_PAID};
 pub(crate) use payment::cost_to_cast;
 
-use ask::{ask_cost_objects, ask_modes, ask_optional_costs, ask_way, ask_x};
+use ask::{ask_cost_objects, ask_modes, ask_optional_costs, ask_replicate, ask_way, ask_x};
 use checks::{check_cost_objects, check_modes};
-use cost::{announced_x, colors_spent};
-use payment::{base_cost, pay_cost, plan_payment, ChosenCosts};
+use cost::{announced_x, colors_spent, mana_spent};
+use improvise::choose_improvise;
+use payment::{
+    add_replicate_costs, base_cost, pay_cost, plan_payment, ChosenCosts, CostObjects, Payment,
+};
 use targets::mode_targets;
 
 pub(crate) const WAY_NOT_AVAILABLE: &str = "the card can't be cast that way now";
@@ -40,6 +46,10 @@ pub(crate) const INVALID_MODES: &str = "the chosen modes are not a legal choice 
 pub(crate) const INVALID_OPTIONAL_COST: &str = "the card has no such optional cost";
 pub(crate) const INVALID_COST_OBJECTS: &str = "the cards chosen for the cost can't pay it";
 pub(crate) const TOO_MANY_TARGETS: &str = "a mode has more targets than it allows";
+pub(crate) const INVALID_IMPROVISE: &str =
+    "improvise taps untapped artifacts you control, at most one for each generic mana";
+const REPLICATE_TRIGGER: &str =
+    "Replicate: copy this spell for each time its replicate cost was paid.";
 const WRONG_CAST_ANSWER: &str = "the answer does not fit the choice of the spell being cast";
 pub(crate) const FUSE_ONLY_FROM_HAND: &str = "both halves can be cast together only from the hand";
 
@@ -124,6 +134,10 @@ pub(super) fn answer_cast_choice(
         (CastChoice::ModeTargets, DecisionAnswer::Objects(targets)) => {
             request.mode_targets.push(targets);
         }
+        (CastChoice::Improvise, DecisionAnswer::Objects(targets)) => {
+            request.improvise = Some(object_ids(&targets));
+        }
+        (CastChoice::Replicate, DecisionAnswer::Number(times)) => request.replicate = Some(times),
         _ => return Err(illegal(WRONG_CAST_ANSWER)),
     }
     advance_cast(state, player_id, request)
@@ -138,6 +152,8 @@ struct Choices {
     way: CastWay,
     modes: Vec<u32>,
     optional_costs: Vec<u32>,
+    /// CR 702.56a
+    replicate: u32,
 }
 
 /// CR 601.2: makes the choices of the cast in order (601.2b to 601.2d),
@@ -165,7 +181,7 @@ pub(crate) fn advance_cast(
     else {
         return Ok(CastProgress::AwaitsChoice);
     };
-    let base = base_cost(
+    let mut base = base_cost(
         state,
         player_id,
         &definition,
@@ -173,6 +189,7 @@ pub(crate) fn advance_cast(
         &costs,
         &choices.modes,
     )?;
+    add_replicate_costs(&mut base, &definition.casting, choices.replicate);
 
     // A cast that asked a decision pays from the mana pool, since the
     // payment sent with the action was made before the choice.
@@ -189,22 +206,30 @@ pub(crate) fn advance_cast(
         return Ok(CastProgress::AwaitsChoice);
     };
 
+    let ControlFlow::Continue(improvised) =
+        choose_improvise(state, player_id, &request, &definition, &base, x)?
+    else {
+        return Ok(CastProgress::AwaitsChoice);
+    };
+
     let purpose = state.spell_purpose(object_id);
-    let (total, payments) =
-        plan_payment(state, player_id, &definition, &base, x, explicit, &purpose)?;
+    let improvised_count = u32::try_from(improvised.len()).unwrap_or(u32::MAX);
+    let payment = Payment {
+        base: &base,
+        x,
+        explicit,
+        improvised: improvised_count,
+    };
+    let (total, payments) = plan_payment(state, player_id, &definition, payment, &purpose)?;
     let life = costs.life_to_pay(&total, &payments);
     if !state.can_pay_life(player_id, life) {
         return Err(illegal(NOT_ENOUGH_LIFE));
     }
-    let gains_haste = pay_cost(
-        state,
-        player_id,
-        &total,
-        &payments,
-        &purpose,
-        life,
-        cost_objects,
-    )?;
+    let objects = CostObjects {
+        exiled: cost_objects,
+        tapped: improvised,
+    };
+    let gains_haste = pay_cost(state, player_id, &total, &payments, &purpose, life, objects)?;
 
     // CR 601.2a
     let mut entry = StackEntry::spell(object_id, player_id, targets, x);
@@ -220,6 +245,8 @@ pub(crate) fn advance_cast(
         effect,
         gains_haste,
         permanent_epoch: None,
+        mana_spent: mana_spent(&payments),
+        replicate_count: choices.replicate,
     };
     let is_creature = definition.card_types.contains(&CardType::Creature);
     finish_cast(state, player_id, entry, record, is_creature);
@@ -276,10 +303,20 @@ fn make_choices(
         }
     };
 
+    let replicate = match (&rules.replicate, request.replicate) {
+        (None, _) => 0,
+        (Some(_), Some(times)) => times,
+        (Some(cost), None) => {
+            ask_replicate(state, player_id, request.clone(), cost);
+            return Ok(ControlFlow::Break(()));
+        }
+    };
+
     Ok(ControlFlow::Continue(Choices {
         way,
         modes,
         optional_costs,
+        replicate,
     }))
 }
 
@@ -371,6 +408,9 @@ fn finish_cast(
     is_creature: bool,
 ) {
     let object_id = entry.source_id();
+    let targets = entry.targets.clone();
+    let x = entry.x;
+    let replicate_count = record.replicate_count;
     state.push_to_stack(entry);
     state.record_cast(object_id, record);
     state.record_spell_cast(player_id, is_creature);
@@ -378,6 +418,25 @@ fn finish_cast(
         object_id,
         controller: player_id.to_string(),
     });
+    state.announce_targets(object_id);
+    // CR 702.56a: "When you cast this spell, if a replicate cost was paid
+    // for it, copy it for each time its replicate cost was paid."
+    if replicate_count > 0 {
+        state.pending_triggers.push(PendingTrigger {
+            source_id: object_id,
+            controller: player_id.to_string(),
+            effect: ExtendedEffect::CopySpell {
+                spell: object_id,
+                copies: replicate_count,
+                targets,
+                x,
+            }
+            .into(),
+            needs_targets: false,
+            target_optional: false,
+            description: REPLICATE_TRIGGER.into(),
+        });
+    }
     state.players_passed.clear();
 }
 

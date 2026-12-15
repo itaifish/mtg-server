@@ -34,7 +34,9 @@ fn every_table_row_resolves_to_its_mana_ability() {
             AbilityEffect::AddMana(produced) => {
                 assert_eq!(produced, vec![ManaProduction::new(mana_type, 1)]);
             }
-            AbilityEffect::AddManaConditional { .. } | AbilityEffect::Effect(_) => {
+            AbilityEffect::AddManaConditional { .. }
+            | AbilityEffect::AddManaWithEffect { .. }
+            | AbilityEffect::Effect(_) => {
                 panic!("{land_type} does not add mana")
             }
         }

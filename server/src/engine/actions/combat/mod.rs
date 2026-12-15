@@ -56,6 +56,9 @@ pub(crate) const BLOCKER_CANNOT_BLOCK_FLYING: &str =
     "a creature with flying can only be blocked by creatures with flying or reach";
 pub(crate) const BLOCKER_PROTECTED: &str =
     "this creature can't block a creature with protection from its color";
+pub(crate) const ATTACKER_UNBLOCKABLE: &str = "that creature can't be blocked";
+pub(crate) const BLOCKER_ONLY_BLOCKS_FLYERS: &str =
+    "this creature can block only creatures with flying";
 pub(crate) const MENACE_NEEDS_TWO_BLOCKERS: &str =
     "a creature with menace can't be blocked by only one creature";
 
@@ -381,6 +384,13 @@ fn validate_blocker(
     }
     if attacker_has_protection_from_any_color_of(state, blocker.blocking, &effective.colors) {
         return Err(illegal(BLOCKER_PROTECTED));
+    }
+    // CR 509.1b
+    if attacker_has_keyword(state, blocker.blocking, &Keyword::Unblockable) {
+        return Err(illegal(ATTACKER_UNBLOCKABLE));
+    }
+    if effective.has_keyword(&Keyword::CanBlockOnlyFlyers) && !attacker_has_flying {
+        return Err(illegal(BLOCKER_ONLY_BLOCKS_FLYERS));
     }
     Ok(())
 }

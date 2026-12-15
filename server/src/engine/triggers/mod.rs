@@ -72,9 +72,8 @@ fn controlled_trigger_index(state: &GameState, player_id: &PlayerId) -> Option<u
 /// CR 117.4: a new object on the stack starts a new round of passes.
 pub(crate) fn put_trigger_on_stack(state: &mut GameState, index: usize, targets: Vec<SpellTarget>) {
     let trigger = state.pending_triggers.remove(index);
-    state
-        .stack
-        .push(StackEntry::triggered_ability(trigger, targets));
+    let entry_id = state.push_to_stack(StackEntry::triggered_ability(trigger, targets));
+    state.announce_targets(entry_id);
     state.players_passed.clear();
 }
 

@@ -210,11 +210,13 @@ fn player_info(player: &Player, state: &GameState) -> api::PlayerInfo {
 fn stack_entry_info(state: &GameState, entry: &StackEntry) -> api::StackEntryInfo {
     let (source_id, object_id, ability_text) = match &entry.kind {
         StackEntryKind::Spell { object_id } => (object_id, Some(*object_id as i64), None),
+        // CR 113.7, 115.1: an ability on the stack is an object that a spell
+        // such as Consign to Memory can target by this id.
         StackEntryKind::Ability {
             source_id,
             description,
             ..
-        } => (source_id, None, Some(description.clone())),
+        } => (source_id, Some(entry.id as i64), Some(description.clone())),
     };
     let source = state.objects.get(source_id);
     let source_name = source.map(|card| card.definition.name.as_str());

@@ -185,11 +185,13 @@ pub(crate) fn push_ability(
             source_id,
             effect: Box::new(effect),
             description: TRIGGER_DESCRIPTION.into(),
+            triggered: true,
         },
         controller: controller.into(),
         targets,
         mode_choices: vec![],
         x: 0,
+        id: 0,
     });
 }
 

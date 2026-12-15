@@ -1,4 +1,4 @@
-use crate::game::card::CardDefinition;
+use crate::game::card::{CardDefinition, ObjectId};
 use crate::game::casting::{CastChoice, CastRequest, CastWay, CastingRules, Modes};
 use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::mana::{ManaCost, ManaSymbol};
@@ -17,6 +17,10 @@ const MODE_PROMPT: &str = "Choose the modes of the spell";
 const OPTIONAL_COST_PROMPT: &str = "Choose the optional costs to pay";
 const COST_OBJECTS_PROMPT: &str = "Choose the cards to exile for the cost";
 const X_PROMPT: &str = "Choose the value of X";
+const IMPROVISE_PROMPT: &str = "Choose artifacts to tap for improvise";
+const REPLICATE_PROMPT: &str = "Choose how many times to pay the replicate cost";
+/// A bound on the replicate count of a cost with no mana value.
+const MAX_FREE_REPLICATES: u32 = 0;
 
 pub(super) fn ask_way(
     state: &mut GameState,
@@ -146,6 +150,51 @@ pub(super) fn ask_x(state: &mut GameState, player_id: &str, request: CastRequest
         kind,
         X_PROMPT.into(),
     )
+}
+
+/// CR 702.126a: the caster may tap up to `most` of `candidates`.
+pub(super) fn ask_improvise(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    candidates: &[ObjectId],
+    most: u32,
+) {
+    let kind = DecisionKind::ChooseObjects {
+        min: 0,
+        max: most,
+        legal: candidates
+            .iter()
+            .copied()
+            .map(SpellTarget::Object)
+            .collect(),
+        reveal_hidden: false,
+        allow_repeats: false,
+    };
+    let choice = CastChoice::Improvise;
+    let prompt = IMPROVISE_PROMPT.into();
+    ask(state, player_id, request, choice, kind, prompt)
+}
+
+/// CR 702.56a: the caster announces how many times to pay `cost`. The mana
+/// in the pool bounds it.
+pub(super) fn ask_replicate(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    cost: &ManaCost,
+) {
+    let purpose = state.spell_purpose(request.object_id);
+    let pool = state
+        .get_player(player_id)
+        .map_or(0, |player| pool_total(&player.mana_pool, &purpose));
+    let max = pool
+        .checked_div(cost.mana_value())
+        .unwrap_or(MAX_FREE_REPLICATES);
+    let kind = DecisionKind::ChooseNumber { min: 0, max };
+    let choice = CastChoice::Replicate;
+    let prompt = REPLICATE_PROMPT.into();
+    ask(state, player_id, request, choice, kind, prompt)
 }
 
 pub(super) fn ask(

@@ -24,7 +24,9 @@ use crate::store::action::{GameAction, LoggedAction};
 
 use super::combat::{attack, block};
 use super::coverage::{Coverage, Line};
-use super::decisions::{is_wish, minimal_answer, random_answer, submit, wish_answer};
+use super::decisions::{
+    is_wish, minimal_answer, random_answer, repeated_first_answer, submit, wish_answer,
+};
 use super::failure::{Failure, FailureKind};
 use super::mana::{is_payment_refusal, mana_sources, payment_from_pool, tapping_order, ManaSource};
 use super::pregame;
@@ -349,6 +351,7 @@ impl Bot {
         answers
             .extend((0..RANDOM_ANSWER_ATTEMPTS).map(|_| random_answer(&mut self.rng, &decision)));
         answers.push(minimal_answer(&decision));
+        answers.extend(repeated_first_answer(&decision));
         let mut refusals: Vec<String> = vec![];
         for answer in answers {
             let mut trial = state.clone();

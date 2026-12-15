@@ -12,10 +12,12 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::ability_cost::{can_pay_costs, cost_choices, pay_costs, NOT_ENOUGH_OBJECTS};
+use super::ability_cost::{
+    can_pay_costs, check_mana_payment, cost_choices, pay_costs, NOT_ENOUGH_OBJECTS,
+};
 use super::legality::{
-    check_priority, check_sorcery_speed, check_targets_from, illegal, validate_player,
-    NOT_YOUR_PERMANENT,
+    check_activation_condition, check_priority, check_sorcery_speed, check_targets_from, illegal,
+    validate_player, NOT_YOUR_PERMANENT,
 };
 use super::selector::condition_holds;
 use super::{check_state_and_triggers, ActionError};
@@ -50,6 +52,13 @@ pub fn activate_ability(
     check_activation(state, player_id, source_id, &ability)?;
     check_ability_targets(state, player_id, source_id, &ability, &activation.targets)?;
     can_pay_costs(state, player_id, source_id, &ability.costs)?;
+    check_mana_payment(
+        state,
+        player_id,
+        source_id,
+        &ability.costs,
+        activation.mana_payment.as_deref(),
+    )?;
     continue_activation(state, activation)
 }
 
@@ -170,9 +179,9 @@ fn finish_activation(
 
     let effect = match &ability.effect {
         AbilityEffect::Effect(effect) => (**effect).clone(),
-        AbilityEffect::AddMana(_) | AbilityEffect::AddManaConditional { .. } => {
-            return Err(illegal(MANA_ABILITY_ACTION))
-        }
+        AbilityEffect::AddMana(_)
+        | AbilityEffect::AddManaConditional { .. }
+        | AbilityEffect::AddManaWithEffect { .. } => return Err(illegal(MANA_ABILITY_ACTION)),
     };
 
     pay_costs(
@@ -194,17 +203,20 @@ fn finish_activation(
     }
 
     let source_id = activation.source_id;
-    state.stack.push(StackEntry {
+    let entry_id = state.push_to_stack(StackEntry {
         kind: StackEntryKind::Ability {
             source_id,
             effect: Box::new(effect),
             description: ability_description(&ability),
+            triggered: false,
         },
         controller: player_id.to_string(),
         targets: activation.targets,
         mode_choices: vec![],
         x: 0,
+        id: 0,
     });
+    state.announce_targets(entry_id);
     // CR 117.3c: the activator receives priority and a new round starts.
     state.players_passed.clear();
     state.record_action();
@@ -262,6 +274,7 @@ pub(crate) fn check_activation(
     if let Some(reason) = state.activated_ability_prohibited(player_id, source_id, false) {
         return Err(illegal(reason));
     }
+    check_activation_condition(state, player_id, source_id, ability)?;
     // CR 606.3
     if ability.is_sorcery_speed() {
         check_sorcery_speed(state, player_id)?;
@@ -290,21 +303,36 @@ pub(crate) fn check_ability_targets(
 
 pub(crate) fn ability_description(ability: &ActivatedAbility) -> String {
     let effect = match &ability.effect {
-        AbilityEffect::AddMana(_) | AbilityEffect::AddManaConditional { .. } => ADD_MANA,
+        AbilityEffect::AddMana(_)
+        | AbilityEffect::AddManaConditional { .. }
+        | AbilityEffect::AddManaWithEffect { .. } => ADD_MANA,
         AbilityEffect::Effect(effect) => effect.name(),
     };
     format!("{}: {effect}", costs_text(&ability.costs))
 }
 
-/// The mana a mana ability adds when it resolves now.
+/// The mana a mana ability adds when it resolves now, after the
+/// replacement effects that change it (CR 106.12b).
 pub(crate) fn mana_produced(
     state: &GameState,
     player_id: &str,
     source_id: ObjectId,
     effect: &AbilityEffect,
 ) -> Vec<ManaProduction> {
+    let produced = printed_mana(state, player_id, source_id, effect);
+    state.replaced_mana(source_id, produced)
+}
+
+fn printed_mana(
+    state: &GameState,
+    player_id: &str,
+    source_id: ObjectId,
+    effect: &AbilityEffect,
+) -> Vec<ManaProduction> {
     match effect {
-        AbilityEffect::AddMana(produced) => produced.clone(),
+        AbilityEffect::AddMana(produced) | AbilityEffect::AddManaWithEffect { produced, .. } => {
+            produced.clone()
+        }
         AbilityEffect::AddManaConditional {
             base,
             bonus,
@@ -343,7 +371,9 @@ fn source_has_imprint(state: &GameState, source_id: ObjectId) -> bool {
 pub(crate) fn target_kinds(effect: &AbilityEffect) -> Vec<Vec<TargetKind>> {
     match effect {
         AbilityEffect::Effect(effect) => target_requirements(effect),
-        AbilityEffect::AddMana(_) | AbilityEffect::AddManaConditional { .. } => vec![],
+        AbilityEffect::AddMana(_)
+        | AbilityEffect::AddManaConditional { .. }
+        | AbilityEffect::AddManaWithEffect { .. } => vec![],
     }
 }
 

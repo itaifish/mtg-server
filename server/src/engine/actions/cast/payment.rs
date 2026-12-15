@@ -7,7 +7,8 @@ use crate::game::zone::ZoneType;
 use super::super::legality::{illegal, NO_MANA_COST};
 use super::super::ActionError;
 use super::cost::{
-    automatic_payment, life_paid_symbols, total_cost, without_life_paid_symbols, PHYREXIAN_LIFE,
+    automatic_payment, life_paid_symbols, reduce_generic, total_cost, without_life_paid_symbols,
+    PHYREXIAN_LIFE,
 };
 
 /// The costs that the chosen way and optional costs commit the caster to.
@@ -98,6 +99,35 @@ pub(super) fn base_cost(
     Ok(base)
 }
 
+/// What the caster pays the cost of a spell with.
+pub(super) struct Payment<'a> {
+    /// The mana cost or alternative cost plus the additional costs.
+    pub(super) base: &'a ManaCost,
+    pub(super) x: u32,
+    /// The payment sent with the action, if the cast asked no decision.
+    pub(super) explicit: Option<Vec<SymbolPayment>>,
+    /// CR 702.126a: how many artifacts are tapped for improvise.
+    pub(super) improvised: u32,
+}
+
+/// The objects that pay the parts of a cost that are not mana or life.
+pub(super) struct CostObjects {
+    /// CR 702.138a: the cards exiled from the graveyard.
+    pub(super) exiled: Vec<ObjectId>,
+    /// CR 702.126a: the artifacts tapped for improvise.
+    pub(super) tapped: Vec<ObjectId>,
+}
+
+/// CR 702.56a: the replicate cost is added once for each time it is paid.
+pub(super) fn add_replicate_costs(base: &mut ManaCost, rules: &CastingRules, times: u32) {
+    let Some(replicate) = &rules.replicate else {
+        return;
+    };
+    for _ in 0..times {
+        base.symbols.extend(replicate.symbols.iter().copied());
+    }
+}
+
 /// CR 601.2f, 601.2g: the total cost and the payment of each symbol.
 /// Without an explicit payment, the engine pays from the pool and pays
 /// Phyrexian symbols with life when the pool has no mana for them.
@@ -105,28 +135,37 @@ pub(super) fn plan_payment(
     state: &GameState,
     player_id: &str,
     definition: &CardDefinition,
-    base: &ManaCost,
-    x: u32,
-    explicit: Option<Vec<SymbolPayment>>,
+    payment: Payment,
     purpose: &SpendPurpose,
 ) -> Result<(ManaCost, Vec<SymbolPayment>), ActionError> {
+    let Payment {
+        base,
+        x,
+        explicit,
+        improvised,
+    } = payment;
     let pool = state
         .get_player(player_id)
         .ok_or_else(|| ActionError::PlayerNotFound(player_id.to_string()))?
         .mana_pool
         .clone();
+    // CR 702.126a: each tapped artifact pays for {1} of the total cost.
+    let total_after_improvise = |life_symbols| {
+        let mut total = total_cost(state, player_id, definition, base, x, life_symbols);
+        reduce_generic(&mut total, improvised);
+        total
+    };
     if let Some(payments) = explicit {
         let life_symbols = life_paid_symbols(base, &payments);
-        let total = total_cost(state, player_id, definition, base, x, life_symbols);
-        return Ok((total, payments));
+        return Ok((total_after_improvise(life_symbols), payments));
     }
-    let total = total_cost(state, player_id, definition, base, x, 0);
+    let total = total_after_improvise(0);
     let payments = automatic_payment(&pool, &total, x, purpose)?;
     let life_symbols = life_paid_symbols(&total, &payments);
     if life_symbols == 0 {
         return Ok((total, payments));
     }
-    let total = total_cost(state, player_id, definition, base, x, life_symbols);
+    let total = total_after_improvise(life_symbols);
     let payments = automatic_payment(&pool, &total, x, purpose)?;
     Ok((total, payments))
 }
@@ -140,7 +179,7 @@ pub(super) fn pay_cost(
     payments: &[SymbolPayment],
     purpose: &SpendPurpose,
     life: u32,
-    cost_objects: Vec<ObjectId>,
+    objects: CostObjects,
 ) -> Result<bool, ActionError> {
     let (mana_cost, mana_payments) = without_life_paid_symbols(total, payments);
     let spent_restrictions = state
@@ -150,8 +189,13 @@ pub(super) fn pay_cost(
         .try_pay_for(&mana_cost, &mana_payments, purpose)
         .map_err(|error| ActionError::Illegal(error.to_string()))?;
     state.pay_life(player_id, life);
-    for card in cost_objects {
+    for card in objects.exiled {
         state.move_object(card, ZoneType::Exile);
+    }
+    for artifact in objects.tapped {
+        if let Some(card) = state.objects.get_mut(&artifact) {
+            card.tapped = true;
+        }
     }
     Ok(spent_restrictions
         .iter()

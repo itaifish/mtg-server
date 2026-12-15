@@ -1,6 +1,6 @@
 use crate::game::card::{CardType, ObjectId};
-use crate::game::effect::extended::ExtendedTargetKind;
-use crate::game::effect::{ControllerFilter, TargetKind};
+use crate::game::effect::extended::{ExtendedFilter, ExtendedTargetKind};
+use crate::game::effect::{ControllerFilter, Filter, TargetKind};
 use crate::game::event::object_matches_filters;
 use crate::game::keyword::Keyword;
 use crate::game::stack::{SpellTarget, StackEntryKind};
@@ -9,6 +9,9 @@ use crate::game::zone::ZoneType;
 
 use super::super::ActionError;
 use super::{illegal, ILLEGAL_TARGET};
+
+/// The filter that makes a restricted target kind a triggered ability.
+const TRIGGERED_ABILITY: Filter = Filter::Extended(ExtendedFilter::TriggeredAbility);
 
 /// The card type that a permanent needs to be a target of each kind.
 const PERMANENT_TARGET_TYPES: [(TargetKind, CardType); 5] = [
@@ -88,6 +91,16 @@ fn target_is_kind(
         }
         (
             TargetKind::Extended(ExtendedTargetKind::Restricted {
+                controller: controlled_by,
+                filters,
+                ..
+            }),
+            target,
+        ) if filters.contains(&TRIGGERED_ABILITY) => {
+            is_triggered_ability(state, controlled_by, controller, target)
+        }
+        (
+            TargetKind::Extended(ExtendedTargetKind::Restricted {
                 kind,
                 controller: controlled_by,
                 filters,
@@ -114,6 +127,28 @@ fn target_is_kind(
             object_is_kind(state, controller, source_id, *object_id, kind)
         }
     }
+}
+
+/// CR 113.7, 115.1: the target is a triggered ability on the stack whose
+/// controller matches.
+fn is_triggered_ability(
+    state: &GameState,
+    controlled_by: &ControllerFilter,
+    you: &str,
+    target: &SpellTarget,
+) -> bool {
+    let SpellTarget::Object(entry_id) = target else {
+        return false;
+    };
+    state.stack.entry(*entry_id).is_some_and(|entry| {
+        matches!(
+            entry.kind,
+            StackEntryKind::Ability {
+                triggered: true,
+                ..
+            }
+        ) && controller_matches(controlled_by, Some(&entry.controller), you)
+    })
 }
 
 fn controller_matches(filter: &ControllerFilter, player: Option<&str>, you: &str) -> bool {
@@ -228,14 +263,18 @@ pub(crate) fn legal_targets_from(
         .cloned()
         .map(SpellTarget::Player);
     let permanents = state.battlefield.iter().copied().map(SpellTarget::Object);
-    let spells = state
-        .stack
-        .entries()
-        .iter()
-        .filter_map(|entry| match entry.kind {
-            StackEntryKind::Spell { object_id } => Some(SpellTarget::Object(object_id)),
-            StackEntryKind::Ability { .. } => None,
-        });
+    let spells_and_triggered_abilities =
+        state
+            .stack
+            .entries()
+            .iter()
+            .filter_map(|entry| match entry.kind {
+                StackEntryKind::Spell { object_id } => Some(SpellTarget::Object(object_id)),
+                StackEntryKind::Ability {
+                    triggered: true, ..
+                } => Some(SpellTarget::Object(entry.id)),
+                StackEntryKind::Ability { .. } => None,
+            });
     let graveyard_cards = state
         .player_zones
         .values()
@@ -243,7 +282,7 @@ pub(crate) fn legal_targets_from(
         .map(SpellTarget::Object);
     players
         .chain(permanents)
-        .chain(spells)
+        .chain(spells_and_triggered_abilities)
         .chain(graveyard_cards)
         .filter(|target| is_legal_target_from(state, controller, source_id, kinds, target))
         .collect()

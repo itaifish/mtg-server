@@ -151,6 +151,19 @@ impl ManaCost {
             .collect()
     }
 
+    /// Whether the two costs are the same. A {0} symbol adds no mana, so it
+    /// is the same as no symbol.
+    pub fn same_symbols(&self, other: &ManaCost) -> bool {
+        let printed = |cost: &ManaCost| -> Vec<ManaSymbol> {
+            cost.symbols
+                .iter()
+                .copied()
+                .filter(|symbol| *symbol != ManaSymbol::Generic(0))
+                .collect()
+        };
+        printed(self) == printed(other)
+    }
+
     /// One CR 107.4 string per symbol, the form the API sends.
     pub fn symbol_strings(&self) -> Vec<String> {
         self.symbols.iter().map(ManaSymbol::to_string).collect()

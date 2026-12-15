@@ -21,6 +21,7 @@ pub use filter::trigger_matches;
 
 #[cfg(test)]
 pub use matching::card_matches_filters;
+pub(crate) use matching::effective_matches_filters;
 pub use matching::object_matches_filters;
 pub use matching::object_matches_filters_from;
 #[cfg(test)]
@@ -73,6 +74,19 @@ pub enum GameEvent {
         player_id: PlayerId,
         attackers: Vec<(ObjectId, AttackTarget)>,
     },
+    /// CR 714.2b: lore counters were put on a Saga.
+    LoreCountersAdded {
+        object_id: ObjectId,
+        before: u32,
+        after: u32,
+    },
+    /// CR 115.1, 702.21a: a permanent became the target of the spell or
+    /// ability `entry_id` on the stack.
+    BecameTarget {
+        object_id: ObjectId,
+        entry_id: ObjectId,
+        controller: PlayerId,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,6 +119,11 @@ pub enum TriggerEvent {
     },
     /// CR 508.1m: "whenever you attack".
     Attacks,
+    /// CR 714.2b: the chapter ability with this number triggers when the
+    /// lore counters on the Saga go from fewer than it to at least it.
+    Chapter(u32),
+    /// CR 702.21a: the source became the target of a spell or ability.
+    BecomesTarget,
 }
 
 /// Narrows which events match a trigger.
@@ -137,6 +156,12 @@ pub enum TriggerFilter {
     /// The spell that was cast has a mana value equal to the number of
     /// these counters on the source.
     SpellManaValueEqualsSourceCounters(CounterType),
+    /// At least one of the filters matches.
+    AnyOf(Vec<TriggerFilter>),
+    /// Every filter matches.
+    AllOf(Vec<TriggerFilter>),
+    /// CR 601.2h: no mana was spent to cast the spell.
+    NoManaSpent,
 }
 
 /// A player, relative to the controller of the ability's source.
@@ -160,7 +185,7 @@ pub struct PendingTrigger {
 }
 
 /// CR 614.1a: how a replacement effect changes an event.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EventModification {
     Prevent,
     /// CR 614.1d

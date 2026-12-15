@@ -74,6 +74,44 @@ pub(crate) const TRON_SIDEBOARD: [(&str, u32); 12] = [
     ("Trinisphere", 1),
 ];
 
+/// Pinnacle Affinity, mtgtop8 deck 923679.
+pub(crate) const AFFINITY_MAIN: [(&str, u32); 23] = [
+    ("Arcbound Ravager", 1),
+    ("Emry, Lurker of the Loch", 2),
+    ("Pinnacle Emissary", 4),
+    ("Kappa Cannoneer", 4),
+    ("Salvage Titan", 2),
+    ("Krang, Master Mind", 1),
+    ("Mishra's Bauble", 4),
+    ("Tormod's Crypt", 4),
+    ("Engineered Explosives", 4),
+    ("Claws of Gix", 4),
+    ("Welding Jar", 1),
+    ("Mox Opal", 4),
+    ("Pithing Needle", 1),
+    ("Shadowspear", 1),
+    ("Skateboard", 1),
+    ("Sink into Stupor", 1),
+    ("Urza's Saga", 4),
+    ("Weapons Manufacturing", 4),
+    ("Steam Vents", 2),
+    ("Spirebluff Canal", 4),
+    ("Island", 3),
+    ("Fiery Islet", 2),
+    ("Shivan Reef", 2),
+];
+
+pub(crate) const AFFINITY_SIDEBOARD: [(&str, u32); 8] = [
+    ("Vexing Bauble", 1),
+    ("Consign to Memory", 3),
+    ("Galvanic Blast", 2),
+    ("Shattering Spree", 1),
+    ("Damping Sphere", 2),
+    ("Whipflare", 2),
+    ("Blood Moon", 1),
+    ("Metallic Rebuke", 3),
+];
+
 pub(crate) fn entries(deck: &[(&str, u32)]) -> Vec<DeckEntry> {
     deck.iter()
         .map(|(name, count)| DeckEntry {

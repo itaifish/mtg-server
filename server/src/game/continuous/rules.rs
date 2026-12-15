@@ -14,6 +14,7 @@ use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 mod casting;
+mod mana;
 
 pub const CANT_CAST_SPELLS: &str = "an effect says you can't cast spells now";
 pub const SPELL_LIMIT_REACHED: &str = "you can't cast another spell this turn";
@@ -74,6 +75,14 @@ pub enum RuleAbility {
     /// CR 508.1c: creatures with power greater than the number of cards
     /// in this permanent's controller's hand can't attack.
     CantAttackIfPowerGreaterThanControllersHand,
+    /// CR 106.12b, 614.1a: "If a land is tapped for two or more mana, it
+    /// produces {C} instead of any other type and amount."
+    LandManaBecomesOneColorless,
+    /// CR 601.2f: "Each spell a player casts costs {1} more to cast for each
+    /// other spell that player has cast this turn."
+    SpellsCostMorePerSpellThisTurn {
+        amount: u32,
+    },
 }
 
 impl From<RuleAbility> for StaticAbility {
@@ -157,6 +166,22 @@ pub enum RuleEffectKind {
     Exerted {
         object: ObjectEpoch,
         controller: PlayerId,
+    },
+    /// CR 701.19a: the next time the permanent would be destroyed this
+    /// turn, it is regenerated instead.
+    RegenerationShield(ObjectEpoch),
+    /// The player may cast the card from their graveyard while it stays
+    /// there.
+    MayCastFromGraveyard {
+        object: ObjectEpoch,
+        player: PlayerId,
+    },
+    /// CR 702.185a: the owner may cast the warped card from exile after
+    /// the turn it was exiled.
+    MayCastWarped {
+        object: ObjectEpoch,
+        player: PlayerId,
+        exiled_turn: u32,
     },
 }
 
@@ -265,6 +290,84 @@ impl GameState {
         self.rule_abilities()
             .iter()
             .any(|(_, rule)| matches!(rule, RuleAbility::CreaturesEnteringDontTrigger))
+    }
+
+    /// CR 400.7: whether the object is still in the zone it was in at that
+    /// stay.
+    pub(crate) fn is_same_stay(&self, object: &ObjectEpoch) -> bool {
+        self.objects
+            .get(&object.object_id)
+            .is_some_and(|card| card.zone_timestamp == object.zone_timestamp)
+    }
+
+    /// CR 702.185a: exiles a warped permanent and lets its owner cast it
+    /// after this turn.
+    pub(crate) fn exile_warped(&mut self, object_id: ObjectId) {
+        self.move_object(object_id, ZoneType::Exile);
+        if !self.exile.contains(&object_id) {
+            return;
+        }
+        let (Some(object), Some(owner)) = (
+            self.object_epoch(object_id),
+            self.objects.get(&object_id).map(|card| card.owner.clone()),
+        ) else {
+            return;
+        };
+        self.add_rule_effect(
+            RuleEffectKind::MayCastWarped {
+                object,
+                player: owner,
+                exiled_turn: self.turn_number,
+            },
+            Duration::Indefinite,
+        );
+    }
+
+    /// CR 701.19a: sets up the regeneration of the permanent this turn.
+    pub fn add_regeneration_shield(&mut self, object_id: ObjectId) {
+        if !self.battlefield.contains(&object_id) {
+            return;
+        }
+        if let Some(object) = self.object_epoch(object_id) {
+            self.add_rule_effect(
+                RuleEffectKind::RegenerationShield(object),
+                Duration::UntilEndOfTurn,
+            );
+        }
+    }
+
+    /// CR 701.19a: uses up one regeneration shield of the permanent.
+    /// Returns false when it has none.
+    pub(crate) fn use_regeneration_shield(&mut self, object_id: ObjectId) -> bool {
+        let position = self
+            .continuous_effects
+            .rule_effects
+            .iter()
+            .position(|effect| {
+                matches!(
+                    &effect.kind,
+                    RuleEffectKind::RegenerationShield(object)
+                        if object.object_id == object_id && self.is_at_epoch(object)
+                )
+            });
+        let Some(position) = position else {
+            return false;
+        };
+        self.continuous_effects.rule_effects.remove(position);
+        true
+    }
+
+    /// The player may cast the card from their graveyard now.
+    pub fn may_cast_from_graveyard(&self, player_id: &str, object_id: ObjectId) -> bool {
+        self.rule_effects().any(|kind| {
+            matches!(
+                kind,
+                RuleEffectKind::MayCastFromGraveyard { object, player }
+                    if object.object_id == object_id
+                        && player == player_id
+                        && self.is_same_stay(object)
+            )
+        })
     }
 
     pub(crate) fn is_at_epoch(&self, object: &ObjectEpoch) -> bool {

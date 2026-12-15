@@ -118,8 +118,21 @@ impl GameState {
                 ExtendedCondition::ControlPermanentOtherThanSource { selector } => !self
                     .select_from_source(selector, you, source_id)?
                     .is_empty(),
+                ExtendedCondition::ControlsAtLeast { selector, count } => {
+                    self.select_from_source(selector, you, source_id)?.len() >= *count as usize
+                }
+                ExtendedCondition::ControlsAtMost { selector, count } => {
+                    self.select_from_source(selector, you, source_id)?.len() <= *count as usize
+                }
+                ExtendedCondition::HandSizeLessThan(limit) => self.hand_size(you) < *limit as usize,
             },
         })
+    }
+
+    pub(crate) fn hand_size(&self, player_id: &str) -> usize {
+        self.player_zones
+            .get(player_id)
+            .map_or(0, |zones| zones.hand.len())
     }
 
     fn is_controlled_by_opponent(&self, target: &SpellTarget, you: &str) -> bool {

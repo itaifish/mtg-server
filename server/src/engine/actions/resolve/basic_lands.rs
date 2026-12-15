@@ -86,7 +86,7 @@ pub(crate) fn destroy_chosen(state: &mut GameState, chosen: &[ObjectId]) {
     for object_id in chosen {
         if !destroyed.contains(object_id) && state.battlefield.contains(object_id) {
             destroyed.push(*object_id);
-            state.send_to_graveyard(*object_id);
+            state.destroy(*object_id);
         }
     }
 }

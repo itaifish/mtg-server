@@ -4,7 +4,6 @@ use crate::game::effect::{
     target_requirements, Condition, Effect, Selector, TargetSpec, TokenDefinition, Value,
 };
 use crate::game::event::PendingTrigger;
-use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
@@ -236,11 +235,10 @@ fn destroy_each(
                     .iter()
                     .any(|card_type| card_types.contains(card_type))
             }) && state.mana_value(*object_id) <= limit
-                && !state.has_effective_keyword(*object_id, &Keyword::Indestructible)
         })
         .collect();
     for object_id in doomed {
-        state.send_to_graveyard(object_id);
+        state.destroy(object_id);
     }
     Ok(())
 }

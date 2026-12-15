@@ -1,0 +1,216 @@
+use crate::engine::actions::legality::legal_targets_from;
+use crate::engine::actions::mana_payment::{can_pay_with_sources, pay_with_sources};
+use crate::engine::actions::ActionError;
+use crate::game::card::{CardInstance, ObjectId, PlayerId};
+use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect, ObjectRef};
+use crate::game::effect::{target_requirements, Effect};
+use crate::game::mana::ManaCost;
+use crate::game::stack::{SpellTarget, StackEntry};
+use crate::game::state::{
+    AnswerContinuation, DecisionKind, GameState, PendingDecision, ResolutionCompletion,
+    ResolutionContext,
+};
+
+use super::super::refs::referenced_objects;
+use super::{continuation, unhandled};
+
+const COPY_TARGET_PROMPT: &str = "Choose the target of the copy";
+/// The copy of a spell with one target keeps or changes that one target.
+const ONE_TARGET: usize = 1;
+
+/// Effects on spells and abilities on the stack.
+pub(super) fn resolve(
+    state: &mut GameState,
+    effect: &ExtendedEffect,
+    context: &ResolutionContext,
+    work: &mut Vec<Effect>,
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    match effect {
+        ExtendedEffect::CopySpell {
+            spell,
+            copies,
+            targets,
+            x,
+        } => {
+            let original = CopyOriginal {
+                spell: *spell,
+                targets,
+                x: *x,
+            };
+            copy_spell(state, &original, *copies, context, work, completion);
+        }
+        ExtendedEffect::CounterUnlessPays { entry, cost } => {
+            let entries = match entry {
+                ObjectRef::Spec(spec) => referenced_objects(state, spec, context)?,
+                ObjectRef::Bound(entry_id) => vec![*entry_id],
+                ObjectRef::EventObject => vec![],
+            };
+            for entry_id in entries {
+                counter_unless_paid(state, entry_id, cost, context, work, completion);
+                if state.pending_decision.is_some() {
+                    break;
+                }
+            }
+        }
+        ExtendedEffect::PayOrCounter {
+            player,
+            cost,
+            entry,
+        } => {
+            if pay_with_sources(state, player, cost).is_err() {
+                state.counter_stack_entry(*entry);
+            }
+        }
+        _ => return Err(unhandled(effect)),
+    }
+    Ok(())
+}
+
+/// CR 118.12a: the controller of the spell or ability chooses whether to
+/// pay. A player who can't pay isn't asked.
+fn counter_unless_paid(
+    state: &mut GameState,
+    entry_id: ObjectId,
+    cost: &ManaCost,
+    context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) {
+    let Some(payer) = state
+        .stack
+        .entry(entry_id)
+        .map(|entry| entry.controller.clone())
+    else {
+        return;
+    };
+    if !can_pay_with_sources(state, &payer, cost) {
+        state.counter_stack_entry(entry_id);
+        return;
+    }
+    let pay: Effect = ExtendedEffect::PayOrCounter {
+        player: payer.clone(),
+        cost: cost.clone(),
+        entry: entry_id,
+    }
+    .into();
+    let counter: Effect = ExtendedEffect::CounterSpell {
+        spell: ObjectRef::Bound(entry_id),
+    }
+    .into();
+    let answer = AnswerContinuation::YesNo {
+        yes: vec![pay],
+        no: vec![counter],
+    };
+    let name = state.stack_entry_name(entry_id);
+    state.pending_decision = Some(PendingDecision {
+        player_id: payer,
+        kind: DecisionKind::YesNo,
+        prompt: format!("Pay {cost}, or {name} is countered?"),
+        continuation: continuation(context, work, completion, answer),
+    });
+}
+
+/// The spell a copy is made from, as it was cast.
+struct CopyOriginal<'a> {
+    spell: ObjectId,
+    targets: &'a [SpellTarget],
+    x: u32,
+}
+
+/// CR 707.10: puts one copy of the spell on the stack, then the rest. A
+/// copy of a spell with one target asks whether to change it (CR 707.10c).
+fn copy_spell(
+    state: &mut GameState,
+    original: &CopyOriginal,
+    copies: u32,
+    context: &ResolutionContext,
+    work: &mut Vec<Effect>,
+    completion: &ResolutionCompletion,
+) {
+    if copies == 0 {
+        return;
+    }
+    let Some(copy_id) = put_copy_on_stack(state, original, &context.controller) else {
+        return;
+    };
+    work.push(
+        ExtendedEffect::CopySpell {
+            spell: original.spell,
+            copies: copies - 1,
+            targets: original.targets.to_vec(),
+            x: original.x,
+        }
+        .into(),
+    );
+    let Some(card) = state.objects.get(&copy_id) else {
+        return;
+    };
+    let requirements = card
+        .definition
+        .spell_effect
+        .as_ref()
+        .map(target_requirements)
+        .unwrap_or_default();
+    let current = state
+        .stack
+        .entry(copy_id)
+        .map(|entry| entry.targets.clone())
+        .unwrap_or_default();
+    let ([kinds], [kept]) = (requirements.as_slice(), current.as_slice()) else {
+        state.announce_targets(copy_id);
+        return;
+    };
+    let mut legal = legal_targets_from(state, &context.controller, Some(copy_id), kinds);
+    if !legal.contains(kept) {
+        legal.push(kept.clone());
+    }
+    let answer = AnswerContinuation::Extended(ExtendedAnswer::CopyTargets { copy_id });
+    state.pending_decision = Some(PendingDecision {
+        player_id: context.controller.clone(),
+        kind: DecisionKind::ChooseObjects {
+            min: u32::try_from(ONE_TARGET).unwrap_or(u32::MAX),
+            max: u32::try_from(ONE_TARGET).unwrap_or(u32::MAX),
+            legal,
+            reveal_hidden: false,
+            allow_repeats: false,
+        },
+        prompt: COPY_TARGET_PROMPT.into(),
+        continuation: continuation(context, work, completion, answer),
+    });
+}
+
+/// CR 707.10: a copy has the characteristics, targets and X of the spell,
+/// and is owned and controlled by `controller`.
+fn put_copy_on_stack(
+    state: &mut GameState,
+    original: &CopyOriginal,
+    controller: &PlayerId,
+) -> Option<ObjectId> {
+    let definition = state.objects.get(&original.spell)?.definition.clone();
+    let copy_id = state.new_object_id();
+    let mut copy = CardInstance::new(copy_id, controller.clone(), definition);
+    copy.is_copy = true;
+    copy.zone_timestamp = state.continuous_effects.take_timestamp();
+    state.objects.insert(copy_id, copy);
+    let targets = original.targets.to_vec();
+    state.push_to_stack(StackEntry::spell(
+        copy_id,
+        controller.clone(),
+        targets,
+        original.x,
+    ));
+    Some(copy_id)
+}
+
+/// The targets the copy gets in place of the original ones.
+pub(crate) fn set_copy_targets(
+    state: &mut GameState,
+    copy_id: ObjectId,
+    targets: Vec<SpellTarget>,
+) {
+    if let Some(entry) = state.stack.entry_mut(copy_id) {
+        entry.targets = targets;
+    }
+    state.announce_targets(copy_id);
+}
