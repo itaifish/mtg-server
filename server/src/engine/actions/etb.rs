@@ -3,7 +3,7 @@ use crate::game::card::ObjectId;
 use crate::game::casting::AlternativeCostKind;
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
-use crate::game::effect::extended::{ExtendedEffect, ObjectAction};
+use crate::game::effect::extended::{ExtendedEffect, NameChoicePurpose, ObjectAction};
 use crate::game::effect::Value;
 use crate::game::event::{EventModification, PendingTrigger, TriggerEvent};
 use crate::game::keyword::Keyword;
@@ -13,6 +13,7 @@ use crate::game::state::{
 };
 
 use super::ability_cost::can_pay_costs;
+use super::card_name::ask_card_name;
 use super::legality::{illegal, OBJECT_NOT_FOUND};
 use super::selector::condition_holds;
 use super::ActionError;
@@ -21,6 +22,8 @@ pub(crate) const DASH_RETURN: &str =
     "Dash: return this permanent to its owner's hand at the beginning of the next end step.";
 pub(crate) const EVOKE_SACRIFICE: &str =
     "Evoke: when this permanent enters, its controller sacrifices it.";
+const NAME_AND_PAYMENT: &str =
+    "a permanent that chooses a card name and offers a payment as it enters";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Entry {
@@ -72,8 +75,10 @@ pub(crate) fn enter_battlefield_resuming(
 
     let mut tapped = false;
     let mut payment: Option<Vec<AbilityCost>> = None;
+    let mut chooses_name = false;
     for modification in state.entry_modifications(object_id) {
         match modification {
+            EventModification::ChooseCardName => chooses_name = true,
             EventModification::EntersTapped => tapped = true,
             EventModification::EntersTappedUnless(condition) => {
                 if !condition_holds(state, &condition, &controller)? {
@@ -92,6 +97,19 @@ pub(crate) fn enter_battlefield_resuming(
                 return Err(unimplemented_modification(&unsupported));
             }
         }
+    }
+
+    if chooses_name {
+        if payment.is_some() {
+            return Err(ActionError::Unimplemented(NAME_AND_PAYMENT.into()));
+        }
+        let purpose = NameChoicePurpose::AsEnters {
+            object_id,
+            tapped,
+            then: resume.map(Box::new),
+        };
+        ask_card_name(state, &controller, purpose, Continuation::after);
+        return Ok(Entry::AwaitsChoice);
     }
 
     let Some(costs) = payment else {

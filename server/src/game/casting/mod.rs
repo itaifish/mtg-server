@@ -214,6 +214,22 @@ impl ModeEffect {
     }
 }
 
+impl CastingRules {
+    /// CR 709.3: the mana cost of a split card cast with the chosen modes.
+    /// `None` when the modes do not change the cost.
+    pub fn mode_cost(&self, chosen: &[u32]) -> Option<ManaCost> {
+        if self.mode_costs.is_empty() {
+            return None;
+        }
+        let mut cost = ManaCost { symbols: vec![] };
+        for index in chosen {
+            let part = self.mode_costs.get(*index as usize)?;
+            cost.symbols.extend(part.symbols.iter().copied());
+        }
+        Some(cost)
+    }
+}
+
 impl Modes {
     /// CR 700.2a: the chosen modes in the order they are printed.
     pub fn in_printed_order(chosen: &[u32]) -> Vec<u32> {

@@ -2,21 +2,24 @@ use super::super::builders::{cost, on_battlefield, FIRST_TARGET, M1, M2, M3};
 use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility, StaticAbility};
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::continuous::{Duration, Layer, Modification, RuleAbility};
-use crate::game::effect::extended::{ExtendedEffect, ExtendedTargetKind, NameChoicePurpose};
+use crate::game::effect::extended::{ExtendedEffect, ExtendedTargetKind};
 use crate::game::effect::{Effect, PlayerSpec, TargetKind};
+use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
 use crate::game::keyword::Keyword;
 use crate::game::zone::ZoneType;
 
-use super::{artifact, chosen, enters, statics};
+use super::{artifact, chosen, statics};
 
 pub(super) fn disruptor_flute() -> CardDefinition {
-    let choose_name = enters(
-        ExtendedEffect::ChooseCardName {
-            purpose: NameChoicePurpose::DisruptorFlute,
-        }
-        .into(),
-        "As this artifact enters, choose a card name.",
-    );
+    // CR 614.1c: "As this artifact enters" is a replacement effect.
+    let choose_name = StaticAbility::Replacement {
+        applies_to: TriggerEvent::EntersZone {
+            zone: ZoneType::Battlefield,
+        },
+        filters: vec![TriggerFilter::IsSelf],
+        modification: EventModification::ChooseCardName,
+        is_self_replacement: true,
+    };
     let cost_more = RuleAbility::NamedSpellsCostMore { amount: 3 };
     let silence = RuleAbility::CantActivateNamedAbilities {
         except_mana_abilities: true,
@@ -25,8 +28,11 @@ pub(super) fn disruptor_flute() -> CardDefinition {
         rules_text: "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.".into(),
         keywords: [(Keyword::Flash, 1)].into_iter().collect(),
         abilities: Abilities {
-            triggered: on_battlefield(vec![choose_name]),
-            static_abilities: on_battlefield(vec![cost_more.into(), silence.into()]),
+            static_abilities: on_battlefield(vec![
+                choose_name,
+                cost_more.into(),
+                silence.into(),
+            ]),
             ..Default::default()
         },
         ..artifact(

@@ -66,8 +66,7 @@ pub(in crate::game::effect) fn for_each_target(
         | ExtendedEffect::SearchLibraryForFreeCast { .. }
         | ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { .. }
         | ExtendedEffect::DestroyOneBasicLandOfEachType
-        | ExtendedEffect::DevourerUpkeep
-        | ExtendedEffect::ChooseCardName { .. } => {}
+        | ExtendedEffect::DevourerUpkeep => {}
     }
 }
 
@@ -280,8 +279,7 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         | ExtendedEffect::SearchLibraryForFreeCast { .. }
         | ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { .. }
         | ExtendedEffect::DestroyOneBasicLandOfEachType
-        | ExtendedEffect::DevourerUpkeep
-        | ExtendedEffect::ChooseCardName { .. } => {}
+        | ExtendedEffect::DevourerUpkeep => {}
     }
 }
 

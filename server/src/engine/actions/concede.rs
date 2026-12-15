@@ -1,4 +1,4 @@
-use crate::engine::triggers::is_target_decision;
+use crate::engine::triggers::is_trigger_decision;
 use crate::game::state::{GameState, GameStatus};
 
 use super::legality::validate_player;
@@ -38,12 +38,13 @@ pub fn concede(state: &mut GameState, player_id: &str) -> Result<(), ActionError
     }
 
     // A choice that the player who leaves had to make has no one to answer
-    // it. A choice of targets is asked again, because the abilities that
-    // wait and the legal targets change when a player leaves.
+    // it. A choice of the modes or targets of a trigger is asked again,
+    // because the abilities that wait and the legal targets change when a
+    // player leaves.
     let drops_decision = state
         .pending_decision
         .as_ref()
-        .is_some_and(|decision| decision.player_id == player_id || is_target_decision(decision));
+        .is_some_and(|decision| decision.player_id == player_id || is_trigger_decision(decision));
     if drops_decision {
         state.pending_decision = None;
     }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::casting::{AlternativeCostKind, CastWay};
 use crate::game::effect::Effect;
-use crate::game::mana::{Color, ManaSymbol};
+use crate::game::mana::{Color, ManaCost, ManaSymbol};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -18,6 +18,9 @@ pub struct CastRecord {
     pub alternative: Option<AlternativeCostKind>,
     /// CR 702.33: indexes of the optional additional costs that were paid.
     pub optional_costs: Vec<u32>,
+    /// CR 700.2a: the chosen modes, in printed order.
+    #[serde(default)]
+    pub modes: Vec<u32>,
     /// CR 107.3a
     pub x: u32,
     /// CR 702.146a (converge)
@@ -90,14 +93,30 @@ impl GameState {
         Some(record.clone())
     }
 
+    /// CR 709.3b: the mana cost of a split card on the stack, which is the
+    /// cost of the halves that were cast. `None` for any other object.
+    fn split_spell_cost(&self, object_id: ObjectId) -> Option<ManaCost> {
+        let card = self.objects.get(&object_id)?;
+        let record = self
+            .cast_record(object_id)
+            .filter(|record| record.is_spell())?;
+        card.definition.casting.mode_cost(&record.modes)
+    }
+
+    /// CR 202.2, 709.3b, 709.4d: a split card on the stack has the colors of
+    /// the halves that were cast. `None` for any other object.
+    pub(super) fn split_spell_colors(&self, object_id: ObjectId) -> Option<Vec<Color>> {
+        self.split_spell_cost(object_id).map(|cost| cost.colors())
+    }
+
     /// CR 202.3: the mana value of an object. For a spell on the stack, X
     /// is the value chosen for it (CR 202.3e).
     pub fn mana_value(&self, object_id: ObjectId) -> u32 {
-        let Some(cost) = self
-            .objects
-            .get(&object_id)
-            .and_then(|card| card.front_face().mana_cost.as_ref())
-        else {
+        let Some(cost) = self.split_spell_cost(object_id).or_else(|| {
+            self.objects
+                .get(&object_id)
+                .and_then(|card| card.front_face().mana_cost.clone())
+        }) else {
             return 0;
         };
         let x = match self.cast_record(object_id) {

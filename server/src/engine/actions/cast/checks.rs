@@ -1,25 +1,11 @@
 use crate::game::card::ObjectId;
 use crate::game::casting::{CastingRules, Modes};
-use crate::game::mana::ManaCost;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 use super::super::legality::illegal;
 use super::super::ActionError;
 use super::{FUSE_ONLY_FROM_HAND, INVALID_COST_OBJECTS, INVALID_MODES};
-
-/// CR 709.3: the cost of a split card cast with the chosen modes.
-pub(super) fn mode_cost(rules: &CastingRules, chosen: &[u32]) -> Option<ManaCost> {
-    if rules.mode_costs.is_empty() {
-        return None;
-    }
-    let mut cost = ManaCost { symbols: vec![] };
-    for index in chosen {
-        let part = rules.mode_costs.get(*index as usize)?;
-        cost.symbols.extend(part.symbols.iter().copied());
-    }
-    Some(cost)
-}
 
 /// CR 702.102a: both halves of a split card with fuse are cast together
 /// only from the hand.

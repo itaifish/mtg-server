@@ -7,6 +7,7 @@ use crate::game::continuous::{CastWindow, Duration, Layer, Modification, RuleAbi
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{
     EffectMode, ExtendedCondition, ExtendedEffect, ExtendedFilter, PlayerCost, PlayerRef,
+    RaisedModeMax,
 };
 use crate::game::effect::{
     Condition, ControllerFilter, Effect, Filter, PlayerSpec, Selector, TargetKind, TargetSpec,
@@ -25,6 +26,7 @@ use super::{
 const GUIDE_ENERGY_COST: u32 = 3;
 const GUIDE_COUNTERS: u32 = 2;
 const MOBILIZE_COUNT: u32 = 2;
+const KIRK_MIN_MODES: u32 = 1;
 const KIRK_MODES_WITH_CARDS_IN_HAND: u32 = 1;
 const ANGEL: &str = "Angel";
 
@@ -207,8 +209,9 @@ pub(super) fn ragavan_nimble_pilferer() -> CardDefinition {
     }
 }
 
-/// CR 700.2: "Choose one. If you have no cards in hand, choose one or more
-/// instead." The modes are chosen as the ability resolves.
+/// CR 700.2b, 603.4: "Choose one. If you have no cards in hand, choose one
+/// or more instead." The hand is read and the modes are chosen as the
+/// ability is put on the stack.
 fn kirk_modes() -> Effect {
     let modes = vec![
         EffectMode {
@@ -249,20 +252,17 @@ fn kirk_modes() -> Effect {
             .into(),
         },
     ];
-    let choose = |max: u32| -> Effect {
-        ExtendedEffect::ChooseModes {
-            min: 1,
-            max,
-            modes: modes.clone(),
-        }
-        .into()
-    };
     let every_mode = u32::try_from(modes.len()).unwrap_or(u32::MAX);
-    Effect::Conditional {
-        condition: Condition::Extended(ExtendedCondition::HandEmpty),
-        then_effect: Box::new(choose(every_mode)),
-        else_effect: Some(Box::new(choose(KIRK_MODES_WITH_CARDS_IN_HAND))),
+    ExtendedEffect::ChooseModes {
+        min: KIRK_MIN_MODES,
+        max: KIRK_MODES_WITH_CARDS_IN_HAND,
+        modes,
+        raised_max: Some(RaisedModeMax {
+            condition: Condition::Extended(ExtendedCondition::HandEmpty),
+            max: every_mode,
+        }),
     }
+    .into()
 }
 
 pub(super) fn captain_james_t_kirk() -> CardDefinition {

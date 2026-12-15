@@ -1,5 +1,6 @@
-use crate::cards::all_card_names;
+use crate::engine::actions::card_name::ask_card_name;
 use crate::engine::actions::ActionError;
+use crate::engine::triggers::mode_max;
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::effect::extended::{
     EffectMode, ExtendedAnswer, ExtendedEffect, NameChoicePurpose,
@@ -20,7 +21,6 @@ const SCRY_PROMPT: &str = "Choose the cards to put on the bottom of your library
 const HAND_PROMPT: &str = "Choose a card from the revealed hand";
 const WISH_PROMPT: &str = "Reveal an artifact card from outside the game or choose one in exile";
 const DEVOURER_PROMPT: &str = "Choose a card to put back on top of your library";
-const CARD_NAME_PROMPT: &str = "Choose a card name";
 const ONE_CARD: u32 = 1;
 const DEVOURER_LOOK_COUNT: usize = 4;
 
@@ -35,8 +35,20 @@ pub(super) fn resolve(
     let controller = &context.controller;
     let resume = |answer| continuation(context, work, completion, answer);
     match effect {
-        ExtendedEffect::ChooseModes { min, max, modes } => {
-            choose_modes(state, context, *min, *max, modes, work, completion);
+        ExtendedEffect::ChooseModes {
+            min,
+            max,
+            modes,
+            raised_max,
+        } => {
+            let max = mode_max(
+                state,
+                *max,
+                raised_max.as_ref(),
+                controller,
+                context.source_id,
+            );
+            choose_modes(state, context, *min, max, modes, work, completion);
         }
         ExtendedEffect::Scry { count, player } => {
             scry(state, count, player, context, resume)?;
@@ -56,9 +68,6 @@ pub(super) fn resolve(
                 let purpose = NameChoicePurpose::StoneBrain { player: target };
                 ask_card_name(state, controller, purpose, resume);
             }
-        }
-        ExtendedEffect::ChooseCardName { purpose } => {
-            ask_card_name(state, controller, purpose.clone(), resume);
         }
         _ => return Err(unhandled(effect)),
     }
@@ -238,28 +247,5 @@ fn devourer_upkeep(
         kind: pick_objects(0, ONE_CARD, legal, true),
         prompt: DEVOURER_PROMPT.into(),
         continuation: resume(AnswerContinuation::Extended(answer)),
-    });
-}
-
-fn ask_card_name(
-    state: &mut GameState,
-    controller: &PlayerId,
-    purpose: NameChoicePurpose,
-    resume: impl FnOnce(AnswerContinuation) -> Continuation,
-) {
-    let mut names: Vec<String> = all_card_names().into_iter().map(str::to_string).collect();
-    names.sort();
-    state.pending_decision = Some(PendingDecision {
-        player_id: controller.clone(),
-        kind: DecisionKind::ChooseMode {
-            min: ONE_CARD,
-            max: ONE_CARD,
-            options: names.clone(),
-        },
-        prompt: CARD_NAME_PROMPT.into(),
-        continuation: resume(AnswerContinuation::Extended(ExtendedAnswer::NameChoice {
-            purpose,
-            names,
-        })),
     });
 }

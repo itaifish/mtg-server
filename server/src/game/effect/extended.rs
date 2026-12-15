@@ -10,6 +10,7 @@ use crate::game::continuous::{Duration, Layer, Modification};
 use crate::game::counter::CounterType;
 use crate::game::event::{TriggerEvent, TriggerFilter};
 use crate::game::mana::{Color, ManaType};
+use crate::game::state::Continuation;
 use crate::game::zone::ZoneType;
 
 mod targets;
@@ -57,12 +58,16 @@ pub enum ExtendedEffect {
     PayAnyAmountOfEnergy {
         then: Effect,
     },
-    /// CR 700.2: the controller chooses between `min` and `max` modes as
-    /// the effect resolves.
+    /// CR 700.2: the controller chooses between `min` and `max` modes. At
+    /// the top of a triggered ability the modes are chosen as the ability
+    /// is put on the stack (CR 700.2b); anywhere else, as the effect
+    /// resolves.
     ChooseModes {
         min: u32,
         max: u32,
         modes: Vec<EffectMode>,
+        #[serde(default)]
+        raised_max: Option<RaisedModeMax>,
     },
     /// CR 701.21
     Sacrifice {
@@ -202,16 +207,21 @@ pub enum ExtendedEffect {
     ExileNamedCards {
         player: PlayerSpec,
     },
-    /// Disruptor Flute: choose a card name as it enters.
-    ChooseCardName {
-        purpose: NameChoicePurpose,
-    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EffectMode {
     pub label: String,
     pub effect: Effect,
+}
+
+/// "Choose one. If [condition], choose one or more instead.": the most
+/// modes that can be chosen while `condition` holds as the modes are
+/// chosen.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RaisedModeMax {
+    pub condition: Condition,
+    pub max: u32,
 }
 
 /// A cost that a player pays as an effect resolves.
@@ -376,8 +386,17 @@ pub enum ExtendedAnswer {
 /// Which ability the chosen card name belongs to.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum NameChoicePurpose {
-    StoneBrain { player: PlayerId },
-    DisruptorFlute,
+    StoneBrain {
+        player: PlayerId,
+    },
+    /// CR 614.1c, 614.12: "As this permanent enters, choose a card name."
+    /// The object enters with `tapped` once the name is chosen, then
+    /// `then` resumes the effect that put it onto the battlefield.
+    AsEnters {
+        object_id: ObjectId,
+        tapped: bool,
+        then: Option<Box<Continuation>>,
+    },
 }
 
 impl ExtendedEffect {
@@ -420,7 +439,6 @@ impl ExtendedEffect {
             Self::DestroyOneBasicLandOfEachType => "DestroyOneBasicLandOfEachType",
             Self::DevourerUpkeep => "DevourerUpkeep",
             Self::ExileNamedCards { .. } => "ExileNamedCards",
-            Self::ChooseCardName { .. } => "ChooseCardName",
         }
     }
 }

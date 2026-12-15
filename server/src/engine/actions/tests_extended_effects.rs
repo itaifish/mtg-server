@@ -217,6 +217,7 @@ fn modes(min: u32, max: u32) -> Effect {
         min,
         max,
         modes: vec![mode(1), mode(2)],
+        raised_max: None,
     }
     .into()
 }

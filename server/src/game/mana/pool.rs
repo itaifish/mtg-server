@@ -2,6 +2,15 @@ use serde::{Deserialize, Serialize};
 
 use super::{ManaCost, ManaProduction, ManaRestriction, ManaSymbol, ManaType, SpendPurpose};
 
+const ALL_MANA_TYPES: [ManaType; 6] = [
+    ManaType::White,
+    ManaType::Blue,
+    ManaType::Black,
+    ManaType::Red,
+    ManaType::Green,
+    ManaType::Colorless,
+];
+
 enum SpentMana {
     Unrestricted,
     Restricted(ManaRestriction),
@@ -20,6 +29,15 @@ pub struct ManaPoolSlot {
 }
 
 impl ManaPoolSlot {
+    fn total(&self) -> u32 {
+        self.unrestricted
+            + self
+                .restricted
+                .iter()
+                .map(|restricted| restricted.amount)
+                .sum::<u32>()
+    }
+
     /// CR 106.6: the mana in the slot that can pay for `purpose`.
     pub fn available_for(&self, purpose: &SpendPurpose) -> u32 {
         let restricted: u32 = self
@@ -158,7 +176,9 @@ impl ManaPool {
     }
 
     pub fn is_empty(&self) -> bool {
-        *self == Self::default()
+        ALL_MANA_TYPES
+            .iter()
+            .all(|mana_type| self.slot(*mana_type).total() == 0)
     }
 
     /// Pays `cost` with one `SymbolPayment` per symbol, in the order of the

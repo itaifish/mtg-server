@@ -123,6 +123,7 @@ fn the_targets_of_the_modes_of_an_effect_are_its_targets() {
                 effect: destroy(1, TargetKind::Land),
             },
         ],
+        raised_max: None,
     }
     .into();
 

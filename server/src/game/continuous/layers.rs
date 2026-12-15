@@ -96,6 +96,9 @@ impl GameState {
     ) -> Option<EffectiveCard> {
         let card = self.objects.get(&object_id)?;
         let mut effective = EffectiveCard::from_printed(card);
+        if let Some(colors) = self.split_spell_colors(object_id) {
+            effective.colors = colors;
+        }
 
         if as_entering || self.battlefield.contains(&object_id) {
             for layer in Layer::ORDER {

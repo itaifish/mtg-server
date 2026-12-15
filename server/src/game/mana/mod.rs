@@ -8,6 +8,15 @@ mod pool;
 pub use pool::PaymentError;
 pub use pool::{ManaPool, ManaPoolSlot, SymbolPayment};
 
+/// CR 105.1: white, blue, black, red and green, in that order.
+const COLOR_ORDER: [Color; 5] = [
+    Color::White,
+    Color::Blue,
+    Color::Black,
+    Color::Red,
+    Color::Green,
+];
+
 /// CR 105
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Color {
@@ -69,6 +78,20 @@ pub enum ManaSymbol {
     X,
 }
 
+impl ManaSymbol {
+    /// CR 202.2: the colors the symbol gives an object.
+    pub fn colors(self) -> Vec<Color> {
+        match self {
+            Self::Colored(color)
+            | Self::MonocoloredHybrid(color)
+            | Self::ColorlessHybrid(color)
+            | Self::Phyrexian(color) => vec![color],
+            Self::Hybrid(a, b) | Self::HybridPhyrexian(a, b) => vec![a, b],
+            Self::Generic(_) | Self::Colorless | Self::Snow | Self::X => vec![],
+        }
+    }
+}
+
 /// CR 107.4: the symbol as printed, for example `{1}`, `{R}` or `{W/U}`.
 impl fmt::Display for ManaSymbol {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -113,6 +136,19 @@ impl ManaCost {
                 ManaSymbol::X => 0,
             })
             .sum()
+    }
+
+    /// CR 202.2: the colors of the mana symbols in the cost, in WUBRG
+    /// order.
+    pub fn colors(&self) -> Vec<Color> {
+        COLOR_ORDER
+            .into_iter()
+            .filter(|color| {
+                self.symbols
+                    .iter()
+                    .any(|symbol| symbol.colors().contains(color))
+            })
+            .collect()
     }
 
     /// One CR 107.4 string per symbol, the form the API sends.
@@ -237,6 +273,10 @@ impl ManaRestriction {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_cost_colors;
+#[cfg(test)]
 mod tests_display;
+#[cfg(test)]
+mod tests_pool_empty;
 #[cfg(test)]
 mod tests_purpose;

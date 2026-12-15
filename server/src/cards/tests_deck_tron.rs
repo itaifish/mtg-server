@@ -345,7 +345,6 @@ fn disruptor_flute_names_a_card_and_taxes_only_its_nonmana_abilities() {
     )
     .unwrap();
     resolve(&mut state);
-    resolve(&mut state);
     let index = mode_index(&state, "Mind Stone");
     answer(&mut state, ALICE, DecisionAnswer::Modes(vec![index]));
 

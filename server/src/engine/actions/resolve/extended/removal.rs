@@ -15,7 +15,8 @@ use super::super::refs::{eval_value, referenced_objects};
 use super::{continuation, unhandled};
 
 const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-const BASIC_LANDS_PROMPT: &str = "Choose a land of each basic land type to destroy";
+const BASIC_LANDS_PROMPT: &str = "Choose a land of each basic land type to destroy. Choose a land \
+                                   once for each of its basic land types.";
 
 /// Effects that sacrifice, counter, exile or destroy objects.
 pub(super) fn resolve(
@@ -102,6 +103,9 @@ fn destroy_nonland_with_mana_value_of_counters(
     }
 }
 
+/// "Choose a land of each basic land type": the player answers with one
+/// land per basic land type on the battlefield. A land with several basic
+/// land types can be the choice for each of them.
 fn ask_basic_lands(
     state: &mut GameState,
     context: &ResolutionContext,
@@ -136,7 +140,7 @@ fn ask_basic_lands(
             max: count,
             legal,
             reveal_hidden: false,
-            allow_repeats: false,
+            allow_repeats: true,
         },
         prompt: BASIC_LANDS_PROMPT.into(),
         continuation: continuation(context, work, completion, answer),

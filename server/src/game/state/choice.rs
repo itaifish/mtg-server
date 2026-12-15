@@ -149,6 +149,10 @@ pub enum AnswerContinuation {
     TriggerTargets {
         trigger_index: usize,
     },
+    /// CR 700.2b: the trigger at this index has the chosen modes.
+    TriggerModes {
+        trigger_index: usize,
+    },
     /// CR 614.12a: yes pays `costs` and enters with `tapped`; no enters
     /// tapped without paying. `then` resumes the effect that made the
     /// permanent.

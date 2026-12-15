@@ -49,8 +49,7 @@ pub(super) fn resolve(
         | ExtendedEffect::ChooseFromHand { .. }
         | ExtendedEffect::WishForArtifact
         | ExtendedEffect::DevourerUpkeep
-        | ExtendedEffect::ExileNamedCards { .. }
-        | ExtendedEffect::ChooseCardName { .. } => {
+        | ExtendedEffect::ExileNamedCards { .. } => {
             choices::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::Sacrifice { .. }

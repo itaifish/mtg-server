@@ -14,6 +14,16 @@ pub(crate) mod tokens;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_audit_flute;
+#[cfg(test)]
+mod tests_audit_interactions;
+#[cfg(test)]
+mod tests_audit_kirk;
+#[cfg(test)]
+mod tests_audit_split_card;
+#[cfg(test)]
+mod tests_audit_sundering_titan;
+#[cfg(test)]
 mod tests_boros_vs_tron_game;
 #[cfg(test)]
 mod tests_builders;
@@ -40,6 +50,8 @@ mod tests_deck_tron_rules;
 #[cfg(test)]
 mod tests_decklists;
 #[cfg(test)]
+mod tests_flute_as_enters;
+#[cfg(test)]
 mod tests_greedy_player;
 #[cfg(test)]
 mod tests_land_mana;
@@ -49,6 +61,10 @@ mod tests_spells;
 mod tests_spells_eldrazi;
 #[cfg(test)]
 mod tests_spells_hate;
+#[cfg(test)]
+mod tests_split_card_halves;
+#[cfg(test)]
+mod tests_sundering_titan_choices;
 #[cfg(test)]
 mod tests_support;
 

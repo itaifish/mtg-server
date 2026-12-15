@@ -6,9 +6,8 @@ use crate::engine::actions::resolve::deck::{
     continue_type_cull, finish_discard_then_draw, TypeCull,
 };
 use crate::engine::actions::ActionError;
-use crate::game::ability::CARD_NAME_COUNTER_PREFIX;
+use crate::game::ability::chosen_name_counter;
 use crate::game::card::{ObjectId, PlayerId};
-use crate::game::counter::CounterType;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
 use crate::game::effect::Effect;
 use crate::game::stack::SpellTarget;
@@ -18,7 +17,8 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::{
-    finish_decision, object_targets, resume_continuation, resume_with_effects, WRONG_CONTINUATION,
+    enter_after_choice, finish_decision, object_targets, resume_continuation, resume_with_effects,
+    WaitingEntry, WRONG_CONTINUATION,
 };
 
 const NOT_ENOUGH_ENERGY: &str = "not enough {E} to pay";
@@ -101,8 +101,9 @@ pub(super) fn apply(
     }
 }
 
-/// CR 205.3i: the chosen lands must cover every basic land type, one type
-/// for each land.
+/// CR 205.3i: each answer stands for a different basic land type that the
+/// land has, and together they cover every type. A land chosen for several
+/// types is destroyed once.
 fn destroy_basic_lands(
     state: &mut GameState,
     types: &[String],
@@ -115,8 +116,12 @@ fn destroy_basic_lands(
         return Err(illegal(WRONG_CONTINUATION));
     }
     state.pending_decision = None;
+    let mut destroyed: Vec<ObjectId> = vec![];
     for object_id in objects {
-        state.send_to_graveyard(object_id);
+        if !destroyed.contains(&object_id) {
+            destroyed.push(object_id);
+            state.send_to_graveyard(object_id);
+        }
     }
     resume_continuation(state, continuation, decision)
 }
@@ -156,10 +161,23 @@ fn name_choice(
         return Err(illegal(WRONG_CONTINUATION));
     };
     match purpose {
-        NameChoicePurpose::DisruptorFlute => {
-            name_with_counter(state, &continuation, name);
+        NameChoicePurpose::AsEnters {
+            object_id,
+            tapped,
+            then,
+        } => {
             state.pending_decision = None;
-            resume_continuation(state, continuation, decision)
+            let entry = WaitingEntry {
+                object_id,
+                tapped,
+                then: then.map(|then| *then),
+            };
+            let counter = chosen_name_counter(name);
+            enter_after_choice(state, entry, decision, |state| {
+                if let Some(card) = state.objects.get_mut(&object_id) {
+                    card.add_counters(counter, 1);
+                }
+            })
         }
         NameChoicePurpose::StoneBrain { player } => {
             stone_brain(state, &player, name, continuation, decision)
@@ -259,15 +277,6 @@ fn devourer_keep(
     }
 }
 
-fn name_with_counter(state: &mut GameState, continuation: &Continuation, name: &str) {
-    if let Some(source) = state.objects.get_mut(&continuation.context.source_id) {
-        source.add_counters(
-            CounterType::Named(format!("{CARD_NAME_COUNTER_PREFIX}{name}")),
-            1,
-        );
-    }
-}
-
 /// With more cards of the name than Stone Brain exiles, the controller
 /// chooses which ones.
 fn stone_brain(
@@ -357,7 +366,8 @@ fn exile_named(state: &mut GameState, cards: &[ObjectId], player: &str) -> u32 {
     from_hand
 }
 
-/// CR 205.3i: assign each chosen land a different basic land type it has.
+/// CR 205.3i: assign each answer a different basic land type that its land
+/// has.
 fn assign_basic_types(
     state: &GameState,
     objects: &[ObjectId],

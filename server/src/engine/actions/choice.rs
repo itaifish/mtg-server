@@ -1,5 +1,7 @@
 use crate::engine::state_based::{answer_cleanup_discard, answer_legend_rule};
-use crate::engine::triggers::{is_target_decision, put_trigger_on_stack};
+use crate::engine::triggers::{
+    apply_trigger_modes, is_target_decision, put_trigger_on_stack, NOT_A_MODAL_TRIGGER,
+};
 use crate::game::ability::AbilityCost;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::{target_requirements, Effect};
@@ -178,6 +180,12 @@ fn apply_answer(
             AnswerContinuation::TriggerTargets { trigger_index },
             DecisionAnswer::Objects(targets),
         ) => answer_trigger_targets(state, &decision, *trigger_index, targets),
+        (AnswerContinuation::TriggerModes { trigger_index }, DecisionAnswer::Modes(chosen)) => {
+            apply_trigger_modes(state, *trigger_index, &chosen)
+                .ok_or_else(|| illegal(NOT_A_MODAL_TRIGGER))?;
+            state.pending_decision = None;
+            finish_decision(state)
+        }
         (
             AnswerContinuation::Discard {
                 player_id,
@@ -238,6 +246,32 @@ fn answer_enter_battlefield(
     if yes {
         pay_fixed_costs(state, &decision.player_id, object_id, entry.costs)?;
     }
+    let waiting = WaitingEntry {
+        object_id,
+        tapped: if yes { entry.tapped } else { true },
+        then: entry.then.cloned(),
+    };
+    state.pending_decision = None;
+    enter_after_choice(state, waiting, decision, |_| {})
+}
+
+/// A permanent that waited on a decision as it entered, with how it enters
+/// and the work that resumes after it.
+pub(super) struct WaitingEntry {
+    pub object_id: ObjectId,
+    pub tapped: bool,
+    pub then: Option<Continuation>,
+}
+
+/// CR 614.12: the permanent enters once the decision is answered. `chosen`
+/// records on the permanent what the decision chose.
+pub(super) fn enter_after_choice(
+    state: &mut GameState,
+    entry: WaitingEntry,
+    decision: PendingDecision,
+    chosen: impl FnOnce(&mut GameState),
+) -> Result<(), ActionError> {
+    let object_id = entry.object_id;
     // CR 305.2: a land that waited in its controller's hand for this
     // decision is a land play. A permanent spell and a token wait in
     // no zone.
@@ -245,14 +279,15 @@ fn answer_enter_battlefield(
         && state
             .effective_card(object_id)
             .is_some_and(|card| card.card_types.contains(&CardType::Land));
-    let enters_tapped = if yes { entry.tapped } else { true };
-    state.pending_decision = None;
-    put_on_battlefield(state, object_id, enters_tapped);
+    put_on_battlefield(state, object_id, entry.tapped);
+    if state.battlefield.contains(&object_id) {
+        chosen(state);
+    }
     if is_land_play {
         state.lands_played_this_turn += 1;
     }
     match entry.then {
-        Some(then) => resume_continuation(state, then.clone(), decision),
+        Some(then) => resume_continuation(state, then, decision),
         None => finish_decision(state),
     }
 }

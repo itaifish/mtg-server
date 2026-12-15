@@ -7,8 +7,13 @@ use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
 
+mod modes;
+
+pub(crate) use modes::{apply_trigger_modes, mode_max, NOT_A_MODAL_TRIGGER};
+
 /// CR 603.3b: puts the abilities that triggered on the stack in APNAP order.
 /// The abilities of one player go on the stack in the order they triggered.
+/// CR 603.3c: a modal ability gets its modes as it goes on the stack.
 /// CR 603.3d: an ability with targets gets them as it goes on the stack. If
 /// its controller has to choose, the game waits on `pending_decision` and the
 /// abilities that are left stay in `pending_triggers`.
@@ -20,6 +25,9 @@ pub fn process_pending_triggers(state: &mut GameState) {
             state.pending_triggers.clear();
             return;
         };
+        if modes::choose_trigger_modes(state, index) {
+            return;
+        }
         let trigger = &state.pending_triggers[index];
         let candidates: Vec<Vec<SpellTarget>> = target_requirements(&trigger.effect)
             .iter()
@@ -79,6 +87,15 @@ pub(crate) fn is_target_decision(decision: &PendingDecision) -> bool {
     )
 }
 
+/// Whether the game waits on the modes or targets of a triggered ability
+/// that is being put on the stack.
+pub(crate) fn is_trigger_decision(decision: &PendingDecision) -> bool {
+    matches!(
+        decision.continuation.answer,
+        AnswerContinuation::TriggerTargets { .. } | AnswerContinuation::TriggerModes { .. }
+    )
+}
+
 fn target_decision(
     state: &GameState,
     trigger: &PendingTrigger,
@@ -115,6 +132,8 @@ fn target_decision(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_modes;
 #[cfg(test)]
 mod tests_order;
 #[cfg(test)]

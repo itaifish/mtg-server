@@ -270,7 +270,6 @@ fn cast_kirk(state: &mut GameState) -> ObjectId {
     add_mana(state, ALICE, ManaType::Red, 3);
     cast(state, ALICE, kirk, vec![]).unwrap();
     resolve(state);
-    resolve(state);
     kirk
 }
 
@@ -287,6 +286,7 @@ fn captain_kirk_chooses_one_mode_with_cards_in_hand() {
         DecisionKind::ChooseMode { min: 1, max: 1, .. }
     ));
     answer(&mut state, ALICE, DecisionAnswer::Modes(vec![1]));
+    resolve(&mut state);
     assert_eq!(tokens_named(&state, "Officer").len(), 1);
 }
 
@@ -302,6 +302,7 @@ fn captain_kirk_chooses_one_or_more_modes_with_no_cards_in_hand() {
         DecisionKind::ChooseMode { min: 1, max: 3, .. }
     ));
     answer(&mut state, ALICE, DecisionAnswer::Modes(vec![1, 2]));
+    resolve(&mut state);
 
     let officer = tokens_named(&state, "Officer")[0];
     assert_eq!(power_toughness(&state, kirk), (3, 2));
@@ -316,8 +317,8 @@ fn captain_kirk_attacking_can_discard_a_card_then_draw_a_card() {
     let drawn = in_library(&mut state, ALICE, &["Forest"])[0];
 
     attack_bob(&mut state, &[kirk]);
-    resolve(&mut state);
     answer(&mut state, ALICE, DecisionAnswer::Modes(vec![0]));
+    resolve(&mut state);
 
     assert_eq!(graveyard(&state, ALICE), [discarded]);
     assert_eq!(hand(&state, ALICE), [drawn]);

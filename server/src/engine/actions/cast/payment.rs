@@ -6,7 +6,6 @@ use crate::game::zone::ZoneType;
 
 use super::super::legality::{illegal, NO_MANA_COST};
 use super::super::ActionError;
-use super::checks::mode_cost;
 use super::cost::{
     automatic_payment, life_paid_symbols, total_cost, without_life_paid_symbols, PHYREXIAN_LIFE,
 };
@@ -84,7 +83,9 @@ pub(super) fn base_cost(
     } else {
         match costs.alternative {
             Some(cost) => cost.mana.clone(),
-            None => mode_cost(&definition.casting, chosen_modes)
+            None => definition
+                .casting
+                .mode_cost(chosen_modes)
                 .or_else(|| definition.mana_cost.clone())
                 .ok_or_else(|| illegal(NO_MANA_COST))?,
         }

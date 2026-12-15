@@ -206,12 +206,13 @@ pub(crate) fn advance_cast(
 
     // CR 601.2a
     let mut entry = StackEntry::spell(object_id, player_id, targets, x);
-    entry.mode_choices = choices.modes;
+    entry.mode_choices = choices.modes.clone();
     let record = CastRecord {
         caster: player_id.to_string(),
         way: choices.way,
         alternative: costs.alternative.map(|cost| cost.kind),
         optional_costs: choices.optional_costs,
+        modes: choices.modes,
         x,
         colors_spent: colors_spent(&payments),
         effect,

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::card::CardDefinition;
 use super::continuous::{RuleAbility, StaticContinuous};
+use super::counter::CounterType;
 use super::effect::{Condition, Effect};
 use super::event::{EventModification, TriggerEvent, TriggerFilter};
 use super::mana::{Color, ManaProduction, ManaType};
@@ -25,6 +26,11 @@ pub const IMPRINT_COUNTER_PREFIX: &str = "Imprint:";
 
 /// The named counter that records a card name chosen for an ability.
 pub const CARD_NAME_COUNTER_PREFIX: &str = "card-name:";
+
+/// The named counter that records the card name chosen for a permanent.
+pub fn chosen_name_counter(name: &str) -> CounterType {
+    CounterType::Named(format!("{CARD_NAME_COUNTER_PREFIX}{name}"))
+}
 
 /// CR 105.1
 const COLORS: [Color; 5] = [

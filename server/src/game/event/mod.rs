@@ -177,6 +177,8 @@ pub enum EventModification {
         count: Value,
     },
     EntersTappedUnless(Condition),
+    /// CR 614.1c: "As this permanent enters, choose a card name."
+    ChooseCardName,
     /// CR 614.12a: the affected player may pay `cost` before the permanent
     /// enters. If the player does not pay, `fallback` applies.
     ChooseOrElse {
