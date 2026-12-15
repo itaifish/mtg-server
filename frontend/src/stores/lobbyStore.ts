@@ -61,7 +61,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
       const res = await client.listGames(params);
       set({ games: res.games });
     } catch {
-      // Silently fail — polling will retry
+      // The lobby polls this list, so the next poll retries.
     }
   },
 

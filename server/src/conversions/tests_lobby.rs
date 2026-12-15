@@ -1,0 +1,85 @@
+use mtg_server_sdk::model as api;
+
+use super::deck_entries;
+use crate::game::state::GameStatus;
+use crate::store::GameListItem;
+
+const LAND_COUNT: i32 = 17;
+const CREATURE_COUNT: i32 = 13;
+const MAX_DECK_CARDS: i32 = 1000;
+
+fn entry(card_name: &str, count: i32) -> api::DecklistEntry {
+    api::DecklistEntry {
+        card_name: card_name.into(),
+        count,
+    }
+}
+
+#[test]
+fn decklist_converts_names_and_counts() {
+    let entries = deck_entries(&[
+        entry("Forest", LAND_COUNT),
+        entry("Grizzly Bears", CREATURE_COUNT),
+    ])
+    .unwrap();
+
+    let converted: Vec<(&str, u32)> = entries
+        .iter()
+        .map(|e| (e.card_name.as_str(), e.count))
+        .collect();
+    assert_eq!(converted, [("Forest", 17), ("Grizzly Bears", 13)]);
+}
+
+#[test]
+fn negative_count_is_rejected_and_does_not_wrap() {
+    let result = deck_entries(&[entry("Forest", LAND_COUNT), entry("Grizzly Bears", -1)]);
+
+    let message = result.err().expect("negative count is an error");
+    assert!(message.contains("Grizzly Bears"), "{message}");
+}
+
+#[test]
+fn deck_at_the_size_limit_is_accepted() {
+    let entries = deck_entries(&[entry("Forest", MAX_DECK_CARDS)]).unwrap();
+
+    assert_eq!(entries[0].count, 1000);
+}
+
+#[test]
+fn deck_over_the_size_limit_is_rejected() {
+    assert!(deck_entries(&[entry("Forest", MAX_DECK_CARDS + 1)]).is_err());
+    assert!(deck_entries(&[entry("Forest", MAX_DECK_CARDS), entry("Mountain", 1)]).is_err());
+    assert!(deck_entries(&[entry("Forest", i32::MAX), entry("Mountain", i32::MAX)]).is_err());
+}
+
+#[test]
+fn empty_decklist_is_accepted() {
+    assert!(deck_entries(&[]).unwrap().is_empty());
+}
+
+#[test]
+fn game_status_round_trips_through_the_api_type() {
+    for status in [
+        GameStatus::WaitingForPlayers,
+        GameStatus::ChoosingPlayOrder,
+        GameStatus::ResolvingMulligans,
+        GameStatus::InProgress,
+        GameStatus::Finished,
+    ] {
+        assert_eq!(GameStatus::from(api::GameStatus::from(status)), status);
+    }
+}
+
+#[test]
+fn list_item_keeps_its_status_in_the_summary() {
+    let summary = api::GameSummary::from(GameListItem {
+        game_id: "game".into(),
+        name: "Friday Night".into(),
+        status: GameStatus::ResolvingMulligans,
+        player_count: 2,
+    });
+
+    assert_eq!(summary.status, api::GameStatus::Mulligan);
+    assert_eq!(summary.name, "Friday Night");
+    assert_eq!(summary.player_count, 2);
+}

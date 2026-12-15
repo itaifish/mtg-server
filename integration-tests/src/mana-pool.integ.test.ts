@@ -50,7 +50,7 @@ describe('Mana pool', () => {
 		await submitAction(gameId, aliceId, {
 			activateManaAbility: {
 				objectId: manaAbility!.objectId!,
-				abilityIndex: 0,
+				abilityIndex: manaAbility!.abilityIndex!,
 			},
 		});
 

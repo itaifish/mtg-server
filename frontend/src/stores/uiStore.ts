@@ -1,7 +1,10 @@
 import { create } from 'zustand';
-import type { AutoPassMode, GamePhase, LegalActionType } from '../types/enums';
+import { AutoPassMode, LegalActionType } from '../types/enums';
+import type { GamePhase } from '../types/enums';
 import type { SpellTarget } from '../types/actions';
 import type { LegalAction, TargetRequirement } from '../types/models';
+import { useGameStore } from './gameStore';
+import type { GameState } from './gameStore';
 
 export interface TargetingMode {
   actionType: LegalActionType;
@@ -97,7 +100,7 @@ const initialState: UiState = {
   cameraPosition: 'default',
   autoTapLands: false,
   autoPassPriority: false,
-  autoPassMode: 'NONE' as AutoPassMode,
+  autoPassMode: AutoPassMode.NONE,
   autoPassStopAtPhase: null,
   viewingGraveyard: null,
   chatMessages: [],
@@ -168,9 +171,43 @@ export const useUiStore = create<UiState & UiActions>()((set, get) => ({
   setCameraPosition: (pos) => set({ cameraPosition: pos }),
   toggleAutoTapLands: () => set((s) => ({ autoTapLands: !s.autoTapLands })),
   toggleAutoPassPriority: () => set((s) => ({ autoPassPriority: !s.autoPassPriority })),
-  setAutoPassMode: (mode: AutoPassMode, stopAtPhase?: GamePhase) => set({ autoPassMode: mode, autoPassPriority: mode !== 'NONE', autoPassStopAtPhase: stopAtPhase ?? null }),
-  cancelAutoPass: () => set({ autoPassMode: 'NONE' as AutoPassMode, autoPassPriority: false, autoPassStopAtPhase: null }),
+  setAutoPassMode: (mode: AutoPassMode, stopAtPhase?: GamePhase) => set({ autoPassMode: mode, autoPassPriority: mode !== AutoPassMode.NONE, autoPassStopAtPhase: stopAtPhase ?? null }),
+  cancelAutoPass: () => set({ autoPassMode: AutoPassMode.NONE, autoPassPriority: false, autoPassStopAtPhase: null }),
   setViewingGraveyard: (v: 'mine' | 'opponent' | null) => set({ viewingGraveyard: v }),
   addChatMessage: (msg) => set((s) => ({ chatMessages: [...s.chatMessages, msg] })),
   reset: () => set(initialState),
 }));
+
+/** Every player always has these, so they do not mean that the player has a decision to make. */
+const ALWAYS_AVAILABLE_ACTIONS: ReadonlySet<LegalActionType> = new Set([
+  LegalActionType.PASS_PRIORITY,
+  LegalActionType.CONCEDE,
+]);
+
+/**
+ * Turns the auto-pass indicator off when the server has stopped passing for
+ * the player:
+ *
+ * - the game reached the phase that "pass until phase" was waiting for, or
+ * - the server offers the player an action other than pass and concede.
+ */
+function endAutoPassWhenServerStops(game: GameState, previous: GameState): void {
+  const ui = useUiStore.getState();
+  if (ui.autoPassMode === AutoPassMode.NONE && !ui.autoPassPriority) return;
+
+  const reachedStopPhase =
+    game.gameState !== previous.gameState &&
+    ui.autoPassMode === AutoPassMode.UNTIL_PHASE &&
+    ui.autoPassStopAtPhase !== null &&
+    game.gameState?.phase === ui.autoPassStopAtPhase;
+
+  const hasDecision =
+    game.legalActions !== previous.legalActions &&
+    game.legalActions.some((action) => !ALWAYS_AVAILABLE_ACTIONS.has(action.actionType));
+
+  if (reachedStopPhase || hasDecision) {
+    ui.cancelAutoPass();
+  }
+}
+
+useGameStore.subscribe(endAutoPassWhenServerStops);

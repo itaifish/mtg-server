@@ -71,7 +71,7 @@ fn keep_hand_requires_correct_bottom_count() {
     state.play_order_chooser = Some("alice".into());
     choose_first_player(&mut state, "alice", "alice").unwrap();
 
-    // Mulligan once, then keep — must put 1 card on bottom
+    // Mulligan once, then keep: must put 1 card on bottom
     mulligan(&mut state, "alice").unwrap();
 
     let result = keep_hand(&mut state, "alice", &[]);

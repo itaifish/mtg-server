@@ -45,7 +45,7 @@ describe('replacement effects', () => {
 		expect(afterPlay.pendingChoice!.choiceType).toBe('YES_NO');
 		expect(afterPlay.pendingChoice!.playerId).toBe(aliceId);
 
-		// Answer no — enters tapped
+		// Answer no: enters tapped
 		await submitAction(gameId, aliceId, { makeChoice: { yesNo: false } });
 
 		const afterChoice = await getState(gameId);

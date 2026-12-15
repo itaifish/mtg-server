@@ -5,12 +5,50 @@ use tokio::sync::RwLock;
 use tokio_postgres::Client;
 
 use crate::game::state::{GameState, GameStatus};
+use crate::player_tokens::PlayerTokens;
+
+const ALL_STATUSES: [GameStatus; 5] = [
+    GameStatus::WaitingForPlayers,
+    GameStatus::ChoosingPlayOrder,
+    GameStatus::ResolvingMulligans,
+    GameStatus::InProgress,
+    GameStatus::Finished,
+];
+
+/// Every game is stored as this format until the engine supports more.
+const STORED_FORMAT: &str = "STANDARD";
+
+/// The text in the `status` column. Existing rows hold these values, so a
+/// change here needs a data migration.
+fn status_name(status: GameStatus) -> &'static str {
+    match status {
+        GameStatus::WaitingForPlayers => "WaitingForPlayers",
+        GameStatus::ChoosingPlayOrder => "ChoosingPlayOrder",
+        GameStatus::ResolvingMulligans => "ResolvingMulligans",
+        GameStatus::InProgress => "InProgress",
+        GameStatus::Finished => "Finished",
+    }
+}
+
+fn status_from_name(name: &str) -> Option<GameStatus> {
+    ALL_STATUSES
+        .into_iter()
+        .find(|status| status_name(*status) == name)
+}
+
+/// A game and the secret tokens of its players. The tokens stay out of
+/// `GameState` so that no view of the game state can leak them.
+#[derive(Clone)]
+pub struct StoredGame {
+    pub state: GameState,
+    pub tokens: PlayerTokens,
+}
 
 /// In-memory game store backed by Postgres.
-/// Games live in memory for the sticky-session host; the DB is written on
-/// every mutation so games survive crashes and rebalances.
+/// Games live in memory for the sticky-session host. The DB is written on
+/// every mutation so that games survive crashes and rebalances.
 pub struct GameStore {
-    games: RwLock<HashMap<String, GameState>>,
+    games: RwLock<HashMap<String, StoredGame>>,
     db: Client,
 }
 
@@ -24,6 +62,7 @@ impl GameStore {
                 player_count INTEGER NOT NULL DEFAULT 0,
                 format TEXT NOT NULL DEFAULT 'STANDARD',
                 state JSONB NOT NULL,
+                player_tokens JSONB NOT NULL DEFAULT '{}',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )",
@@ -31,7 +70,7 @@ impl GameStore {
         )
         .await?;
 
-        // Add columns if they don't exist (migration for existing tables)
+        // A table created by an earlier version lacks these columns.
         for col in &[
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'WaitingForPlayers'",
@@ -42,7 +81,14 @@ impl GameStore {
             let _ = db.execute(*col, &[]).await;
         }
 
-        // Index for listing/searching
+        // Without this column no player can prove who they are, so a failure
+        // here must stop the server.
+        db.execute(
+            "ALTER TABLE games ADD COLUMN IF NOT EXISTS player_tokens JSONB NOT NULL DEFAULT '{}'",
+            &[],
+        )
+        .await?;
+
         let _ = db.execute(
             "CREATE INDEX IF NOT EXISTS idx_games_status_created ON games (status, created_at DESC)",
             &[],
@@ -54,87 +100,125 @@ impl GameStore {
         }))
     }
 
-    /// Insert a new game into memory and persist to DB.
-    pub async fn create(&self, state: GameState) -> Result<(), anyhow::Error> {
-        let json = serde_json::to_value(&state)?;
-        let status = format!("{:?}", state.status);
+    pub async fn create(&self, game: StoredGame) -> Result<(), anyhow::Error> {
+        let state = &game.state;
+        let state_json = serde_json::to_value(state)?;
+        let tokens_json = serde_json::to_value(&game.tokens)?;
         let player_count = state.players.len() as i32;
-        let name = &state.name;
         self.db
             .execute(
-                "INSERT INTO games (game_id, name, status, player_count, format, state)
-                 VALUES ($1, $2, $3, $4, $5, $6)",
+                "INSERT INTO games (game_id, name, status, player_count, format, state, player_tokens)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
                 &[
                     &state.game_id,
-                    &name,
-                    &status,
+                    &state.name,
+                    &status_name(state.status),
                     &player_count,
-                    &"STANDARD",
-                    &json,
+                    &STORED_FORMAT,
+                    &state_json,
+                    &tokens_json,
                 ],
             )
             .await?;
         self.games
             .write()
             .await
-            .insert(state.game_id.clone(), state);
+            .insert(game.state.game_id.clone(), game);
         Ok(())
     }
 
-    /// Get a game, loading from DB into memory if not cached.
-    pub async fn get(&self, game_id: &str) -> Result<Option<GameState>, anyhow::Error> {
-        if let Some(state) = self.games.read().await.get(game_id) {
-            return Ok(Some(state.clone()));
+    /// Reads from memory, or from the DB when the game is not cached.
+    pub async fn get(&self, game_id: &str) -> Result<Option<StoredGame>, anyhow::Error> {
+        if let Some(game) = self.games.read().await.get(game_id) {
+            return Ok(Some(game.clone()));
         }
 
         let row = self
             .db
-            .query_opt("SELECT state FROM games WHERE game_id = $1", &[&game_id])
+            .query_opt(
+                "SELECT state, player_tokens FROM games WHERE game_id = $1",
+                &[&game_id],
+            )
             .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
 
-        if let Some(row) = row {
-            let json: serde_json::Value = row.get(0);
-            match serde_json::from_value::<GameState>(json) {
-                Ok(state) => {
-                    self.games
-                        .write()
-                        .await
-                        .insert(game_id.to_string(), state.clone());
-                    Ok(Some(state))
-                }
-                Err(e) => {
-                    tracing::warn!(game_id, %e, "stale game data, deleting");
-                    self.db
-                        .execute("DELETE FROM games WHERE game_id = $1", &[&game_id])
-                        .await?;
-                    Ok(None)
-                }
+        let state_json: serde_json::Value = row.get(0);
+        let tokens_json: serde_json::Value = row.get(1);
+        let stored = serde_json::from_value::<GameState>(state_json).and_then(|state| {
+            let tokens = serde_json::from_value::<PlayerTokens>(tokens_json)?;
+            Ok(StoredGame { state, tokens })
+        });
+
+        match stored {
+            Ok(game) => {
+                self.games
+                    .write()
+                    .await
+                    .insert(game_id.to_string(), game.clone());
+                Ok(Some(game))
             }
-        } else {
-            Ok(None)
+            Err(e) => {
+                tracing::warn!(game_id, %e, "stale game data, deleting");
+                self.db
+                    .execute("DELETE FROM games WHERE game_id = $1", &[&game_id])
+                    .await?;
+                Ok(None)
+            }
         }
     }
 
-    /// Update a game in memory and persist to DB.
+    /// Saves a new game state. The player tokens stay as they are.
     pub async fn update(&self, state: GameState) -> Result<(), anyhow::Error> {
-        let json = serde_json::to_value(&state)?;
-        let status = format!("{:?}", state.status);
+        let state_json = serde_json::to_value(&state)?;
         let player_count = state.players.len() as i32;
         self.db
             .execute(
                 "UPDATE games SET state = $2, status = $3, player_count = $4, updated_at = NOW()
                  WHERE game_id = $1",
-                &[&state.game_id, &json, &status, &player_count],
+                &[
+                    &state.game_id,
+                    &state_json,
+                    &status_name(state.status),
+                    &player_count,
+                ],
+            )
+            .await?;
+        if let Some(game) = self.games.write().await.get_mut(&state.game_id) {
+            game.state = state;
+        }
+        Ok(())
+    }
+
+    /// Saves a new game state and a new set of player tokens, for when a
+    /// player joins or leaves.
+    pub async fn update_with_tokens(&self, game: StoredGame) -> Result<(), anyhow::Error> {
+        let state = &game.state;
+        let state_json = serde_json::to_value(state)?;
+        let tokens_json = serde_json::to_value(&game.tokens)?;
+        let player_count = state.players.len() as i32;
+        self.db
+            .execute(
+                "UPDATE games
+                 SET state = $2, status = $3, player_count = $4, player_tokens = $5, updated_at = NOW()
+                 WHERE game_id = $1",
+                &[
+                    &state.game_id,
+                    &state_json,
+                    &status_name(state.status),
+                    &player_count,
+                    &tokens_json,
+                ],
             )
             .await?;
         self.games
             .write()
             .await
-            .insert(state.game_id.clone(), state);
+            .insert(game.state.game_id.clone(), game);
         Ok(())
     }
 
-    /// Delete a game from memory and DB.
     pub async fn delete(&self, game_id: &str) -> Result<(), anyhow::Error> {
         self.db
             .execute("DELETE FROM games WHERE game_id = $1", &[&game_id])
@@ -143,8 +227,8 @@ impl GameStore {
         Ok(())
     }
 
-    /// List games with filtering, search, sorting, and pagination.
-    /// Excludes finished games by default. Uses indexed columns, not JSONB.
+    /// Lists games, newest first. Without a status filter, finished games
+    /// are left out. Reads the indexed columns and never the JSONB state.
     pub async fn list(
         &self,
         status: Option<GameStatus>,
@@ -152,7 +236,8 @@ impl GameStore {
         limit: i64,
         offset: i64,
     ) -> Result<Vec<GameListItem>, anyhow::Error> {
-        let status_filter = status.map(|s| format!("{:?}", s));
+        let status_filter = status.map(status_name);
+        let finished = status_name(GameStatus::Finished);
 
         let rows = if let Some(name_search) = search {
             let pattern = format!("%{}%", name_search);
@@ -172,10 +257,10 @@ impl GameStore {
                     .query(
                         "SELECT game_id, name, status, player_count, format, created_at
                          FROM games
-                         WHERE status != 'Finished' AND name ILIKE $1
+                         WHERE status != $1 AND name ILIKE $2
                          ORDER BY created_at DESC
-                         LIMIT $2 OFFSET $3",
-                        &[&pattern, &limit, &offset],
+                         LIMIT $3 OFFSET $4",
+                        &[&finished, &pattern, &limit, &offset],
                     )
                     .await?
             }
@@ -195,32 +280,37 @@ impl GameStore {
                 .query(
                     "SELECT game_id, name, status, player_count, format, created_at
                      FROM games
-                     WHERE status != 'Finished'
+                     WHERE status != $1
                      ORDER BY created_at DESC
-                     LIMIT $1 OFFSET $2",
-                    &[&limit, &offset],
+                     LIMIT $2 OFFSET $3",
+                    &[&finished, &limit, &offset],
                 )
                 .await?
         };
 
         Ok(rows
             .iter()
-            .map(|row| GameListItem {
-                game_id: row.get(0),
-                name: row.get(1),
-                status: row.get(2),
-                player_count: row.get(3),
-                format: row.get(4),
+            .map(|row| {
+                let status: String = row.get(2);
+                GameListItem {
+                    game_id: row.get(0),
+                    name: row.get(1),
+                    status: status_from_name(&status).unwrap_or(GameStatus::WaitingForPlayers),
+                    player_count: row.get(3),
+                }
             })
             .collect())
     }
 }
 
-/// Lightweight game info for listing — no full state deserialization.
+/// What the lobby list shows for one game. Built without reading the JSONB
+/// state.
 pub struct GameListItem {
     pub game_id: String,
     pub name: String,
-    pub status: String,
+    pub status: GameStatus,
     pub player_count: i32,
-    pub format: String,
 }
+
+#[cfg(test)]
+mod tests;

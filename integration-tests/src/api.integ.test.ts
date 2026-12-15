@@ -52,6 +52,7 @@ describe('Game lifecycle', () => {
 		);
 		expect(createResponse.gameId).toBeDefined();
 		expect(createResponse.playerId).toBeDefined();
+		expect(createResponse.playerToken).toBeDefined();
 
 		const getResponse = await client.send(
 			new GetGameStateCommand({ gameId: createResponse.gameId }),
@@ -79,6 +80,7 @@ describe('Game lifecycle', () => {
 			}),
 		);
 		expect(joinResponse.playerId).toBeDefined();
+		expect(joinResponse.playerToken).toBeDefined();
 
 		const getResponse = await client.send(
 			new GetGameStateCommand({ gameId: createResponse.gameId }),

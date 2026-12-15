@@ -1,9 +1,8 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
-use super::card::ObjectId;
-
-/// CR 105 — There are five colors in the Magic game: white, blue, black, red,
-/// and green.
+/// CR 105
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Color {
     White,
@@ -13,42 +12,70 @@ pub enum Color {
     Green,
 }
 
-/// CR 107.4 — Individual mana symbols that can appear in a mana cost.
+/// CR 107.4a: the letter that stands for the color in a mana symbol.
+impl fmt::Display for Color {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::White => "W",
+            Self::Blue => "U",
+            Self::Black => "B",
+            Self::Red => "R",
+            Self::Green => "G",
+        })
+    }
+}
+
+/// CR 107.4
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ManaSymbol {
-    /// CR 107.4a — {W}, {U}, {B}, {R}, {G}
+    /// CR 107.4a: {W}, {U}, {B}, {R}, {G}
     Colored(Color),
-    /// CR 107.4b — {1}, {2}, etc. Generic mana, payable with any type.
+    /// CR 107.4b: {1}, {2}, etc. Generic mana, payable with any type.
     Generic(u32),
-    /// CR 107.4c — {C} Colorless mana, payable only with colorless mana.
+    /// CR 107.4c: {C} Colorless mana, payable only with colorless mana.
     Colorless,
-    /// CR 107.4e — {W/U}, {B/R}, etc. Payable with either color.
+    /// CR 107.4e: {W/U}, {B/R}, etc. Payable with either color.
     Hybrid(Color, Color),
-    /// CR 107.4e — {2/W}, {2/B}, etc. Payable with one colored or two of any.
+    /// CR 107.4e: {2/W}, {2/B}, etc. Payable with one colored or two of any.
     MonocoloredHybrid(Color),
-    /// CR 107.4e — {C/W}, {C/R}, etc. Payable with colorless or one colored.
+    /// CR 107.4e: {C/W}, {C/R}, etc. Payable with colorless or one colored.
     ColorlessHybrid(Color),
-    /// CR 107.4f — {W/P}, {U/P}, etc. Payable with one colored mana or 2 life.
+    /// CR 107.4f: {W/P}, {U/P}, etc. Payable with one colored mana or 2 life.
     Phyrexian(Color),
-    /// CR 107.4f — {W/U/P}, {B/R/P}, etc. Payable with either color or 2 life.
+    /// CR 107.4f: {W/U/P}, {B/R/P}, etc. Payable with either color or 2 life.
     HybridPhyrexian(Color, Color),
-    /// CR 107.4h — {S} Snow mana, payable with mana from a snow source.
+    /// CR 107.4h: {S} Snow mana, payable with mana from a snow source.
     Snow,
-    /// CR 107.3 — {X} Variable mana.
+    /// CR 107.3: {X} Variable mana.
     X,
 }
 
-/// A full mana cost is an ordered sequence of mana symbols.
-/// CR 202.1 — A card's mana cost is indicated by mana symbols near the top of
-/// the card.
+/// CR 107.4: the symbol as printed, for example `{1}`, `{R}` or `{W/U}`.
+impl fmt::Display for ManaSymbol {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Colored(color) => write!(f, "{{{color}}}"),
+            Self::Generic(amount) => write!(f, "{{{amount}}}"),
+            Self::Colorless => f.write_str("{C}"),
+            Self::Hybrid(a, b) => write!(f, "{{{a}/{b}}}"),
+            Self::MonocoloredHybrid(color) => write!(f, "{{2/{color}}}"),
+            Self::ColorlessHybrid(color) => write!(f, "{{C/{color}}}"),
+            Self::Phyrexian(color) => write!(f, "{{{color}/P}}"),
+            Self::HybridPhyrexian(a, b) => write!(f, "{{{a}/{b}/P}}"),
+            Self::Snow => f.write_str("{S}"),
+            Self::X => f.write_str("{X}"),
+        }
+    }
+}
+
+/// CR 202.1
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManaCost {
     pub symbols: Vec<ManaSymbol>,
 }
 
 impl ManaCost {
-    /// CR 202.3 — The mana value of an object is a number equal to the total
-    /// amount of mana in its mana cost, regardless of color.
+    /// CR 202.3
     pub fn mana_value(&self) -> u32 {
         self.symbols
             .iter()
@@ -57,20 +84,32 @@ impl ManaCost {
                 ManaSymbol::Generic(n) => *n,
                 ManaSymbol::Colorless => 1,
                 ManaSymbol::Hybrid(_, _) => 1,
-                // CR 202.3e — Monocolored hybrid counts as the larger component
+                // CR 202.3e: counts as the larger component.
                 ManaSymbol::MonocoloredHybrid(_) => 2,
                 ManaSymbol::ColorlessHybrid(_) => 1,
                 ManaSymbol::Phyrexian(_) => 1,
                 ManaSymbol::HybridPhyrexian(_, _) => 1,
                 ManaSymbol::Snow => 1,
-                // CR 107.3g — X in mana cost is 0 when not on the stack
+                // CR 107.3g: X is 0 when the object is not on the stack.
                 ManaSymbol::X => 0,
             })
             .sum()
     }
+
+    /// One CR 107.4 string per symbol, the form the API sends.
+    pub fn symbol_strings(&self) -> Vec<String> {
+        self.symbols.iter().map(ManaSymbol::to_string).collect()
+    }
 }
 
-/// CR 106 — Types of mana.
+/// The whole cost as printed, for example `{1}{R}`.
+impl fmt::Display for ManaCost {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.symbols.iter().try_for_each(|symbol| symbol.fmt(f))
+    }
+}
+
+/// CR 106.1b
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ManaType {
     White,
@@ -93,25 +132,6 @@ impl From<Color> for ManaType {
     }
 }
 
-const ALL_MANA_TYPES: [ManaType; 6] = [
-    ManaType::White,
-    ManaType::Blue,
-    ManaType::Black,
-    ManaType::Red,
-    ManaType::Green,
-    ManaType::Colorless,
-];
-
-/// How a single mana symbol in a cost is being paid.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ManaPayment {
-    /// Which mana source is producing the mana (e.g., a land's ObjectId).
-    pub source_id: ObjectId,
-    /// What color/type of mana is being produced.
-    pub mana_type: ManaType,
-}
-
-/// Describes mana produced by an ability.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManaProduction {
     pub mana_type: ManaType,
@@ -130,29 +150,27 @@ impl ManaProduction {
     }
 }
 
-/// CR 106.4b — Restrictions on how mana can be spent.
+/// CR 106.6
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ManaRestriction {
-    /// e.g., Ancient Ziggurat — "spend this mana only to cast creature spells"
+    /// e.g., Ancient Ziggurat: "spend this mana only to cast creature spells"
     CreatureSpell,
     // TODO: add more as needed (e.g., ArtifactSpell, ActivatedAbility, etc.)
 }
 
-/// Restricted mana of a single type — an amount with a spending restriction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RestrictedMana {
     pub amount: u32,
     pub restriction: ManaRestriction,
 }
 
-/// Mana of a single type in the pool — unrestricted plus any restricted amounts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManaPoolSlot {
     pub unrestricted: u32,
     pub restricted: Vec<RestrictedMana>,
 }
 
-/// CR 106.4 — A player's mana pool.
+/// CR 106.4
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManaPool {
     pub white: ManaPoolSlot,
@@ -200,13 +218,11 @@ impl ManaPool {
         }
     }
 
-    /// Add unrestricted mana to the pool.
     /// TODO: replacement effects (e.g., Mana Reflection doubles mana)
     pub fn add(&mut self, mana_type: ManaType, amount: u32) {
         self.slot_mut(mana_type).unrestricted += amount;
     }
 
-    /// Add restricted mana to the pool.
     pub fn add_restricted(
         &mut self,
         mana_type: ManaType,
@@ -228,8 +244,8 @@ impl ManaPool {
         }
     }
 
-    /// Try to spend unrestricted mana. Returns true if successful.
-    /// Pool is unchanged on failure.
+    /// Spends unrestricted mana. Returns false and leaves the pool unchanged
+    /// when the pool holds less than `amount`.
     pub fn spend(&mut self, mana_type: ManaType, amount: u32) -> bool {
         let slot = self.slot_mut(mana_type);
         if slot.unrestricted < amount {
@@ -239,12 +255,12 @@ impl ManaPool {
         true
     }
 
-    /// Total unrestricted mana of a given type.
+    /// Restricted mana does not count.
     pub fn available(&self, mana_type: ManaType) -> u32 {
         self.slot(mana_type).unrestricted
     }
 
-    /// CR 106.4 — Empty the pool. Called on phase/step transitions.
+    /// CR 106.4: the pool empties at the end of each step and phase.
     /// TODO: replacement effects (e.g., Omnath keeps green mana)
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -254,10 +270,8 @@ impl ManaPool {
         *self == Self::default()
     }
 
-    /// Try to pay a mana cost using the provided payment plan.
-    /// Each `SymbolPayment` maps a symbol in the cost to the mana types
-    /// being used to pay for it. Returns true if successful.
-    /// Pool is unchanged on failure.
+    /// Pays `cost` with one `SymbolPayment` per symbol, in the order of the
+    /// symbols. The pool is unchanged on failure.
     pub fn try_pay(
         &mut self,
         cost: &ManaCost,
@@ -267,15 +281,12 @@ impl ManaPool {
             return Err(PaymentError::WrongPaymentCount);
         }
 
-        // Validate each payment matches its symbol
-        for (i, payment) in payments.iter().enumerate() {
-            validate_payment(&cost.symbols[i], &payment.paid_with)?;
+        for (symbol, payment) in cost.symbols.iter().zip(payments) {
+            validate_payment(symbol, &payment.paid_with)?;
         }
 
-        // Snapshot in case we need to roll back
         let snapshot = self.clone();
 
-        // Spend all mana
         for payment in payments {
             for &mana_type in &payment.paid_with {
                 if !self.spend(mana_type, 1) {
@@ -289,12 +300,11 @@ impl ManaPool {
     }
 }
 
-/// How a single mana symbol in a cost is being paid.
+/// The mana that pays for one symbol of a cost.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SymbolPayment {
-    /// What mana type(s) from the pool are paying for this symbol.
-    /// Most symbols need exactly one; generic {N} needs N; monocolored
-    /// hybrid {2/C} needs either 1 colored or 2 of any.
+    /// Most symbols need exactly one mana. Generic `{N}` needs N. Monocolored
+    /// hybrid `{2/W}` needs one mana of the color or two of any type.
     pub paid_with: Vec<ManaType>,
 }
 
@@ -308,7 +318,9 @@ pub enum PaymentError {
     InsufficientMana,
 }
 
-/// Validate that a payment is legal for a given mana symbol.
+/// CR 107.4e: the generic half of a monocolored hybrid symbol such as `{2/W}`.
+const MONOCOLORED_HYBRID_GENERIC_COST: usize = 2;
+
 fn validate_payment(symbol: &ManaSymbol, paid_with: &[ManaType]) -> Result<(), PaymentError> {
     match symbol {
         ManaSymbol::Colored(color) => {
@@ -347,23 +359,15 @@ fn validate_payment(symbol: &ManaSymbol, paid_with: &[ManaType]) -> Result<(), P
         }
         ManaSymbol::MonocoloredHybrid(color) => {
             let mc: ManaType = (*color).into();
-            if paid_with == [mc] {
-                // Paid with one colored — ok
-            } else if paid_with.len() == 2 {
-                // Paid with two of any — ok
-            } else {
+            if paid_with != [mc] && paid_with.len() != MONOCOLORED_HYBRID_GENERIC_COST {
                 return Err(PaymentError::InvalidPayment(format!(
                     "monocolored hybrid requires one {:?} or two of any",
                     color
                 )));
             }
         }
-        ManaSymbol::Phyrexian(_) => {
+        ManaSymbol::Phyrexian(color) => {
             // TODO: allow paying 2 life instead
-            let color = match symbol {
-                ManaSymbol::Phyrexian(c) => c,
-                _ => unreachable!(),
-            };
             let mc: ManaType = (*color).into();
             if paid_with != [mc] {
                 return Err(PaymentError::InvalidPayment(
@@ -372,9 +376,8 @@ fn validate_payment(symbol: &ManaSymbol, paid_with: &[ManaType]) -> Result<(), P
                 ));
             }
         }
-        ManaSymbol::X => {
-            // X can be paid with any amount of any mana
-        }
+        // CR 107.3: any amount of any mana pays for X.
+        ManaSymbol::X => {}
         _ => {
             return Err(PaymentError::InvalidPayment(
                 "unsupported mana symbol type".into(),
@@ -386,3 +389,5 @@ fn validate_payment(symbol: &ManaSymbol, paid_with: &[ManaType]) -> Result<(), P
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_display;

@@ -37,6 +37,11 @@ structure CreateGameOutput {
 
     @required
     playerId: String
+
+    /// Send this as the x-mtg-player-token header on every later request for
+    /// this player.
+    @required
+    playerToken: PlayerToken
 }
 
 @http(method: "POST", uri: "/games/{gameId}/join")
@@ -68,6 +73,11 @@ structure JoinGameInput {
 structure JoinGameOutput {
     @required
     playerId: String
+
+    /// Send this as the x-mtg-player-token header on every later request for
+    /// this player.
+    @required
+    playerToken: PlayerToken
 }
 
 /// Leave a game lobby. Only allowed during WAITING_FOR_PLAYERS.
@@ -79,6 +89,8 @@ operation LeaveGame {
     errors: [
         ValidationException
         NotFoundError
+        UnauthorizedError
+        IllegalActionError
         ServerError
     ]
 }
@@ -91,6 +103,10 @@ structure LeaveGameInput {
 
     @required
     playerId: String
+
+    @required
+    @httpHeader("x-mtg-player-token")
+    playerToken: PlayerToken
 }
 
 @output
@@ -164,6 +180,8 @@ operation SetReady {
     errors: [
         ValidationException
         NotFoundError
+        UnauthorizedError
+        IllegalActionError
         ServerError
     ]
 }
@@ -176,6 +194,10 @@ structure SetReadyInput {
 
     @required
     playerId: String
+
+    @required
+    @httpHeader("x-mtg-player-token")
+    playerToken: PlayerToken
 
     @required
     ready: Boolean

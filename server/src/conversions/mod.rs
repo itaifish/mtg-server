@@ -1,0 +1,25 @@
+//! Conversions between the engine types and the generated API types. The API
+//! types are named through the `api` alias, because many of them share a name
+//! with an engine type.
+
+mod actions;
+mod game_state;
+mod legal_actions;
+mod lobby;
+mod mana;
+
+pub use actions::{ability_index, auto_pass_mode, object_id, object_ids};
+pub use game_state::game_state_output;
+pub use legal_actions::legal_action_info;
+pub use lobby::deck_entries;
+
+#[cfg(test)]
+mod tests_actions;
+#[cfg(test)]
+mod tests_game_state;
+#[cfg(test)]
+mod tests_legal_actions;
+#[cfg(test)]
+mod tests_lobby;
+#[cfg(test)]
+mod tests_support;

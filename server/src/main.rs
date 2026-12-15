@@ -2,7 +2,10 @@ use std::net::SocketAddr;
 
 use mtg_server_sdk::server::AddExtensionLayer;
 use mtg_server_sdk::{MtgService, MtgServiceConfig};
-use tracing::info;
+use tracing::{info, warn};
+
+use crate::game_seed::{GameSeed, GAME_SEED_ENV_VAR};
+use crate::store::GameStore;
 
 mod cards;
 mod conversions;
@@ -10,9 +13,13 @@ mod db;
 mod deck;
 mod engine;
 mod game;
+mod game_seed;
 mod handler_helpers;
 mod handlers;
+mod player_tokens;
 mod store;
+
+const LISTEN_PORT: u16 = 13734;
 
 #[tokio::main]
 async fn main() {
@@ -20,13 +27,20 @@ async fn main() {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
 
+    let game_seed = GameSeed::parse(std::env::var(GAME_SEED_ENV_VAR).ok().as_deref())
+        .unwrap_or_else(|e| panic!("{GAME_SEED_ENV_VAR} must be an unsigned 64-bit integer: {e}"));
+    if game_seed.is_pinned() {
+        warn!("{GAME_SEED_ENV_VAR} is set, so every new game shuffles the same way");
+    }
+
     let db = db::connect().await.expect("failed to connect to database");
-    let store = store::GameStore::new(db)
+    let store = GameStore::new(db)
         .await
         .expect("failed to initialize game store");
 
     let config = MtgServiceConfig::builder()
         .layer(AddExtensionLayer::new(store))
+        .layer(AddExtensionLayer::new(game_seed))
         .build();
 
     let app = MtgService::builder(config)
@@ -43,7 +57,7 @@ async fn main() {
         .build()
         .expect("failed to build MtgService");
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], 13734));
+    let addr = SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT));
     info!(%addr, "starting server");
 
     let server = hyper::Server::bind(&addr).serve(app.into_make_service());
