@@ -1,14 +1,18 @@
 # Magic: The Gathering Game Server
 
-A Rust server that implements the rules of Magic: The Gathering, built with [smithy-rs](https://github.com/smithy-lang/smithy-rs) for API code generation.
+A Rust server that implements the rules of Magic: The Gathering. The API is defined in Smithy and the server SDK is generated with [smithy-rs](https://github.com/smithy-lang/smithy-rs). A React frontend plays games through the same API.
+
+Two frozen Modern decks, Boros Energy and Eldrazi Tron, play full games against each other. [PLANNING.md](PLANNING.md) has the design, the engine systems and the known gaps.
 
 ## Prerequisites
 
-- **Rust** (stable, 1.85+): https://www.rust-lang.org/tools/install
-- **JDK 17+**: Required for Smithy code generation. Check with `java -version`.
-- **Git**: With submodule support.
+- **Rust** stable. CI pins 1.100.0. The Docker image builds with 1.94.
+- **JDK 17+** for Smithy code generation. Check with `java -version`.
+- **Node.js 20** for the frontend, the integration tests and the CDK app.
+- **Docker** (or finch) for the local Postgres container.
+- **Git** with submodule support.
 
-## Getting Started
+## Getting started
 
 ### 1. Clone with submodules
 
@@ -20,36 +24,44 @@ cd mtg-server
 If you already cloned without `--recurse-submodules`:
 
 ```bash
-git submodule init
-git submodule update
+git submodule update --init
 ```
 
-### 2. Generate the server SDK
+### 2. Generate the server SDK and the TypeScript client
 
-The Smithy model in `model/src/main/smithy/main.smithy` defines the API. Gradle runs the smithy-rs code generator to produce a Rust server SDK crate.
+The Smithy model in `model/src/main/smithy/` defines the API. Gradle builds the smithy-rs code generator from the submodule and runs it.
 
 ```bash
 ./gradlew assemble
 ```
 
-This generates the `mtg-server-sdk/` crate. You only need to re-run this when the Smithy model changes.
+This writes the Rust server SDK to `mtg-server-sdk/` and the TypeScript client to `integration-tests/mtg-client/`. Both are gitignored. Run it again after every model change.
 
-### 3. Build and run
+### 3. Run the server
 
-The server requires a PostgreSQL database. For local development, a helper script starts a Postgres Docker container and runs the server:
+The server needs Postgres. `./dev.sh` starts a Postgres 16 container (or reuses one) and runs the server on `http://localhost:13734`.
 
 ```bash
 ./dev.sh
 ```
 
-This will:
-1. Start a local Postgres 16 container (or reuse an existing one)
-2. Wait for it to be ready
-3. Run the server on `http://localhost:13734`
+The server reads its database from `DB_SECRET` (Secrets Manager JSON, used in AWS) or `DATABASE_URL` (a libpq connection string, used locally). `dev.sh` sets:
 
-**Requirements:** Docker must be installed and running.
+```
+DATABASE_URL="host=localhost port=5432 user=mtg_admin password=localdev dbname=mtg"
+```
 
-#### Repeatable local games
+### 4. Run the frontend
+
+```bash
+cd frontend
+npm ci
+npm run dev:local   # browser UI against the local server
+```
+
+[frontend/PLANNING.md](frontend/PLANNING.md) covers the other modes and the Tauri desktop app.
+
+### Repeatable games
 
 Set `MTG_GAME_SEED` to an unsigned 64-bit integer to pin the random seed of every game the server creates:
 
@@ -57,104 +69,107 @@ Set `MTG_GAME_SEED` to an unsigned 64-bit integer to pin the random seed of ever
 MTG_GAME_SEED=42 ./dev.sh
 ```
 
-`./test-local.sh` hands the variable to the server it starts, so `MTG_GAME_SEED=42 ./test-local.sh` replays an integration run with the same shuffles.
+The server reads the variable once at startup and refuses to start when the value is not a number. With the same seed and the same decklists, two games shuffle the same way and pick the same player to choose who goes first. Leave it unset everywhere else: with a pinned seed every player can work out the order of every library.
 
-The server reads the variable once at startup. With the same seed and the same decklists, two games shuffle the same way and pick the same player to choose who goes first. Leave it unset everywhere else: with a pinned seed every player can work out the order of every library. The server refuses to start when the value is not a number.
+## Tests
 
-To build without running:
+| Suite | Command | Notes |
+|---|---|---|
+| Server unit tests | `cargo test -p mtg-server` | About 950 tests. Includes stacked and greedy Boros vs Tron games. |
+| Lint and format | `cargo clippy -p mtg-server --all-targets --no-deps -- -D warnings` and `cargo fmt -p mtg-server --check` | The generated SDK is excluded from both. |
+| Integration tests | `./test-local.sh` | Starts Postgres and the server, then runs `npm test` in `integration-tests/`. |
+| Integration tests against a stage | `cd integration-tests && ./run-local.sh test` | Needs AWS credentials for the stage account. |
+| Frontend | `cd frontend && npm test && npm run lint && npm run build` | Vitest, ESLint, then `tsc` and the Vite build. |
+| Infra | `cd infra && npm test` | Jest with CDK snapshot tests. |
+
+`./test-local.sh` passes `MTG_GAME_SEED` to the server, so `MTG_GAME_SEED=42 ./test-local.sh` replays an integration run with the same shuffles. It uses finch when finch can list containers and docker otherwise. All integration runs share one container named `mtg-postgres` on port 5432, so run them one at a time.
+
+The integration suite `boros-tron.integ.test.ts` plays a whole Boros vs Tron game over HTTP with a greedy player on both sides. There is no separate soak runner yet. To soak locally, repeat that suite with different seeds:
 
 ```bash
-cargo build
+for seed in 1 2 3 4 5; do MTG_GAME_SEED=$seed ./test-local.sh || break; done
 ```
 
-To format the server code (excludes the generated SDK):
+### Continuous integration
 
-```bash
-cargo fmt -p mtg-server
-```
+`.github/workflows/ci.yml` runs on every push and pull request. One job runs `./gradlew assemble` and hands the generated code to the others. The other jobs run the Rust checks, the frontend checks, the infra tests, and the integration tests against a Postgres service container with `MTG_GAME_SEED=1`.
 
-## Project Structure
+## Project structure
 
 ```
 mtg-server/
-├── model/                          # Smithy API model + Gradle codegen config
-│   ├── src/main/smithy/main.smithy # API definition (operations, shapes, errors)
-│   ├── build.gradle.kts            # Codegen build script
-│   └── smithy-build.json           # Smithy codegen plugin configuration
-├── server/                         # Rust server implementation (business logic)
-│   └── src/main.rs
-├── infra/                          # CDK infrastructure & CI/CD pipeline
-│   ├── lib/infra-stack.ts          # AWS resources (VPC, RDS, ECS, S3)
-│   ├── lib/pipeline-stack.ts       # Self-mutating CodePipeline
-│   └── bin/infra.ts                # CDK app entrypoint
-├── mtg-server-sdk/                 # GENERATED: Rust server SDK (do not edit)
-├── smithy-rs/                      # Git submodule: smithy-rs code generator
-├── Dockerfile                      # Container image for ECS Fargate
-├── MagicComprehensiveRules.txt     # MTG Comprehensive Rules (authoritative source)
-├── PLANNING.md                     # Project planning and design decisions
-├── Cargo.toml                      # Rust workspace definition
-├── build.gradle.kts                # Root Gradle build
-├── settings.gradle.kts             # Gradle settings (submodule + plugins)
-└── gradle.properties               # Version pins
+├── model/                  # Smithy API model and Gradle codegen config
+│   └── src/main/smithy/    # main.smithy (service), lobby.smithy, gameplay.smithy
+├── server/                 # Rust server (rules engine, handlers, storage)
+│   └── src/
+│       ├── main.rs         # Startup, routing, MTG_GAME_SEED
+│       ├── seed.rs         # seed-cards binary (Scryfall import)
+│       ├── handlers/       # One file per API area: lobby, gameplay, cards
+│       ├── conversions/    # Engine types to and from API types
+│       ├── engine/         # Actions, legal actions, triggers, state-based actions
+│       ├── game/           # Game state, cards, effects, layers, replacement effects
+│       ├── cards/          # Card definitions and the registry
+│       ├── deck/           # Decklist and sideboard loading
+│       ├── store.rs        # Postgres storage with an in-memory cache
+│       └── player_tokens/  # Per-player secret tokens
+├── frontend/               # React, react-three-fiber and Tauri client
+├── integration-tests/      # Jest tests that use the generated TypeScript client
+├── infra/                  # CDK app: service stacks and the CodePipeline
+├── mtg-server-sdk/         # GENERATED Rust server SDK (do not edit)
+├── smithy-rs/              # Git submodule: the smithy-rs code generator
+├── .github/workflows/      # GitHub Actions CI
+├── Dockerfile              # Container image for ECS Fargate
+├── MagicComprehensiveRules.txt  # The Comprehensive Rules (effective Feb 27, 2026)
+├── dev.sh                  # Postgres plus the server, for local development
+└── test-local.sh           # Postgres, the server and the integration tests
 ```
 
-## Why a Git Submodule?
+## Why a git submodule?
 
-The `smithy-rs/` directory is a [git submodule](https://git-scm.com/book/en/v2/Git-Tools-Submodules) pointing to the [smithy-lang/smithy-rs](https://github.com/smithy-lang/smithy-rs) repository.
+The smithy-rs code generator (Kotlin) is not published to Maven Central, so it is built from source. `settings.gradle.kts` includes the `smithy-rs/` submodule with `includeBuild`, and `./gradlew assemble` builds it. The runtime crates the generated SDK depends on (`aws-smithy-*`) come from crates.io.
 
-**Why it's needed:** smithy-rs provides a Kotlin-based code generator that reads Smithy model files (`.smithy`) and produces Rust server and client SDK crates. This code generator is not published to Maven Central: it must be built from source. Gradle's `includeBuild` directive in `settings.gradle.kts` references the submodule so the codegen is built automatically as part of `./gradlew assemble`.
+The submodule is about 200 MB. It is pinned to a release tag (`release-2026-03-16`). The tag in the `branch` field of `.gitmodules` is the one the CodePipeline clones.
 
-**Why not just use crates.io?** The smithy-rs project has two halves:
-1. **Code generator** (Kotlin/Gradle): Transforms `.smithy` models into Rust source code. This is the part that requires the submodule.
-2. **Runtime crates** (Rust): Published to crates.io as `aws-smithy-http-server`, `aws-smithy-types`, etc. The generated SDK depends on these automatically.
-
-**Trade-offs:**
-- The submodule is large (~200MB). The initial clone takes a while, but subsequent operations are fast.
-- Pinned to a specific release tag (`release-2026-03-16`) for reproducibility.
-- Only developers who modify the Smithy model need to run `./gradlew assemble`. Everyone else just needs `cargo build`.
-
-**Updating smithy-rs:**
-
-The release tag is stored in `.gitmodules` (`branch` field): this is the single source of truth used by both local dev and the CI/CD pipeline.
+To update smithy-rs:
 
 ```bash
 cd smithy-rs
 git fetch
-git checkout release-YYYY-MM-DD  # pick a new release tag
+git checkout release-YYYY-MM-DD
 cd ..
 git add smithy-rs
 git config -f .gitmodules submodule.smithy-rs.branch release-YYYY-MM-DD
 git add .gitmodules
 git commit -m "Update smithy-rs to release-YYYY-MM-DD"
-./gradlew assemble  # regenerate the SDK
+./gradlew assemble
 ```
 
-## Infrastructure & CI/CD
+## Infrastructure and deployment
 
-The `infra/` directory contains a CDK (TypeScript) project that provisions all AWS resources and a self-mutating CI/CD pipeline.
+`infra/` is a CDK (TypeScript) app with one service stack per stage and a self-mutating CodePipeline.
 
-### AWS Resources (per stage)
+### AWS resources per stage
 
-- VPC with NAT gateway(s)
-- RDS PostgreSQL 16 (T4G.micro for test/beta, R6G.large for gamma/prod)
-- ECS Fargate behind an Application Load Balancer
+- VPC with NAT gateways
+- RDS PostgreSQL 16 (T4G.micro for test and beta, R6G.large for gamma and prod)
+- ECS Fargate behind an internal Application Load Balancer
+- API Gateway REST API, reaching the ALB through a VPC Link and an NLB. `/ping` is open. Every other route needs an API key in the `x-api-key` header.
 - S3 bucket for card images
-- Secrets Manager for DB credentials
+- Secrets Manager secret for the database credentials
 
-### CI/CD Pipeline (CodePipeline)
+### Pipeline
 
-A CDK Pipelines self-mutating pipeline deploys across four stages:
-
-**test → beta → gamma (manual approval) → prod (manual approval)**
+The pipeline deploys `main` to two stages: **test**, then **beta**. Gamma and prod stacks are defined for manual `cdk deploy` but are not in the pipeline.
 
 On every push to `main`, the pipeline:
-1. Pulls the source from GitHub
-2. Clones the pinned smithy-rs tag (read from `.gitmodules`) and runs `./gradlew assemble` to generate the server SDK
-3. Synthesizes the CDK app in CodeBuild
-4. Builds the Docker image (on Linux x86_64, so no local Docker is needed)
-5. Deploys each stage in order
 
-**Note:** The generated `mtg-server-sdk/src/` files are gitignored, so the pipeline must regenerate them. The Dockerfile uses ECR Public Gallery base images (`public.ecr.aws/docker/library/...`) instead of Docker Hub to avoid rate limits in CodeBuild.
+1. Pulls the source from GitHub.
+2. Clones the pinned smithy-rs tag and runs `./gradlew assemble`.
+3. Runs `npm ci`, `npm test` and `cdk synth` in `infra/`.
+4. Builds the Docker image in CodeBuild.
+5. Deploys each stage and runs the integration tests against it with the integration test API key.
+
+The Dockerfile pulls base images from the ECR Public Gallery to avoid Docker Hub rate limits in CodeBuild.
 
 ### First-time setup
 
@@ -170,38 +185,34 @@ On every push to `main`, the pipeline:
    - **Classic token**: select the `repo` and `admin:repo_hook` scopes.
    - **Fine-grained token**: select the `mtg-server` repository, then under Repository permissions set **Contents** to Read-only, **Webhooks** to Read and write, and **Metadata** to Read-only.
 
-2. Bootstrap CDK (if not already done):
+2. Bootstrap CDK if it is not bootstrapped yet:
 
    ```bash
    cd infra
    npx cdk bootstrap
    ```
 
-3. Deploy the pipeline stack (one-time):
+3. Deploy the pipeline stack once:
 
    ```bash
    npm run cdk deploy MtgServerPipeline
    ```
 
-### Manual deployment (without the pipeline)
-
-You can still deploy individual stacks directly:
+### Manual deployment
 
 ```bash
 cd infra
 npm run cdk deploy MtgServer-test
 ```
 
-This requires Docker locally and uses `fromAsset` to build the container image. Note: on Apple Silicon Macs, the Dockerfile includes `--platform=linux/amd64` to match Fargate's architecture.
+This builds the container image locally, so it needs Docker. The Dockerfile sets `--platform=linux/amd64` to match Fargate on Apple Silicon Macs.
 
 ## Comprehensive Rules
 
-The file `MagicComprehensiveRules.txt` contains the official MTG Comprehensive Rules (effective Feb 27, 2026). Every implemented rule in the codebase includes a comment referencing the rule number:
+`MagicComprehensiveRules.txt` holds the Comprehensive Rules (effective Feb 27, 2026). Code that implements a rule cites the rule number in a comment:
 
 ```rust
-// CR 117.1: Unless a spell or ability is instructing a player to take an
-// action, which player has priority determines who can play spells or activate
-// abilities.
+// CR 117.1
 ```
 
 ## License

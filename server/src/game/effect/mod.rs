@@ -236,7 +236,8 @@ pub enum Effect {
 pub enum Value {
     Constant(u32),
     /// CR 107.3: the value chosen for X as the spell was cast.
-    XValue,
+    #[serde(rename = "XValue")]
+    X,
     /// The number of objects or players that the selector matches.
     Count(Selector),
     Extended(ExtendedValue),
@@ -434,7 +435,7 @@ pub struct LookState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum TokenSource {
-    Defined(TokenDefinition),
+    Defined(Box<TokenDefinition>),
     /// A predefined token from the token table, by name.
     Named(String),
     /// CR 707.2
@@ -457,3 +458,5 @@ pub struct TokenDefinition {
 
 #[cfg(test)]
 mod tests_targets;
+#[cfg(test)]
+mod tests_value_serde;

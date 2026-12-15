@@ -183,7 +183,7 @@ pub(crate) fn push_ability(
     state.stack.push(StackEntry {
         kind: StackEntryKind::Ability {
             source_id,
-            effect,
+            effect: Box::new(effect),
             description: TRIGGER_DESCRIPTION.into(),
         },
         controller: controller.into(),

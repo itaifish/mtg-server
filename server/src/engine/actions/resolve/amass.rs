@@ -55,7 +55,7 @@ fn amass(
     let armies = armies_of(state, &player_id);
 
     if armies.is_empty() {
-        let token = TokenSource::Defined(army(subtype));
+        let token = TokenSource::Defined(Box::new(army(subtype)));
         let id = new_token(state, &player_id, &token, context)?;
         let resume = Continuation::effects(
             context.clone(),

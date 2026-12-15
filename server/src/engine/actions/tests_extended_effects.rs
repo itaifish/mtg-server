@@ -192,7 +192,7 @@ fn any_amount_of_energy_with_none_to_pay_is_zero() {
     let mut state = main_phase_game();
     let effect = ExtendedEffect::PayAnyAmountOfEnergy {
         then: Effect::GainLife {
-            amount: Value::XValue,
+            amount: Value::X,
             player: PlayerSpec::Controller,
         },
     };

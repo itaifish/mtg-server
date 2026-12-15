@@ -127,7 +127,7 @@ fn blood_moon() -> CardDefinition {
 
 fn galvanic_discharge() -> CardDefinition {
     let damage = Effect::DealDamage {
-        amount: Value::XValue,
+        amount: Value::X,
         target: chosen(
             FIRST_TARGET,
             vec![TargetKind::Creature, TargetKind::Planeswalker],

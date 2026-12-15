@@ -40,7 +40,7 @@ impl StackEntry {
         Self {
             kind: StackEntryKind::Ability {
                 source_id: trigger.source_id,
-                effect: trigger.effect,
+                effect: Box::new(trigger.effect),
                 description: trigger.description,
             },
             controller: trigger.controller,
@@ -70,7 +70,7 @@ pub enum StackEntryKind {
     /// CR 113.7a: the ability is on the stack and its source stays where it is.
     Ability {
         source_id: ObjectId,
-        effect: Effect,
+        effect: Box<Effect>,
         description: String,
     },
 }

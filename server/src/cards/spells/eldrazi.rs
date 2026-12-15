@@ -61,8 +61,8 @@ pub(super) fn kozileks_command() -> CardDefinition {
                 "Target player creates X 0/1 colorless Eldrazi Spawn creature tokens with \
                  \"Sacrifice this token: Add {C}.\"",
                 Effect::CreateToken {
-                    token: TokenSource::Defined(eldrazi_spawn()),
-                    count: Value::XValue,
+                    token: TokenSource::Defined(Box::new(eldrazi_spawn())),
+                    count: Value::X,
                     player: target_player.clone(),
                 },
             ),
@@ -70,7 +70,7 @@ pub(super) fn kozileks_command() -> CardDefinition {
                 "Target player scries X, then draws a card.",
                 Effect::Sequence(vec![
                     ExtendedEffect::Scry {
-                        count: Value::XValue,
+                        count: Value::X,
                         player: target_player.clone(),
                     }
                     .into(),

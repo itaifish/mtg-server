@@ -167,7 +167,7 @@ fn creature_token(name: &str, color: Option<Color>, power: i32, toughness: i32) 
 
 fn create_token(token: TokenDefinition, count: Value, player: PlayerSpec) -> Effect {
     Effect::CreateToken {
-        token: TokenSource::Defined(token),
+        token: TokenSource::Defined(Box::new(token)),
         count,
         player,
     }

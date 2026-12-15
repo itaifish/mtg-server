@@ -30,7 +30,7 @@ pub(super) fn chalice_of_the_void() -> CardDefinition {
         filters: vec![TriggerFilter::IsSelf],
         modification: EventModification::EntersWithValue {
             counter: charge(),
-            count: Value::XValue,
+            count: Value::X,
         },
         is_self_replacement: true,
     };

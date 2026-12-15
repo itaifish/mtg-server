@@ -298,7 +298,7 @@ fn an_attacking_token_enters_tapped_and_attacking_the_chosen_player() {
         ..Default::default()
     });
     let effect = Effect::CreateTokenAttacking {
-        token: TokenSource::Defined(tokens::warrior()),
+        token: TokenSource::Defined(Box::new(tokens::warrior())),
         count: Value::Constant(1),
         player: PlayerSpec::Controller,
     };

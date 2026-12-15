@@ -191,7 +191,7 @@ fn entering_counters(state: &GameState, object_id: ObjectId) -> Vec<(CounterType
 fn entering_value(state: &GameState, object_id: ObjectId, value: &Value) -> u32 {
     match value {
         Value::Constant(amount) => *amount,
-        Value::XValue => state.cast_record(object_id).map_or(0, |record| record.x),
+        Value::X => state.cast_record(object_id).map_or(0, |record| record.x),
         Value::Count(selector) => state
             .objects
             .get(&object_id)

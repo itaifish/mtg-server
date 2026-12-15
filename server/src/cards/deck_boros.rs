@@ -90,7 +90,7 @@ fn any_target() -> Vec<TargetKind> {
 
 fn create_token(token: TokenDefinition, count: u32) -> Effect {
     Effect::CreateToken {
-        token: TokenSource::Defined(token),
+        token: TokenSource::Defined(Box::new(token)),
         count: Value::Constant(count),
         player: PlayerSpec::Controller,
     }
@@ -339,7 +339,7 @@ fn sanctifier_en_vec() -> CardDefinition {
 fn wrath_of_the_skies() -> CardDefinition {
     let destroy = ExtendedEffect::DestroyEach {
         card_types: WRATH_TYPES.to_vec(),
-        max_mana_value: Value::XValue,
+        max_mana_value: Value::X,
     };
     CardDefinition {
         rules_text: "You get X {E}, then you may pay any amount of {E}. Destroy each artifact, \
@@ -353,7 +353,7 @@ fn wrath_of_the_skies() -> CardDefinition {
             &[Color::White],
             Effect::Sequence(vec![
                 Effect::GainEnergy {
-                    amount: Value::XValue,
+                    amount: Value::X,
                     player: PlayerSpec::Controller,
                 },
                 ExtendedEffect::PayAnyAmountOfEnergy {

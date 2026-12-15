@@ -74,7 +74,7 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
             let mut work = vec![];
             if let Some(targets) = resolution_targets(state, &entry, effect) {
                 context.targets = targets;
-                work.push(effect.clone());
+                work.push(effect.as_ref().clone());
             }
             run_work(state, &context, &mut work, &ResolutionCompletion::Nothing)
         }

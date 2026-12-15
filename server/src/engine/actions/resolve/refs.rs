@@ -15,7 +15,7 @@ pub(super) fn eval_value(
 ) -> Result<u32, ActionError> {
     Ok(match value {
         Value::Constant(amount) => *amount,
-        Value::XValue => context.x,
+        Value::X => context.x,
         Value::Count(selector) => {
             let count = select(state, selector, &context.controller)?.len();
             u32::try_from(count).unwrap_or(u32::MAX)
