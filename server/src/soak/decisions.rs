@@ -1,12 +1,12 @@
 use rand::seq::SliceRandom;
 use rand::Rng;
 
-use crate::engine::actions::{choose_trigger_targets, resolve_choice, ActionError};
-use crate::engine::triggers::is_target_decision;
+use crate::engine::actions::ActionError;
 use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::state::{
     AnswerContinuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
 };
+use crate::store::action::GameAction;
 
 /// A seeded answer within the bounds the decision states.
 pub(crate) fn random_answer(rng: &mut impl Rng, decision: &PendingDecision) -> DecisionAnswer {
@@ -88,13 +88,7 @@ pub(crate) fn submit(
     decision: &PendingDecision,
     answer: DecisionAnswer,
 ) -> Result<(), ActionError> {
-    let player = decision.player_id.as_str();
-    match answer {
-        DecisionAnswer::Objects(targets) if is_target_decision(decision) => {
-            choose_trigger_targets(state, player, targets)
-        }
-        answer => resolve_choice(state, player, answer),
-    }
+    GameAction::MakeChoice { answer }.apply(state, &decision.player_id)
 }
 
 fn bounded_count(rng: &mut impl Rng, min: u32, max: u32, available: usize, repeats: bool) -> usize {

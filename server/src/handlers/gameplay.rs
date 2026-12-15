@@ -9,12 +9,12 @@ use crate::conversions::{
     ability_index, announced_x, auto_pass_mode, game_state_output, legal_action_info, mode_index,
     object_id, object_ids, pending_decision_info,
 };
-use crate::engine::actions::{self, combat, pregame, ActionError};
+use crate::engine::actions::ActionError;
 use crate::engine::legal_actions;
-use crate::engine::triggers::is_target_decision;
 use crate::game::casting::CastRequest;
 use crate::game::state::{DecisionAnswer, GameState};
-use crate::handler_helpers::{authenticate, authorize_player, get_game, update_game};
+use crate::handler_helpers::{authenticate, authorize_player, get_game, mutate_game, Commit};
+use crate::store::action::{GameAction, LoggedAction};
 use crate::store::{GameStore, StoredGame};
 
 pub async fn get_game_state(
@@ -33,19 +33,31 @@ pub async fn get_game_state(
     Ok(game_state_output(&state, viewer.map(String::as_str)))
 }
 
-/// Runs one action of `player_id` against the game. The caller has already
-/// proved that the request comes from that player.
+/// Runs one action of `player_id` against the game and returns it as the
+/// log stores it. The caller has already proved that the request comes from
+/// that player.
 pub(super) fn apply_action(
     state: &mut GameState,
     player_id: &str,
     action: &ActionInput,
     hold_priority: bool,
-) -> Result<(), ActionError> {
-    match action {
-        ActionInput::PassPriority(_) => actions::pass_priority(state, player_id),
-        ActionInput::PlayLand(play) => {
-            actions::play_land(state, player_id, object_id(play.object_id)?)
-        }
+) -> Result<GameAction, ActionError> {
+    let action = game_action(state, action, hold_priority)?;
+    action.apply(state, player_id)?;
+    Ok(action)
+}
+
+/// The request as the action that the engine applies and the log stores.
+fn game_action(
+    state: &GameState,
+    action: &ActionInput,
+    hold_priority: bool,
+) -> Result<GameAction, ActionError> {
+    Ok(match action {
+        ActionInput::PassPriority(_) => GameAction::PassPriority,
+        ActionInput::PlayLand(play) => GameAction::PlayLand {
+            object_id: object_id(play.object_id)?,
+        },
         ActionInput::CastSpell(cast) => {
             let payments: Vec<_> = cast.mana_payment.iter().map(Into::into).collect();
             let targets = cast
@@ -60,10 +72,8 @@ pub(super) fn apply_action(
                 .as_deref()
                 .map(|modes| modes.iter().copied().map(mode_index).collect())
                 .transpose()?;
-            actions::cast_spell_with(
-                state,
-                player_id,
-                CastRequest {
+            GameAction::CastSpell {
+                request: CastRequest {
                     object_id: object_id(cast.object_id)?,
                     payment: Some(payments),
                     targets: Some(targets),
@@ -75,99 +85,64 @@ pub(super) fn apply_action(
                         .transpose()?,
                     ..Default::default()
                 },
-            )?;
-            // CR 117.3c: the caster gets priority back. Most players pass it
-            // at once, so the server does that unless the client asks to hold.
-            // A cast that waits on a choice of the caster is not finished.
-            let cast_is_finished = state.pending_decision.is_none();
-            if !hold_priority && cast_is_finished && state.has_priority(player_id) {
-                actions::pass_priority(state, player_id)?;
+                hold_priority,
             }
-            Ok(())
         }
-        ActionInput::ActivateManaAbility(activate) => actions::activate_mana_ability(
-            state,
-            player_id,
-            object_id(activate.object_id)?,
-            ability_index(activate.ability_index)?,
-        ),
-        ActionInput::ActivateAbility(activate) => {
-            let payments: Vec<_> = activate
-                .mana_payment
-                .as_deref()
-                .unwrap_or_default()
-                .iter()
-                .map(Into::into)
-                .collect();
-            let targets = activate
+        ActionInput::ActivateManaAbility(activate) => GameAction::ActivateManaAbility {
+            object_id: object_id(activate.object_id)?,
+            ability_index: ability_index(activate.ability_index)?,
+        },
+        ActionInput::ActivateAbility(activate) => GameAction::ActivateAbility {
+            object_id: object_id(activate.object_id)?,
+            ability_index: ability_index(activate.ability_index)?,
+            targets: activate
                 .targets
                 .as_deref()
                 .unwrap_or_default()
                 .iter()
                 .map(TryInto::try_into)
-                .collect::<Result<Vec<_>, _>>()?;
-            actions::activate_ability(
-                state,
-                player_id,
-                object_id(activate.object_id)?,
-                ability_index(activate.ability_index)?,
-                targets,
-                &payments,
-            )?;
-            // CR 117.3c: the activator gets priority back unless the
-            // client asked to hold it or a cost still needs a decision.
-            if !hold_priority && state.pending_decision.is_none() && state.has_priority(player_id) {
-                actions::pass_priority(state, player_id)?;
-            }
-            Ok(())
-        }
-        ActionInput::DeclareAttackers(declare) => {
-            let attackers = declare
+                .collect::<Result<Vec<_>, _>>()?,
+            payment: activate
+                .mana_payment
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .map(Into::into)
+                .collect(),
+            hold_priority,
+        },
+        ActionInput::DeclareAttackers(declare) => GameAction::DeclareAttackers {
+            attackers: declare
                 .attackers
                 .iter()
                 .map(TryInto::try_into)
-                .collect::<Result<_, _>>()?;
-            combat::declare_attackers(state, player_id, attackers)
-        }
-        ActionInput::DeclareBlockers(declare) => {
-            let blockers = declare
+                .collect::<Result<_, _>>()?,
+        },
+        ActionInput::DeclareBlockers(declare) => GameAction::DeclareBlockers {
+            blockers: declare
                 .blockers
                 .iter()
                 .map(TryInto::try_into)
-                .collect::<Result<_, _>>()?;
-            combat::declare_blockers(state, player_id, blockers)
-        }
-        ActionInput::ChooseFirstPlayer(choose) => {
-            pregame::choose_first_player(state, player_id, &choose.first_player_id)
-        }
-        ActionInput::Mulligan(_) => pregame::mulligan(state, player_id),
-        ActionInput::RevealOpeningHand(reveal) => {
-            pregame::reveal_opening_hand_card(state, player_id, object_id(reveal.object_id)?)
-        }
-        ActionInput::KeepHand(keep) => {
-            let cards_to_bottom = object_ids(keep.cards_to_bottom.as_deref().unwrap_or_default())?;
-            pregame::keep_hand(state, player_id, &cards_to_bottom)
-        }
-        ActionInput::Concede(_) => actions::concede(state, player_id),
-        ActionInput::SetAutoPass(auto_pass) => {
-            let mode = auto_pass_mode(auto_pass, state.turn_number);
-            actions::set_auto_pass(state, player_id, mode)
-        }
-        ActionInput::MakeChoice(choice) => {
-            let answer = DecisionAnswer::try_from(choice)?;
-            match answer {
-                DecisionAnswer::Objects(targets)
-                    if state
-                        .pending_decision
-                        .as_ref()
-                        .is_some_and(is_target_decision) =>
-                {
-                    actions::choose_trigger_targets(state, player_id, targets)
-                }
-                answer => actions::resolve_choice(state, player_id, answer),
-            }
-        }
-    }
+                .collect::<Result<_, _>>()?,
+        },
+        ActionInput::ChooseFirstPlayer(choose) => GameAction::ChooseFirstPlayer {
+            first_player_id: choose.first_player_id.clone(),
+        },
+        ActionInput::Mulligan(_) => GameAction::Mulligan,
+        ActionInput::RevealOpeningHand(reveal) => GameAction::RevealOpeningHand {
+            object_id: object_id(reveal.object_id)?,
+        },
+        ActionInput::KeepHand(keep) => GameAction::KeepHand {
+            cards_to_bottom: object_ids(keep.cards_to_bottom.as_deref().unwrap_or_default())?,
+        },
+        ActionInput::Concede(_) => GameAction::Concede,
+        ActionInput::SetAutoPass(auto_pass) => GameAction::SetAutoPass {
+            mode: auto_pass_mode(auto_pass, state.turn_number),
+        },
+        ActionInput::MakeChoice(choice) => GameAction::MakeChoice {
+            answer: DecisionAnswer::try_from(choice)?,
+        },
+    })
 }
 
 /// Starts every rejection caused by a stale `expectedActionCount`. Clients
@@ -198,20 +173,26 @@ pub async fn submit_action(
 ) -> Result<output::SubmitActionOutput, SubmitActionError> {
     let hold_priority = input.hold_priority.unwrap_or(false);
     let (action_count, status) =
-        update_game::<_, SubmitActionError, _>(&store, &input.game_id, |game| {
+        mutate_game::<_, SubmitActionError, _>(&store, &input.game_id, |game| {
             authorize_player::<SubmitActionError>(
                 &game.tokens,
                 &input.player_id,
                 &input.player_token,
             )?;
             check_expected_action_count(&game.state, input.expected_action_count)?;
-            apply_action(
+            let action = apply_action(
                 &mut game.state,
                 &input.player_id,
                 &input.action,
                 hold_priority,
             )?;
-            Ok((game.state.action_count as i32, game.state.status))
+            Ok((
+                (game.state.action_count as i32, game.state.status),
+                Commit::SaveAction(Box::new(LoggedAction::new(
+                    input.player_id.as_str(),
+                    action,
+                ))),
+            ))
         })
         .await?;
 

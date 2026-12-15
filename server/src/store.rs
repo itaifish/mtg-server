@@ -7,12 +7,16 @@ use tokio_postgres::Client;
 use crate::game::state::{GameState, GameStatus};
 use crate::player_tokens::PlayerTokens;
 
+use self::action::LoggedAction;
 use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
+use self::replay::{has_started, GameLog};
 use self::search::contains_pattern;
 
+pub mod action;
 mod cache;
 mod locks;
+pub mod replay;
 mod search;
 
 const ALL_STATUSES: [GameStatus; 5] = [
@@ -135,6 +139,23 @@ impl GameStore {
             db.execute(*col, &[]).await?;
         }
 
+        // A save that cannot record its action would let the log and the
+        // state drift apart, so a failure here must stop the server too.
+        for statement in &[
+            "ALTER TABLE games ADD COLUMN IF NOT EXISTS starting_state JSONB",
+            "ALTER TABLE games ADD COLUMN IF NOT EXISTS logged_actions BIGINT NOT NULL DEFAULT 0",
+            "CREATE TABLE IF NOT EXISTS game_actions (
+                game_id TEXT NOT NULL REFERENCES games (game_id) ON DELETE CASCADE,
+                sequence BIGINT NOT NULL,
+                player_id TEXT NOT NULL,
+                action JSONB NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (game_id, sequence)
+            )",
+        ] {
+            db.execute(*statement, &[]).await?;
+        }
+
         let _ = db.execute(
             "CREATE INDEX IF NOT EXISTS idx_games_status_created ON games (status, created_at DESC)",
             &[],
@@ -166,11 +187,13 @@ impl GameStore {
         let state_json = serde_json::to_value(state)?;
         let tokens_json = serde_json::to_value(&game.tokens)?;
         let player_count = state.players.len() as i32;
+        let starting_state = has_started(state.status).then(|| state_json.clone());
         self.db
             .execute(
                 "INSERT INTO games
-                 (game_id, name, status, player_count, format, state, player_tokens, version)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                 (game_id, name, status, player_count, format, state, player_tokens, version,
+                  starting_state)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
                 &[
                     &state.game_id,
                     &state.name,
@@ -180,6 +203,7 @@ impl GameStore {
                     &state_json,
                     &tokens_json,
                     &game.version,
+                    &starting_state,
                 ],
             )
             .await?;
@@ -259,17 +283,59 @@ impl GameStore {
     /// Saves the state and tokens of `game` if nobody saved it since it was
     /// read at `game.version`.
     pub async fn save(&self, game: &StoredGame) -> Result<WriteOutcome, anyhow::Error> {
+        self.write(game, None).await
+    }
+
+    /// Saves `game` like `save` and, once the game has started, appends
+    /// `action` to its log in the same statement. A conflict writes neither.
+    pub async fn save_action(
+        &self,
+        game: &StoredGame,
+        action: &LoggedAction,
+    ) -> Result<WriteOutcome, anyhow::Error> {
+        self.write(game, Some(action)).await
+    }
+
+    /// The first save of a started game stores its state as the start of the
+    /// log. The shared client cannot open a transaction while other requests
+    /// use it, so the update and the append are one statement.
+    async fn write(
+        &self,
+        game: &StoredGame,
+        action: Option<&LoggedAction>,
+    ) -> Result<WriteOutcome, anyhow::Error> {
         let state = &game.state;
         let state_json = serde_json::to_value(state)?;
         let tokens_json = serde_json::to_value(&game.tokens)?;
         let player_count = state.players.len() as i32;
-        let rows = self
+        let starting_state = has_started(state.status).then(|| state_json.clone());
+        let action_json = action
+            .map(|logged| serde_json::to_value(&logged.action))
+            .transpose()?;
+        let player_id = action.map(|logged| logged.player_id.as_str());
+        let row = self
             .db
-            .execute(
-                "UPDATE games
-                 SET state = $2, status = $3, player_count = $4, player_tokens = $5,
-                     version = version + 1, updated_at = NOW()
-                 WHERE game_id = $1 AND version = $6",
+            .query_one(
+                "WITH started AS (
+                     SELECT starting_state IS NOT NULL AS logs
+                     FROM games WHERE game_id = $1 AND version = $6
+                 ), saved AS (
+                     UPDATE games
+                     SET state = $2, status = $3, player_count = $4, player_tokens = $5,
+                         version = version + 1, updated_at = NOW(),
+                         starting_state = COALESCE(starting_state, $7),
+                         logged_actions = logged_actions
+                             + CASE WHEN starting_state IS NOT NULL AND $8::jsonb IS NOT NULL
+                                    THEN 1 ELSE 0 END
+                     WHERE game_id = $1 AND version = $6
+                     RETURNING game_id, logged_actions
+                 ), appended AS (
+                     INSERT INTO game_actions (game_id, sequence, player_id, action)
+                     SELECT saved.game_id, saved.logged_actions - 1, $9, $8
+                     FROM saved, started
+                     WHERE started.logs AND $8::jsonb IS NOT NULL
+                 )
+                 SELECT COUNT(*) FROM saved",
                 &[
                     &state.game_id,
                     &state_json,
@@ -277,10 +343,14 @@ impl GameStore {
                     &player_count,
                     &tokens_json,
                     &game.version,
+                    &starting_state,
+                    &action_json,
+                    &player_id,
                 ],
             )
             .await?;
-        let outcome = WriteOutcome::from_rows(rows);
+        let rows: i64 = row.get(0);
+        let outcome = WriteOutcome::from_rows(rows.unsigned_abs());
         match outcome {
             WriteOutcome::Written => {
                 let saved = StoredGame {
@@ -292,6 +362,43 @@ impl GameStore {
             WriteOutcome::Conflict => self.forget(&state.game_id),
         }
         Ok(outcome)
+    }
+
+    /// The starting state and every logged action of the game, read in one
+    /// statement so that the two agree. `None` when the game does not exist
+    /// or has not started.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "nothing in the server reads the log yet")
+    )]
+    pub async fn game_log(&self, game_id: &str) -> Result<Option<GameLog>, anyhow::Error> {
+        let row = self
+            .db
+            .query_opt(
+                "SELECT g.starting_state,
+                        COALESCE(
+                            (SELECT jsonb_agg(
+                                        jsonb_build_object('playerId', a.player_id,
+                                                           'action', a.action)
+                                        ORDER BY a.sequence)
+                             FROM game_actions a WHERE a.game_id = g.game_id),
+                            '[]'::jsonb)
+                 FROM games g WHERE g.game_id = $1",
+                &[&game_id],
+            )
+            .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let starting_state: Option<serde_json::Value> = row.get(0);
+        let Some(starting_state) = starting_state else {
+            return Ok(None);
+        };
+        let actions: serde_json::Value = row.get(1);
+        Ok(Some(GameLog {
+            starting_state: serde_json::from_value(starting_state)?,
+            actions: serde_json::from_value(actions)?,
+        }))
     }
 
     /// Deletes the game if nobody saved it since it was read at `version`.
@@ -409,5 +516,11 @@ mod tests_cache;
 mod tests_locks;
 #[cfg(test)]
 mod tests_postgres;
+#[cfg(test)]
+mod tests_postgres_log;
+#[cfg(test)]
+mod tests_replay;
+#[cfg(test)]
+mod tests_replay_soak;
 #[cfg(test)]
 mod tests_search;
