@@ -173,14 +173,26 @@ fn instants() -> Vec<CardDefinition> {
 }
 
 fn sorceries() -> Vec<CardDefinition> {
-    vec![sorcery(
-        "Divination",
-        "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
-        cost(&[M2, U]),
-        &[Color::Blue],
-        Effect::DrawCards {
-            count: Value::Constant(2),
-            player: PlayerSpec::Controller,
-        },
-    )]
+    vec![
+        sorcery(
+            "Divination",
+            "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
+            cost(&[M2, U]),
+            &[Color::Blue],
+            Effect::DrawCards {
+                count: Value::Constant(2),
+                player: PlayerSpec::Controller,
+            },
+        ),
+        sorcery(
+            "Mind Rot",
+            "833a8604-92d5-443b-9bc0-bd91c973ef07",
+            cost(&[M2, B]),
+            &[Color::Black],
+            Effect::Discard {
+                count: Value::Constant(2),
+                player: PlayerSpec::TargetPlayer(FIRST_TARGET),
+            },
+        ),
+    ]
 }

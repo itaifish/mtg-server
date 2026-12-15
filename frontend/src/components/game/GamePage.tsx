@@ -88,7 +88,7 @@ export function GamePage() {
     else if ('keepHand' in action) void gameActions.keepHand(action.keepHand.cardsToBottom);
     else if ('mulligan' in action) void gameActions.mulligan();
     else if ('concede' in action) void gameActions.concede();
-    else if ('makeChoice' in action) void gameActions.makeChoice(action.makeChoice.yesNo);
+    else if ('makeChoice' in action && 'yesNo' in action.makeChoice) void gameActions.makeChoice(action.makeChoice.yesNo.value);
   };
 
   const handlePassPriority = useCallback(() => {

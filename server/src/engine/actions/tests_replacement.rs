@@ -47,8 +47,8 @@ fn sacred_foundry_prompts_choice() {
         !state.battlefield.contains(&id),
         "should not be on battlefield yet"
     );
-    assert!(state.pending_choice.is_some());
-    assert_eq!(state.pending_choice.as_ref().unwrap().player_id, "alice");
+    assert!(state.pending_decision.is_some());
+    assert_eq!(state.pending_decision.as_ref().unwrap().player_id, "alice");
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn sacred_foundry_pay_life_enters_untapped() {
         state.get_player("alice").unwrap().life_total,
         life_before - 2
     );
-    assert!(state.pending_choice.is_none());
+    assert!(state.pending_decision.is_none());
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn sacred_foundry_decline_enters_tapped() {
     assert!(state.battlefield.contains(&id));
     assert!(state.objects.get(&id).unwrap().tapped);
     assert_eq!(state.get_player("alice").unwrap().life_total, life_before);
-    assert!(state.pending_choice.is_none());
+    assert!(state.pending_decision.is_none());
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn basic_land_enters_untapped_no_choice() {
 
     assert!(state.battlefield.contains(&id));
     assert!(!state.objects.get(&id).unwrap().tapped);
-    assert!(state.pending_choice.is_none());
+    assert!(state.pending_decision.is_none());
 }
 
 #[test]
@@ -103,5 +103,5 @@ fn wrong_player_cannot_answer_choice() {
 
     let result = resolve_choice(&mut state, "bob", true);
     assert!(result.is_err());
-    assert!(state.pending_choice.is_some());
+    assert!(state.pending_decision.is_some());
 }

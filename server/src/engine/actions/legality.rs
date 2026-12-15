@@ -58,7 +58,7 @@ pub(crate) fn validate_player(state: &GameState, player_id: &str) -> Result<(), 
 /// While the game waits on a choice, the only actions are the answer and a
 /// concession.
 pub(crate) fn check_no_pending_choice(state: &GameState) -> Result<(), ActionError> {
-    if state.pending_choice.is_some() {
+    if state.pending_decision.is_some() {
         return Err(illegal(CHOICE_PENDING));
     }
     Ok(())

@@ -22,7 +22,10 @@ mod tracking;
 mod turn;
 mod zones;
 
-pub use choice::{ChoiceEffect, ChoiceKind, PendingChoice};
+pub use choice::{
+    AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, PendingDecision,
+    ResolutionCompletion, ResolutionContext,
+};
 pub use combat::{AttackTarget, AttackerInfo, BlockerInfo, CombatState};
 pub use player::Player;
 pub use priority::AutoPassMode;
@@ -77,7 +80,9 @@ pub struct GameState {
     pub combat: Option<CombatState>,
     /// CR 103.1: the player randomly chosen to decide who goes first.
     pub play_order_chooser: Option<PlayerId>,
-    pub pending_choice: Option<PendingChoice>,
+    /// Games saved before the decision system have no pending decision.
+    #[serde(default)]
+    pub pending_decision: Option<PendingDecision>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,7 +128,7 @@ impl GameState {
             turn_trackers: TurnTrackers::default(),
             combat: None,
             play_order_chooser: None,
-            pending_choice: None,
+            pending_decision: None,
         };
         for player in players {
             state.add_player(player);

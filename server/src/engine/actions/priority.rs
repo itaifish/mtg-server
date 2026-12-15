@@ -75,7 +75,7 @@ pub fn set_auto_pass(
 pub(crate) fn process_auto_passes(state: &mut GameState) -> Result<(), ActionError> {
     for _ in 0..MAX_AUTO_PASSES {
         if state.status != GameStatus::InProgress
-            || state.pending_choice.is_some()
+            || state.pending_decision.is_some()
             || waiting_for_blockers(state)
         {
             clear_finished_auto_passes(state);

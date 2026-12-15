@@ -9,7 +9,7 @@ mod lobby;
 mod mana;
 
 pub use actions::{ability_index, auto_pass_mode, object_id, object_ids};
-pub use game_state::game_state_output;
+pub use game_state::{game_state_output, pending_decision_info};
 pub use legal_actions::legal_action_info;
 pub use lobby::deck_entries;
 

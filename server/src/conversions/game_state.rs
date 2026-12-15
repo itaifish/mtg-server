@@ -6,9 +6,10 @@ use crate::game::mana::ManaCost;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
-    AttackTarget, AttackerInfo, BlockerInfo, ChoiceKind, CombatState, GameState, GameStatus,
-    PendingChoice, Player,
+    AttackTarget, AttackerInfo, BlockerInfo, CombatState, DecisionKind, GameState, GameStatus,
+    PendingDecision, Player,
 };
+use crate::game::zone::ZoneType;
 
 const UNKNOWN_SOURCE_NAME: &str = "Unknown";
 
@@ -66,8 +67,103 @@ pub fn game_state_output(state: &GameState, viewer: Option<&str>) -> GetGameStat
         phase: state.phase.into(),
         lands_played_this_turn: state.lands_played_this_turn as i32,
         combat: state.combat.as_ref().map(Into::into),
-        pending_choice: state.pending_choice.as_ref().map(Into::into),
+        pending_decision: state
+            .pending_decision
+            .as_ref()
+            .filter(|decision| Some(decision.player_id.as_str()) == viewer)
+            .map(|decision| pending_decision_info(state, decision)),
     }
+}
+
+/// The decision as seen by the player who must answer it. The caller has
+/// already checked that the viewer is that player.
+pub fn pending_decision_info(
+    state: &GameState,
+    decision: &PendingDecision,
+) -> api::PendingDecisionInfo {
+    api::PendingDecisionInfo {
+        player_id: decision.player_id.clone(),
+        prompt: decision.prompt.clone(),
+        decision: decision_info(state, &decision.kind),
+    }
+}
+
+fn decision_info(state: &GameState, kind: &DecisionKind) -> api::Decision {
+    match kind {
+        DecisionKind::YesNo => api::Decision::YesNo(api::YesNoDecision {}),
+        DecisionKind::ChooseObjects {
+            min,
+            max,
+            legal,
+            reveal_hidden,
+            allow_repeats,
+        } => api::Decision::ChooseObjects(api::ChooseObjectsDecision {
+            min: *min as i32,
+            max: *max as i32,
+            legal_targets: legal.iter().map(Into::into).collect(),
+            cards: visible_decision_cards(state, legal, *reveal_hidden),
+            reveal_hidden: *reveal_hidden,
+            allow_repeats: *allow_repeats,
+        }),
+        DecisionKind::ChooseNumber { min, max } => {
+            api::Decision::ChooseNumber(api::ChooseNumberDecision {
+                min: *min as i32,
+                max: *max as i32,
+            })
+        }
+        DecisionKind::ChooseMode { min, max, options } => {
+            api::Decision::ChooseMode(api::ChooseModeDecision {
+                min: *min as i32,
+                max: *max as i32,
+                options: options
+                    .iter()
+                    .map(|label| api::DecisionModeOption {
+                        label: label.clone(),
+                    })
+                    .collect(),
+            })
+        }
+        DecisionKind::OrderObjects { objects } => {
+            api::Decision::OrderObjects(api::OrderObjectsDecision {
+                object_ids: objects.iter().map(|id| *id as i64).collect(),
+                cards: objects
+                    .iter()
+                    .filter_map(|id| state.objects.get(id).map(Into::into))
+                    .collect(),
+            })
+        }
+    }
+}
+
+/// Card details for the legal objects the decider may see. A hidden-zone
+/// card appears only when the decision reveals it; the response itself is
+/// already restricted to the deciding player.
+fn visible_decision_cards(
+    state: &GameState,
+    legal: &[SpellTarget],
+    reveal_hidden: bool,
+) -> Vec<api::CardInfo> {
+    let mut cards: Vec<api::CardInfo> = vec![];
+    for target in legal {
+        let SpellTarget::Object(object_id) = target else {
+            continue;
+        };
+        if cards.iter().any(|card| card.object_id == *object_id as i64) {
+            continue;
+        }
+        let Some(card) = state.objects.get(object_id) else {
+            continue;
+        };
+        let hidden = matches!(
+            state.find_zone(*object_id).map(|(zone, _)| zone),
+            Some(ZoneType::Hand | ZoneType::Library)
+        );
+        if hidden && !reveal_hidden {
+            continue;
+        }
+        cards.push(card.into());
+    }
+    cards
 }
 
 fn card_infos<'a>(
@@ -182,20 +278,6 @@ impl TryFrom<&CardInstance> for api::PermanentInfo {
                 .map(|keyword| format!("{keyword:?}"))
                 .collect(),
         })
-    }
-}
-
-impl From<&PendingChoice> for api::PendingChoiceInfo {
-    fn from(choice: &PendingChoice) -> Self {
-        Self {
-            player_id: choice.player_id.clone(),
-            prompt: choice.prompt.clone(),
-            choice_type: match &choice.kind {
-                ChoiceKind::YesNo { .. } => api::ChoiceType::YesNo,
-                ChoiceKind::PickOne { .. } => api::ChoiceType::PickOne,
-                ChoiceKind::ChooseObjects { .. } => api::ChoiceType::ChooseObjects,
-            },
-        }
     }
 }
 

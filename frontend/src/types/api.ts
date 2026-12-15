@@ -112,15 +112,67 @@ export interface GetGameStateResponse {
   command?: CardInfo[];
   stack?: StackEntryInfo[];
   combat?: CombatInfo;
+  /** Present only for the player who must answer it. */
+  pendingDecision?: PendingDecisionInfo;
+  /** @deprecated The server sends `pendingDecision`; kept for older panels. */
   pendingChoice?: PendingChoiceInfo;
 }
 
+/** @deprecated Use PendingDecisionInfo. */
 export type ChoiceType = 'YES_NO' | 'PICK_ONE' | 'CHOOSE_OBJECTS';
 
+/** @deprecated Use PendingDecisionInfo. */
 export interface PendingChoiceInfo {
   playerId: string;
   prompt: string;
   choiceType: ChoiceType;
+}
+
+/** The decision waiting for `playerId`. Exactly one member of `decision` is set. */
+export interface PendingDecisionInfo {
+  playerId: string;
+  prompt: string;
+  decision: Decision;
+}
+
+export type Decision =
+  | { yesNo: YesNoDecision }
+  | { chooseObjects: ChooseObjectsDecision }
+  | { chooseNumber: ChooseNumberDecision }
+  | { chooseMode: ChooseModeDecision }
+  | { orderObjects: OrderObjectsDecision };
+
+export type YesNoDecision = Record<string, never>;
+
+export interface ChooseObjectsDecision {
+  min: number;
+  max: number;
+  /** Players and objects in any zone that the answer may name. */
+  legalTargets: SpellTarget[];
+  /** Card details the decider may see, including revealed hidden-zone cards. */
+  cards: CardInfo[];
+  revealHidden: boolean;
+  allowRepeats: boolean;
+}
+
+export interface ChooseNumberDecision {
+  min: number;
+  max: number;
+}
+
+export interface ChooseModeDecision {
+  min: number;
+  max: number;
+  options: DecisionModeOption[];
+}
+
+export interface DecisionModeOption {
+  label: string;
+}
+
+export interface OrderObjectsDecision {
+  objectIds: number[];
+  cards: CardInfo[];
 }
 
 export interface CombatInfo {
@@ -160,6 +212,8 @@ export interface GetLegalActionsRequest {
 export interface GetLegalActionsResponse {
   gameId: string;
   actions: LegalAction[];
+  /** Present only for the player who must answer the pending decision. */
+  pendingDecision?: PendingDecisionInfo;
 }
 
 export interface PingResponse {

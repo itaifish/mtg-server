@@ -40,16 +40,19 @@ describe('replacement effects', () => {
 
 		await submitAction(gameId, aliceId, { playLand: { objectId: foundryId } });
 
-		const afterPlay = await getState(gameId);
-		expect(afterPlay.pendingChoice).toBeDefined();
-		expect(afterPlay.pendingChoice!.choiceType).toBe('YES_NO');
-		expect(afterPlay.pendingChoice!.playerId).toBe(aliceId);
+		const afterPlay = await getState(gameId, aliceId);
+		expect(afterPlay.pendingDecision).toBeDefined();
+		expect(afterPlay.pendingDecision!.decision).toHaveProperty('yesNo');
+		expect(afterPlay.pendingDecision!.playerId).toBe(aliceId);
+
+		const bobView = await getState(gameId, bobId);
+		expect(bobView.pendingDecision).toBeUndefined();
 
 		// Answer no: enters tapped
-		await submitAction(gameId, aliceId, { makeChoice: { yesNo: false } });
+		await submitAction(gameId, aliceId, { makeChoice: { yesNo: { value: false } } });
 
-		const afterChoice = await getState(gameId);
-		expect(afterChoice.pendingChoice).toBeUndefined();
+		const afterChoice = await getState(gameId, aliceId);
+		expect(afterChoice.pendingDecision).toBeUndefined();
 
 		const sfOnField = afterChoice.battlefield?.find((p) => p.objectId === foundryId);
 		expect(sfOnField).toBeDefined();

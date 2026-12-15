@@ -2,7 +2,9 @@ use crate::game::ability::{AbilityCost, StaticAbility};
 use crate::game::card::{CardInstance, ObjectId};
 use crate::game::counter::CounterType;
 use crate::game::event::EventModification;
-use crate::game::state::{ChoiceEffect, ChoiceKind, GameState, PendingChoice};
+use crate::game::state::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
+};
 use crate::game::zone::ZoneType;
 
 use super::legality::{check_costs, illegal, OBJECT_NOT_FOUND};
@@ -13,7 +15,7 @@ use super::ActionError;
 pub(crate) enum Entry {
     Entered,
     /// The object stays where it is until its controller answers
-    /// `GameState::pending_choice`.
+    /// `GameState::pending_decision`.
     AwaitsChoice,
 }
 
@@ -22,6 +24,16 @@ pub(crate) enum Entry {
 pub(crate) fn enter_battlefield(
     state: &mut GameState,
     object_id: ObjectId,
+) -> Result<Entry, ActionError> {
+    enter_battlefield_resuming(state, object_id, None)
+}
+
+/// Enters a permanent, and resumes `resume` after a payment decision. A
+/// token made by a resolving effect passes the work that follows it.
+pub(crate) fn enter_battlefield_resuming(
+    state: &mut GameState,
+    object_id: ObjectId,
+    resume: Option<Continuation>,
 ) -> Result<Entry, ActionError> {
     let card = state
         .objects
@@ -60,7 +72,9 @@ pub(crate) fn enter_battlefield(
 
     match check_costs(state, &controller, object_id, &costs) {
         Ok(()) => {
-            state.pending_choice = Some(payment_choice(controller, object_id, tapped, costs)?);
+            state.pending_decision = Some(payment_choice(
+                controller, object_id, tapped, costs, resume,
+            )?);
             Ok(Entry::AwaitsChoice)
         }
         // CR 119.4: a player who cannot pay is not offered the payment.
@@ -125,23 +139,19 @@ fn payment_choice(
     object_id: ObjectId,
     tapped: bool,
     costs: Vec<AbilityCost>,
-) -> Result<PendingChoice, ActionError> {
+    resume: Option<Continuation>,
+) -> Result<PendingDecision, ActionError> {
     let prompt = format!("Pay {}?", costs_text(&costs)?);
-    Ok(PendingChoice {
+    Ok(PendingDecision {
         player_id,
-        kind: ChoiceKind::YesNo {
-            yes: ChoiceEffect::EnterBattlefield {
-                object_id,
-                tapped,
-                costs,
-            },
-            no: ChoiceEffect::EnterBattlefield {
-                object_id,
-                tapped: true,
-                costs: vec![],
-            },
-        },
+        kind: DecisionKind::YesNo,
         prompt,
+        continuation: Continuation::after(AnswerContinuation::EnterBattlefield {
+            object_id,
+            tapped,
+            costs,
+            then: resume.map(Box::new),
+        }),
     })
 }
 

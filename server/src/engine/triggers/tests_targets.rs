@@ -9,7 +9,7 @@ use crate::game::card::ObjectId;
 use crate::game::effect::{Effect, PlayerSpec, TargetKind, Value};
 use crate::game::event::PendingTrigger;
 use crate::game::stack::SpellTarget;
-use crate::game::state::{ChoiceKind, GameState, Player};
+use crate::game::state::{DecisionKind, GameState, Player};
 
 const CAROL: &str = "carol";
 const STARTING_LIFE: i32 = 20;
@@ -48,7 +48,7 @@ fn an_ability_with_one_legal_target_takes_it() {
 
     process_pending_triggers(&mut state);
 
-    assert!(state.pending_choice.is_none());
+    assert!(state.pending_decision.is_none());
     assert_eq!(
         state.stack.entries()[0].targets,
         object_targets(&[only_creature])
@@ -67,14 +67,14 @@ fn an_ability_with_no_legal_target_is_removed() {
 
     assert!(state.pending_triggers.is_empty());
     assert!(state.stack.is_empty());
-    assert!(state.pending_choice.is_none());
+    assert!(state.pending_decision.is_none());
 }
 
 #[test]
 fn an_ability_with_several_legal_targets_waits_for_its_controller() {
     let (state, creatures) = game_waiting_for_targets();
 
-    let choice = state.pending_choice.as_ref().unwrap();
+    let choice = state.pending_decision.as_ref().unwrap();
     assert_eq!(choice.player_id, ALICE);
     assert_eq!(
         choice.prompt,
@@ -82,7 +82,8 @@ fn an_ability_with_several_legal_targets_waits_for_its_controller() {
     );
     assert!(matches!(
         &choice.kind,
-        ChoiceKind::ChooseObjects { count: 1, from } if from == &creatures
+        DecisionKind::ChooseObjects { min: 1, max: 1, legal, .. }
+            if legal == &creatures.iter().copied().map(crate::game::stack::SpellTarget::Object).collect::<Vec<_>>()
     ));
     assert_eq!(state.pending_triggers.len(), 1);
     assert!(state.stack.is_empty());
@@ -115,7 +116,7 @@ fn the_chosen_targets_go_on_the_stack_with_the_ability() {
 
     choose_trigger_targets(&mut state, ALICE, object_targets(&[chosen_creature])).unwrap();
 
-    assert!(state.pending_choice.is_none());
+    assert!(state.pending_decision.is_none());
     assert!(state.pending_triggers.is_empty());
     assert_eq!(
         state.stack.entries()[0].targets,
@@ -134,7 +135,7 @@ fn an_illegal_target_is_rejected_and_the_choice_stays() {
     let result = choose_trigger_targets(&mut state, ALICE, vec![SpellTarget::Player(BOB.into())]);
 
     assert_illegal(result, ILLEGAL_TARGET);
-    assert!(state.pending_choice.is_some());
+    assert!(state.pending_decision.is_some());
     assert_eq!(state.pending_triggers.len(), 1);
 }
 
@@ -183,7 +184,7 @@ fn a_concession_asks_for_the_targets_again() {
     concede(&mut state, BOB).unwrap();
 
     assert!(creatures.iter().all(|id| !state.battlefield.contains(id)));
-    assert!(state.pending_choice.is_none());
+    assert!(state.pending_decision.is_none());
     assert_eq!(
         state.stack.entries()[0].targets,
         object_targets(&[her_creature]),

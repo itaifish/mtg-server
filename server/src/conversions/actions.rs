@@ -4,7 +4,7 @@ use crate::engine::actions::ActionError;
 use crate::game::card::ObjectId;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::SpellTarget;
-use crate::game::state::{AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo};
+use crate::game::state::{AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer};
 
 /// The API carries object ids as signed 64-bit numbers. A negative one names
 /// no object, and a plain cast would turn it into a huge valid-looking id.
@@ -51,6 +51,41 @@ impl TryFrom<&api::SpellTarget> for SpellTarget {
         Ok(match target {
             api::SpellTarget::Player(player) => Self::Player(player.player_id.clone()),
             api::SpellTarget::Object(object) => Self::Object(object_id(object.object_id)?),
+        })
+    }
+}
+
+fn non_negative(raw: i32, what: &str) -> Result<u32, ActionError> {
+    u32::try_from(raw)
+        .map_err(|_| ActionError::Illegal(format!("{what} {raw} must not be negative")))
+}
+
+impl TryFrom<&api::MakeChoiceAction> for DecisionAnswer {
+    type Error = ActionError;
+
+    fn try_from(action: &api::MakeChoiceAction) -> Result<Self, Self::Error> {
+        Ok(match action {
+            api::MakeChoiceAction::YesNo(answer) => Self::YesNo(answer.value),
+            api::MakeChoiceAction::ChooseObjects(answer) => Self::Objects(
+                answer
+                    .targets
+                    .iter()
+                    .map(TryInto::try_into)
+                    .collect::<Result<_, _>>()?,
+            ),
+            api::MakeChoiceAction::ChooseNumber(answer) => {
+                Self::Number(non_negative(answer.value, "chosen number")?)
+            }
+            api::MakeChoiceAction::ChooseMode(answer) => Self::Modes(
+                answer
+                    .indices
+                    .iter()
+                    .map(|index| non_negative(*index, "mode index"))
+                    .collect::<Result<_, _>>()?,
+            ),
+            api::MakeChoiceAction::OrderObjects(answer) => {
+                Self::Order(object_ids(&answer.object_ids)?)
+            }
         })
     }
 }

@@ -5,7 +5,9 @@ use super::{concede, pass_priority, set_auto_pass};
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::stack::StackEntry;
 use crate::game::state::tests_helper::stack_library;
-use crate::game::state::{AutoPassMode, ChoiceEffect, ChoiceKind, PendingChoice, Player};
+use crate::game::state::{
+    AnswerContinuation, AutoPassMode, Continuation, DecisionKind, PendingDecision, Player,
+};
 
 /// No creature has first strike, so the game skips this step (CR 510.4) and
 /// a player who waits for it passes without end.
@@ -46,13 +48,11 @@ fn auto_pass_that_never_stops_ends_at_the_pass_limit() {
 #[test]
 fn auto_pass_waits_for_a_pending_choice() {
     let mut state = main_phase_game();
-    state.pending_choice = Some(PendingChoice {
+    state.pending_decision = Some(PendingDecision {
         player_id: BOB.into(),
-        kind: ChoiceKind::YesNo {
-            yes: ChoiceEffect::Nothing,
-            no: ChoiceEffect::Nothing,
-        },
+        kind: DecisionKind::YesNo,
         prompt: String::new(),
+        continuation: Continuation::after(AnswerContinuation::Continue),
     });
 
     set_auto_pass(

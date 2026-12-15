@@ -1,18 +1,20 @@
 use crate::engine::actions::legality::legal_targets;
-use crate::game::card::{ObjectId, PlayerId};
+use crate::game::card::PlayerId;
 use crate::game::effect::target_requirements;
 use crate::game::event::PendingTrigger;
 use crate::game::stack::{SpellTarget, StackEntry};
-use crate::game::state::{ChoiceKind, GameState, PendingChoice};
+use crate::game::state::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
+};
 
 /// CR 603.3b: puts the abilities that triggered on the stack in APNAP order.
 /// The abilities of one player go on the stack in the order they triggered.
 /// CR 603.3d: an ability with targets gets them as it goes on the stack. If
-/// its controller has to choose, the game waits on `pending_choice` and the
+/// its controller has to choose, the game waits on `pending_decision` and the
 /// abilities that are left stay in `pending_triggers`.
 /// TODO: CR 603.3b, a player chooses the order of the abilities they control
 pub fn process_pending_triggers(state: &mut GameState) {
-    while state.pending_choice.is_none() {
+    while state.pending_decision.is_none() {
         let Some(index) = next_trigger_index(state) else {
             // Abilities of players who left the game.
             state.pending_triggers.clear();
@@ -31,7 +33,7 @@ pub fn process_pending_triggers(state: &mut GameState) {
             let targets = candidates.into_iter().flatten().collect();
             put_trigger_on_stack(state, index, targets);
         } else {
-            state.pending_choice = Some(target_choice(state, trigger, &candidates));
+            state.pending_decision = Some(target_decision(state, trigger, &candidates, index));
         }
     }
 }
@@ -63,38 +65,43 @@ pub(crate) fn put_trigger_on_stack(state: &mut GameState, index: usize, targets:
 
 /// Whether the game waits on the targets of a triggered ability. Nothing
 /// else asks a player to choose objects.
-pub(crate) fn is_target_choice(choice: &PendingChoice) -> bool {
-    matches!(choice.kind, ChoiceKind::ChooseObjects { .. })
+pub(crate) fn is_target_decision(decision: &PendingDecision) -> bool {
+    matches!(
+        decision.continuation.answer,
+        AnswerContinuation::TriggerTargets { .. }
+    )
 }
 
-fn target_choice(
+fn target_decision(
     state: &GameState,
     trigger: &PendingTrigger,
     candidates: &[Vec<SpellTarget>],
-) -> PendingChoice {
-    let mut objects: Vec<ObjectId> = candidates
-        .iter()
-        .flatten()
-        .filter_map(|target| match target {
-            SpellTarget::Object(object_id) => Some(*object_id),
-            SpellTarget::Player(_) => None,
-        })
-        .collect();
-    objects.sort_unstable();
-    objects.dedup();
+    trigger_index: usize,
+) -> PendingDecision {
+    let mut legal: Vec<SpellTarget> = vec![];
+    for target in candidates.iter().flatten() {
+        if !legal.contains(target) {
+            legal.push(target.clone());
+        }
+    }
 
     let source_name = state
         .objects
         .get(&trigger.source_id)
         .map_or("", |card| card.definition.name.as_str());
+    let count = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
 
-    PendingChoice {
+    PendingDecision {
         player_id: trigger.controller.clone(),
-        kind: ChoiceKind::ChooseObjects {
-            count: u32::try_from(candidates.len()).unwrap_or(u32::MAX),
-            from: objects,
+        kind: DecisionKind::ChooseObjects {
+            min: count,
+            max: count,
+            legal,
+            reveal_hidden: false,
+            allow_repeats: true,
         },
         prompt: format!("Choose targets for {source_name}: {}", trigger.description),
+        continuation: Continuation::after(AnswerContinuation::TriggerTargets { trigger_index }),
     }
 }
 

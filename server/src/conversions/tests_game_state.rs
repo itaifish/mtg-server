@@ -2,8 +2,11 @@ use mtg_server_sdk::model as api;
 
 use super::game_state_output;
 use super::tests_support::{add_permanent, ALICE, BOB};
+use crate::game::stack::SpellTarget;
 use crate::game::state::tests_helper::{add_to_hand, two_player_game};
-use crate::game::state::{GameState, GameStatus};
+use crate::game::state::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, GameStatus, PendingDecision,
+};
 
 const UNKNOWN_PLAYER: &str = "carol";
 
@@ -130,4 +133,68 @@ fn priority_and_active_player_are_sent_only_while_the_game_runs() {
     let lobby = game_state_output(&state, None);
     assert_eq!(lobby.priority_player_id, None);
     assert_eq!(lobby.active_player_id, None);
+}
+
+fn decision_for(player_id: &str, kind: DecisionKind) -> PendingDecision {
+    PendingDecision {
+        player_id: player_id.into(),
+        kind,
+        prompt: "choose".into(),
+        continuation: Continuation::after(AnswerContinuation::Continue),
+    }
+}
+
+#[test]
+fn pending_decision_is_only_sent_to_the_deciding_player() {
+    let fixture = game_with_one_card_in_each_hand();
+    let mut state = fixture.state;
+    state.pending_decision = Some(decision_for(
+        ALICE,
+        DecisionKind::ChooseObjects {
+            min: 1,
+            max: 1,
+            legal: vec![
+                SpellTarget::Object(fixture.alice_card as u64),
+                SpellTarget::Object(fixture.bob_card as u64),
+            ],
+            reveal_hidden: true,
+            allow_repeats: false,
+        },
+    ));
+
+    let alice_view = game_state_output(&state, Some(ALICE));
+    let bob_view = game_state_output(&state, Some(BOB));
+    let anonymous = game_state_output(&state, None);
+
+    let decision = alice_view.pending_decision.unwrap();
+    let cards = decision.decision.as_choose_objects().unwrap().cards.clone();
+    let card_ids: Vec<i64> = cards.iter().map(|card| card.object_id).collect();
+    assert_eq!(decision.player_id, ALICE);
+    assert_eq!(card_ids, vec![fixture.alice_card, fixture.bob_card]);
+    assert!(bob_view.pending_decision.is_none());
+    assert!(anonymous.pending_decision.is_none());
+}
+
+#[test]
+fn hidden_zone_cards_are_named_only_when_the_decision_reveals_them() {
+    let fixture = game_with_one_card_in_each_hand();
+    let mut state = fixture.state;
+    state.pending_decision = Some(decision_for(
+        ALICE,
+        DecisionKind::ChooseObjects {
+            min: 1,
+            max: 1,
+            legal: vec![SpellTarget::Object(fixture.bob_card as u64)],
+            reveal_hidden: false,
+            allow_repeats: false,
+        },
+    ));
+
+    let decision = game_state_output(&state, Some(ALICE))
+        .pending_decision
+        .unwrap();
+    let objects = decision.decision.as_choose_objects().unwrap();
+
+    assert_eq!(objects.legal_targets.len(), 1);
+    assert!(objects.cards.is_empty());
 }

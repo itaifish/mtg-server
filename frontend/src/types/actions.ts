@@ -72,8 +72,32 @@ export type ActionInput =
   | { setAutoPass: SetAutoPassAction }
   | { makeChoice: MakeChoiceAction };
 
-export interface MakeChoiceAction {
-  yesNo: boolean;
+/** Exactly one member is set, matching the pending decision's kind. */
+export type MakeChoiceAction =
+  | { yesNo: YesNoAnswer }
+  | { chooseObjects: ChooseObjectsAnswer }
+  | { chooseNumber: ChooseNumberAnswer }
+  | { chooseMode: ChooseModeAnswer }
+  | { orderObjects: OrderObjectsAnswer };
+
+export interface YesNoAnswer {
+  value: boolean;
+}
+
+export interface ChooseObjectsAnswer {
+  targets: SpellTarget[];
+}
+
+export interface ChooseNumberAnswer {
+  value: number;
+}
+
+export interface ChooseModeAnswer {
+  indices: number[];
+}
+
+export interface OrderObjectsAnswer {
+  objectIds: number[];
 }
 
 export function createPassPriority(): ActionInput {
@@ -127,7 +151,23 @@ export function createConcede(): ActionInput {
 }
 
 export function createMakeChoice(yesNo: boolean): ActionInput {
-  return { makeChoice: { yesNo } };
+  return { makeChoice: { yesNo: { value: yesNo } } };
+}
+
+export function createChooseObjects(targets: SpellTarget[]): ActionInput {
+  return { makeChoice: { chooseObjects: { targets } } };
+}
+
+export function createChooseNumber(value: number): ActionInput {
+  return { makeChoice: { chooseNumber: { value } } };
+}
+
+export function createChooseMode(indices: number[]): ActionInput {
+  return { makeChoice: { chooseMode: { indices } } };
+}
+
+export function createOrderObjects(objectIds: number[]): ActionInput {
+  return { makeChoice: { orderObjects: { objectIds } } };
 }
 
 export function createSetAutoPass(mode: AutoPassMode, stopAtPhase?: GamePhase): ActionInput {

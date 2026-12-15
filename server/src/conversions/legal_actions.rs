@@ -74,6 +74,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
         },
         LegalAction::DeclareAttackers => base(api::LegalActionType::DeclareAttackers),
         LegalAction::DeclareBlockers => base(api::LegalActionType::DeclareBlockers),
+        LegalAction::MakeChoice => base(api::LegalActionType::MakeChoice),
         LegalAction::Concede => base(api::LegalActionType::Concede),
     }
 }
