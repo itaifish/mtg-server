@@ -68,6 +68,7 @@ impl TurnTrackers {
         self.lands_played.get(player_id).copied().unwrap_or(0)
     }
 
+    #[cfg(test)]
     pub fn creatures_cast_by(&self, player_id: &str) -> u32 {
         self.creatures_cast.get(player_id).copied().unwrap_or(0)
     }
@@ -80,37 +81,16 @@ impl TurnTrackers {
         self.life_gained.get(player_id).copied().unwrap_or(0)
     }
 
+    #[cfg(test)]
     pub fn cards_drawn_this_step_by(&self, player_id: &str) -> u32 {
         self.cards_drawn_this_step
             .get(player_id)
             .copied()
             .unwrap_or(0)
     }
-
-    pub fn total_lands_played(&self) -> u32 {
-        self.lands_played.values().sum()
-    }
-
-    pub fn total_creatures_cast(&self) -> u32 {
-        self.creatures_cast.values().sum()
-    }
-
-    pub fn total_spells_cast(&self) -> u32 {
-        self.spells_cast.values().sum()
-    }
 }
 
 impl crate::game::state::GameState {
-    /// CR 305.2: lands the player has played this turn.
-    pub fn lands_played_this_turn_by(&self, player_id: &str) -> u32 {
-        self.turn_trackers.lands_played_by(player_id)
-    }
-
-    /// Creature spells the player has cast this turn.
-    pub fn creatures_cast_this_turn(&self, player_id: &str) -> u32 {
-        self.turn_trackers.creatures_cast_by(player_id)
-    }
-
     /// Spells the player has cast this turn.
     pub fn spells_cast_this_turn(&self, player_id: &str) -> u32 {
         self.turn_trackers.spells_cast_by(player_id)
@@ -119,37 +99,5 @@ impl crate::game::state::GameState {
     /// Life the player has gained this turn.
     pub fn life_gained_this_turn(&self, player_id: &str) -> u32 {
         self.turn_trackers.life_gained_by(player_id)
-    }
-
-    /// Cards the player has drawn in the current step.
-    pub fn cards_drawn_this_step(&self, player_id: &str) -> u32 {
-        self.turn_trackers.cards_drawn_this_step_by(player_id)
-    }
-
-    /// CR 700.4: whether this creature left the battlefield this turn.
-    pub fn creature_left_battlefield_this_turn(&self, object_id: ObjectId) -> bool {
-        self.turn_trackers
-            .creatures_left_battlefield
-            .contains(&object_id)
-    }
-
-    pub fn total_lands_played_this_turn(&self) -> u32 {
-        self.turn_trackers.total_lands_played()
-    }
-
-    pub fn total_creatures_cast_this_turn(&self) -> u32 {
-        self.turn_trackers.total_creatures_cast()
-    }
-
-    pub fn total_spells_cast_this_turn(&self) -> u32 {
-        self.turn_trackers.total_spells_cast()
-    }
-
-    /// CR 701.20a: whether a permanent left the battlefield this turn, the
-    /// condition for revolt.
-    pub fn permanent_left_battlefield_this_turn(&self, object_id: ObjectId) -> bool {
-        self.turn_trackers
-            .permanents_left_battlefield
-            .contains(&object_id)
     }
 }

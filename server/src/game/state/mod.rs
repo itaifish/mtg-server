@@ -171,6 +171,7 @@ impl GameState {
     }
 
     /// CR 702.10b: a creature with haste can attack immediately.
+    #[cfg(test)]
     pub fn has_haste(&self, object_id: ObjectId) -> bool {
         self.has_effective_keyword(object_id, &Keyword::Haste)
     }

@@ -24,6 +24,9 @@ export interface MtgServerStackProps extends cdk.StackProps {
  */
 const FARGATE_MIN_HEALTHY_PERCENT = 100;
 
+const NLB_LISTENER_PORT = 80;
+const ALB_LISTENER_PORT = 80;
+
 /** Gamma and prod are "prod-like" in terms of resource allocation. */
 function isProdLike(stage: StageName): boolean {
 	return stage === 'gamma' || stage === 'prod';
@@ -114,7 +117,6 @@ export class MtgServerStack extends cdk.Stack {
 					environment: {
 						RUST_LOG: 'info',
 						STAGE: stage,
-						CARD_IMAGES_BUCKET: this.cardImagesBucket.bucketName,
 					},
 					secrets: {
 						DB_SECRET: ecs.Secret.fromSecretsManager(this.database.secret!),
@@ -133,40 +135,46 @@ export class MtgServerStack extends cdk.Stack {
 			'Allow Postgres from Fargate tasks',
 		);
 
-		// Allow Fargate tasks to read/write card images
-		this.cardImagesBucket.grantReadWrite(this.fargateService.taskDefinition.taskRole);
-
 		// Health check on the ALB target group
 		this.fargateService.targetGroup.configureHealthCheck({
 			path: '/ping',
 			healthyHttpCodes: '200',
 		});
 
-		// Sticky sessions — keep the same requester on the same server
-		// so games stay in memory; DB is the fallback on cache miss
+		// Sticky sessions keep a requester on the server that holds the game in memory.
+		// The database is the fallback on a cache miss.
 		this.fargateService.targetGroup.enableCookieStickiness(cdk.Duration.hours(1));
 
 		// --- API Gateway ---
 
-		// NLB security group — must allow health check and forwarding traffic to the ALB
 		const nlbSg = new ec2.SecurityGroup(this, 'NlbSecurityGroup', {
 			vpc: this.vpc,
 			description: 'Security group for NLB in front of ALB',
 			allowAllOutbound: true,
 		});
-		nlbSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), 'Allow inbound HTTP');
+		nlbSg.addIngressRule(
+			ec2.Peer.ipv4(this.vpc.vpcCidrBlock),
+			ec2.Port.tcp(NLB_LISTENER_PORT),
+			'Allow inbound HTTP from inside the VPC',
+		);
 
+		// API Gateway reaches the NLB through the VPC link, which is PrivateLink traffic.
+		// When inbound rules apply to PrivateLink traffic, the source is the client address, and
+		// API Gateway's addresses are not in this VPC. A REST API VPC link has no security group
+		// to allow instead. The NLB therefore skips its inbound rules for PrivateLink traffic,
+		// and the VPC CIDR rule above covers every other source.
 		const nlb = new elbv2.NetworkLoadBalancer(this, 'MtgNlb', {
 			vpc: this.vpc,
 			internetFacing: false,
 			crossZoneEnabled: true,
 			securityGroups: [nlbSg],
+			enforceSecurityGroupInboundRulesOnPrivateLinkTraffic: false,
 		});
 
-		const nlbListener = nlb.addListener('NlbListener', { port: 80 });
+		const nlbListener = nlb.addListener('NlbListener', { port: NLB_LISTENER_PORT });
 
 		nlbListener.addTargets('AlbTarget', {
-			port: 80,
+			port: ALB_LISTENER_PORT,
 			targets: [new elbv2_targets.AlbListenerTarget(this.fargateService.listener)],
 			healthCheck: {
 				protocol: elbv2.Protocol.HTTP,
@@ -212,11 +220,11 @@ export class MtgServerStack extends cdk.Stack {
 			},
 		});
 
-		// /ping — open, no API key required
+		// /ping is open with no API key.
 		const pingResource = this.api.root.addResource('ping');
 		pingResource.addMethod('GET', pingIntegration, { apiKeyRequired: false });
 
-		// /{proxy+} — all other routes require API key
+		// Every other route requires an API key.
 		const proxyResource = this.api.root.addResource('{proxy+}');
 		proxyResource.addMethod('ANY', proxyIntegration, {
 			apiKeyRequired: true,

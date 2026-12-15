@@ -127,6 +127,7 @@ impl Stack {
         });
     }
 
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.entries.len()
     }

@@ -24,4 +24,6 @@ mod tests_spells;
 #[cfg(test)]
 mod tests_support;
 
-pub use registry::{all_card_names, card_by_name, card_by_oracle_id};
+#[cfg(test)]
+pub use registry::all_card_names;
+pub use registry::{card_by_name, card_by_oracle_id};

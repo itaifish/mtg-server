@@ -330,6 +330,7 @@ impl ContinuousEffects {
         self.effects.push(effect);
     }
 
+    #[cfg(test)]
     pub fn add_with_timestamp(&mut self, mut effect: ContinuousEffect, timestamp: u64) {
         effect.timestamp = timestamp;
         self.next_timestamp = self.next_timestamp.max(timestamp + 1);
@@ -367,6 +368,7 @@ impl ContinuousEffects {
         self.step_batches = StepBatches::default();
     }
 
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.effects.len()
     }

@@ -12,7 +12,7 @@ STAGE="${1:-local}"
 
 if [ "$STAGE" = "local" ]; then
   export API_URL="http://localhost:13734"
-  # No API key needed — local server has no API Gateway in front
+  # No API key needed: the local server has no API Gateway in front
   unset INTEG_TEST_API_KEY 2>/dev/null || true
 else
   STACK_NAME="Deploy-${STAGE}-MtgServer-${STAGE}"

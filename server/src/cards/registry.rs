@@ -40,6 +40,7 @@ pub fn card_by_oracle_id(oracle_id: &str) -> Option<&'static CardDefinition> {
     ORACLE_REGISTRY.get(oracle_id).copied()
 }
 
+#[cfg(test)]
 pub fn all_card_names() -> Vec<&'static str> {
     REGISTRY.keys().map(|name| name.as_str()).collect()
 }

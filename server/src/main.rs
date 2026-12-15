@@ -1,3 +1,4 @@
+use std::env;
 use std::net::SocketAddr;
 
 use mtg_server_sdk::server::AddExtensionLayer;
@@ -27,7 +28,7 @@ async fn main() {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
 
-    let game_seed = GameSeed::parse(std::env::var(GAME_SEED_ENV_VAR).ok().as_deref())
+    let game_seed = GameSeed::parse(env::var(GAME_SEED_ENV_VAR).ok().as_deref())
         .unwrap_or_else(|e| panic!("{GAME_SEED_ENV_VAR} must be an unsigned 64-bit integer: {e}"));
     if game_seed.is_pinned() {
         warn!("{GAME_SEED_ENV_VAR} is set, so every new game shuffles the same way");

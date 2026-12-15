@@ -87,8 +87,8 @@ mtg-server/
 │   ├── lib/infra-stack.ts          # AWS resources (VPC, RDS, ECS, S3)
 │   ├── lib/pipeline-stack.ts       # Self-mutating CodePipeline
 │   └── bin/infra.ts                # CDK app entrypoint
-├── mtg-server-sdk/                 # GENERATED — Rust server SDK (do not edit)
-├── smithy-rs/                      # Git submodule — smithy-rs code generator
+├── mtg-server-sdk/                 # GENERATED: Rust server SDK (do not edit)
+├── smithy-rs/                      # Git submodule: smithy-rs code generator
 ├── Dockerfile                      # Container image for ECS Fargate
 ├── MagicComprehensiveRules.txt     # MTG Comprehensive Rules (authoritative source)
 ├── PLANNING.md                     # Project planning and design decisions
@@ -102,11 +102,11 @@ mtg-server/
 
 The `smithy-rs/` directory is a [git submodule](https://git-scm.com/book/en/v2/Git-Tools-Submodules) pointing to the [smithy-lang/smithy-rs](https://github.com/smithy-lang/smithy-rs) repository.
 
-**Why it's needed:** smithy-rs provides a Kotlin-based code generator that reads Smithy model files (`.smithy`) and produces Rust server and client SDK crates. This code generator is not published to Maven Central — it must be built from source. Gradle's `includeBuild` directive in `settings.gradle.kts` references the submodule so the codegen is built automatically as part of `./gradlew assemble`.
+**Why it's needed:** smithy-rs provides a Kotlin-based code generator that reads Smithy model files (`.smithy`) and produces Rust server and client SDK crates. This code generator is not published to Maven Central: it must be built from source. Gradle's `includeBuild` directive in `settings.gradle.kts` references the submodule so the codegen is built automatically as part of `./gradlew assemble`.
 
 **Why not just use crates.io?** The smithy-rs project has two halves:
-1. **Code generator** (Kotlin/Gradle) — Transforms `.smithy` models into Rust source code. This is the part that requires the submodule.
-2. **Runtime crates** (Rust) — Published to crates.io as `aws-smithy-http-server`, `aws-smithy-types`, etc. The generated SDK depends on these automatically.
+1. **Code generator** (Kotlin/Gradle): Transforms `.smithy` models into Rust source code. This is the part that requires the submodule.
+2. **Runtime crates** (Rust): Published to crates.io as `aws-smithy-http-server`, `aws-smithy-types`, etc. The generated SDK depends on these automatically.
 
 **Trade-offs:**
 - The submodule is large (~200MB). The initial clone takes a while, but subsequent operations are fast.
@@ -115,7 +115,7 @@ The `smithy-rs/` directory is a [git submodule](https://git-scm.com/book/en/v2/G
 
 **Updating smithy-rs:**
 
-The release tag is stored in `.gitmodules` (`branch` field) — this is the single source of truth used by both local dev and the CI/CD pipeline.
+The release tag is stored in `.gitmodules` (`branch` field): this is the single source of truth used by both local dev and the CI/CD pipeline.
 
 ```bash
 cd smithy-rs
@@ -151,7 +151,7 @@ On every push to `main`, the pipeline:
 1. Pulls the source from GitHub
 2. Clones the pinned smithy-rs tag (read from `.gitmodules`) and runs `./gradlew assemble` to generate the server SDK
 3. Synthesizes the CDK app in CodeBuild
-4. Builds the Docker image (on Linux x86_64 — no local Docker needed)
+4. Builds the Docker image (on Linux x86_64, so no local Docker is needed)
 5. Deploys each stage in order
 
 **Note:** The generated `mtg-server-sdk/src/` files are gitignored, so the pipeline must regenerate them. The Dockerfile uses ECR Public Gallery base images (`public.ecr.aws/docker/library/...`) instead of Docker Hub to avoid rate limits in CodeBuild.
@@ -199,7 +199,7 @@ This requires Docker locally and uses `fromAsset` to build the container image. 
 The file `MagicComprehensiveRules.txt` contains the official MTG Comprehensive Rules (effective Feb 27, 2026). Every implemented rule in the codebase includes a comment referencing the rule number:
 
 ```rust
-// CR 117.1 — Unless a spell or ability is instructing a player to take an
+// CR 117.1: Unless a spell or ability is instructing a player to take an
 // action, which player has priority determines who can play spells or activate
 // abilities.
 ```

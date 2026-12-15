@@ -713,6 +713,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
     },
     "MtgNlbFC396503": {
       "Properties": {
+        "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": "off",
         "LoadBalancerAttributes": [
           {
             "Key": "deletion_protection.enabled",
@@ -816,7 +817,6 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
       "DependsOn": [
         "MtgServiceLBPublicListenerECSGroup351BEA4C",
         "MtgServiceLBPublicListener6EB1F6FB",
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -996,7 +996,6 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
     },
     "MtgServiceSecurityGroup42D3C015": {
       "DependsOn": [
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -1016,7 +1015,6 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
     },
     "MtgServiceSecurityGroupfromMtgServerbetaMtgServiceLBSecurityGroup42AC307C13734A4DD9D9D": {
       "DependsOn": [
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -1051,12 +1049,6 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
               {
                 "Name": "STAGE",
                 "Value": "beta",
-              },
-              {
-                "Name": "CARD_IMAGES_BUCKET",
-                "Value": {
-                  "Ref": "CardImagesBucketE37ABA68",
-                },
               },
             ],
             "Essential": true,
@@ -1209,59 +1201,6 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::IAM::Role",
-    },
-    "MtgServiceTaskDefTaskRoleDefaultPolicy29053150": {
-      "Properties": {
-        "PolicyDocument": {
-          "Statement": [
-            {
-              "Action": [
-                "s3:GetObject*",
-                "s3:GetBucket*",
-                "s3:List*",
-                "s3:DeleteObject*",
-                "s3:PutObject",
-                "s3:PutObjectLegalHold",
-                "s3:PutObjectRetention",
-                "s3:PutObjectTagging",
-                "s3:PutObjectVersionTagging",
-                "s3:Abort*",
-              ],
-              "Effect": "Allow",
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
-                    "CardImagesBucketE37ABA68",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "CardImagesBucketE37ABA68",
-                          "Arn",
-                        ],
-                      },
-                      "/*",
-                    ],
-                  ],
-                },
-              ],
-            },
-          ],
-          "Version": "2012-10-17",
-        },
-        "PolicyName": "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
-        "Roles": [
-          {
-            "Ref": "MtgServiceTaskDefTaskRole0D4FCAB0",
-          },
-        ],
-      },
-      "Type": "AWS::IAM::Policy",
     },
     "MtgServiceTaskDefwebLogGroupE8036CF3": {
       "DeletionPolicy": "Retain",
@@ -1607,8 +1546,13 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
         ],
         "SecurityGroupIngress": [
           {
-            "CidrIp": "0.0.0.0/0",
-            "Description": "Allow inbound HTTP",
+            "CidrIp": {
+              "Fn::GetAtt": [
+                "MtgVpc2242639D",
+                "CidrBlock",
+              ],
+            },
+            "Description": "Allow inbound HTTP from inside the VPC",
             "FromPort": 80,
             "IpProtocol": "tcp",
             "ToPort": 80,
@@ -2375,6 +2319,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
     },
     "MtgNlbFC396503": {
       "Properties": {
+        "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": "off",
         "LoadBalancerAttributes": [
           {
             "Key": "deletion_protection.enabled",
@@ -2478,7 +2423,6 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
       "DependsOn": [
         "MtgServiceLBPublicListenerECSGroup351BEA4C",
         "MtgServiceLBPublicListener6EB1F6FB",
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -2658,7 +2602,6 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
     },
     "MtgServiceSecurityGroup42D3C015": {
       "DependsOn": [
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -2678,7 +2621,6 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
     },
     "MtgServiceSecurityGroupfromMtgServergammaMtgServiceLBSecurityGroup01ADBDAB13734FB52EEF9": {
       "DependsOn": [
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -2713,12 +2655,6 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
               {
                 "Name": "STAGE",
                 "Value": "gamma",
-              },
-              {
-                "Name": "CARD_IMAGES_BUCKET",
-                "Value": {
-                  "Ref": "CardImagesBucketE37ABA68",
-                },
               },
             ],
             "Essential": true,
@@ -2871,59 +2807,6 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::IAM::Role",
-    },
-    "MtgServiceTaskDefTaskRoleDefaultPolicy29053150": {
-      "Properties": {
-        "PolicyDocument": {
-          "Statement": [
-            {
-              "Action": [
-                "s3:GetObject*",
-                "s3:GetBucket*",
-                "s3:List*",
-                "s3:DeleteObject*",
-                "s3:PutObject",
-                "s3:PutObjectLegalHold",
-                "s3:PutObjectRetention",
-                "s3:PutObjectTagging",
-                "s3:PutObjectVersionTagging",
-                "s3:Abort*",
-              ],
-              "Effect": "Allow",
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
-                    "CardImagesBucketE37ABA68",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "CardImagesBucketE37ABA68",
-                          "Arn",
-                        ],
-                      },
-                      "/*",
-                    ],
-                  ],
-                },
-              ],
-            },
-          ],
-          "Version": "2012-10-17",
-        },
-        "PolicyName": "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
-        "Roles": [
-          {
-            "Ref": "MtgServiceTaskDefTaskRole0D4FCAB0",
-          },
-        ],
-      },
-      "Type": "AWS::IAM::Policy",
     },
     "MtgServiceTaskDefwebLogGroupE8036CF3": {
       "DeletionPolicy": "Retain",
@@ -3305,8 +3188,13 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
         ],
         "SecurityGroupIngress": [
           {
-            "CidrIp": "0.0.0.0/0",
-            "Description": "Allow inbound HTTP",
+            "CidrIp": {
+              "Fn::GetAtt": [
+                "MtgVpc2242639D",
+                "CidrBlock",
+              ],
+            },
+            "Description": "Allow inbound HTTP from inside the VPC",
             "FromPort": 80,
             "IpProtocol": "tcp",
             "ToPort": 80,
@@ -4075,6 +3963,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
     },
     "MtgNlbFC396503": {
       "Properties": {
+        "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": "off",
         "LoadBalancerAttributes": [
           {
             "Key": "deletion_protection.enabled",
@@ -4178,7 +4067,6 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
       "DependsOn": [
         "MtgServiceLBPublicListenerECSGroup351BEA4C",
         "MtgServiceLBPublicListener6EB1F6FB",
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -4358,7 +4246,6 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
     },
     "MtgServiceSecurityGroup42D3C015": {
       "DependsOn": [
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -4378,7 +4265,6 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
     },
     "MtgServiceSecurityGroupfromMtgServerprodMtgServiceLBSecurityGroup6266E8D9137343F1FF5CD": {
       "DependsOn": [
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -4413,12 +4299,6 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
               {
                 "Name": "STAGE",
                 "Value": "prod",
-              },
-              {
-                "Name": "CARD_IMAGES_BUCKET",
-                "Value": {
-                  "Ref": "CardImagesBucketE37ABA68",
-                },
               },
             ],
             "Essential": true,
@@ -4571,59 +4451,6 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::IAM::Role",
-    },
-    "MtgServiceTaskDefTaskRoleDefaultPolicy29053150": {
-      "Properties": {
-        "PolicyDocument": {
-          "Statement": [
-            {
-              "Action": [
-                "s3:GetObject*",
-                "s3:GetBucket*",
-                "s3:List*",
-                "s3:DeleteObject*",
-                "s3:PutObject",
-                "s3:PutObjectLegalHold",
-                "s3:PutObjectRetention",
-                "s3:PutObjectTagging",
-                "s3:PutObjectVersionTagging",
-                "s3:Abort*",
-              ],
-              "Effect": "Allow",
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
-                    "CardImagesBucketE37ABA68",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "CardImagesBucketE37ABA68",
-                          "Arn",
-                        ],
-                      },
-                      "/*",
-                    ],
-                  ],
-                },
-              ],
-            },
-          ],
-          "Version": "2012-10-17",
-        },
-        "PolicyName": "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
-        "Roles": [
-          {
-            "Ref": "MtgServiceTaskDefTaskRole0D4FCAB0",
-          },
-        ],
-      },
-      "Type": "AWS::IAM::Policy",
     },
     "MtgServiceTaskDefwebLogGroupE8036CF3": {
       "DeletionPolicy": "Retain",
@@ -5005,8 +4832,13 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
         ],
         "SecurityGroupIngress": [
           {
-            "CidrIp": "0.0.0.0/0",
-            "Description": "Allow inbound HTTP",
+            "CidrIp": {
+              "Fn::GetAtt": [
+                "MtgVpc2242639D",
+                "CidrBlock",
+              ],
+            },
+            "Description": "Allow inbound HTTP from inside the VPC",
             "FromPort": 80,
             "IpProtocol": "tcp",
             "ToPort": 80,
@@ -5773,6 +5605,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
     },
     "MtgNlbFC396503": {
       "Properties": {
+        "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": "off",
         "LoadBalancerAttributes": [
           {
             "Key": "deletion_protection.enabled",
@@ -5876,7 +5709,6 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
       "DependsOn": [
         "MtgServiceLBPublicListenerECSGroup351BEA4C",
         "MtgServiceLBPublicListener6EB1F6FB",
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -6056,7 +5888,6 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
     },
     "MtgServiceSecurityGroup42D3C015": {
       "DependsOn": [
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -6076,7 +5907,6 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
     },
     "MtgServiceSecurityGroupfromMtgServertestMtgServiceLBSecurityGroup00A6B5FB13734515F1DE5": {
       "DependsOn": [
-        "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
         "MtgServiceTaskDefTaskRole0D4FCAB0",
       ],
       "Properties": {
@@ -6111,12 +5941,6 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
               {
                 "Name": "STAGE",
                 "Value": "test",
-              },
-              {
-                "Name": "CARD_IMAGES_BUCKET",
-                "Value": {
-                  "Ref": "CardImagesBucketE37ABA68",
-                },
               },
             ],
             "Essential": true,
@@ -6269,59 +6093,6 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::IAM::Role",
-    },
-    "MtgServiceTaskDefTaskRoleDefaultPolicy29053150": {
-      "Properties": {
-        "PolicyDocument": {
-          "Statement": [
-            {
-              "Action": [
-                "s3:GetObject*",
-                "s3:GetBucket*",
-                "s3:List*",
-                "s3:DeleteObject*",
-                "s3:PutObject",
-                "s3:PutObjectLegalHold",
-                "s3:PutObjectRetention",
-                "s3:PutObjectTagging",
-                "s3:PutObjectVersionTagging",
-                "s3:Abort*",
-              ],
-              "Effect": "Allow",
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
-                    "CardImagesBucketE37ABA68",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "CardImagesBucketE37ABA68",
-                          "Arn",
-                        ],
-                      },
-                      "/*",
-                    ],
-                  ],
-                },
-              ],
-            },
-          ],
-          "Version": "2012-10-17",
-        },
-        "PolicyName": "MtgServiceTaskDefTaskRoleDefaultPolicy29053150",
-        "Roles": [
-          {
-            "Ref": "MtgServiceTaskDefTaskRole0D4FCAB0",
-          },
-        ],
-      },
-      "Type": "AWS::IAM::Policy",
     },
     "MtgServiceTaskDefwebLogGroupE8036CF3": {
       "DeletionPolicy": "Retain",
@@ -6667,8 +6438,13 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
         ],
         "SecurityGroupIngress": [
           {
-            "CidrIp": "0.0.0.0/0",
-            "Description": "Allow inbound HTTP",
+            "CidrIp": {
+              "Fn::GetAtt": [
+                "MtgVpc2242639D",
+                "CidrBlock",
+              ],
+            },
+            "Description": "Allow inbound HTTP from inside the VPC",
             "FromPort": 80,
             "IpProtocol": "tcp",
             "ToPort": 80,
