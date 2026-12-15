@@ -194,3 +194,81 @@ jobs:
       - name: Server log
         if: failure()
         run: tail -n 200 server.log
+
+  e2e:
+    name: Browser e2e
+    needs: codegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mtg_admin
+          POSTGRES_PASSWORD: localdev
+          POSTGRES_DB: mtg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mtg_admin -d mtg"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: host=localhost port=5432 user=mtg_admin password=localdev dbname=mtg
+      RUST_LOG: info
+      # The browser test plays the line this seed deals: Alice opens with Sacred Foundry.
+      MTG_GAME_SEED: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.CODEGEN_ARTIFACT }}
+      - uses: dtolnay/rust-toolchain@fb72c7dba8678c49f2203198a77b99871dcab9f6 # 1.100.0
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the server
+        run: |
+          if ! cargo build --release --bin mtg-server --locked > "$RUNNER_TEMP/e2e-server-build.log" 2>&1; then
+            tail -n 100 "$RUNNER_TEMP/e2e-server-build.log"
+            exit 1
+          fi
+      - name: Start the server
+        run: |
+          nohup target/release/mtg-server > "$RUNNER_TEMP/e2e-server.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf "$SERVER_URL/ping" > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The server did not answer /ping."
+          tail -n 200 "$RUNNER_TEMP/e2e-server.log"
+          exit 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install the frontend
+        working-directory: frontend
+        run: npm ci
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run the browser test
+        working-directory: frontend
+        env:
+          E2E_SERVER_URL: ${{ env.SERVER_URL }}
+        run: npm run e2e
+      - name: Server log
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/e2e-server.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-traces
+          path: frontend/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
