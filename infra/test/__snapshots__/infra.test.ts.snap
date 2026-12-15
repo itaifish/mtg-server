@@ -3,6 +3,12 @@
 exports[`MtgServerStack (beta) matches snapshot 1`] = `
 {
   "Outputs": {
+    "AlarmTopicArn": {
+      "Description": "SNS topic that every alarm notifies",
+      "Value": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
     "ApiKeyId": {
       "Description": "API Key ID (retrieve value with: aws apigateway get-api-key --api-key <id> --include-value)",
       "Value": {
@@ -123,6 +129,135 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
     },
   },
   "Resources": {
+    "AlarmTopicD01E77F9": {
+      "Properties": {
+        "TopicName": "mtg-server-beta-alarms",
+      },
+      "Type": "AWS::SNS::Topic",
+    },
+    "AlarmTopicPolicy309DB5F8": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": "*",
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowPublishThroughSSLOnly",
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Topics": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+      },
+      "Type": "AWS::SNS::TopicPolicy",
+    },
+    "AlbUnhealthyHostsAlarm892BE066": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The ALB reports an unhealthy ECS task.",
+        "AlarmName": "mtg-server-beta-AlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "ALB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/ApplicationELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "CardImagesBucketAutoDeleteObjectsCustomResourceEE3C3AC6": {
       "DeletionPolicy": "Delete",
       "DependsOn": [
@@ -313,6 +448,44 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
       },
       "Type": "AWS::IAM::Role",
     },
+    "DatabaseErrorsAlarmE05CAEAD": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A Postgres query or connection failed.",
+        "AlarmName": "mtg-server-beta-DatabaseErrors",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Database errors",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "beta",
+                  },
+                ],
+                "MetricName": "DatabaseErrors",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "DbSecurityGroupE9D701AD": {
       "Properties": {
         "GroupDescription": "Security group for MTG Server RDS instance (beta)",
@@ -351,6 +524,44 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
         "ToPort": 5432,
       },
       "Type": "AWS::EC2::SecurityGroupIngress",
+    },
+    "FaultRateAlarm464F5434": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "More than 5% of requests returned a 5xx status.",
+        "AlarmName": "mtg-server-beta-FaultRate",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "5xx rate",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "beta",
+                  },
+                ],
+                "MetricName": "Faults",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Average",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0.05,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
     },
     "MtgApi521633AE": {
       "Properties": {
@@ -639,7 +850,174 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
       "Type": "AWS::ApiGateway::Resource",
     },
     "MtgClusterDD54BADF": {
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled",
+          },
+        ],
+      },
       "Type": "AWS::ECS::Cluster",
+    },
+    "MtgDashboardC9BCF63F": {
+      "Properties": {
+        "DashboardBody": {
+          "Fn::Join": [
+            "",
+            [
+              "{"widgets":[{"type":"metric","width":8,"height":6,"x":0,"y":0,"properties":{"view":"timeSeries","title":"Requests","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Requests","Stage","beta",{"label":"Requests","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":0,"properties":{"view":"timeSeries","title":"5xx rate","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Faults","Stage","beta",{"label":"5xx rate","period":60}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":0,"properties":{"view":"timeSeries","title":"Latency (ms)","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Latency","Stage","beta",{"label":"p50 latency","period":60,"stat":"p50"}],["MtgServer","Latency","Stage","beta",{"label":"p99 latency","period":60,"stat":"p99"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":6,"properties":{"view":"timeSeries","title":"Unimplemented hits","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","UnimplementedHits","Stage","beta",{"label":"Unimplemented hits","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":6,"properties":{"view":"timeSeries","title":"Database errors","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","DatabaseErrors","Stage","beta",{"label":"Database errors","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":6,"properties":{"view":"timeSeries","title":"Version conflict retries","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","VersionConflictRetries","Stage","beta",{"label":"Version conflict retries","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":12,"properties":{"view":"timeSeries","title":"Active games","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","ActiveGames","Stage","beta",{"label":"Active games","period":60,"stat":"Maximum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":12,"properties":{"view":"timeSeries","title":"Running tasks","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["ECS/ContainerInsights","RunningTaskCount","ClusterName","",
+              {
+                "Ref": "MtgClusterDD54BADF",
+              },
+              "","ServiceName","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceD0BF3F86",
+                  "Name",
+                ],
+              },
+              "",{"label":"Running tasks","period":60,"stat":"Minimum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":12,"properties":{"view":"timeSeries","title":"Unhealthy hosts","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["AWS/ApplicationELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"ALB unhealthy hosts","period":60,"stat":"Maximum"}],["AWS/NetworkELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"NLB unhealthy hosts","period":60,"stat":"Maximum"}]],"yAxis":{}}}]}",
+            ],
+          ],
+        },
+        "DashboardName": "mtg-server-beta",
+      },
+      "Type": "AWS::CloudWatch::Dashboard",
     },
     "MtgDatabase64C4CEAE": {
       "DeletionPolicy": "Delete",
@@ -1059,7 +1437,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
               "LogDriver": "awslogs",
               "Options": {
                 "awslogs-group": {
-                  "Ref": "MtgServiceTaskDefwebLogGroupE8036CF3",
+                  "Ref": "ServiceLogs24DEC314",
                 },
                 "awslogs-region": "us-east-1",
                 "awslogs-stream-prefix": "MtgService",
@@ -1158,7 +1536,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
               "Effect": "Allow",
               "Resource": {
                 "Fn::GetAtt": [
-                  "MtgServiceTaskDefwebLogGroupE8036CF3",
+                  "ServiceLogs24DEC314",
                   "Arn",
                 ],
               },
@@ -1201,11 +1579,6 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::IAM::Role",
-    },
-    "MtgServiceTaskDefwebLogGroupE8036CF3": {
-      "DeletionPolicy": "Retain",
-      "Type": "AWS::Logs::LogGroup",
-      "UpdateReplacePolicy": "Retain",
     },
     "MtgVpc2242639D": {
       "Properties": {
@@ -1564,6 +1937,233 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
       },
       "Type": "AWS::EC2::SecurityGroup",
     },
+    "NlbUnhealthyHostsAlarmB8ABDDC1": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The NLB reports the ALB as unhealthy.",
+        "AlarmName": "mtg-server-beta-NlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "NLB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/NetworkELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "P99LatencyAlarmBD96C843": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "p99 request latency is above 1000 ms.",
+        "AlarmName": "mtg-server-beta-P99Latency",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "p99 latency",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "beta",
+                  },
+                ],
+                "MetricName": "Latency",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "p99",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 1000,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "RunningTasksAlarmF0C8A8AA": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "Fewer than 1 ECS tasks are running.",
+        "AlarmName": "mtg-server-beta-RunningTasks",
+        "ComparisonOperator": "LessThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Running tasks",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "ClusterName",
+                    "Value": {
+                      "Ref": "MtgClusterDD54BADF",
+                    },
+                  },
+                  {
+                    "Name": "ServiceName",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceD0BF3F86",
+                        "Name",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "RunningTaskCount",
+                "Namespace": "ECS/ContainerInsights",
+              },
+              "Period": 60,
+              "Stat": "Minimum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 1,
+        "TreatMissingData": "breaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "ServiceLogs24DEC314": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "RetentionInDays": 30,
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "UnimplementedHitsAlarm635D420B": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A request reached a rules path the engine does not implement yet.",
+        "AlarmName": "mtg-server-beta-UnimplementedHits",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Unimplemented hits",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "beta",
+                  },
+                ],
+                "MetricName": "UnimplementedHits",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "VpcLink42ED6FF0": {
       "Properties": {
         "Name": "MtgServerbetaVpcLink5445F06E",
@@ -1609,6 +2209,12 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
 exports[`MtgServerStack (gamma) matches snapshot 1`] = `
 {
   "Outputs": {
+    "AlarmTopicArn": {
+      "Description": "SNS topic that every alarm notifies",
+      "Value": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
     "ApiKeyId": {
       "Description": "API Key ID (retrieve value with: aws apigateway get-api-key --api-key <id> --include-value)",
       "Value": {
@@ -1729,6 +2335,135 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
     },
   },
   "Resources": {
+    "AlarmTopicD01E77F9": {
+      "Properties": {
+        "TopicName": "mtg-server-gamma-alarms",
+      },
+      "Type": "AWS::SNS::Topic",
+    },
+    "AlarmTopicPolicy309DB5F8": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": "*",
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowPublishThroughSSLOnly",
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Topics": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+      },
+      "Type": "AWS::SNS::TopicPolicy",
+    },
+    "AlbUnhealthyHostsAlarm892BE066": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The ALB reports an unhealthy ECS task.",
+        "AlarmName": "mtg-server-gamma-AlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "ALB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/ApplicationELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "CardImagesBucketAutoDeleteObjectsCustomResourceEE3C3AC6": {
       "DeletionPolicy": "Delete",
       "DependsOn": [
@@ -1919,6 +2654,44 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
       },
       "Type": "AWS::IAM::Role",
     },
+    "DatabaseErrorsAlarmE05CAEAD": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A Postgres query or connection failed.",
+        "AlarmName": "mtg-server-gamma-DatabaseErrors",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Database errors",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "gamma",
+                  },
+                ],
+                "MetricName": "DatabaseErrors",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "DbSecurityGroupE9D701AD": {
       "Properties": {
         "GroupDescription": "Security group for MTG Server RDS instance (gamma)",
@@ -1957,6 +2730,44 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
         "ToPort": 5432,
       },
       "Type": "AWS::EC2::SecurityGroupIngress",
+    },
+    "FaultRateAlarm464F5434": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "More than 5% of requests returned a 5xx status.",
+        "AlarmName": "mtg-server-gamma-FaultRate",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "5xx rate",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "gamma",
+                  },
+                ],
+                "MetricName": "Faults",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Average",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0.05,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
     },
     "MtgApi521633AE": {
       "Properties": {
@@ -2245,7 +3056,174 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
       "Type": "AWS::ApiGateway::Resource",
     },
     "MtgClusterDD54BADF": {
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled",
+          },
+        ],
+      },
       "Type": "AWS::ECS::Cluster",
+    },
+    "MtgDashboardC9BCF63F": {
+      "Properties": {
+        "DashboardBody": {
+          "Fn::Join": [
+            "",
+            [
+              "{"widgets":[{"type":"metric","width":8,"height":6,"x":0,"y":0,"properties":{"view":"timeSeries","title":"Requests","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Requests","Stage","gamma",{"label":"Requests","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":0,"properties":{"view":"timeSeries","title":"5xx rate","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Faults","Stage","gamma",{"label":"5xx rate","period":60}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":0,"properties":{"view":"timeSeries","title":"Latency (ms)","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Latency","Stage","gamma",{"label":"p50 latency","period":60,"stat":"p50"}],["MtgServer","Latency","Stage","gamma",{"label":"p99 latency","period":60,"stat":"p99"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":6,"properties":{"view":"timeSeries","title":"Unimplemented hits","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","UnimplementedHits","Stage","gamma",{"label":"Unimplemented hits","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":6,"properties":{"view":"timeSeries","title":"Database errors","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","DatabaseErrors","Stage","gamma",{"label":"Database errors","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":6,"properties":{"view":"timeSeries","title":"Version conflict retries","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","VersionConflictRetries","Stage","gamma",{"label":"Version conflict retries","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":12,"properties":{"view":"timeSeries","title":"Active games","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","ActiveGames","Stage","gamma",{"label":"Active games","period":60,"stat":"Maximum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":12,"properties":{"view":"timeSeries","title":"Running tasks","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["ECS/ContainerInsights","RunningTaskCount","ClusterName","",
+              {
+                "Ref": "MtgClusterDD54BADF",
+              },
+              "","ServiceName","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceD0BF3F86",
+                  "Name",
+                ],
+              },
+              "",{"label":"Running tasks","period":60,"stat":"Minimum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":12,"properties":{"view":"timeSeries","title":"Unhealthy hosts","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["AWS/ApplicationELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"ALB unhealthy hosts","period":60,"stat":"Maximum"}],["AWS/NetworkELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"NLB unhealthy hosts","period":60,"stat":"Maximum"}]],"yAxis":{}}}]}",
+            ],
+          ],
+        },
+        "DashboardName": "mtg-server-gamma",
+      },
+      "Type": "AWS::CloudWatch::Dashboard",
     },
     "MtgDatabase64C4CEAE": {
       "DeletionPolicy": "Delete",
@@ -2665,7 +3643,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
               "LogDriver": "awslogs",
               "Options": {
                 "awslogs-group": {
-                  "Ref": "MtgServiceTaskDefwebLogGroupE8036CF3",
+                  "Ref": "ServiceLogs24DEC314",
                 },
                 "awslogs-region": "us-east-1",
                 "awslogs-stream-prefix": "MtgService",
@@ -2764,7 +3742,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
               "Effect": "Allow",
               "Resource": {
                 "Fn::GetAtt": [
-                  "MtgServiceTaskDefwebLogGroupE8036CF3",
+                  "ServiceLogs24DEC314",
                   "Arn",
                 ],
               },
@@ -2807,11 +3785,6 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::IAM::Role",
-    },
-    "MtgServiceTaskDefwebLogGroupE8036CF3": {
-      "DeletionPolicy": "Retain",
-      "Type": "AWS::Logs::LogGroup",
-      "UpdateReplacePolicy": "Retain",
     },
     "MtgVpc2242639D": {
       "Properties": {
@@ -3206,6 +4179,233 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
       },
       "Type": "AWS::EC2::SecurityGroup",
     },
+    "NlbUnhealthyHostsAlarmB8ABDDC1": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The NLB reports the ALB as unhealthy.",
+        "AlarmName": "mtg-server-gamma-NlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "NLB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/NetworkELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "P99LatencyAlarmBD96C843": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "p99 request latency is above 1000 ms.",
+        "AlarmName": "mtg-server-gamma-P99Latency",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "p99 latency",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "gamma",
+                  },
+                ],
+                "MetricName": "Latency",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "p99",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 1000,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "RunningTasksAlarmF0C8A8AA": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "Fewer than 2 ECS tasks are running.",
+        "AlarmName": "mtg-server-gamma-RunningTasks",
+        "ComparisonOperator": "LessThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Running tasks",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "ClusterName",
+                    "Value": {
+                      "Ref": "MtgClusterDD54BADF",
+                    },
+                  },
+                  {
+                    "Name": "ServiceName",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceD0BF3F86",
+                        "Name",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "RunningTaskCount",
+                "Namespace": "ECS/ContainerInsights",
+              },
+              "Period": 60,
+              "Stat": "Minimum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 2,
+        "TreatMissingData": "breaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "ServiceLogs24DEC314": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "RetentionInDays": 90,
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "UnimplementedHitsAlarm635D420B": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A request reached a rules path the engine does not implement yet.",
+        "AlarmName": "mtg-server-gamma-UnimplementedHits",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Unimplemented hits",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "gamma",
+                  },
+                ],
+                "MetricName": "UnimplementedHits",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "VpcLink42ED6FF0": {
       "Properties": {
         "Name": "MtgServergammaVpcLink6B73BE67",
@@ -3251,6 +4451,12 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
 exports[`MtgServerStack (prod) matches snapshot 1`] = `
 {
   "Outputs": {
+    "AlarmTopicArn": {
+      "Description": "SNS topic that every alarm notifies",
+      "Value": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
     "ApiKeyId": {
       "Description": "API Key ID (retrieve value with: aws apigateway get-api-key --api-key <id> --include-value)",
       "Value": {
@@ -3371,6 +4577,135 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
     },
   },
   "Resources": {
+    "AlarmTopicD01E77F9": {
+      "Properties": {
+        "TopicName": "mtg-server-prod-alarms",
+      },
+      "Type": "AWS::SNS::Topic",
+    },
+    "AlarmTopicPolicy309DB5F8": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": "*",
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowPublishThroughSSLOnly",
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Topics": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+      },
+      "Type": "AWS::SNS::TopicPolicy",
+    },
+    "AlbUnhealthyHostsAlarm892BE066": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The ALB reports an unhealthy ECS task.",
+        "AlarmName": "mtg-server-prod-AlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "ALB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/ApplicationELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "CardImagesBucketAutoDeleteObjectsCustomResourceEE3C3AC6": {
       "DeletionPolicy": "Delete",
       "DependsOn": [
@@ -3561,6 +4896,44 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
       },
       "Type": "AWS::IAM::Role",
     },
+    "DatabaseErrorsAlarmE05CAEAD": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A Postgres query or connection failed.",
+        "AlarmName": "mtg-server-prod-DatabaseErrors",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Database errors",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "prod",
+                  },
+                ],
+                "MetricName": "DatabaseErrors",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "DbSecurityGroupE9D701AD": {
       "Properties": {
         "GroupDescription": "Security group for MTG Server RDS instance (prod)",
@@ -3599,6 +4972,44 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
         "ToPort": 5432,
       },
       "Type": "AWS::EC2::SecurityGroupIngress",
+    },
+    "FaultRateAlarm464F5434": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "More than 5% of requests returned a 5xx status.",
+        "AlarmName": "mtg-server-prod-FaultRate",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "5xx rate",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "prod",
+                  },
+                ],
+                "MetricName": "Faults",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Average",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0.05,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
     },
     "MtgApi521633AE": {
       "Properties": {
@@ -3887,7 +5298,174 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
       "Type": "AWS::ApiGateway::Resource",
     },
     "MtgClusterDD54BADF": {
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled",
+          },
+        ],
+      },
       "Type": "AWS::ECS::Cluster",
+    },
+    "MtgDashboardC9BCF63F": {
+      "Properties": {
+        "DashboardBody": {
+          "Fn::Join": [
+            "",
+            [
+              "{"widgets":[{"type":"metric","width":8,"height":6,"x":0,"y":0,"properties":{"view":"timeSeries","title":"Requests","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Requests","Stage","prod",{"label":"Requests","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":0,"properties":{"view":"timeSeries","title":"5xx rate","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Faults","Stage","prod",{"label":"5xx rate","period":60}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":0,"properties":{"view":"timeSeries","title":"Latency (ms)","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Latency","Stage","prod",{"label":"p50 latency","period":60,"stat":"p50"}],["MtgServer","Latency","Stage","prod",{"label":"p99 latency","period":60,"stat":"p99"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":6,"properties":{"view":"timeSeries","title":"Unimplemented hits","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","UnimplementedHits","Stage","prod",{"label":"Unimplemented hits","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":6,"properties":{"view":"timeSeries","title":"Database errors","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","DatabaseErrors","Stage","prod",{"label":"Database errors","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":6,"properties":{"view":"timeSeries","title":"Version conflict retries","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","VersionConflictRetries","Stage","prod",{"label":"Version conflict retries","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":12,"properties":{"view":"timeSeries","title":"Active games","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","ActiveGames","Stage","prod",{"label":"Active games","period":60,"stat":"Maximum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":12,"properties":{"view":"timeSeries","title":"Running tasks","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["ECS/ContainerInsights","RunningTaskCount","ClusterName","",
+              {
+                "Ref": "MtgClusterDD54BADF",
+              },
+              "","ServiceName","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceD0BF3F86",
+                  "Name",
+                ],
+              },
+              "",{"label":"Running tasks","period":60,"stat":"Minimum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":12,"properties":{"view":"timeSeries","title":"Unhealthy hosts","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["AWS/ApplicationELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"ALB unhealthy hosts","period":60,"stat":"Maximum"}],["AWS/NetworkELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"NLB unhealthy hosts","period":60,"stat":"Maximum"}]],"yAxis":{}}}]}",
+            ],
+          ],
+        },
+        "DashboardName": "mtg-server-prod",
+      },
+      "Type": "AWS::CloudWatch::Dashboard",
     },
     "MtgDatabase64C4CEAE": {
       "DeletionPolicy": "Retain",
@@ -4309,7 +5887,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
               "LogDriver": "awslogs",
               "Options": {
                 "awslogs-group": {
-                  "Ref": "MtgServiceTaskDefwebLogGroupE8036CF3",
+                  "Ref": "ServiceLogs24DEC314",
                 },
                 "awslogs-region": "us-east-1",
                 "awslogs-stream-prefix": "MtgService",
@@ -4408,7 +5986,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
               "Effect": "Allow",
               "Resource": {
                 "Fn::GetAtt": [
-                  "MtgServiceTaskDefwebLogGroupE8036CF3",
+                  "ServiceLogs24DEC314",
                   "Arn",
                 ],
               },
@@ -4451,11 +6029,6 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::IAM::Role",
-    },
-    "MtgServiceTaskDefwebLogGroupE8036CF3": {
-      "DeletionPolicy": "Retain",
-      "Type": "AWS::Logs::LogGroup",
-      "UpdateReplacePolicy": "Retain",
     },
     "MtgVpc2242639D": {
       "Properties": {
@@ -4850,6 +6423,233 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
       },
       "Type": "AWS::EC2::SecurityGroup",
     },
+    "NlbUnhealthyHostsAlarmB8ABDDC1": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The NLB reports the ALB as unhealthy.",
+        "AlarmName": "mtg-server-prod-NlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "NLB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/NetworkELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "P99LatencyAlarmBD96C843": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "p99 request latency is above 1000 ms.",
+        "AlarmName": "mtg-server-prod-P99Latency",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "p99 latency",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "prod",
+                  },
+                ],
+                "MetricName": "Latency",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "p99",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 1000,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "RunningTasksAlarmF0C8A8AA": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "Fewer than 2 ECS tasks are running.",
+        "AlarmName": "mtg-server-prod-RunningTasks",
+        "ComparisonOperator": "LessThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Running tasks",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "ClusterName",
+                    "Value": {
+                      "Ref": "MtgClusterDD54BADF",
+                    },
+                  },
+                  {
+                    "Name": "ServiceName",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceD0BF3F86",
+                        "Name",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "RunningTaskCount",
+                "Namespace": "ECS/ContainerInsights",
+              },
+              "Period": 60,
+              "Stat": "Minimum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 2,
+        "TreatMissingData": "breaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "ServiceLogs24DEC314": {
+      "DeletionPolicy": "Retain",
+      "Properties": {
+        "RetentionInDays": 90,
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Retain",
+    },
+    "UnimplementedHitsAlarm635D420B": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A request reached a rules path the engine does not implement yet.",
+        "AlarmName": "mtg-server-prod-UnimplementedHits",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Unimplemented hits",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "prod",
+                  },
+                ],
+                "MetricName": "UnimplementedHits",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "VpcLink42ED6FF0": {
       "Properties": {
         "Name": "MtgServerprodVpcLinkBF1A0B02",
@@ -4895,6 +6695,12 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
 exports[`MtgServerStack (test) matches snapshot 1`] = `
 {
   "Outputs": {
+    "AlarmTopicArn": {
+      "Description": "SNS topic that every alarm notifies",
+      "Value": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
     "ApiKeyId": {
       "Description": "API Key ID (retrieve value with: aws apigateway get-api-key --api-key <id> --include-value)",
       "Value": {
@@ -5015,6 +6821,135 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
     },
   },
   "Resources": {
+    "AlarmTopicD01E77F9": {
+      "Properties": {
+        "TopicName": "mtg-server-test-alarms",
+      },
+      "Type": "AWS::SNS::Topic",
+    },
+    "AlarmTopicPolicy309DB5F8": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": "*",
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowPublishThroughSSLOnly",
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Topics": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+      },
+      "Type": "AWS::SNS::TopicPolicy",
+    },
+    "AlbUnhealthyHostsAlarm892BE066": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The ALB reports an unhealthy ECS task.",
+        "AlarmName": "mtg-server-test-AlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "ALB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/ApplicationELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "CardImagesBucketAutoDeleteObjectsCustomResourceEE3C3AC6": {
       "DeletionPolicy": "Delete",
       "DependsOn": [
@@ -5205,6 +7140,44 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
       },
       "Type": "AWS::IAM::Role",
     },
+    "DatabaseErrorsAlarmE05CAEAD": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A Postgres query or connection failed.",
+        "AlarmName": "mtg-server-test-DatabaseErrors",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Database errors",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "test",
+                  },
+                ],
+                "MetricName": "DatabaseErrors",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
     "DbSecurityGroupE9D701AD": {
       "Properties": {
         "GroupDescription": "Security group for MTG Server RDS instance (test)",
@@ -5243,6 +7216,44 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
         "ToPort": 5432,
       },
       "Type": "AWS::EC2::SecurityGroupIngress",
+    },
+    "FaultRateAlarm464F5434": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "More than 5% of requests returned a 5xx status.",
+        "AlarmName": "mtg-server-test-FaultRate",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "5xx rate",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "test",
+                  },
+                ],
+                "MetricName": "Faults",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Average",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0.05,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
     },
     "MtgApi521633AE": {
       "Properties": {
@@ -5531,7 +7542,174 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
       "Type": "AWS::ApiGateway::Resource",
     },
     "MtgClusterDD54BADF": {
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled",
+          },
+        ],
+      },
       "Type": "AWS::ECS::Cluster",
+    },
+    "MtgDashboardC9BCF63F": {
+      "Properties": {
+        "DashboardBody": {
+          "Fn::Join": [
+            "",
+            [
+              "{"widgets":[{"type":"metric","width":8,"height":6,"x":0,"y":0,"properties":{"view":"timeSeries","title":"Requests","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Requests","Stage","test",{"label":"Requests","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":0,"properties":{"view":"timeSeries","title":"5xx rate","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Faults","Stage","test",{"label":"5xx rate","period":60}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":0,"properties":{"view":"timeSeries","title":"Latency (ms)","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Latency","Stage","test",{"label":"p50 latency","period":60,"stat":"p50"}],["MtgServer","Latency","Stage","test",{"label":"p99 latency","period":60,"stat":"p99"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":6,"properties":{"view":"timeSeries","title":"Unimplemented hits","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","UnimplementedHits","Stage","test",{"label":"Unimplemented hits","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":6,"properties":{"view":"timeSeries","title":"Database errors","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","DatabaseErrors","Stage","test",{"label":"Database errors","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":6,"properties":{"view":"timeSeries","title":"Version conflict retries","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","VersionConflictRetries","Stage","test",{"label":"Version conflict retries","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":12,"properties":{"view":"timeSeries","title":"Active games","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","ActiveGames","Stage","test",{"label":"Active games","period":60,"stat":"Maximum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":12,"properties":{"view":"timeSeries","title":"Running tasks","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["ECS/ContainerInsights","RunningTaskCount","ClusterName","",
+              {
+                "Ref": "MtgClusterDD54BADF",
+              },
+              "","ServiceName","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceD0BF3F86",
+                  "Name",
+                ],
+              },
+              "",{"label":"Running tasks","period":60,"stat":"Minimum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":12,"properties":{"view":"timeSeries","title":"Unhealthy hosts","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["AWS/ApplicationELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"ALB unhealthy hosts","period":60,"stat":"Maximum"}],["AWS/NetworkELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"NLB unhealthy hosts","period":60,"stat":"Maximum"}]],"yAxis":{}}}]}",
+            ],
+          ],
+        },
+        "DashboardName": "mtg-server-test",
+      },
+      "Type": "AWS::CloudWatch::Dashboard",
     },
     "MtgDatabase64C4CEAE": {
       "DeletionPolicy": "Delete",
@@ -5951,7 +8129,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
               "LogDriver": "awslogs",
               "Options": {
                 "awslogs-group": {
-                  "Ref": "MtgServiceTaskDefwebLogGroupE8036CF3",
+                  "Ref": "ServiceLogs24DEC314",
                 },
                 "awslogs-region": "us-east-1",
                 "awslogs-stream-prefix": "MtgService",
@@ -6050,7 +8228,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
               "Effect": "Allow",
               "Resource": {
                 "Fn::GetAtt": [
-                  "MtgServiceTaskDefwebLogGroupE8036CF3",
+                  "ServiceLogs24DEC314",
                   "Arn",
                 ],
               },
@@ -6093,11 +8271,6 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::IAM::Role",
-    },
-    "MtgServiceTaskDefwebLogGroupE8036CF3": {
-      "DeletionPolicy": "Retain",
-      "Type": "AWS::Logs::LogGroup",
-      "UpdateReplacePolicy": "Retain",
     },
     "MtgVpc2242639D": {
       "Properties": {
@@ -6455,6 +8628,233 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
         },
       },
       "Type": "AWS::EC2::SecurityGroup",
+    },
+    "NlbUnhealthyHostsAlarmB8ABDDC1": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The NLB reports the ALB as unhealthy.",
+        "AlarmName": "mtg-server-test-NlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "NLB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/NetworkELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "P99LatencyAlarmBD96C843": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "p99 request latency is above 1000 ms.",
+        "AlarmName": "mtg-server-test-P99Latency",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "p99 latency",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "test",
+                  },
+                ],
+                "MetricName": "Latency",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "p99",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 1000,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "RunningTasksAlarmF0C8A8AA": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "Fewer than 1 ECS tasks are running.",
+        "AlarmName": "mtg-server-test-RunningTasks",
+        "ComparisonOperator": "LessThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Running tasks",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "ClusterName",
+                    "Value": {
+                      "Ref": "MtgClusterDD54BADF",
+                    },
+                  },
+                  {
+                    "Name": "ServiceName",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceD0BF3F86",
+                        "Name",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "RunningTaskCount",
+                "Namespace": "ECS/ContainerInsights",
+              },
+              "Period": 60,
+              "Stat": "Minimum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 1,
+        "TreatMissingData": "breaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "ServiceLogs24DEC314": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "RetentionInDays": 30,
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "UnimplementedHitsAlarm635D420B": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A request reached a rules path the engine does not implement yet.",
+        "AlarmName": "mtg-server-test-UnimplementedHits",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Unimplemented hits",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "test",
+                  },
+                ],
+                "MetricName": "UnimplementedHits",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
     },
     "VpcLink42ED6FF0": {
       "Properties": {
