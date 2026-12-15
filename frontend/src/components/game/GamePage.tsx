@@ -31,6 +31,7 @@ import { useGameHotkeys } from './useGameHotkeys';
 import { useIdleAutoPass } from './useIdleAutoPass';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
+import { watchPath } from '@/components/spectate/watchLink';
 import { nextStopPhase } from '@/utils/phaseStops';
 import type { ActionInput } from '@/types/actions';
 import type { GamePhase } from '@/types/enums';
@@ -55,8 +56,8 @@ export function GamePage() {
   const togglePhaseStop = useUiStore((s) => s.togglePhaseStop);
   const gameActions = useGameActions();
 
-  // A reload empties the lobby store. sessionStorage still holds this tab's
-  // player token, so the seat in the route's game is taken back from it.
+  // A reload empties the lobby store. The browser still holds the player
+  // token, so the seat in the route's game is taken back from it.
   useLayoutEffect(() => {
     if (!gameId) return;
     if (playerId && lobbyGameId === gameId) return;
@@ -131,7 +132,8 @@ export function GamePage() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '48px' }}>
         <p style={{ margin: 0 }}>This tab has no seat in game {gameId}.</p>
-        <Link to="/">Return to the lobby</Link>
+        {gameId && <Link to={watchPath(gameId)}>Watch this game</Link>}
+        <Link to="/">Return to the lobby to resume a saved game</Link>
       </div>
     );
   }

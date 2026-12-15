@@ -82,6 +82,16 @@ export interface GameActions {
     playerId: string,
     intervalMs?: number,
   ) => void;
+  /**
+   * Polls the public state of a game, as a viewer with no seat. The requests
+   * carry no player token, so the server returns no hand and no pending
+   * decision. Polling stops once the game has finished.
+   */
+  startSpectating: (
+    client: MtgApiClient,
+    gameId: string,
+    intervalMs?: number,
+  ) => void;
   stopPolling: () => void;
   reset: () => void;
   clearError: () => void;
@@ -228,6 +238,25 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
         }
       }, intervalMs);
       set({ pollingInterval: id });
+    },
+
+    startSpectating: (client, gameId, intervalMs = GAME_POLL_INTERVAL_MS) => {
+      get().stopPolling();
+      set({ legalActions: [], legalActionsActionCount: null });
+      let inFlight = false;
+      const watch = async () => {
+        if (inFlight) return;
+        inFlight = true;
+        try {
+          await get().fetchGameState(client, gameId);
+          if (get().gameState?.status === GameStatus.FINISHED) get().stopPolling();
+        } finally {
+          inFlight = false;
+        }
+      };
+      const id = window.setInterval(watch, intervalMs);
+      set({ pollingInterval: id });
+      void watch();
     },
 
     stopPolling: () => {

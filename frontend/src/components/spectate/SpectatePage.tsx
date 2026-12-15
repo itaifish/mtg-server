@@ -1,0 +1,85 @@
+import { useEffect } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useApiClient } from '@/api/hooks';
+import { GAME_POLL_INTERVAL_MS, useGameStore } from '@/stores/gameStore';
+import { GameStatus } from '@/types/enums';
+import { gameStatusLabel } from '@/utils/gameStatusLabels';
+import { LoadingSpinner } from '@/components/shared';
+import { GameBoard } from '@/components/game3d';
+import { PlayerPanel } from '@/components/game/PlayerPanel';
+import { GameLogPanel } from '@/components/game/GameLogPanel';
+import { StackOverlay } from '@/components/game/StackOverlay';
+import { CardPreview, CardHoverPreview } from '@/components/game/CardPreview';
+import { SpectatorGraveyards } from './SpectatorGraveyards';
+
+export const SPECTATING_LABEL = 'Spectating';
+
+const badgeStyle: React.CSSProperties = {
+  padding: '2px 10px',
+  borderRadius: '999px',
+  background: 'var(--color-accent, #3388ff)',
+  color: 'var(--color-bg, #000)',
+  fontWeight: 700,
+  fontSize: '0.8rem',
+};
+
+/** The public view of a game for a viewer with no seat: no hands, no decisions, no actions. */
+export function SpectatePage() {
+  const { gameId } = useParams<{ gameId: string }>();
+  const client = useApiClient();
+  const gameState = useGameStore((s) => s.gameState);
+  const error = useGameStore((s) => s.error);
+  const startSpectating = useGameStore((s) => s.startSpectating);
+
+  useEffect(() => {
+    if (!gameId) return;
+    useGameStore.getState().reset();
+    startSpectating(client, gameId, GAME_POLL_INTERVAL_MS);
+    return () => useGameStore.getState().reset();
+  }, [client, gameId, startSpectating]);
+
+  const watched = gameState && gameState.gameId === gameId ? gameState : null;
+
+  if (!watched) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '48px' }}>
+        <span role="status" style={badgeStyle}>{SPECTATING_LABEL}</span>
+        {error ? <p style={{ margin: 0 }}>{`Could not load game ${gameId}: ${error}`}</p> : <LoadingSpinner />}
+        <Link to="/">Return to the lobby</Link>
+      </div>
+    );
+  }
+
+  const activePlayer = watched.players.find((player) => player.playerId === watched.activePlayerId);
+  const finished = watched.status === GameStatus.FINISHED;
+
+  return (
+    <div className="game-page spectate-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <header style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '6px 8px', flexWrap: 'wrap' }}>
+        <span role="status" style={badgeStyle}>{SPECTATING_LABEL}</span>
+        <span>{gameStatusLabel(watched.status)}</span>
+        <span>{`Turn ${watched.turnNumber}`}</span>
+        {watched.phase && <span>{watched.phase}</span>}
+        {activePlayer && !finished && <span>{`${activePlayer.name}'s turn`}</span>}
+        <Link to="/" style={{ marginLeft: 'auto' }}>Leave</Link>
+      </header>
+      <div style={{ display: 'flex', gap: '8px', padding: '0 8px 4px', flexWrap: 'wrap' }}>
+        {watched.players.map((player) => (
+          <PlayerPanel key={player.playerId} player={player} isActive={watched.activePlayerId === player.playerId} />
+        ))}
+      </div>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <GameBoard />
+        </div>
+        <div style={{ width: '220px', flexShrink: 0, overflowY: 'auto', padding: '0 8px' }}>
+          <SpectatorGraveyards players={watched.players} graveyards={watched.graveyards ?? []} />
+        </div>
+        <GameLogPanel />
+      </div>
+      <StackOverlay />
+      <CardPreview />
+      <CardHoverPreview />
+    </div>
+  );
+}

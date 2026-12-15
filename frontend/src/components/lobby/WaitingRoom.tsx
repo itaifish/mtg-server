@@ -6,6 +6,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { Button, ErrorBanner, LoadingSpinner } from '@/components/shared';
 import { SEATS_PER_GAME } from '@/utils/gameStatusLabels';
 import type { GetGameStateResponse } from '@/types/api';
+import { WatchLinkField } from './WatchLinkField';
 
 export function waitingRoomHint(gameState: GetGameStateResponse | null, playerId: string | null): string {
   if (!gameState) return 'Loading the game...';
@@ -53,6 +54,7 @@ export function WaitingRoom() {
       {error && <ErrorBanner message={error} onDismiss={clearError} />}
       <p role="status" aria-live="polite">{waitingRoomHint(gameState, playerId)}</p>
       <p style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>Game ID: {gameId}</p>
+      <WatchLinkField gameId={gameId} />
       {gameState ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {gameState.players.map((p) => (

@@ -10,9 +10,10 @@ async function freshModule(): Promise<TokenModule> {
 describe('player token persistence', () => {
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
   });
 
-  it('keeps a seat across a module reload through sessionStorage', async () => {
+  it('keeps a seat across a module reload through localStorage', async () => {
     const first = await freshModule();
     first.rememberPlayerToken('game-1', 'player-1', 'secret-1');
 
@@ -25,7 +26,8 @@ describe('player token persistence', () => {
     const tokens = await freshModule();
     tokens.rememberPlayerToken('game/1', 'player/1', 'secret-1');
 
-    expect(sessionStorage.getItem('mtg-player-token:game%2F1/player%2F1')).toBe('secret-1');
+    const stored = JSON.parse(localStorage.getItem('mtg-player-token:game%2F1/player%2F1') ?? 'null') as { token: string };
+    expect(stored.token).toBe('secret-1');
   });
 
   it('forgets a seat in storage as well as in memory', async () => {
@@ -35,7 +37,7 @@ describe('player token persistence', () => {
     tokens.forgetPlayerToken('game-1', 'player-1');
 
     expect(tokens.playerTokenFor('game-1', 'player-1')).toBeUndefined();
-    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.length).toBe(0);
   });
 
   it('forgets every seat', async () => {
@@ -46,7 +48,7 @@ describe('player token persistence', () => {
     tokens.forgetAllPlayerTokens();
 
     expect(tokens.rememberedSeats()).toEqual([]);
-    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.length).toBe(0);
   });
 
   it('lists the seats of one game', async () => {
