@@ -8,6 +8,7 @@ import {
   createPlayLand,
   createCastSpell,
   createActivateManaAbility,
+  createActivateAbility,
   createDeclareAttackers,
   createDeclareBlockers,
   createChooseFirstPlayer,
@@ -27,6 +28,7 @@ interface UseGameActionsReturn {
   playLand: (objectId: number) => Promise<void>;
   castSpell: (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[]) => Promise<void>;
   activateManaAbility: (objectId: number, abilityIndex: number) => Promise<void>;
+  activateAbility: (objectId: number, abilityIndex: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[]) => Promise<void>;
   declareAttackers: (attackers: AttackerEntry[]) => Promise<void>;
   declareBlockers: (blockers: BlockerEntry[]) => Promise<void>;
   chooseFirstPlayer: (playerId: string) => Promise<void>;
@@ -88,6 +90,11 @@ export function useGameActions(): UseGameActionsReturn {
     activateManaAbility: useCallback(
       (objectId: number, abilityIndex: number) =>
         submit(() => createActivateManaAbility(objectId, abilityIndex)),
+      [submit],
+    ),
+    activateAbility: useCallback(
+      (objectId: number, abilityIndex: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[]) =>
+        submit(() => createActivateAbility(objectId, abilityIndex, targets, manaPayment)),
       [submit],
     ),
     declareAttackers: useCallback(

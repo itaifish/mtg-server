@@ -7,6 +7,7 @@ import type { DecklistEntry } from '@/types/models';
  */
 export const REGISTRY_CARD_NAMES: ReadonlySet<string> = new Set([
   'Ajani\'s Pridemate',
+  'Ajani, Nacatl Pariah',
   'All Is Dust',
   'Arena of Glory',
   'Arid Mesa',
@@ -32,6 +33,7 @@ export const REGISTRY_CARD_NAMES: ReadonlySet<string> = new Set([
   'Forest',
   'Galvanic Discharge',
   'Glaring Fleshraker',
+  'Goblin Bombardment',
   'Goblin Piker',
   'Grafdigger\'s Cage',
   'Gray Ogre',
@@ -60,7 +62,9 @@ export const REGISTRY_CARD_NAMES: ReadonlySet<string> = new Set([
   'Rest in Peace',
   'Runeclaw Bear',
   'Sacred Foundry',
+  'Sanctifier en-Vec',
   'Savannah Lions',
+  'Seasoned Pyromancer',
   'Siege Mastodon',
   'Soul Warden',
   'Sundering Titan',
@@ -82,8 +86,10 @@ export const REGISTRY_CARD_NAMES: ReadonlySet<string> = new Set([
   'Walking Ballista',
   'Walking Corpse',
   'Wastes',
+  'Wear // Tear',
   'Windswept Heath',
   'Wooded Foothills',
+  'Wrath of the Skies',
 ]);
 
 /** The names in `entries` that the server cannot build yet, each listed once, in deck order. */

@@ -246,4 +246,6 @@ mod tests_constructors;
 #[cfg(test)]
 mod tests_cost;
 #[cfg(test)]
+mod tests_cost_text;
+#[cfg(test)]
 mod tests_lookup;

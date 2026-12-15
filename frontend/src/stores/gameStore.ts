@@ -13,6 +13,12 @@ export const GAME_POLL_INTERVAL_MS = 2000;
 export interface GameState {
   gameState: GetGameStateResponse | null;
   legalActions: LegalAction[];
+  /**
+   * The `actionCount` of the game state the legal actions were fetched
+   * after. The two requests are separate, so for a moment after a poll the
+   * actions can belong to an older state than `gameState`.
+   */
+  legalActionsActionCount: number | null;
   isLoading: boolean;
   isSubmitting: boolean;
   error: string | null;
@@ -79,6 +85,7 @@ export const selectOpponentPlayers = (
 const initialState: GameState = {
   gameState: null,
   legalActions: [],
+  legalActionsActionCount: null,
   isLoading: false,
   isSubmitting: false,
   error: null,
@@ -126,9 +133,10 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     },
 
     fetchLegalActions: async (client, gameId, playerId) => {
+      const actionCount = get().gameState?.actionCount ?? null;
       try {
         const res = await client.getLegalActions({ gameId, playerId });
-        set({ legalActions: res.actions });
+        set({ legalActions: res.actions, legalActionsActionCount: actionCount });
       } catch (e) {
         recordError(errorMessage(e, 'Failed to fetch legal actions'));
       }

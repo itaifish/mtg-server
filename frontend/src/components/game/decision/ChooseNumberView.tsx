@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/shared';
 import type { ChooseNumberDecision } from '@/types/api';
+import { useUiStore } from '@/stores/uiStore';
 
 interface ChooseNumberViewProps {
   decision: ChooseNumberDecision;
@@ -9,8 +10,8 @@ interface ChooseNumberViewProps {
 }
 
 export function ChooseNumberView({ decision, submitting, onAnswer }: ChooseNumberViewProps) {
-  const [value, setValue] = useState(decision.min);
   const clamp = (next: number) => Math.min(decision.max, Math.max(decision.min, next));
+  const [value, setValue] = useState(() => clamp(useUiStore.getState().announcedX ?? decision.min));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -60,7 +61,7 @@ export function ChooseNumberView({ decision, submitting, onAnswer }: ChooseNumbe
         />
       </div>
       <div>
-        <Button variant="primary" disabled={submitting} onClick={() => onAnswer(value)}>
+        <Button variant="primary" disabled={submitting} onClick={() => { useUiStore.getState().setAnnouncedX(null); onAnswer(value); }}>
           Confirm ({value})
         </Button>
       </div>

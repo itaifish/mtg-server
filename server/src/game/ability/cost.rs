@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::game::counter::CounterType;
+use crate::game::effect::extended::ExtendedFilter;
 use crate::game::effect::Filter;
 use crate::game::mana::{ManaCost, ManaSymbol, ManaType, SymbolPayment};
 
@@ -11,6 +12,8 @@ const EXERT_SELF_TEXT: &str = "Exert this permanent";
 const TAP_ANOTHER_CREATURE_TEXT: &str = "Tap another creature you control";
 const ENERGY_SYMBOL: &str = "{E}";
 const COST_SEPARATOR: &str = ", ";
+const ANY_PERMANENT: &str = "permanent";
+const VOWELS: &str = "aeiou";
 
 /// CR 118: one cost of an activated ability. "This" is the object the
 /// ability is on.
@@ -61,9 +64,7 @@ impl AbilityCost {
             Self::TapSelf => TAP_TEXT.into(),
             Self::Mana(cost) => cost.to_string(),
             Self::SacrificeSelf => SACRIFICE_SELF_TEXT.into(),
-            Self::Sacrifice { count, filters } => {
-                format!("Sacrifice {count} permanent(s): {}", filters_text(filters))
-            }
+            Self::Sacrifice { count, filters } => sacrifice_text(*count, filters),
             Self::ExileSelf => EXILE_SELF_TEXT.into(),
             Self::PayLife(amount) => format!("Pay {amount} life"),
             Self::Discard(count) => format!("Discard {count} card(s)"),
@@ -96,6 +97,36 @@ pub fn costs_text(costs: &[AbilityCost]) -> String {
         .map(AbilityCost::text)
         .collect::<Vec<_>>()
         .join(COST_SEPARATOR)
+}
+
+/// The noun a single card type filter stands for, such as "creature".
+fn type_noun(filter: &Filter) -> Option<String> {
+    match filter {
+        Filter::HasType(card_type) => Some(card_type.to_lowercase()),
+        Filter::Extended(ExtendedFilter::CardType(card_type)) => {
+            Some(format!("{card_type:?}").to_lowercase())
+        }
+        _ => None,
+    }
+}
+
+/// "Sacrifice a creature" or "Sacrifice 2 permanents". Filters with no plain
+/// noun fall back to listing the filters.
+fn sacrifice_text(count: u32, filters: &[Filter]) -> String {
+    let noun = match filters {
+        [] => Some(ANY_PERMANENT.to_string()),
+        [only] => type_noun(only),
+        _ => None,
+    };
+    match noun {
+        Some(noun) if count == 1 => {
+            let starts_with_vowel = noun.chars().next().is_some_and(|c| VOWELS.contains(c));
+            let article = if starts_with_vowel { "an" } else { "a" };
+            format!("Sacrifice {article} {noun}")
+        }
+        Some(noun) => format!("Sacrifice {count} {noun}s"),
+        None => format!("Sacrifice {count} permanent(s): {}", filters_text(filters)),
+    }
 }
 
 fn filters_text(filters: &[Filter]) -> String {

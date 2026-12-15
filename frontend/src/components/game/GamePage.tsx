@@ -24,12 +24,15 @@ import { ManaAbilityPicker } from './ManaAbilityPicker';
 import { WaitingForOpponent } from './WaitingForOpponent';
 import { ErrorToasts } from './ErrorToasts';
 import { GameLogPanel } from './GameLogPanel';
+import { TurnGuide } from './TurnGuide';
 import { PendingDecisionDialog } from './decision/DecisionDialog';
 import { GameInteractionProvider } from './GameInteractionContext';
 import { useGameHotkeys } from './useGameHotkeys';
+import { useIdleAutoPass } from './useIdleAutoPass';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { nextStopPhase } from '@/utils/phaseStops';
+import type { EmptyCombatDeclaration } from '@/utils/idleAutoPass';
 import type { ActionInput } from '@/types/actions';
 import type { GamePhase } from '@/types/enums';
 
@@ -123,6 +126,10 @@ export function GamePage() {
     (action) => action.actionType === LegalActionType.PASS_PRIORITY,
   );
   useGameHotkeys({ canPassPriority, hasPriority, onPassPriority: handlePassPriority });
+  const handleDeclareNone = useCallback((declaration: EmptyCombatDeclaration) => {
+    void (declaration === 'attackers' ? gameActions.declareAttackers([]) : gameActions.declareBlockers([]));
+  }, [gameActions]);
+  useIdleAutoPass({ hasPriority, onPassPriority: handlePassPriority, onDeclareNone: handleDeclareNone });
 
   if (!gameId || !playerId || !seatedHere) {
     return (
@@ -147,6 +154,8 @@ export function GamePage() {
       || action.actionType === LegalActionType.DECLARE_BLOCKERS,
   );
   const isInGame = gameState.status === GameStatus.IN_PROGRESS;
+  const graveyardSize = (ownerId: string) =>
+    gameState.graveyards?.find((entry) => entry.playerId === ownerId)?.cards.length ?? 0;
 
   return (
     <GameInteractionProvider tapMana={handleManaTap}>
@@ -157,7 +166,7 @@ export function GamePage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: '8px', flex: 1, flexWrap: 'wrap' }}>
               {gameState.players.filter((player) => player.playerId !== playerId).map((player) => (
-                <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} />
+                <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} graveyardSize={graveyardSize(player.playerId)} onShowGraveyard={() => useUiStore.getState().setViewingGraveyard('opponent')} />
               ))}
             </div>
             <PriorityIndicator />
@@ -187,6 +196,7 @@ export function GamePage() {
             priorityPlayerId={gameState.priorityPlayerId}
             turnNumber={gameState.turnNumber}
           />
+          {isInGame && <TurnGuide />}
         </div>
 
         <WaitingForOpponent />
@@ -197,13 +207,16 @@ export function GamePage() {
           </div>
         )}
 
-        <div style={{ flex: 1, minHeight: 0 }}>
-          <GameBoard />
+        <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <GameBoard />
+          </div>
+          <GameLogPanel />
         </div>
 
         <div style={{ display: 'flex', gap: '6px', padding: '4px 8px', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
           {gameState.players.filter((player) => player.playerId === playerId).map((player) => (
-            <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} />
+            <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} graveyardSize={graveyardSize(player.playerId)} onShowGraveyard={() => useUiStore.getState().setViewingGraveyard('mine')} />
           ))}
           {hasCombat && <CombatPanel />}
           {isInGame && <ManaPanel />}
@@ -233,7 +246,6 @@ export function GamePage() {
         <TargetArrows />
         <GraveyardOverlay />
         <PendingDecisionDialog />
-        <GameLogPanel />
         {gameState.status === GameStatus.FINISHED && <GameOverOverlay players={gameState.players} client={client} />}
       </div>
     </GameInteractionProvider>

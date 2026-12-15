@@ -60,8 +60,8 @@ describe('PregamePanel', () => {
     setGameState({ status: GameStatus.CHOOSING_PLAY_ORDER, playOrderChooserId: 'p1' });
     render(<PregamePanel />);
     expect(screen.getByRole('region', { name: /choose play order/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Alice' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bob' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'I go first' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bob goes first' })).toBeInTheDocument();
   });
 
   it('shows waiting message when not chooser', () => {
@@ -74,7 +74,7 @@ describe('PregamePanel', () => {
     const user = userEvent.setup();
     setGameState({ status: GameStatus.CHOOSING_PLAY_ORDER, playOrderChooserId: 'p1' });
     render(<PregamePanel />);
-    await user.click(screen.getByRole('button', { name: 'Bob' }));
+    await user.click(screen.getByRole('button', { name: 'Bob goes first' }));
     expect(mockChooseFirstPlayer).toHaveBeenCalledWith('p2');
   });
 

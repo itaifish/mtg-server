@@ -18,7 +18,6 @@ describe('CreateGameForm', () => {
   it('renders form fields', () => {
     render(<CreateGameForm />);
     expect(screen.getByLabelText('Player Name')).toBeInTheDocument();
-    expect(screen.getByLabelText('Format')).toBeInTheDocument();
     expect(screen.getByLabelText('Or paste a decklist')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /create game/i })).toBeInTheDocument();
   });
@@ -49,7 +48,7 @@ describe('CreateGameForm', () => {
     await user.click(screen.getByRole('button', { name: /create game/i }));
     expect(createGame).toHaveBeenCalledWith(
       expect.anything(),
-      'STANDARD',
+      'MODERN',
       'My Game',
       'Test Player',
       [{ count: 4, cardName: 'Lightning Bolt' }],

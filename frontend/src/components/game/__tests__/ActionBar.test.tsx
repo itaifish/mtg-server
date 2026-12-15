@@ -62,7 +62,7 @@ describe('ActionBar', () => {
     render(<ActionBar {...baseProps} legalActions={[]} gameStatus={GameStatus.IN_PROGRESS} />);
     expect(screen.queryByText(/concede/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '⋯' }));
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
     await user.click(screen.getByText(/concede/i));
 
     const dialog = screen.getByRole('dialog', { name: /concede game/i });

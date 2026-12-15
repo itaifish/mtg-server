@@ -1,11 +1,23 @@
 /// <reference types="vitest" />
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
+import { DEV_API_PROXY_PATH } from './src/api/devProxy';
 
 const host = process.env.TAURI_DEV_HOST;
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const apiUrl = loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL;
+  const proxy = apiUrl
+    ? {
+        [DEV_API_PROXY_PATH]: {
+          target: apiUrl,
+          changeOrigin: true,
+          rewrite: (path: string) => path.slice(DEV_API_PROXY_PATH.length),
+        },
+      }
+    : undefined;
+  return {
   plugins: [react()],
   resolve: {
     alias: {
@@ -27,6 +39,7 @@ export default defineConfig({
     watch: {
       ignored: ['**/src-tauri/**'],
     },
+    proxy,
   },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   build: {
@@ -51,4 +64,5 @@ export default defineConfig({
       },
     },
   },
+};
 });

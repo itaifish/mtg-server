@@ -43,6 +43,6 @@ describe('PhaseIndicator', () => {
 
   it('shows lands played this turn', () => {
     render(<PhaseIndicator currentStatus={GameStatus.IN_PROGRESS} currentPhase={GamePhase.PRECOMBAT_MAIN} landsPlayedThisTurn={1} />);
-    expect(screen.getByTitle('Lands played this turn')).toHaveTextContent('🏔 1/1');
+    expect(screen.getByTitle('Lands played this turn')).toHaveTextContent('Lands played: 1 of 1');
   });
 });

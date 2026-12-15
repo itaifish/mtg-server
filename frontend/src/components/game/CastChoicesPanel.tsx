@@ -1,6 +1,14 @@
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { Button } from '@/components/shared';
 import { ManaCost } from './ManaCost';
 import { PHYREXIAN_LIFE } from '@/utils/manaPayment';
+
+const X_KEY_STEPS: Readonly<Record<string, number>> = {
+  ArrowUp: 1,
+  ArrowRight: 1,
+  ArrowDown: -1,
+  ArrowLeft: -1,
+};
 
 interface StepperProps {
   label: string;
@@ -62,10 +70,25 @@ export function CastChoicesPanel({
   onCancel,
 }: CastChoicesPanelProps) {
   const life = (phyrexianLife?.value ?? 0) * PHYREXIAN_LIFE;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => dialogRef.current?.focus(), []);
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (!x) return;
+    const step = X_KEY_STEPS[event.key];
+    if (step === undefined) {
+      if (event.key === 'Enter') onContinue();
+      return;
+    }
+    event.preventDefault();
+    onXChange(Math.min(x.max, Math.max(0, x.value + step)));
+  };
   return (
     <div
       role="dialog"
       aria-label={`Choices for ${cardName}`}
+      tabIndex={-1}
+      ref={dialogRef}
+      onKeyDown={handleKeyDown}
       style={{
         position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
         background: 'var(--color-surface)', border: '1px solid var(--color-gold)',
@@ -78,7 +101,14 @@ export function CastChoicesPanel({
         <span>Casting: {cardName}</span>
         <ManaCost symbols={manaCost} size={18} />
       </div>
-      {x && <Stepper label="X" value={x.value} max={x.max} onChange={onXChange} />}
+      {x && (
+        <>
+          <Stepper label="X" value={x.value} max={x.max} onChange={onXChange} />
+          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+            Your mana pool and untapped lands pay for X up to {x.max}. Use the arrow keys to change X.
+          </div>
+        </>
+      )}
       {phyrexianLife && (
         <>
           <Stepper

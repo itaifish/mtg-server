@@ -6,8 +6,12 @@ import type { ActionInput } from '@/types/actions';
 import type { GamePhase } from '@/types/enums';
 import { useGameActions } from '@/hooks/useGameActions';
 import { useUiStore } from '@/stores/uiStore';
+import { useGameStore } from '@/stores/gameStore';
 import { Button } from '@/components/shared';
 import { ConfirmDialog } from './ConfirmDialog';
+
+export const PASS_TURN_BLOCKED = 'Something is on the stack. Pass priority to let it resolve first.';
+const PASS_TURN_TITLE = 'Pass until something goes on the stack or the turn ends';
 
 const CONCEDE_CONFIRM_MESSAGE = 'You will leave this game and your opponent will win. This cannot be undone.';
 
@@ -30,6 +34,7 @@ const hiddenActions = new Set<string>([
   LegalActionType.DECLARE_ATTACKERS,
   LegalActionType.DECLARE_BLOCKERS,
   LegalActionType.ACTIVATE_MANA_ABILITY,
+  LegalActionType.ACTIVATE_ABILITY,
   LegalActionType.CAST_SPELL,
   LegalActionType.PLAY_LAND,
   LegalActionType.CONCEDE,
@@ -74,6 +79,9 @@ export function ActionBar({
   const autoPassMode = useUiStore((s) => s.autoPassMode);
   const holdPriority = useUiStore((s) => s.holdPriority);
   const toggleHoldPriority = useUiStore((s) => s.toggleHoldPriority);
+  const autoPassWhenIdle = useUiStore((s) => s.autoPassWhenIdle);
+  const stackIsEmpty = useGameStore((s) => (s.gameState?.stack ?? []).length === 0);
+  const toggleAutoPassWhenIdle = useUiStore((s) => s.toggleAutoPassWhenIdle);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmConcede, setConfirmConcede] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -122,10 +130,10 @@ export function ActionBar({
       {/* Pass Priority + Pass Turn + Cancel buttons */}
       {!isPregame && canPass && !isAutoPassing && (
         <>
-          <Button variant="primary" disabled={isLoading} onClick={() => passPriority()} style={{ fontSize: '0.8rem', padding: '4px 10px' }}>
+          <Button variant="primary" disabled={isLoading} onClick={() => passPriority()} title="Shortcut: Space" aria-keyshortcuts="Space" style={{ fontSize: '0.8rem', padding: '4px 10px' }}>
             Pass Priority
           </Button>
-          <Button variant="primary" disabled={isLoading} onClick={() => {
+          <Button variant="primary" disabled={isLoading || !stackIsEmpty} title={stackIsEmpty ? PASS_TURN_TITLE : PASS_TURN_BLOCKED} onClick={() => {
             useUiStore.getState().setAutoPassMode('UNTIL_STACK_OR_TURN');
             setAutoPass('UNTIL_STACK_OR_TURN');
           }} style={{ fontSize: '0.8rem', padding: '4px 10px' }}>
@@ -150,6 +158,17 @@ export function ActionBar({
           Hold Priority
         </Button>
       )}
+      {!isPregame && (
+        <Button
+          variant={autoPassWhenIdle ? 'primary' : 'secondary'}
+          aria-pressed={autoPassWhenIdle}
+          onClick={toggleAutoPassWhenIdle}
+          title="Passes for you until something needs you: a spell on the stack, attackers or blockers to declare, your main phases, or a step you marked as a stop."
+          style={{ fontSize: '0.8rem', padding: '4px 10px' }}
+        >
+          Skip idle steps
+        </Button>
+      )}
       {!isPregame && isAutoPassing && (
         <>
           {canPass && (
@@ -169,7 +188,7 @@ export function ActionBar({
       {/* Menu button with concede hidden inside */}
       {!isPregame && (
         <>
-          <button ref={menuBtnRef} onClick={() => setMenuOpen(!menuOpen)} style={{ fontSize: '0.8rem', padding: '4px 8px', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius)', color: 'var(--color-text)', cursor: 'pointer' }}>
+          <button ref={menuBtnRef} onClick={() => setMenuOpen(!menuOpen)} aria-label="More actions" aria-expanded={menuOpen} style={{ fontSize: '0.8rem', padding: '4px 8px', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius)', color: 'var(--color-text)', cursor: 'pointer' }}>
             ⋯
           </button>
           {menuOpen && createPortal(

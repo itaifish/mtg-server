@@ -3,16 +3,16 @@ import { GameFormat } from '@/types/enums';
 import type { DecklistEntry } from '@/types/models';
 import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
-import { Button, Input, Select } from '@/components/shared';
+import { Button, Input } from '@/components/shared';
 import { DeckPicker } from './DeckPicker';
 import { parseDeckText } from '@/utils/decklist';
 
-const formatOptions = Object.values(GameFormat).map((f) => ({ value: f, label: f }));
+/** The server records every game under one format, so the lobby does not offer a choice. Both preset decks are Modern decks. */
+const GAME_FORMAT = GameFormat.MODERN;
 
 export function CreateGameForm() {
   const client = useApiClient();
   const { createGame, isCreating, playerName, setPlayerName } = useLobbyStore();
-  const [format, setFormat] = useState<GameFormat>(GameFormat.STANDARD);
   const [gameName, setGameName] = useState('');
   const [deckText, setDeckText] = useState('');
   const [decklist, setDecklist] = useState<DecklistEntry[]>([]);
@@ -38,7 +38,7 @@ export function CreateGameForm() {
     const finalSideboard = parsed ? parsed.sideboard : sideboard;
     if (finalDecklist.length === 0) { setError('Decklist must have at least one card'); return; }
     setError('');
-    createGame(client, format, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard);
+    createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard);
   };
 
   return (
@@ -46,7 +46,6 @@ export function CreateGameForm() {
       <h3>Create Game</h3>
       <Input label="Game Name" value={gameName} onChange={(e) => setGameName(e.target.value)} placeholder="Friday Night Magic" />
       <Input label="Player Name" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="Your name" />
-      <Select label="Format" options={formatOptions} value={format} onChange={(e) => setFormat(e.target.value as GameFormat)} />
       <DeckPicker onSelect={handleDeckPick} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <label htmlFor="decklist" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Or paste a decklist</label>

@@ -1,4 +1,4 @@
-import { type InputHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes } from 'react';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -15,7 +15,8 @@ const inputStyle: React.CSSProperties = {
 };
 
 export function Input({ label, error, id, style, ...rest }: InputProps) {
-  const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
+  const generatedId = useId();
+  const inputId = id || generatedId;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
       {label && <label htmlFor={inputId} style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>{label}</label>}

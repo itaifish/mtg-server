@@ -33,7 +33,7 @@ describe('DeckBuilderPage', () => {
     const user = userEvent.setup();
     render(<DeckBuilderPage />);
     await user.type(screen.getByPlaceholderText(/lightning bolt/i), '4 Lightning Bolt\n20 Mountain');
-    expect(screen.getByText('Cards: 24')).toBeInTheDocument();
+    expect(screen.getByText('Main deck: 24 · Sideboard: 0')).toBeInTheDocument();
   });
 
   it('saves to localStorage', async () => {
@@ -47,7 +47,7 @@ describe('DeckBuilderPage', () => {
     localStorage.setItem('mtg-decklist', '2 Island');
     render(<DeckBuilderPage />);
     expect(screen.getByDisplayValue('2 Island')).toBeInTheDocument();
-    expect(screen.getByText('Cards: 2')).toBeInTheDocument();
+    expect(screen.getByText('Main deck: 2 · Sideboard: 0')).toBeInTheDocument();
   });
 
   it('clears textarea on Clear button', async () => {
@@ -55,7 +55,7 @@ describe('DeckBuilderPage', () => {
     localStorage.setItem('mtg-decklist', '4 Bolt');
     render(<DeckBuilderPage />);
     await user.click(screen.getByText('Clear'));
-    expect(screen.getByText('Cards: 0')).toBeInTheDocument();
+    expect(screen.getByText('Main deck: 0 · Sideboard: 0')).toBeInTheDocument();
   });
 
   it('renders deck management controls', () => {

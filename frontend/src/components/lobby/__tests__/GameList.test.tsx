@@ -7,7 +7,7 @@ import type { GameSummary } from '@/stores/lobbyStore';
 describe('GameList', () => {
   it('shows empty message when no games', () => {
     render(<GameList games={[]} onJoin={vi.fn()} />);
-    expect(screen.getByText(/no games available/i)).toBeInTheDocument();
+    expect(screen.getByText(/no open games/i)).toBeInTheDocument();
   });
 
   it('renders game entries', () => {
