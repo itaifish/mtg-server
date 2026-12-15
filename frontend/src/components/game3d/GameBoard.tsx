@@ -1,4 +1,7 @@
+import { useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { Globals } from '@react-spring/three';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useUiStore } from '@/stores/uiStore';
 import { CameraController } from './CameraController';
 import { HandZone } from './zones/HandZone';
@@ -13,8 +16,17 @@ import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { showsSummoningSickness } from '@/utils/summoningSickness';
 
+const BOARD_LABEL = 'Game table. Every play on it is also a button in the Actions list.';
+
 export function GameBoard() {
   const deselectObject = useUiStore((s) => s.deselectObject);
+  const reducedMotion = usePrefersReducedMotion();
+
+  // With `skipAnimation`, every spring on the board jumps straight to its end value.
+  useEffect(() => {
+    Globals.assign({ skipAnimation: reducedMotion });
+    return () => Globals.assign({ skipAnimation: false });
+  }, [reducedMotion]);
   const gameState = useGameStore((s) => s.gameState);
   const playerId = useLobbyStore((s) => s.playerId);
   const zones = gameState ? mapGameStateToZones(gameState, playerId ?? undefined) : { hand: [], battlefield: [], graveyard: [], myGraveyard: [], opponentGraveyard: [], stack: [], exile: [] };
@@ -35,6 +47,8 @@ export function GameBoard() {
 
   return (
     <Canvas
+      role="img"
+      aria-label={BOARD_LABEL}
       camera={{ fov: 45, position: [0, -13, 11], near: 0.01, far: 200 }}
       style={{ width: '100%', height: '100%' }}
       onPointerMissed={deselectObject}

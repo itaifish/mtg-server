@@ -94,14 +94,16 @@ export function DeckBuilderPage() {
       <p style={{ color: 'var(--color-text-muted)' }}>Enter one card per line: "4 Lightning Bolt"</p>
       <Input label="Deck Name" value={deckName} onChange={(e) => setDeckName(e.target.value)} placeholder="My Deck" />
       <Select label="Preset Decks" options={presetOptions} value={selectedPreset} onChange={(e) => handlePreset(e.currentTarget.value)} />
-      <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
-        <div style={{ flex: 1 }}>
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 160px' }}>
           <Select label="Saved Decks" options={deckOptions} value={selectedDeck} onChange={(e) => setSelectedDeck(e.currentTarget.value)} />
         </div>
-        <Button variant="secondary" onClick={handleLoad} disabled={loading || !selectedDeck}>Load</Button>
-        <Button variant="secondary" onClick={handleDelete} disabled={loading || !selectedDeck}>Delete</Button>
+        <Button variant="secondary" onClick={handleLoad} disabled={loading || !selectedDeck} aria-label="Load saved deck">Load</Button>
+        <Button variant="secondary" onClick={handleDelete} disabled={loading || !selectedDeck} aria-label="Delete saved deck">Delete</Button>
       </div>
+      <label htmlFor="deckbuilder-decklist" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Decklist</label>
       <textarea
+        id="deckbuilder-decklist"
         value={deckText}
         onChange={(e) => setDeckText(e.target.value)}
         rows={16}
@@ -142,7 +144,7 @@ export function DeckBuilderPage() {
           </ul>
         </div>
       )}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         <span>Main deck: {mainCount} · Sideboard: {sideboardCount}</span>
         <div style={{ display: 'flex', gap: '8px' }}>
           <Button variant="secondary" onClick={handleSave} disabled={loading || !deckName.trim()}>Save Deck</Button>

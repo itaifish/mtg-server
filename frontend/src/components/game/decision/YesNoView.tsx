@@ -1,4 +1,8 @@
-import { Button } from '@/components/shared';
+import { Button, WithShortcut } from '@/components/shared';
+import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
+
+const YES_POSITION = 0;
+const NO_POSITION = 1;
 
 interface YesNoViewProps {
   submitting: boolean;
@@ -8,12 +12,16 @@ interface YesNoViewProps {
 export function YesNoView({ submitting, onAnswer }: YesNoViewProps) {
   return (
     <div style={{ display: 'flex', gap: '8px' }}>
-      <Button variant="primary" disabled={submitting} onClick={() => onAnswer(true)}>
-        Yes
-      </Button>
-      <Button variant="secondary" disabled={submitting} onClick={() => onAnswer(false)}>
-        No
-      </Button>
+      <WithShortcut shortcut={shortcutFor(YES_POSITION)}>
+        <Button variant="primary" disabled={submitting} onClick={() => onAnswer(true)} {...shortcutProps(YES_POSITION)}>
+          Yes
+        </Button>
+      </WithShortcut>
+      <WithShortcut shortcut={shortcutFor(NO_POSITION)}>
+        <Button variant="secondary" disabled={submitting} onClick={() => onAnswer(false)} {...shortcutProps(NO_POSITION)}>
+          No
+        </Button>
+      </WithShortcut>
     </div>
   );
 }

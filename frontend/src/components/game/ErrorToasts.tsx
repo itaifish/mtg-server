@@ -1,10 +1,38 @@
 import { useEffect } from 'react';
-import { useToastStore } from '@/stores/toastStore';
+import { ToastKind, useToastStore } from '@/stores/toastStore';
+import type { Toast } from '@/stores/toastStore';
 
 const AUTO_DISMISS_MS = 8000;
 
-function ToastItem({ id, message }: { id: number; message: string }) {
+interface ToastLook {
+  title: string;
+  /** A screen reader interrupts for an alert and waits for a pause to read a status. */
+  role: 'alert' | 'status';
+  live: 'assertive' | 'polite';
+  background: string;
+  dismissLabel: string;
+}
+
+const TOAST_LOOKS = {
+  [ToastKind.ERROR]: {
+    title: 'Action failed',
+    role: 'alert',
+    live: 'assertive',
+    background: 'var(--color-danger)',
+    dismissLabel: 'Dismiss error',
+  },
+  [ToastKind.NOTICE]: {
+    title: 'Heads up',
+    role: 'status',
+    live: 'polite',
+    background: 'var(--color-bg-tertiary)',
+    dismissLabel: 'Dismiss notice',
+  },
+} as const satisfies Record<ToastKind, ToastLook>;
+
+function ToastItem({ id, message, kind }: Toast) {
   const dismiss = useToastStore((state) => state.dismiss);
+  const look = TOAST_LOOKS[kind];
 
   useEffect(() => {
     const timer = window.setTimeout(() => dismiss(id), AUTO_DISMISS_MS);
@@ -13,26 +41,28 @@ function ToastItem({ id, message }: { id: number; message: string }) {
 
   return (
     <div
-      role="alert"
-      aria-live="assertive"
+      role={look.role}
+      aria-live={look.live}
       style={{
         display: 'flex',
         alignItems: 'flex-start',
         gap: '12px',
         padding: '12px 14px',
         borderRadius: 'var(--radius)',
-        background: 'var(--color-danger)',
+        border: '1px solid var(--color-border)',
+        background: look.background,
         color: 'var(--color-text)',
         boxShadow: '0 6px 20px rgba(0,0,0,0.45)',
       }}
     >
       <div>
-        <div style={{ fontWeight: 700, marginBottom: '2px' }}>Action failed</div>
+        <div style={{ fontWeight: 700, marginBottom: '2px' }}>{look.title}</div>
         <div style={{ fontSize: '0.85rem', lineHeight: 1.35 }}>{message}</div>
       </div>
       <button
+        type="button"
         onClick={() => dismiss(id)}
-        aria-label="Dismiss error"
+        aria-label={look.dismissLabel}
         style={{
           background: 'none',
           border: 'none',
@@ -42,18 +72,19 @@ function ToastItem({ id, message }: { id: number; message: string }) {
           padding: '0 2px',
         }}
       >
-        ✕
+        <span aria-hidden="true">✕</span>
       </button>
     </div>
   );
 }
 
-/** Every game error, from the one toast store the game store writes to. */
+/** Every game error and notice, from the one toast store the game store writes to. */
 export function ErrorToasts() {
   const toasts = useToastStore((state) => state.toasts);
 
   return (
     <div
+      className="toast-stack"
       style={{
         position: 'absolute',
         top: '72px',
@@ -66,7 +97,7 @@ export function ErrorToasts() {
       }}
     >
       {toasts.map((toast) => (
-        <ToastItem key={toast.id} id={toast.id} message={toast.message} />
+        <ToastItem key={toast.id} {...toast} />
       ))}
     </div>
   );

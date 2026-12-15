@@ -4,12 +4,20 @@ import { useLobbyStore } from '@/stores/lobbyStore';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { LegalActionType } from '@/types/enums';
-import { Button } from '@/components/shared';
+import { Button, WithShortcut } from '@/components/shared';
+import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import { ConfirmDialog } from './ConfirmDialog';
 import { canAttackNow } from '@/utils/idleAutoPass';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
 
-export function CombatPanel() {
+const SELECTED_MARK = '✓';
+
+interface CombatPanelProps {
+  /** How many numbered buttons the Actions list shows before this panel. */
+  shortcutOffset?: number;
+}
+
+export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
   const legalActions = useGameStore((s) => s.legalActions);
   const gameState = useGameStore((s) => s.gameState);
   const playerId = useLobbyStore((s) => s.playerId) ?? '';
@@ -72,11 +80,11 @@ export function CombatPanel() {
 
   const toggleBlocker = useCallback(
     (objectId: number, blockingId: number) => {
-      setBlockers((prev) =>
-        prev.some((b) => b.objectId === objectId)
-          ? prev.filter((b) => b.objectId !== objectId)
-          : [...prev, { objectId, blockingId }],
-      );
+      setBlockers((prev) => {
+        const others = prev.filter((b) => b.objectId !== objectId);
+        const wasBlockingIt = prev.some((b) => b.objectId === objectId && b.blockingId === blockingId);
+        return wasBlockingIt ? others : [...others, { objectId, blockingId }];
+      });
     },
     [],
   );
@@ -119,30 +127,36 @@ export function CombatPanel() {
           </p>
           {eligibleAttackers.length > 0 && (
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
-              {eligibleAttackers.map((creature) => {
+              {eligibleAttackers.map((creature, index) => {
                 const attacking = declaredAttackerIds.has(creature.objectId);
                 return (
+                  <WithShortcut key={creature.objectId} shortcut={shortcutFor(shortcutOffset + index)}>
                   <Button
-                    key={creature.objectId}
                     variant={attacking ? 'primary' : 'secondary'}
                     aria-pressed={attacking}
                     onClick={() => toggleDeclaredAttacker(creature.objectId)}
+                    {...shortcutProps(shortcutOffset + index)}
                     style={{ fontSize: '0.8rem', padding: '4px 10px' }}
                   >
-                    {creature.name} {creature.effectivePower ?? creature.power}/{creature.effectiveToughness ?? creature.toughness}
+                    {attacking && <span aria-hidden="true">{SELECTED_MARK}</span>}
+                    <span>{creature.name} {creature.effectivePower ?? creature.power}/{creature.effectiveToughness ?? creature.toughness}</span>
                   </Button>
+                  </WithShortcut>
                 );
               })}
             </div>
           )}
-          <Button
-            variant="primary"
-            disabled={isLoading}
-            loading={isLoading}
-            onClick={() => setConfirmingAttack(true)}
-          >
-            Confirm Attackers ({declaredAttackerIds.size})
-          </Button>
+          <WithShortcut shortcut={shortcutFor(shortcutOffset + eligibleAttackers.length)}>
+            <Button
+              variant="primary"
+              disabled={isLoading}
+              loading={isLoading}
+              onClick={() => setConfirmingAttack(true)}
+              {...shortcutProps(shortcutOffset + eligibleAttackers.length)}
+            >
+              Confirm Attackers ({declaredAttackerIds.size})
+            </Button>
+          </WithShortcut>
         </>
       )}
 
@@ -161,22 +175,31 @@ export function CombatPanel() {
           <p style={{ color: 'var(--color-text-muted)', margin: '0 0 8px', fontSize: '0.85rem' }}>
             Assign blockers to attacking creatures.
           </p>
-          {eligibleBlockers.map((blocker) => {
+          {eligibleBlockers.map((blocker, row) => {
             const existing = blockers.find((b) => b.objectId === blocker.objectId);
             return (
-              <div key={blocker.objectId} style={{ marginBottom: '6px', fontSize: '0.8rem' }}>
+              <div key={blocker.objectId} role="group" aria-label={`${blocker.name} blocks`} style={{ marginBottom: '6px', fontSize: '0.8rem' }}>
                 <span style={{ fontWeight: 600 }}>{blocker.name} {blocker.effectivePower ?? blocker.power}/{blocker.effectiveToughness ?? blocker.toughness}</span>
-                <span style={{ color: 'var(--color-text-muted)', margin: '0 6px' }}>blocks →</span>
-                {attackingCreatures.map((atk) => (
-                  <Button
-                    key={atk.objectId}
-                    variant={existing?.blockingId === atk.objectId ? 'primary' : 'secondary'}
-                    onClick={() => toggleBlocker(blocker.objectId, atk.objectId)}
-                    style={{ fontSize: '0.75rem', padding: '2px 8px', marginRight: '4px' }}
-                  >
-                    {atk.name ?? `#${atk.objectId}`}
-                  </Button>
-                ))}
+                <span aria-hidden="true" style={{ color: 'var(--color-text-muted)', margin: '0 6px' }}>blocks →</span>
+                {attackingCreatures.map((atk, column) => {
+                  const blocking = existing?.blockingId === atk.objectId;
+                  const position = shortcutOffset + row * attackingCreatures.length + column;
+                  return (
+                    <WithShortcut key={atk.objectId} shortcut={shortcutFor(position)}>
+                    <Button
+                      variant={blocking ? 'primary' : 'secondary'}
+                      aria-pressed={blocking}
+                      onClick={() => toggleBlocker(blocker.objectId, atk.objectId)}
+                      {...shortcutProps(position)}
+                      style={{ fontSize: '0.75rem', padding: '2px 8px', marginRight: '4px' }}
+                    >
+                      {blocking && <span aria-hidden="true">{SELECTED_MARK}</span>}
+                      <span className="sr-only">{blocker.name} blocks </span>
+                      <span>{atk.name}</span>
+                    </Button>
+                    </WithShortcut>
+                  );
+                })}
               </div>
             );
           })}
@@ -184,14 +207,17 @@ export function CombatPanel() {
             <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>No eligible blockers</span>
           )}
           <div style={{ marginTop: '8px' }}>
-            <Button
-              variant="primary"
-              disabled={isLoading}
-              loading={isLoading}
-              onClick={() => { declareBlockers(blockers); setBlockers([]); }}
-            >
-              Confirm Blockers ({blockers.length})
-            </Button>
+            <WithShortcut shortcut={shortcutFor(shortcutOffset + eligibleBlockers.length * attackingCreatures.length)}>
+              <Button
+                variant="primary"
+                disabled={isLoading}
+                loading={isLoading}
+                onClick={() => { declareBlockers(blockers); setBlockers([]); }}
+                {...shortcutProps(shortcutOffset + eligibleBlockers.length * attackingCreatures.length)}
+              >
+                Confirm Blockers ({blockers.length})
+              </Button>
+            </WithShortcut>
           </div>
         </>
       )}

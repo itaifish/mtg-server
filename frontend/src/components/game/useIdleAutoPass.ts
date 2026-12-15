@@ -36,12 +36,15 @@ export function useIdleAutoPass({ hasPriority }: IdleAutoPassOptions) {
   const legalActions = useGameStore((s) => s.legalActions);
   const actionsActionCount = useGameStore((s) => s.legalActionsActionCount);
   const isSubmitting = useGameStore((s) => s.isSubmitting);
+  const isCasting = useUiStore((s) => s.pendingCast !== null || s.targetingMode !== null);
   const submitAction = useGameStore((s) => s.submitAction);
   const lastActedAt = useRef<number | null>(null);
 
   useEffect(() => {
     if (!enabled || !hasPriority || isSubmitting || !gameState || gameState.pendingDecision) return;
     if (!gameId || !playerId) return;
+    // CR 500.4: a pass between two mana taps would end the step and empty the pool.
+    if (isCasting) return;
     const { actionCount } = gameState;
     if (actionsActionCount !== actionCount || lastActedAt.current === actionCount) return;
 
@@ -68,5 +71,5 @@ export function useIdleAutoPass({ hasPriority }: IdleAutoPassOptions) {
       isAffordable: makeAffordabilityCheck(me?.manaPool ?? EMPTY_POOL, legalActions, me?.lifeTotal),
     });
     if (skip) submit(createPassPriority());
-  }, [client, enabled, hasPriority, isSubmitting, gameState, gameId, actionsActionCount, legalActions, phaseStops, playerId, submitAction]);
+  }, [client, enabled, hasPriority, isSubmitting, isCasting, gameState, gameId, actionsActionCount, legalActions, phaseStops, playerId, submitAction]);
 }

@@ -13,7 +13,6 @@ import { GameOverOverlay } from './GameOverOverlay';
 import { CardPreview, CardHoverPreview } from './CardPreview';
 import { PriorityIndicator } from './PriorityIndicator';
 import { PregamePanel } from './PregamePanel';
-import { CombatPanel } from './CombatPanel';
 import { ManaPanel } from './ManaPanel';
 import { CastingOverlay } from './CastingOverlay';
 import { StackOverlay } from './StackOverlay';
@@ -147,10 +146,6 @@ export function GamePage() {
   }
 
   const isPregame = gameState.status === GameStatus.CHOOSING_PLAY_ORDER || gameState.status === GameStatus.MULLIGAN;
-  const hasCombat = legalActions.some(
-    (action) => action.actionType === LegalActionType.DECLARE_ATTACKERS
-      || action.actionType === LegalActionType.DECLARE_BLOCKERS,
-  );
   const isInGame = gameState.status === GameStatus.IN_PROGRESS;
   const graveyardSize = (ownerId: string) =>
     gameState.graveyards?.find((entry) => entry.playerId === ownerId)?.cards.length ?? 0;
@@ -205,25 +200,24 @@ export function GamePage() {
           </div>
         )}
 
-        <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="game-board-area" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+          <div className="game-board" style={{ flex: 1, minWidth: 0 }}>
             <GameBoard />
           </div>
           <GameLogPanel />
         </div>
 
-        <div style={{ display: 'flex', gap: '6px', padding: '4px 8px', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+        <div className="game-controls" style={{ display: 'flex', gap: '6px', padding: '4px 8px', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
           {gameState.players.filter((player) => player.playerId === playerId).map((player) => (
             <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} graveyardSize={graveyardSize(player.playerId)} onShowGraveyard={() => useUiStore.getState().setViewingGraveyard('mine')} />
           ))}
-          {hasCombat && <CombatPanel />}
           {isInGame && <ManaPanel />}
           {isInGame && (() => {
             const me = gameState.players.find((player) => player.playerId === playerId);
             const pool = me?.manaPool ?? EMPTY_POOL;
             return <ManaPoolDisplay pool={pool} compact />;
           })()}
-          <div style={{ marginLeft: 'auto', flexShrink: 0 }}>
+          <div className="action-bar-slot" style={{ marginLeft: 'auto' }}>
             <ActionBar
               legalActions={legalActions}
               isMyTurn={hasPriority}

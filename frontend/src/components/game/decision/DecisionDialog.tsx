@@ -1,5 +1,7 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useGameActions } from '@/hooks/useGameActions';
+import { hasModalDialog, useNumberShortcuts } from '@/hooks/useNumberShortcuts';
+import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import type { PendingDecisionInfo } from '@/types/api';
@@ -16,17 +18,26 @@ interface DecisionDialogProps {
 }
 
 export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }: DecisionDialogProps = {}) {
-  const { answerDecision } = useGameActions();
+  const { answerDecision, error } = useGameActions();
   const players = useGameStore((state) => state.gameState?.players ?? []);
   const storePending = useGameStore((state) => state.gameState?.pendingDecision);
   const actionCount = useGameStore((state) => state.gameState?.actionCount);
   const storePlayerId = useLobbyStore((state) => state.playerId);
   const [submitting, setSubmitting] = useState(false);
+  const promptId = useId();
 
   const pending = pendingProp === undefined ? storePending : pendingProp;
   const playerId = playerIdProp === undefined ? storePlayerId ?? undefined : playerIdProp;
+  const mine = pending && pending.playerId === playerId ? pending : undefined;
+  // The server sets the next decision in the same action that answers this
+  // one, so the dialog never unmounts in between. A new key per decision
+  // stops a view from keeping the previous decision's picks, and moves
+  // keyboard focus to the new question.
+  const viewKey = mine ? `${actionCount}-${Object.keys(mine.decision)[0]}` : undefined;
+  const dialogRef = useOverlayFocus<HTMLDivElement>({ active: mine !== undefined, stage: viewKey });
+  useNumberShortcuts(dialogRef, hasModalDialog);
 
-  if (!pending || pending.playerId !== playerId) return null;
+  if (!mine) return null;
 
   const answer = async (answer: Parameters<typeof answerDecision>[0]) => {
     setSubmitting(true);
@@ -37,17 +48,17 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
     }
   };
 
-  const decision = pending.decision;
-  // The server sets the next decision in the same action that answers this
-  // one, so the dialog never unmounts in between. A new key per decision
-  // stops a view from keeping the previous decision's picks.
-  const viewKey = `${actionCount}-${Object.keys(decision)[0]}`;
+  const decision = mine.decision;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="false"
       aria-label="Game decision"
+      aria-describedby={promptId}
+      className="decision-dialog"
       style={{
         position: 'absolute',
         left: '50%',
@@ -64,7 +75,12 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
       }}
     >
-      <p style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{pending.prompt}</p>
+      <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{mine.prompt}</p>
+      {error && (
+        <p role="alert" style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-danger)' }}>
+          <span aria-hidden="true">⚠ </span>{error}
+        </p>
+      )}
       <Fragment key={viewKey}>
         {'yesNo' in decision && <YesNoView submitting={submitting} onAnswer={(value) => answer({ yesNo: { value } })} />}
         {'chooseObjects' in decision && (

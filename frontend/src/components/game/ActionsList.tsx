@@ -1,0 +1,140 @@
+import { useCallback, useMemo, useRef } from 'react';
+import { useGameStore } from '@/stores/gameStore';
+import { useLobbyStore } from '@/stores/lobbyStore';
+import { useUiStore } from '@/stores/uiStore';
+import { useGameActions } from '@/hooks/useGameActions';
+import { hasOpenDialog, shortcutFor, shortcutProps, useNumberShortcuts } from '@/hooks/useNumberShortcuts';
+import { FOCUS_HOME_ATTRIBUTE } from '@/hooks/useOverlayFocus';
+import { LegalActionType } from '@/types/enums';
+import { abilityLabel } from '@/utils/abilityLabel';
+import { WithShortcut } from '@/components/shared';
+import { CombatPanel } from './CombatPanel';
+import { ManaCost } from './ManaCost';
+import { NOT_ENOUGH_MANA, optionCost, playOptions } from './playOptions';
+import type { PlayKind, PlayOption } from './playOptions';
+
+const GROUPS: readonly { kind: PlayKind; title: string }[] = [
+  { kind: LegalActionType.PLAY_LAND, title: 'Lands' },
+  { kind: LegalActionType.CAST_SPELL, title: 'Spells' },
+  { kind: LegalActionType.ACTIVATE_ABILITY, title: 'Abilities' },
+];
+const COMBAT_TITLE = 'Combat';
+const NOTHING_TO_PLAY = 'No lands, spells or abilities to play right now.';
+
+const COMBAT_ACTIONS: ReadonlySet<LegalActionType> = new Set([
+  LegalActionType.DECLARE_ATTACKERS,
+  LegalActionType.DECLARE_BLOCKERS,
+]);
+
+const groupTitleStyle: React.CSSProperties = {
+  fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em',
+  color: 'var(--color-text-muted)', minWidth: '4.5em',
+};
+
+/**
+ * Every play the player can make now as a button: lands, spells, abilities,
+ * and the combat declaration. The buttons work with Tab and Enter, and the
+ * number keys 1 to 9 press them in the order shown.
+ */
+export function ActionsList() {
+  const gameState = useGameStore((s) => s.gameState);
+  const legalActions = useGameStore((s) => s.legalActions);
+  const isSubmitting = useGameStore((s) => s.isSubmitting);
+  const playerId = useLobbyStore((s) => s.playerId);
+  const pendingCast = useUiStore((s) => s.pendingCast);
+  const startCasting = useUiStore((s) => s.startCasting);
+  const { playLand } = useGameActions();
+  const sectionRef = useRef<HTMLElement>(null);
+
+  const { groups, optionCount } = useMemo(() => {
+    const options = gameState && playerId ? playOptions(gameState, legalActions, playerId) : [];
+    let shown = 0;
+    const filled = GROUPS
+      .map((group) => ({ ...group, options: options.filter((option) => option.kind === group.kind) }))
+      .filter((group) => group.options.length > 0)
+      .map((group) => {
+        const first = shown;
+        shown += group.options.length;
+        return { ...group, first };
+      });
+    return { groups: filled, optionCount: shown };
+  }, [gameState, legalActions, playerId]);
+  const hasCombat = legalActions.some((action) => COMBAT_ACTIONS.has(action.actionType));
+
+  const choose = (option: PlayOption) => {
+    const { action, card } = option;
+    const objectId = action.objectId!;
+    if (option.kind === LegalActionType.PLAY_LAND) {
+      void playLand(objectId);
+      return;
+    }
+    startCasting({
+      objectId,
+      cardName: card?.name ?? option.label,
+      manaValue: card?.manaValue ?? 0,
+      manaCost: action.manaCost ?? card?.manaCost,
+      targetRequirements: action.targetRequirements,
+      ...(option.kind === LegalActionType.ACTIVATE_ABILITY
+        ? { abilityIndex: action.abilityIndex ?? 0, abilityDescription: action.description ? abilityLabel(action.description) : undefined }
+        : {}),
+    });
+  };
+
+  const canChoose = !pendingCast && !isSubmitting;
+  const shortcutsBlocked = useCallback(() => hasOpenDialog() || useUiStore.getState().pendingCast !== null, []);
+  useNumberShortcuts(sectionRef, shortcutsBlocked);
+
+  return (
+    <section
+      ref={sectionRef}
+      aria-label="Actions"
+      tabIndex={-1}
+      {...{ [FOCUS_HOME_ATTRIBUTE]: '' }}
+      className="actions-list"
+      style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}
+    >
+      {optionCount === 0 && !hasCombat && (
+        <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{NOTHING_TO_PLAY}</p>
+      )}
+      {groups.map((group) => (
+        <div key={group.kind} role="group" aria-label={group.title} style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span aria-hidden="true" style={groupTitleStyle}>{group.title}</span>
+          {group.options.map((option, offset) => {
+            const index = group.first + offset;
+            const shortcut = shortcutFor(index);
+            const cost = optionCost(option);
+            return (
+              <WithShortcut key={`${option.kind}-${option.action.objectId}-${option.action.abilityIndex ?? 0}`} shortcut={shortcut}>
+              <button
+                type="button"
+                className="play-option"
+                disabled={!canChoose}
+                onClick={() => choose(option)}
+                {...shortcutProps(index)}
+                title={[shortcut ? `Shortcut: ${shortcut}` : '', option.affordable ? '' : NOT_ENOUGH_MANA].filter(Boolean).join('. ')}
+                style={{
+                  opacity: option.affordable && canChoose ? 1 : 0.55,
+                  borderStyle: option.affordable ? 'solid' : 'dashed',
+                  display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '36px',
+                  padding: '6px 12px', borderRadius: 'var(--radius)', cursor: canChoose ? 'pointer' : 'not-allowed',
+                  borderWidth: '2px', borderColor: 'var(--color-gold)', background: 'var(--color-bg-secondary)', color: 'var(--color-text)',
+                  fontSize: '0.85rem',
+                }}
+              >
+                <span>{option.label}{option.copies > 1 ? ` (x${option.copies})` : ''}</span>
+                {cost.length > 0 && <ManaCost symbols={cost} size={14} />}
+                {!option.affordable && <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>(needs more mana)</span>}
+              </button>
+              </WithShortcut>
+            );
+          })}
+        </div>
+      ))}
+      {hasCombat && (
+        <div role="group" aria-label={COMBAT_TITLE}>
+          <CombatPanel shortcutOffset={optionCount} />
+        </div>
+      )}
+    </section>
+  );
+}

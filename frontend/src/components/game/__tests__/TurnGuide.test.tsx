@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGameStore } from '@/stores/gameStore';
@@ -17,6 +17,7 @@ vi.mock('@/hooks/useGameActions', () => ({
 const MOUNTAIN_ID = 11;
 const BOLT_ID = 12;
 const STRAND_ID = 13;
+const SHOCK_ID = 14;
 const FETCH_ABILITY_INDEX = 0;
 
 const STATE = {
@@ -98,14 +99,22 @@ describe('TurnGuide mana check', () => {
     useUiStore.getState().reset();
   });
 
-  it('marks a spell the player has no mana for and lists it after the plays they can make', () => {
-    useGameStore.setState({ gameState: STATE, legalActions: ACTIONS, isSubmitting: false });
+  it('marks a spell the player has no mana for and lists it after the spells they can cast', () => {
+    const shock = { objectId: SHOCK_ID, name: 'Shock', cardTypes: ['Instant'], manaCost: [], manaValue: 0 };
+    useGameStore.setState({
+      gameState: { ...STATE, hand: [...(STATE.hand ?? []), shock] } as GetGameStateResponse,
+      legalActions: [...ACTIONS, { actionType: LegalActionType.CAST_SPELL, objectId: SHOCK_ID, manaCost: [] } as LegalAction],
+      isSubmitting: false,
+    });
     render(<TurnGuide />);
-    const buttons = screen.getAllByRole('button');
+    const spells = within(screen.getByRole('group', { name: 'Spells' })).getAllByRole('button');
     const bolt = screen.getByRole('button', { name: /Cast Lightning Bolt/ });
     expect(bolt).toHaveTextContent('(needs more mana)');
     expect(bolt).toBeEnabled();
-    expect(buttons[buttons.length - 1]).toBe(bolt);
+    expect(spells.map((spell) => spell.textContent)).toEqual([
+      'Cast Shock',
+      'Cast Lightning BoltR(needs more mana)',
+    ]);
   });
 
   it('does not mark a spell the untapped lands can pay for', () => {

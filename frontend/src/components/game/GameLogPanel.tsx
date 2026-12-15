@@ -15,7 +15,7 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
   const storeEvents = useGameStore((state) => state.gameState?.recentEvents);
   const visible = useUiStore((state) => state.showGameLog);
   const toggle = useUiStore((state) => state.toggleGameLog);
-  const listRef = useRef<HTMLOListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const shown = events ?? storeEvents ?? [];
   const lastSequence = shown.length > 0 ? shown[shown.length - 1].sequence : null;
 
@@ -27,6 +27,7 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
   return (
     <section
       aria-label="Game log"
+      className="game-log"
       style={{
         width: visible ? '260px' : 'auto',
         flexShrink: 0,
@@ -62,14 +63,23 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
         <span>Game Log</span>
         <span aria-hidden="true">{visible ? '▾' : '▸'}</span>
       </button>
-      {visible && (
+      {/* The region stays mounted while collapsed, so a screen reader hears only the lines added after it reopens. */}
+      <div
+        ref={listRef}
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-atomic="false"
+        aria-label="Game events"
+        tabIndex={visible ? 0 : undefined}
+        hidden={!visible}
+        style={{ overflowY: 'auto', minHeight: 0 }}
+      >
         <ol
-          ref={listRef}
           style={{
             margin: 0,
             padding: '8px 10px',
             listStyle: 'none',
-            overflowY: 'auto',
             fontSize: '0.75rem',
             lineHeight: 1.45,
           }}
@@ -77,7 +87,7 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
           {shown.length === 0 && <li style={{ color: 'var(--color-text-muted)' }}>{EMPTY_MESSAGE}</li>}
           {groupGameLog(shown).map((group) => (
             <li
-              key={group.sequence}
+              key={group.lastSequence}
               style={group.isStepStart
                 ? { margin: '6px 0 2px', color: 'var(--color-text-muted)', fontSize: '0.7rem' }
                 : { marginBottom: '3px' }}
@@ -86,7 +96,7 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
             </li>
           ))}
         </ol>
-      )}
+      </div>
     </section>
   );
 }

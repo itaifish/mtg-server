@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Button } from '@/components/shared';
+import { Button, WithShortcut } from '@/components/shared';
+import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import type { ChooseModeDecision } from '@/types/api';
 
 interface ChooseModeViewProps {
@@ -32,17 +33,19 @@ export function ChooseModeView({ decision, submitting, onAnswer }: ChooseModeVie
       </div>
       <div role="group" aria-label="Modes" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         {decision.options.map((option, index) => (
+          <WithShortcut key={`${option.label}-${index}`} shortcut={shortcutFor(index)}>
           <Button
-            key={`${option.label}-${index}`}
             variant={selected.includes(index) ? 'primary' : 'secondary'}
             aria-pressed={selected.includes(index)}
             disabled={submitting}
             onClick={() => toggle(index)}
-            style={{ justifyContent: 'flex-start', textAlign: 'left' }}
+            {...shortcutProps(index)}
+            style={{ justifyContent: 'flex-start', textAlign: 'left', flex: 1 }}
           >
             {selected.includes(index) ? '✓ ' : ''}
             {option.label}
           </Button>
+          </WithShortcut>
         ))}
       </div>
       <div>

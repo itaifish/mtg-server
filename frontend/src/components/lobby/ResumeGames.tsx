@@ -13,7 +13,7 @@ export const SAVED_GAMES_HELP =
   + 'On a shared computer, anyone who opens this browser can resume them. Press "Forget saved games" when you are done.';
 
 const rowStyle: React.CSSProperties = {
-  display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px',
+  display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap',
   padding: '12px', background: 'var(--color-surface)', borderRadius: 'var(--radius)',
 };
 

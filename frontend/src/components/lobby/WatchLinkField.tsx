@@ -32,13 +32,13 @@ export function WatchLinkField({ gameId }: WatchLinkFieldProps) {
   };
 
   return (
-    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
       <input
         readOnly
         aria-label="Watch link"
         value={url}
         onFocus={(e) => e.currentTarget.select()}
-        style={{ flex: 1, minWidth: 0, fontSize: '0.8rem' }}
+        style={{ flex: '1 1 160px', minWidth: 0, fontSize: '0.8rem' }}
       />
       <Button variant="secondary" onClick={() => void handleCopy()}>{COPY_BUTTON_LABEL[copyState]}</Button>
     </div>

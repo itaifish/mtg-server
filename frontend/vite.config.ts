@@ -29,6 +29,10 @@ export default defineConfig(({ mode }) => {
     port: 5173,
     strictPort: true,
     host: host || false,
+    // The tests compare the card registry against the Rust sources beside this package.
+    fs: {
+      allow: ['..'],
+    },
     hmr: host
       ? {
           protocol: 'ws',

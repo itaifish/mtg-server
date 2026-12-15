@@ -8,6 +8,7 @@ import { useGameActions } from '@/hooks/useGameActions';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameStore } from '@/stores/gameStore';
 import { Button } from '@/components/shared';
+import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { ConfirmDialog } from './ConfirmDialog';
 
 export const PASS_TURN_BLOCKED = 'Something is on the stack. Pass priority to let it resolve first.';
@@ -85,6 +86,7 @@ export function ActionBar({
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmConcede, setConfirmConcede] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useOverlayFocus<HTMLDivElement>({ active: menuOpen, returnTo: menuBtnRef });
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function ActionBar({
     : legalActions.filter((la) => !hiddenActions.has(la.actionType));
 
   return (
-    <div className="panel action-bar" style={{ display: 'flex', gap: '6px', padding: '6px 10px', background: 'var(--color-bg-secondary)', borderRadius: 'var(--radius)', alignItems: 'center' }} role="toolbar" aria-label="Game actions">
+    <div className="panel action-bar" style={{ display: 'flex', gap: '6px', padding: '6px 10px', background: 'var(--color-bg-secondary)', borderRadius: 'var(--radius)', alignItems: 'center', flexWrap: 'wrap' }} role="toolbar" aria-label="Game actions">
       {!isMyTurn && !isPregame && <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>Waiting…</span>}
 
       {/* Pregame / other visible actions */}
@@ -188,17 +190,30 @@ export function ActionBar({
       {/* Menu button with concede hidden inside */}
       {!isPregame && (
         <>
-          <button ref={menuBtnRef} onClick={() => setMenuOpen(!menuOpen)} aria-label="More actions" aria-expanded={menuOpen} style={{ fontSize: '0.8rem', padding: '4px 8px', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius)', color: 'var(--color-text)', cursor: 'pointer' }}>
-            ⋯
+          <button ref={menuBtnRef} type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label="More actions" aria-expanded={menuOpen} style={{ fontSize: '0.8rem', padding: '4px 8px', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius)', color: 'var(--color-text)', cursor: 'pointer' }}>
+            <span aria-hidden="true">⋯</span>
           </button>
           {menuOpen && createPortal(
-            <div style={{
-              position: 'fixed', top: menuPos.top, left: menuPos.left, transform: 'translateY(-100%)',
-              background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-              borderRadius: '4px', padding: '4px', zIndex: 9999, minWidth: '120px',
-              boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
-            }}>
+            <div
+              ref={menuRef}
+              role="group"
+              aria-label="More actions"
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' && event.key !== 'Tab') return;
+                event.stopPropagation();
+                event.preventDefault();
+                setMenuOpen(false);
+                menuBtnRef.current?.focus();
+              }}
+              style={{
+                position: 'fixed', top: menuPos.top, left: menuPos.left, transform: 'translateY(-100%)',
+                background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+                borderRadius: '4px', padding: '4px', zIndex: 9999, minWidth: '120px',
+                boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+              }}
+            >
               <button
+                type="button"
                 onClick={() => { setConfirmConcede(true); setMenuOpen(false); }}
                 disabled={isLoading}
                 style={{
@@ -221,6 +236,7 @@ export function ActionBar({
           title="Concede game?"
           message={CONCEDE_CONFIRM_MESSAGE}
           confirmLabel="Concede"
+          returnFocusTo={menuBtnRef}
           onConfirm={() => {
             void concede();
             setConfirmConcede(false);
