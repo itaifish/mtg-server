@@ -6,8 +6,8 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 
 use crate::conversions::{
-    ability_index, auto_pass_mode, game_state_output, legal_action_info, mode_index, object_id,
-    object_ids, pending_decision_info,
+    ability_index, announced_x, auto_pass_mode, game_state_output, legal_action_info, mode_index,
+    object_id, object_ids, pending_decision_info,
 };
 use crate::engine::actions::{self, combat, pregame, ActionError};
 use crate::engine::legal_actions;
@@ -68,6 +68,11 @@ pub(super) fn apply_action(
                     payment: Some(payments),
                     targets: Some(targets),
                     modes,
+                    x: cast
+                        .x
+                        .as_ref()
+                        .map(|x| announced_x(*x.inner()))
+                        .transpose()?,
                     ..Default::default()
                 },
             )?;

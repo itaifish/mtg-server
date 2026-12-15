@@ -38,6 +38,7 @@ fn bolt_at(object_id: u64, target: SpellTarget) -> ActionInput {
         }],
         targets: Some(vec![target]),
         mode_choices: None,
+        x: None,
     })
 }
 

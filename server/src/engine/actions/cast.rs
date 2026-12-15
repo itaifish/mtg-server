@@ -21,15 +21,17 @@ mod payment;
 mod targets;
 #[cfg(test)]
 mod tests_x;
+#[cfg(test)]
+mod tests_x_announced;
 
 pub(super) use checks::check_fuse_zone;
 #[cfg(test)]
-pub(crate) use cost::{NOT_ENOUGH_MANA, UNEQUAL_X};
+pub(crate) use cost::{NOT_ENOUGH_MANA, UNEQUAL_X, X_NOT_PAID};
 pub(crate) use payment::cost_to_cast;
 
 use ask::{ask_cost_objects, ask_modes, ask_optional_costs, ask_way, ask_x};
 use checks::{check_cost_objects, check_modes};
-use cost::{colors_spent, x_value};
+use cost::{announced_x, colors_spent};
 use payment::{base_cost, pay_cost, plan_payment, ChosenCosts};
 use targets::mode_targets;
 
@@ -309,11 +311,7 @@ fn announce_x(
     explicit: Option<&[SymbolPayment]>,
 ) -> Step<u32> {
     let has_x = base.symbols.contains(&ManaSymbol::X);
-    let announced_x = match explicit {
-        Some(payment) => x_value(base, payment)?,
-        None => request.x,
-    };
-    Ok(match announced_x {
+    Ok(match announced_x(base, explicit, request.x)? {
         _ if !has_x => ControlFlow::Continue(0),
         Some(x) => ControlFlow::Continue(x),
         None => {

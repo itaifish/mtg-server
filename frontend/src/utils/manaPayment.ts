@@ -1,5 +1,7 @@
 import { ManaType } from '@/types/enums';
 import { ManaRestriction } from '@/types/models';
+import { assignMana, emptyAvailable, MANA_TYPES, planSources } from './manaSearch';
+import type { Available, ManaSource, SourceOption, SymbolRequirement } from './manaSearch';
 import type {
   LegalAction,
   ManaPoolInfo,
@@ -34,7 +36,6 @@ const POOL_SLOT_BY_MANA_TYPE = {
   [ManaType.COLORLESS]: 'colorless',
 } as const satisfies Record<ManaType, keyof ManaPoolInfo>;
 
-const ALL_MANA_TYPES = Object.keys(POOL_SLOT_BY_MANA_TYPE) as ManaType[];
 const POOL_SLOTS = Object.values(POOL_SLOT_BY_MANA_TYPE);
 
 const SYMBOL_PATTERN = /^\{(.+)\}$/;
@@ -97,36 +98,22 @@ function withDefaults(choices: Partial<CastChoices> = {}): CastChoices {
   return { ...DEFAULT_CHOICES, ...choices };
 }
 
-/**
- * What one mana symbol asks for.
- *
- * - `{R}`: `options` is [RED]. One red mana pays it.
- * - `{W/U}`: `options` is [WHITE, BLUE]. One mana of either type pays it.
- * - `{3}`: `generic` is 3. Three mana of any type pay it.
- * - `{2/W}`: both are set. One white mana pays it, or two mana of any type.
- * - `{X}`: `generic` is the announced X.
- * - `{B/P}` paid with life, and symbols this client cannot pay, ask for no mana.
- */
-interface SymbolRequirement {
-  options: ManaType[];
-  generic: number;
-}
-
 interface ParsedSymbol {
   options: ManaType[];
   generic: number;
   isX: boolean;
   isPhyrexian: boolean;
+  /** False for a symbol this client cannot pay, such as {S}. The cost is then unpayable here. */
+  supported: boolean;
 }
-
-type Available = Record<ManaType, number>;
 
 /** Parses one CR 107.4 symbol, for example "{R}", "{2}", "{W/U}", "{2/W}", "{B/P}" or "{X}". */
 function parseSymbol(symbol: string): ParsedSymbol {
-  const parsed: ParsedSymbol = { options: [], generic: 0, isX: false, isPhyrexian: false };
+  const parsed: ParsedSymbol = { options: [], generic: 0, isX: false, isPhyrexian: false, supported: false };
   const inner = SYMBOL_PATTERN.exec(symbol)?.[1];
   if (!inner) return parsed;
 
+  let supported = true;
   for (const part of inner.split('/')) {
     const manaType = MANA_TYPE_BY_LETTER[part];
     if (manaType) {
@@ -137,21 +124,33 @@ function parseSymbol(symbol: string): ParsedSymbol {
       parsed.isPhyrexian = true;
     } else if (part === X_LETTER) {
       parsed.isX = true;
+    } else {
+      supported = false;
     }
   }
+  parsed.supported = supported && !(parsed.isPhyrexian && parsed.options.length === 0);
   return parsed;
 }
 
-function requirementsFor(manaCost: string[], choices: CastChoices): SymbolRequirement[] {
+interface CostRequirements {
+  /** One entry per cost symbol. A symbol this client cannot pay asks for nothing here. */
+  requirements: SymbolRequirement[];
+  supported: boolean;
+}
+
+function requirementsFor(manaCost: string[], choices: CastChoices): CostRequirements {
+  const parsed = manaCost.map(parseSymbol);
   let lifeSymbolsLeft = choices.phyrexianLife;
-  return manaCost.map(parseSymbol).map((parsed) => {
-    if (parsed.isX) return { options: [], generic: choices.x };
-    if (parsed.isPhyrexian && lifeSymbolsLeft > 0) {
+  const requirements = parsed.map((symbol) => {
+    if (!symbol.supported) return { options: [], generic: 0 };
+    if (symbol.isX) return { options: [], generic: choices.x };
+    if (symbol.isPhyrexian && lifeSymbolsLeft > 0) {
       lifeSymbolsLeft--;
       return { options: [], generic: 0 };
     }
-    return { options: parsed.options, generic: parsed.generic };
+    return { options: symbol.options, generic: symbol.generic };
   });
+  return { requirements, supported: parsed.every((symbol) => symbol.supported) };
 }
 
 export function xSymbolCount(manaCost: string[]): number {
@@ -168,99 +167,43 @@ export function lifeCost(manaCost: string[], choices: Partial<CastChoices> = {})
   return lifeSymbols * PHYREXIAN_LIFE;
 }
 
-function availableMana(pool: ManaPoolInfo, purpose: SpendPurpose): Available {
-  const available = {} as Available;
-  for (const manaType of ALL_MANA_TYPES) {
+function availableFrom(pool: ManaPoolInfo, purpose: SpendPurpose): Available {
+  const available = emptyAvailable();
+  for (const manaType of MANA_TYPES) {
     available[manaType] = availableFor(pool[POOL_SLOT_BY_MANA_TYPE[manaType]], purpose);
   }
   return available;
 }
 
-interface Allocation {
-  /** One entry per cost symbol, in the order of the cost. */
-  payments: SymbolPaymentEntry[];
-  /** Colored symbols the pool cannot pay. Each lists the types that would pay it. */
-  missingColored: ManaType[][];
-  /** Mana of any type that the pool still lacks. */
-  missingGeneric: number;
+function canPayLife(manaCost: string[], choices: CastChoices): boolean {
+  return choices.lifeTotal === undefined || lifeCost(manaCost, choices) <= choices.lifeTotal;
 }
 
 /**
- * Assigns the mana in the pool to the symbols of a cost. Colored symbols take
- * their mana first, so that a generic symbol never uses up the only mana
- * that could pay a colored one.
+ * A payment for a cost the pool cannot cover. Each symbol takes what the
+ * pool has left in cost order, and a colored symbol with none of its mana
+ * names its first type, so the server reports what is missing.
  */
-function allocate(manaCost: string[], pool: ManaPoolInfo, choices: CastChoices): Allocation {
-  const requirements = requirementsFor(manaCost, choices);
-  const available = availableMana(pool, choices.purpose);
-  const payments: (SymbolPaymentEntry | undefined)[] = requirements.map(() => undefined);
-  const missingColored: ManaType[][] = [];
-
-  // A symbol with one option goes before a hybrid symbol, which has a choice.
-  const coloredFirst = requirements
-    .map((requirement, index) => ({ requirement, index }))
-    .filter(({ requirement }) => requirement.options.length > 0)
-    .sort((a, b) => a.requirement.options.length - b.requirement.options.length);
-
-  for (const { requirement, index } of coloredFirst) {
-    const manaType = requirement.options.find((option) => available[option] > 0);
-    if (manaType) {
-      available[manaType]--;
-      payments[index] = { paidWith: [manaType] };
-    } else if (requirement.generic === 0) {
-      missingColored.push(requirement.options);
-      payments[index] = { paidWith: [requirement.options[0]] };
+function partialPayment(requirements: SymbolRequirement[], available: Available): SymbolPaymentEntry[] {
+  const left = { ...available };
+  return requirements.map((requirement) => {
+    if (requirement.options.length > 0) {
+      const manaType = requirement.options.find((option) => left[option] > 0);
+      if (manaType) {
+        left[manaType]--;
+        return { paidWith: [manaType] };
+      }
+      if (requirement.generic === 0) return { paidWith: [requirement.options[0]] };
     }
-  }
-
-  let missingGeneric = 0;
-  requirements.forEach((requirement, index) => {
-    if (payments[index]) return;
     const paidWith: ManaType[] = [];
     for (let paid = 0; paid < requirement.generic; paid++) {
-      const manaType = ALL_MANA_TYPES.find((candidate) => available[candidate] > 0);
-      if (manaType) {
-        available[manaType]--;
-        paidWith.push(manaType);
-      } else {
-        missingGeneric++;
-      }
+      const manaType = MANA_TYPES.find((candidate) => left[candidate] > 0);
+      if (!manaType) break;
+      left[manaType]--;
+      paidWith.push(manaType);
     }
-    payments[index] = { paidWith };
+    return { paidWith };
   });
-
-  return {
-    payments: payments.map((payment) => payment ?? { paidWith: [] }),
-    missingColored,
-    missingGeneric,
-  };
-}
-
-function producedFor(ability: LegalAction, manaTypes: ManaType[], purpose: SpendPurpose): number {
-  const produced = ability.manaProduced;
-  if (!produced) return 0;
-  return manaTypes.reduce(
-    (sum, manaType) => sum + availableFor(produced[POOL_SLOT_BY_MANA_TYPE[manaType]], purpose),
-    0,
-  );
-}
-
-/** The ability in `abilities` that makes the most mana of `manaTypes` for `purpose`. */
-function bestSource(
-  abilities: LegalAction[],
-  manaTypes: ManaType[],
-  purpose: SpendPurpose,
-): LegalAction | undefined {
-  let best: LegalAction | undefined;
-  let bestAmount = 0;
-  for (const ability of abilities) {
-    const amount = producedFor(ability, manaTypes, purpose);
-    if (amount > bestAmount) {
-      best = ability;
-      bestAmount = amount;
-    }
-  }
-  return best;
 }
 
 /**
@@ -269,7 +212,7 @@ function bestSource(
  * `manaCost` holds one CR 107.4 symbol per entry, for example ["{1}", "{R}"].
  * The result has one entry per symbol. Each {X} gets `choices.x` mana, and a
  * Phyrexian symbol paid with life gets none, which is how the server tells
- * it apart. When the pool cannot pay a symbol, its entry is still filled
+ * it apart. When the pool cannot pay the cost, every entry is still filled
  * in, and the server rejects the payment.
  */
 export function buildManaPayment(
@@ -277,7 +220,12 @@ export function buildManaPayment(
   pool: ManaPoolInfo,
   choices?: Partial<CastChoices>,
 ): SymbolPaymentEntry[] {
-  return allocate(manaCost, pool, withDefaults(choices)).payments;
+  const resolved = withDefaults(choices);
+  const { requirements, supported } = requirementsFor(manaCost, resolved);
+  const available = availableFrom(pool, resolved.purpose);
+  const assigned = supported ? assignMana(requirements, available) : undefined;
+  if (!assigned) return partialPayment(requirements, available);
+  return assigned.map((paidWith) => ({ paidWith }));
 }
 
 export function canPayManaCost(
@@ -286,11 +234,10 @@ export function canPayManaCost(
   choices?: Partial<CastChoices>,
 ): boolean {
   const resolved = withDefaults(choices);
-  if (resolved.lifeTotal !== undefined && lifeCost(manaCost, resolved) > resolved.lifeTotal) {
-    return false;
-  }
-  const { missingColored, missingGeneric } = allocate(manaCost, pool, resolved);
-  return missingColored.length === 0 && missingGeneric === 0;
+  const { requirements, supported } = requirementsFor(manaCost, resolved);
+  return supported
+    && canPayLife(manaCost, resolved)
+    && assignMana(requirements, availableFrom(pool, resolved.purpose)) !== undefined;
 }
 
 /**
@@ -301,7 +248,7 @@ export function maxX(manaCost: string[], pool: ManaPoolInfo, choices?: Partial<C
   const xCount = xSymbolCount(manaCost);
   if (xCount === 0) return 0;
   const resolved = withDefaults(choices);
-  const total = ALL_MANA_TYPES.reduce(
+  const total = MANA_TYPES.reduce(
     (sum, manaType) => sum + availableFor(pool[POOL_SLOT_BY_MANA_TYPE[manaType]], resolved.purpose),
     0,
   );
@@ -310,6 +257,15 @@ export function maxX(manaCost: string[], pool: ManaPoolInfo, choices?: Partial<C
     if (canPayManaCost(manaCost, pool, { ...resolved, x })) best = x;
   }
   return best;
+}
+
+function producedFor(ability: LegalAction, manaTypes: readonly ManaType[], purpose: SpendPurpose): number {
+  const produced = ability.manaProduced;
+  if (!produced) return 0;
+  return manaTypes.reduce(
+    (sum, manaType) => sum + availableFor(produced[POOL_SLOT_BY_MANA_TYPE[manaType]], purpose),
+    0,
+  );
 }
 
 function addSlots(a: ManaPoolSlotInfo, b: ManaPoolSlotInfo): ManaPoolSlotInfo {
@@ -340,8 +296,8 @@ export function poolWithSources(
   for (const ability of manaAbilities) {
     if (ability.objectId == null || !ability.manaProduced) continue;
     const current = bestByObject.get(ability.objectId);
-    const amount = producedFor(ability, ALL_MANA_TYPES, purpose);
-    if (!current || amount > producedFor(current, ALL_MANA_TYPES, purpose)) {
+    const amount = producedFor(ability, MANA_TYPES, purpose);
+    if (!current || amount > producedFor(current, MANA_TYPES, purpose)) {
       bestByObject.set(ability.objectId, ability);
     }
   }
@@ -352,14 +308,26 @@ export function poolWithSources(
   return total;
 }
 
+/** The mana abilities of each permanent, which can be tapped for one of them. */
+function sourcesFrom(manaAbilities: LegalAction[], purpose: SpendPurpose): ManaSource<LegalAction>[] {
+  const byObject = new Map<number, SourceOption<LegalAction>[]>();
+  for (const ability of manaAbilities) {
+    if (ability.objectId == null || !ability.manaProduced) continue;
+    const options = byObject.get(ability.objectId) ?? [];
+    options.push({ ability, produced: availableFrom(ability.manaProduced, purpose) });
+    byObject.set(ability.objectId, options);
+  }
+  return [...byObject.values()].map((options) => ({ options }));
+}
+
 /**
  * Picks the next mana ability to activate so that the pool can pay `manaCost`.
  *
- * A colored symbol gets a source of its color first. A source of any color
- * pays generic mana only after every colored symbol is covered. Among the
- * sources that help, the one that makes the most mana for the purpose goes
- * first. Returns undefined when the pool already pays the cost, or when no
- * ability in `manaAbilities` helps.
+ * It searches for the fewest permanents, each tapped for one of its
+ * abilities, that pay the whole cost together with the pool. A dual land
+ * stays untapped when a basic land does the same job. Returns undefined when
+ * the pool already pays the cost, or when no choice of abilities in
+ * `manaAbilities` pays it.
  */
 export function nextManaAbilityToTap(
   manaCost: string[],
@@ -368,13 +336,12 @@ export function nextManaAbilityToTap(
   choices?: Partial<CastChoices>,
 ): LegalAction | undefined {
   const resolved = withDefaults(choices);
-  const { missingColored, missingGeneric } = allocate(manaCost, pool, resolved);
-
-  if (missingColored.length > 0) {
-    return bestSource(manaAbilities, missingColored[0], resolved.purpose);
-  }
-  if (missingGeneric > 0) {
-    return bestSource(manaAbilities, ALL_MANA_TYPES, resolved.purpose);
-  }
-  return undefined;
+  const { requirements, supported } = requirementsFor(manaCost, resolved);
+  if (!supported || !canPayLife(manaCost, resolved)) return undefined;
+  const plan = planSources(
+    requirements,
+    availableFrom(pool, resolved.purpose),
+    sourcesFrom(manaAbilities, resolved.purpose),
+  );
+  return plan?.[0];
 }

@@ -188,7 +188,7 @@ describe('restricted mana', () => {
   });
 
   it('taps the restricted Temple ability for an Eldrazi spell, which makes more mana', () => {
-    const abilities = [TEMPLE_PLAIN, TEMPLE_RESTRICTED, WASTES];
+    const abilities = [TEMPLE_PLAIN, TEMPLE_RESTRICTED, WASTES, source(9, pool({ red: 1 }))];
 
     expect(nextManaAbilityToTap(THOUGHT_KNOT_SEER, pool(), abilities, { purpose: ELDRAZI_SPELL })).toBe(
       TEMPLE_RESTRICTED,
