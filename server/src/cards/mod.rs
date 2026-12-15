@@ -4,6 +4,7 @@ mod builders;
 mod creatures;
 mod deck_affinity;
 mod deck_boros;
+mod deck_rakdos;
 mod deck_tron;
 pub(crate) mod lands;
 mod lifegain;
@@ -76,6 +77,24 @@ mod tests_greedy_player;
 mod tests_karn_wish_exile;
 #[cfg(test)]
 mod tests_land_mana;
+#[cfg(test)]
+mod tests_rakdos_cycling;
+#[cfg(test)]
+mod tests_rakdos_delirium;
+#[cfg(test)]
+mod tests_rakdos_hate;
+#[cfg(test)]
+mod tests_rakdos_kaito;
+#[cfg(test)]
+mod tests_rakdos_lands;
+#[cfg(test)]
+mod tests_rakdos_liliana;
+#[cfg(test)]
+mod tests_rakdos_ob_nixilis;
+#[cfg(test)]
+mod tests_rakdos_phoenix;
+#[cfg(test)]
+mod tests_rakdos_spells;
 #[cfg(test)]
 mod tests_spells;
 #[cfg(test)]
