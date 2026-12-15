@@ -19,8 +19,14 @@ import type {
 } from '../types/api';
 
 import { isTauri } from '../services/storage';
+import { forgetPlayerToken, playerTokenFor, rememberPlayerToken } from './playerTokens';
 
-/** Resolves the fetch function — uses Tauri HTTP plugin (no CORS) when in Tauri, browser fetch otherwise. */
+const API_KEY_HEADER = 'x-api-key';
+export const PLAYER_TOKEN_HEADER = 'x-mtg-player-token';
+const UNAUTHORIZED_STATUS = 401;
+const MISSING_TOKEN_MESSAGE = 'This client holds no player token for the game. Join the game again.';
+
+/** The Tauri HTTP plugin is not subject to CORS, so the Tauri app uses it in place of browser fetch. */
 let tauriFetch: typeof globalThis.fetch | null = null;
 async function getFetch(): Promise<typeof globalThis.fetch> {
   if (!isTauri()) return globalThis.fetch;
@@ -41,6 +47,7 @@ export type ApiErrorType =
   | 'NotFoundError'
   | 'GameFullError'
   | 'IllegalActionError'
+  | 'UnauthorizedError'
   | 'ValidationException'
   | 'Unknown';
 
@@ -56,21 +63,31 @@ export class ApiError extends Error {
   }
 }
 
+const ERROR_TYPE_BY_STATUS: Record<number, ApiErrorType> = {
+  400: 'IllegalActionError',
+  [UNAUTHORIZED_STATUS]: 'UnauthorizedError',
+  404: 'NotFoundError',
+  409: 'GameFullError',
+  500: 'ServerError',
+};
+
 function classifyError(status: number): ApiErrorType {
-  switch (status) {
-    case 400:
-      return 'IllegalActionError';
-    case 404:
-      return 'NotFoundError';
-    case 409:
-      return 'GameFullError';
-    case 500:
-      return 'ServerError';
-    default:
-      return status >= 400 && status < 500
-        ? 'ValidationException'
-        : 'Unknown';
+  const known = ERROR_TYPE_BY_STATUS[status];
+  if (known) return known;
+  return status >= 400 && status < 500 ? 'ValidationException' : 'Unknown';
+}
+
+function gamePath(gameId: string, suffix = ''): string {
+  return `/games/${encodeURIComponent(gameId)}${suffix}`;
+}
+
+/** The token of a player this client created or joined as. */
+function requirePlayerToken(gameId: string, playerId: string): string {
+  const token = playerTokenFor(gameId, playerId);
+  if (!token) {
+    throw new ApiError(UNAUTHORIZED_STATUS, MISSING_TOKEN_MESSAGE, 'UnauthorizedError');
   }
+  return token;
 }
 
 export class MtgApiClient {
@@ -81,19 +98,20 @@ export class MtgApiClient {
     this.baseUrl = config.baseUrl.replace(/\/$/, '');
     this.headers = { 'Content-Type': 'application/json' };
     if (config.apiKey) {
-      this.headers['x-api-key'] = config.apiKey;
+      this.headers[API_KEY_HEADER] = config.apiKey;
     }
   }
 
   private async request<T>(
     method: string,
     path: string,
-    body?: unknown,
+    options: { body?: unknown; playerToken?: string } = {},
   ): Promise<T> {
+    const { body, playerToken } = options;
     const fetchFn = await getFetch();
     const res = await fetchFn(`${this.baseUrl}${path}`, {
       method,
-      headers: this.headers,
+      headers: playerToken ? { ...this.headers, [PLAYER_TOKEN_HEADER]: playerToken } : this.headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
 
@@ -103,7 +121,7 @@ export class MtgApiClient {
         const err: { message?: string } = await res.json();
         if (err.message) message = err.message;
       } catch {
-        // use statusText
+        // The body is not JSON, so the status text is the message.
       }
       throw new ApiError(res.status, message, classifyError(res.status));
     }
@@ -116,58 +134,62 @@ export class MtgApiClient {
   }
 
   async createGame(req: CreateGameRequest): Promise<CreateGameResponse> {
-    return this.request('POST', '/games', {
-      format: req.format,
-      gameName: req.gameName,
-      playerName: req.playerName,
-      decklist: req.decklist,
+    const res = await this.request<CreateGameResponse>('POST', '/games', {
+      body: {
+        format: req.format,
+        gameName: req.gameName,
+        playerName: req.playerName,
+        decklist: req.decklist,
+      },
     });
+    rememberPlayerToken(res.gameId, res.playerId, res.playerToken);
+    return res;
   }
 
   async joinGame(req: JoinGameRequest): Promise<JoinGameResponse> {
-    return this.request('POST', `/games/${encodeURIComponent(req.gameId)}/join`, {
-      playerName: req.playerName,
-      decklist: req.decklist,
+    const res = await this.request<JoinGameResponse>('POST', gamePath(req.gameId, '/join'), {
+      body: { playerName: req.playerName, decklist: req.decklist },
     });
+    rememberPlayerToken(req.gameId, res.playerId, res.playerToken);
+    return res;
   }
 
   async setReady(req: SetReadyRequest): Promise<SetReadyResponse> {
-    return this.request('POST', `/games/${encodeURIComponent(req.gameId)}/ready`, {
-      playerId: req.playerId,
-      ready: req.ready,
+    return this.request('POST', gamePath(req.gameId, '/ready'), {
+      body: { playerId: req.playerId, ready: req.ready },
+      playerToken: requirePlayerToken(req.gameId, req.playerId),
     });
   }
 
+  /**
+   * With `playerId`, the response includes that player's hand, provided this
+   * client created or joined the game as that player. The server picks the
+   * hand from the token, never from the player id.
+   */
   async getGameState(req: GetGameStateRequest): Promise<GetGameStateResponse> {
-    const params = new URLSearchParams();
-    if (req.perspectivePlayerId) {
-      params.set('perspective', req.perspectivePlayerId);
-    }
-    const qs = params.toString();
-    const path = `/games/${encodeURIComponent(req.gameId)}${qs ? `?${qs}` : ''}`;
-    return this.request('GET', path);
+    return this.request('GET', gamePath(req.gameId), {
+      playerToken: req.playerId ? playerTokenFor(req.gameId, req.playerId) : undefined,
+    });
   }
 
   async submitAction(req: SubmitActionRequest): Promise<SubmitActionResponse> {
-    return this.request(
-      'POST',
-      `/games/${encodeURIComponent(req.gameId)}/actions`,
-      {
+    return this.request('POST', gamePath(req.gameId, '/actions'), {
+      body: {
         playerId: req.playerId,
         action: req.action,
         holdPriority: req.holdPriority,
       },
-    );
+      playerToken: requirePlayerToken(req.gameId, req.playerId),
+    });
   }
 
   async getLegalActions(
     req: GetLegalActionsRequest,
   ): Promise<GetLegalActionsResponse> {
     const params = new URLSearchParams({ playerId: req.playerId });
-    return this.request(
-      'GET',
-      `/games/${encodeURIComponent(req.gameId)}/legal-actions?${params.toString()}`,
-    );
+    return this.request('GET', gamePath(req.gameId, `/legal-actions?${params.toString()}`), {
+      playerToken: requirePlayerToken(req.gameId, req.playerId),
+    });
   }
 
   async listGames(req?: ListGamesRequest): Promise<ListGamesResponse> {
@@ -181,9 +203,12 @@ export class MtgApiClient {
   }
 
   async leaveGame(req: LeaveGameRequest): Promise<LeaveGameResponse> {
-    return this.request('POST', `/games/${encodeURIComponent(req.gameId)}/leave`, {
-      playerId: req.playerId,
+    const res = await this.request<LeaveGameResponse>('POST', gamePath(req.gameId, '/leave'), {
+      body: { playerId: req.playerId },
+      playerToken: requirePlayerToken(req.gameId, req.playerId),
     });
+    forgetPlayerToken(req.gameId, req.playerId);
+    return res;
   }
 
   async getCardImage(oracleId: string, version?: string): Promise<{ imageUrl: string }> {
@@ -193,7 +218,7 @@ export class MtgApiClient {
     return this.request('GET', `/cards/${encodeURIComponent(oracleId)}/image${qs ? `?${qs}` : ''}`);
   }
 
-  /** Fetch a raw URL through the same fetch pipeline (Tauri HTTP plugin in Tauri, native fetch in browser). */
+  /** Fetches a full URL the same way as API requests: the Tauri HTTP plugin in the Tauri app, browser fetch otherwise. */
   async fetchRaw(url: string): Promise<Response> {
     const fetchFn = await getFetch();
     return fetchFn(url);

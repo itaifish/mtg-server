@@ -1,0 +1,154 @@
+use std::sync::Arc;
+
+use mtg_server_sdk::error::{GetGameStateError, GetLegalActionsError, SubmitActionError};
+use mtg_server_sdk::model::ActionInput;
+use mtg_server_sdk::server::request::extension::Extension;
+use mtg_server_sdk::{input, output};
+
+use crate::conversions::{
+    ability_index, auto_pass_mode, game_state_output, legal_action_info, object_id, object_ids,
+};
+use crate::engine::actions::{self, combat, pregame, ActionError};
+use crate::engine::legal_actions;
+use crate::game::state::GameState;
+use crate::handler_helpers::{authenticate, authorize_player, get_game, server_err};
+use crate::store::{GameStore, StoredGame};
+
+pub async fn get_game_state(
+    input: input::GetGameStateInput,
+    Extension(store): Extension<Arc<GameStore>>,
+) -> Result<output::GetGameStateOutput, GetGameStateError> {
+    let StoredGame { state, tokens } =
+        get_game::<GetGameStateError>(&store, &input.game_id).await?;
+
+    let viewer = input
+        .player_token
+        .as_deref()
+        .map(|token| authenticate::<GetGameStateError>(&tokens, token))
+        .transpose()?;
+
+    Ok(game_state_output(&state, viewer.map(String::as_str)))
+}
+
+/// Runs one action of `player_id` against the game. The caller has already
+/// proved that the request comes from that player.
+pub(super) fn apply_action(
+    state: &mut GameState,
+    player_id: &str,
+    action: &ActionInput,
+    hold_priority: bool,
+) -> Result<(), ActionError> {
+    match action {
+        ActionInput::PassPriority(_) => actions::pass_priority(state, player_id),
+        ActionInput::PlayLand(play) => {
+            actions::play_land(state, player_id, object_id(play.object_id)?)
+        }
+        ActionInput::CastSpell(cast) => {
+            let payments: Vec<_> = cast.mana_payment.iter().map(Into::into).collect();
+            let targets = cast
+                .targets
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .map(TryInto::try_into)
+                .collect::<Result<Vec<_>, _>>()?;
+            actions::cast_spell(
+                state,
+                player_id,
+                object_id(cast.object_id)?,
+                &payments,
+                targets,
+            )?;
+            // CR 117.3c: the caster gets priority back. Most players pass it
+            // at once, so the server does that unless the client asks to hold.
+            if !hold_priority && state.has_priority(player_id) {
+                actions::pass_priority(state, player_id)?;
+            }
+            Ok(())
+        }
+        ActionInput::ActivateManaAbility(activate) => actions::activate_mana_ability(
+            state,
+            player_id,
+            object_id(activate.object_id)?,
+            ability_index(activate.ability_index)?,
+        ),
+        ActionInput::DeclareAttackers(declare) => {
+            let attackers = declare
+                .attackers
+                .iter()
+                .map(TryInto::try_into)
+                .collect::<Result<_, _>>()?;
+            combat::declare_attackers(state, player_id, attackers)
+        }
+        ActionInput::DeclareBlockers(declare) => {
+            let blockers = declare
+                .blockers
+                .iter()
+                .map(TryInto::try_into)
+                .collect::<Result<_, _>>()?;
+            combat::declare_blockers(state, player_id, blockers)
+        }
+        ActionInput::ChooseFirstPlayer(choose) => {
+            pregame::choose_first_player(state, player_id, &choose.first_player_id)
+        }
+        ActionInput::Mulligan(_) => pregame::mulligan(state, player_id),
+        ActionInput::KeepHand(keep) => {
+            let cards_to_bottom = object_ids(keep.cards_to_bottom.as_deref().unwrap_or_default())?;
+            pregame::keep_hand(state, player_id, &cards_to_bottom)
+        }
+        ActionInput::Concede(_) => actions::concede(state, player_id),
+        ActionInput::SetAutoPass(auto_pass) => {
+            let mode = auto_pass_mode(auto_pass, state.turn_number);
+            actions::set_auto_pass(state, player_id, mode)
+        }
+        ActionInput::MakeChoice(choice) => actions::resolve_choice(state, player_id, choice.yes_no),
+    }
+}
+
+pub async fn submit_action(
+    input: input::SubmitActionInput,
+    Extension(store): Extension<Arc<GameStore>>,
+) -> Result<output::SubmitActionOutput, SubmitActionError> {
+    let StoredGame { mut state, tokens } =
+        get_game::<SubmitActionError>(&store, &input.game_id).await?;
+    authorize_player::<SubmitActionError>(&tokens, &input.player_id, &input.player_token)?;
+
+    apply_action(
+        &mut state,
+        &input.player_id,
+        &input.action,
+        input.hold_priority.unwrap_or(false),
+    )?;
+
+    let output = output::SubmitActionOutput {
+        game_id: input.game_id,
+        action_count: state.action_count as i32,
+        status: state.status.into(),
+    };
+
+    store
+        .update(state)
+        .await
+        .map_err(server_err::<SubmitActionError>)?;
+
+    Ok(output)
+}
+
+pub async fn get_legal_actions(
+    input: input::GetLegalActionsInput,
+    Extension(store): Extension<Arc<GameStore>>,
+) -> Result<output::GetLegalActionsOutput, GetLegalActionsError> {
+    let StoredGame { state, tokens } =
+        get_game::<GetLegalActionsError>(&store, &input.game_id).await?;
+    authorize_player::<GetLegalActionsError>(&tokens, &input.player_id, &input.player_token)?;
+
+    let actions = legal_actions::for_player(&state, &input.player_id)
+        .into_iter()
+        .map(|action| legal_action_info(action, &state))
+        .collect();
+
+    Ok(output::GetLegalActionsOutput {
+        game_id: input.game_id,
+        actions,
+    })
+}

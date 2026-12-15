@@ -2,8 +2,10 @@ import { create } from 'zustand';
 import type { MtgApiClient } from '../api/client';
 import type { ActionInput } from '../types/actions';
 import type { GetGameStateResponse } from '../types/api';
+import type { GamePhase } from '../types/enums';
 import type { LegalAction, PlayerInfo } from '../types/models';
-import { useUiStore } from './uiStore';
+
+export const GAME_POLL_INTERVAL_MS = 2000;
 
 export interface GameState {
   gameState: GetGameStateResponse | null;
@@ -15,10 +17,11 @@ export interface GameState {
 }
 
 export interface GameActions {
+  /** With `playerId`, the fetched state includes that player's hand. */
   fetchGameState: (
     client: MtgApiClient,
     gameId: string,
-    perspectivePlayerId?: string,
+    playerId?: string,
   ) => Promise<void>;
   fetchLegalActions: (
     client: MtgApiClient,
@@ -36,19 +39,22 @@ export interface GameActions {
     client: MtgApiClient,
     gameId: string,
     playerId: string,
-    intervalMs: number,
+    intervalMs?: number,
   ) => void;
   stopPolling: () => void;
   reset: () => void;
   clearError: () => void;
 }
 
-// Selectors
-export const selectCurrentPhase = (state: GameState): string | undefined =>
-  state.gameState?.status;
+export const selectCurrentPhase = (state: GameState): GamePhase | undefined =>
+  state.gameState?.phase;
 
-export const selectIsMyTurn = (state: GameState, playerId: string): boolean =>
+/** CR 117: the player with priority is the one who may act now, on any player's turn. */
+export const selectHasPriority = (state: GameState, playerId: string): boolean =>
   state.gameState?.priorityPlayerId === playerId;
+
+/** @deprecated The old name of `selectHasPriority`. It never meant "is the active player". */
+export const selectIsMyTurn = selectHasPriority;
 
 export const selectMyPlayer = (
   state: GameState,
@@ -71,91 +77,80 @@ const initialState: GameState = {
   pollingInterval: null,
 };
 
-export const useGameStore = create<GameState & GameActions>()((set, get) => ({
-  ...initialState,
+function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof Error ? e.message : fallback;
+}
 
-  fetchGameState: async (client, gameId, perspectivePlayerId?) => {
-    set({ isLoading: true });
-    try {
-      const gameState = await client.getGameState({ gameId, perspectivePlayerId });
-      set({ gameState, isLoading: false });
-      // Clear auto-pass indicator when we've reached the target phase
-      const ui = useUiStore.getState();
-      if (ui.autoPassMode === 'UNTIL_PHASE' && ui.autoPassStopAtPhase && gameState.phase === ui.autoPassStopAtPhase) {
-        ui.cancelAutoPass();
+export const useGameStore = create<GameState & GameActions>()((set, get) => {
+  const refresh = async (client: MtgApiClient, gameId: string, playerId: string) => {
+    await get().fetchGameState(client, gameId, playerId);
+    await get().fetchLegalActions(client, gameId, playerId);
+  };
+
+  return {
+    ...initialState,
+
+    fetchGameState: async (client, gameId, playerId?) => {
+      set({ isLoading: true });
+      try {
+        const gameState = await client.getGameState({ gameId, playerId });
+        set({ gameState, isLoading: false });
+      } catch (e) {
+        set({ isLoading: false, error: errorMessage(e, 'Failed to fetch game state') });
       }
-    } catch (e) {
-      set({ isLoading: false, error: e instanceof Error ? e.message : 'Failed to fetch game state' });
-    }
-  },
+    },
 
-  fetchLegalActions: async (client, gameId, playerId) => {
-    try {
-      const res = await client.getLegalActions({ gameId, playerId });
-      // Compute abilityIndex for duplicate ACTIVATE_MANA_ABILITY entries (same objectId)
-      const indexCounters = new Map<number, number>();
-      const actions = res.actions.map((a) => {
-        if (a.actionType === 'ACTIVATE_MANA_ABILITY' && a.objectId != null) {
-          const count = indexCounters.get(a.objectId) ?? 0;
-          indexCounters.set(a.objectId, count + 1);
-          return { ...a, abilityIndex: count };
-        }
-        return a;
-      });
-      set({ legalActions: actions });
-      // Clear auto-pass indicator when server gives us meaningful actions
-      if (res.actions.some((a) => a.actionType !== 'PASS_PRIORITY' && a.actionType !== 'CONCEDE')) {
-        useUiStore.getState().cancelAutoPass();
+    fetchLegalActions: async (client, gameId, playerId) => {
+      try {
+        const res = await client.getLegalActions({ gameId, playerId });
+        set({ legalActions: res.actions });
+      } catch (e) {
+        set({ error: errorMessage(e, 'Failed to fetch legal actions') });
       }
-    } catch (e) {
-      set({ error: e instanceof Error ? e.message : 'Failed to fetch legal actions' });
-    }
-  },
+    },
 
-  submitAction: async (client, gameId, playerId, action, holdPriority?) => {
-    set({ isSubmitting: true, error: null });
-    try {
-      await client.submitAction({ gameId, playerId, action, holdPriority });
+    submitAction: async (client, gameId, playerId, action, holdPriority?) => {
+      set({ isSubmitting: true, error: null });
+      try {
+        await client.submitAction({ gameId, playerId, action, holdPriority });
+      } catch (e) {
+        set({ isSubmitting: false, error: errorMessage(e, 'Failed to submit action') });
+        return;
+      }
       set({ isSubmitting: false });
-      // Refresh state after action
-      const gameState = await client.getGameState({ gameId, perspectivePlayerId: playerId });
-      const legalRes = await client.getLegalActions({ gameId, playerId });
-      const idxCounters = new Map<number, number>();
-      const legalActions = legalRes.actions.map((a) => {
-        if (a.actionType === 'ACTIVATE_MANA_ABILITY' && a.objectId != null) {
-          const count = idxCounters.get(a.objectId) ?? 0;
-          idxCounters.set(a.objectId, count + 1);
-          return { ...a, abilityIndex: count };
+      await refresh(client, gameId, playerId);
+    },
+
+    startPolling: (client, gameId, playerId, intervalMs = GAME_POLL_INTERVAL_MS) => {
+      get().stopPolling();
+      // A slow response must not let requests pile up, so a tick is skipped
+      // while the previous one is still waiting for the server.
+      let inFlight = false;
+      const id = window.setInterval(async () => {
+        if (inFlight) return;
+        inFlight = true;
+        try {
+          await refresh(client, gameId, playerId);
+        } finally {
+          inFlight = false;
         }
-        return a;
-      });
-      set({ gameState, legalActions });
-    } catch (e) {
-      set({ isSubmitting: false, error: e instanceof Error ? e.message : 'Failed to submit action' });
-    }
-  },
+      }, intervalMs);
+      set({ pollingInterval: id });
+    },
 
-  startPolling: (client, gameId, playerId, intervalMs) => {
-    get().stopPolling();
-    const id = window.setInterval(async () => {
-      await get().fetchGameState(client, gameId, playerId);
-      await get().fetchLegalActions(client, gameId, playerId);
-    }, intervalMs);
-    set({ pollingInterval: id });
-  },
+    stopPolling: () => {
+      const { pollingInterval } = get();
+      if (pollingInterval !== null) {
+        window.clearInterval(pollingInterval);
+        set({ pollingInterval: null });
+      }
+    },
 
-  stopPolling: () => {
-    const { pollingInterval } = get();
-    if (pollingInterval !== null) {
-      window.clearInterval(pollingInterval);
-      set({ pollingInterval: null });
-    }
-  },
+    reset: () => {
+      get().stopPolling();
+      set(initialState);
+    },
 
-  reset: () => {
-    get().stopPolling();
-    set(initialState);
-  },
-
-  clearError: () => set({ error: null }),
-}));
+    clearError: () => set({ error: null }),
+  };
+});

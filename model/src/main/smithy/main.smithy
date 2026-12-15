@@ -121,7 +121,7 @@ structure PlayerInfo {
     @required
     hasKept: Boolean
 
-    /// CR 107.14 — Energy counters.
+    /// CR 107.14: Energy counters.
     @required
     energy: Integer
 
@@ -174,6 +174,11 @@ list PlayerList {
     member: PlayerInfo
 }
 
+/// Secret issued to one player by CreateGame or JoinGame. The server derives
+/// the acting player from this token.
+@sensitive
+string PlayerToken
+
 // --- Errors ---
 @error("server")
 @httpError(500)
@@ -185,6 +190,14 @@ structure ServerError {
 @error("client")
 @httpError(404)
 structure NotFoundError {
+    @required
+    message: String
+}
+
+/// The player token is missing, or does not belong to the named player.
+@error("client")
+@httpError(401)
+structure UnauthorizedError {
     @required
     message: String
 }

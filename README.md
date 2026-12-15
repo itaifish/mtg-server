@@ -49,6 +49,16 @@ This will:
 
 **Requirements:** Docker must be installed and running.
 
+#### Repeatable local games
+
+Set `MTG_GAME_SEED` to an unsigned 64-bit integer to pin the random seed of every game the server creates:
+
+```bash
+MTG_GAME_SEED=42 ./dev.sh
+```
+
+The server reads the variable once at startup. With the same seed and the same decklists, two games shuffle the same way and pick the same player to choose who goes first. Leave it unset everywhere else: with a pinned seed every player can work out the order of every library. The server refuses to start when the value is not a number.
+
 To build without running:
 
 ```bash

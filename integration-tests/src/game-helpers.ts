@@ -25,15 +25,34 @@ export interface GameSetup {
 	bobId: string;
 }
 
+/// The secret token of each player these helpers created, by player id.
+const playerTokens = new Map<string, string>();
+
+export function registerPlayerToken(playerId: string, playerToken: string): void {
+	playerTokens.set(playerId, playerToken);
+}
+
+export function playerTokenOf(playerId: string): string {
+	const playerToken = playerTokens.get(playerId);
+	if (!playerToken) {
+		throw new Error(`no player token registered for player ${playerId}`);
+	}
+	return playerToken;
+}
+
+/// With a player id, the state includes that player's hand.
 export async function getState(
 	gameId: string,
-	perspectivePlayerId?: string,
+	playerId?: string,
 ): Promise<GetGameStateCommandOutput> {
-	return client.send(new GetGameStateCommand({ gameId, perspectivePlayerId }));
+	const playerToken = playerId ? playerTokenOf(playerId) : undefined;
+	return client.send(new GetGameStateCommand({ gameId, playerToken }));
 }
 
 export async function getLegalActions(gameId: string, playerId: string): Promise<LegalAction[]> {
-	const result = await client.send(new GetLegalActionsCommand({ gameId, playerId }));
+	const result = await client.send(
+		new GetLegalActionsCommand({ gameId, playerId, playerToken: playerTokenOf(playerId) }),
+	);
 	return result.actions ?? [];
 }
 
@@ -42,7 +61,9 @@ export async function submitAction(
 	playerId: string,
 	action: ActionInput,
 ): Promise<SubmitActionCommandOutput> {
-	return client.send(new SubmitActionCommand({ gameId, playerId, action }));
+	return client.send(
+		new SubmitActionCommand({ gameId, playerId, playerToken: playerTokenOf(playerId), action }),
+	);
 }
 
 export async function passPriority(
@@ -67,19 +88,26 @@ export async function setupGame(decklist: DecklistEntry[]): Promise<GameSetup> {
 	const gameId = create.gameId!;
 	const aliceId = create.playerId!;
 	const bobId = join.playerId!;
+	registerPlayerToken(aliceId, create.playerToken!);
+	registerPlayerToken(bobId, join.playerToken!);
 
-	// Ready up
-	await client.send(new SetReadyCommand({ gameId, playerId: aliceId, ready: true }));
-	await client.send(new SetReadyCommand({ gameId, playerId: bobId, ready: true }));
+	for (const playerId of [aliceId, bobId]) {
+		await client.send(
+			new SetReadyCommand({
+				gameId,
+				playerId,
+				playerToken: playerTokenOf(playerId),
+				ready: true,
+			}),
+		);
+	}
 
-	// Choose first player — query who the chooser is
 	const state = await getState(gameId);
 	const chooserId = state.playOrderChooserId!;
 	await submitAction(gameId, chooserId, {
 		chooseFirstPlayer: { firstPlayerId: aliceId },
 	});
 
-	// Both keep
 	await submitAction(gameId, aliceId, { keepHand: {} });
 	await submitAction(gameId, bobId, { keepHand: {} });
 
@@ -142,13 +170,15 @@ export async function cleanupGame(gameId: string, playerIds: string[]): Promise<
 		if (state.status === 'WAITING_FOR_PLAYERS' || state.status === 'CHOOSING_PLAY_ORDER') {
 			for (const pid of playerIds) {
 				try {
-					await client.send(new LeaveGameCommand({ gameId, playerId: pid }));
+					await client.send(
+						new LeaveGameCommand({ gameId, playerId: pid, playerToken: playerTokenOf(pid) }),
+					);
 				} catch {
 					// already left or game deleted
 				}
 			}
 		} else {
-			// Game in progress — concede with first living player
+			// The game is in progress, so every player who can still concede does.
 			for (const pid of playerIds) {
 				try {
 					await submitAction(gameId, pid, { concede: {} });

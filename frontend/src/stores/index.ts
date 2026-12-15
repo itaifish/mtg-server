@@ -1,7 +1,15 @@
 export { useLobbyStore } from './lobbyStore';
 export type { LobbyState, LobbyActions, GameSummary } from './lobbyStore';
 
-export { useGameStore, selectCurrentPhase, selectIsMyTurn, selectMyPlayer, selectOpponentPlayers } from './gameStore';
+export {
+  useGameStore,
+  GAME_POLL_INTERVAL_MS,
+  selectCurrentPhase,
+  selectHasPriority,
+  selectIsMyTurn,
+  selectMyPlayer,
+  selectOpponentPlayers,
+} from './gameStore';
 export type { GameState, GameActions } from './gameStore';
 
 export { useUiStore } from './uiStore';

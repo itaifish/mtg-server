@@ -66,7 +66,11 @@ describe('LeaveGame', () => {
 		);
 
 		const result = await client.send(
-			new LeaveGameCommand({ gameId: create.gameId!, playerId: join.playerId! }),
+			new LeaveGameCommand({
+				gameId: create.gameId!,
+				playerId: join.playerId!,
+				playerToken: join.playerToken!,
+			}),
 		);
 		expect(result.playersRemaining).toBe(1);
 
@@ -86,7 +90,11 @@ describe('LeaveGame', () => {
 		);
 
 		const result = await client.send(
-			new LeaveGameCommand({ gameId: create.gameId!, playerId: create.playerId! }),
+			new LeaveGameCommand({
+				gameId: create.gameId!,
+				playerId: create.playerId!,
+				playerToken: create.playerToken!,
+			}),
 		);
 		expect(result.playersRemaining).toBe(0);
 
@@ -109,15 +117,31 @@ describe('LeaveGame', () => {
 		);
 
 		await client.send(
-			new SetReadyCommand({ gameId: create.gameId!, playerId: create.playerId!, ready: true }),
+			new SetReadyCommand({
+				gameId: create.gameId!,
+				playerId: create.playerId!,
+				playerToken: create.playerToken!,
+				ready: true,
+			}),
 		);
 		await client.send(
-			new SetReadyCommand({ gameId: create.gameId!, playerId: join.playerId!, ready: true }),
+			new SetReadyCommand({
+				gameId: create.gameId!,
+				playerId: join.playerId!,
+				playerToken: join.playerToken!,
+				ready: true,
+			}),
 		);
 
 		await expect(
-			client.send(new LeaveGameCommand({ gameId: create.gameId!, playerId: create.playerId! })),
-		).rejects.toThrow();
+			client.send(
+				new LeaveGameCommand({
+					gameId: create.gameId!,
+					playerId: create.playerId!,
+					playerToken: create.playerToken!,
+				}),
+			),
+		).rejects.toMatchObject({ name: 'IllegalActionError' });
 	});
 });
 
@@ -130,7 +154,9 @@ describe('Lobby API key enforcement', () => {
 
 	(isLocal ? it.skip : it)('LeaveGame requires API key', async () => {
 		await expect(
-			noKeyClient.send(new LeaveGameCommand({ gameId: 'fake', playerId: 'fake' })),
+			noKeyClient.send(
+				new LeaveGameCommand({ gameId: 'fake', playerId: 'fake', playerToken: 'fake' }),
+			),
 		).rejects.toThrow();
 	});
 

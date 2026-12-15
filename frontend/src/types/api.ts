@@ -2,7 +2,6 @@ import type { GameFormat, GamePhase, GameStatus } from './enums';
 import type { ActionInput, SpellTarget } from './actions';
 import type { DecklistEntry, LegalAction, PlayerInfo } from './models';
 
-// CreateGame
 export interface CreateGameRequest {
   format: GameFormat;
   gameName: string;
@@ -13,9 +12,10 @@ export interface CreateGameRequest {
 export interface CreateGameResponse {
   gameId: string;
   playerId: string;
+  /** Secret. The API client keeps it and sends it with later requests for this player. */
+  playerToken: string;
 }
 
-// JoinGame
 export interface JoinGameRequest {
   gameId: string;
   playerName: string;
@@ -24,9 +24,10 @@ export interface JoinGameRequest {
 
 export interface JoinGameResponse {
   playerId: string;
+  /** Secret. The API client keeps it and sends it with later requests for this player. */
+  playerToken: string;
 }
 
-// SetReady
 export interface SetReadyRequest {
   gameId: string;
   playerId: string;
@@ -39,10 +40,10 @@ export interface SetReadyResponse {
   status: GameStatus;
 }
 
-// GetGameState
 export interface GetGameStateRequest {
   gameId: string;
-  perspectivePlayerId?: string;
+  /** The player to view the game as. Without it the response has no hand. */
+  playerId?: string;
 }
 
 export interface CounterInfo {
@@ -74,6 +75,7 @@ export interface CardInfo {
   name: string;
   oracleId: string;
   cardTypes: string[];
+  /** One CR 107.4 symbol per entry, for example ["{1}", "{R}"]. */
   manaCost?: string[];
   manaValue: number;
 }
@@ -137,7 +139,6 @@ export interface CombatBlockerInfo {
   blockingId: number;
 }
 
-// SubmitAction
 export interface SubmitActionRequest {
   gameId: string;
   playerId: string;
@@ -151,7 +152,6 @@ export interface SubmitActionResponse {
   status: GameStatus;
 }
 
-// GetLegalActions
 export interface GetLegalActionsRequest {
   gameId: string;
   playerId: string;
@@ -162,7 +162,6 @@ export interface GetLegalActionsResponse {
   actions: LegalAction[];
 }
 
-// Ping
 export interface PingResponse {
   status: string;
 }

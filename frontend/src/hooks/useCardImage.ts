@@ -2,7 +2,10 @@ import { useState, useEffect, useContext, useRef } from 'react';
 import { ApiClientContext } from '@/api/hooks';
 import { getCardImageUrl } from '@/services/cardImageCache';
 
-/** Fetches and caches a card image URL by oracleId. Retries on failure with backoff. */
+const MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 1000;
+
+/** The image URL of a card. A failed lookup is retried, and each retry waits longer than the one before. */
 export function useCardImage(oracleId?: string): string | null {
   const client = useContext(ApiClientContext);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -18,9 +21,9 @@ export function useCardImage(oracleId?: string): string | null {
         if (cancelled) return;
         if (url) {
           setImageUrl(url);
-        } else if (retryRef.current < 2) {
+        } else if (retryRef.current < MAX_RETRIES) {
           retryRef.current++;
-          setTimeout(attempt, 1000 * retryRef.current);
+          setTimeout(attempt, RETRY_DELAY_MS * retryRef.current);
         }
       });
     };

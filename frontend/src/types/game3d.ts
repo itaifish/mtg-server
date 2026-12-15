@@ -40,8 +40,6 @@ export const CARD_WIDTH = 1.56;
 export const CARD_HEIGHT = 2.184;
 export const CARD_DEPTH = 0.06;
 
-// --- Mapping helpers ---
-
 type CardType = CardData['cardType'];
 type CardColor = CardData['color'];
 
@@ -54,7 +52,6 @@ function parseCardType(cardTypes: string[]): CardType {
   return VALID_CARD_TYPES.has(normalized) ? (normalized as CardType) : 'creature';
 }
 
-/** Map a mana cost symbol like "{W}" to a color. */
 const MANA_SYMBOL_TO_COLOR: Record<string, CardColor> = {
   W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green',
 };
@@ -62,7 +59,7 @@ const MANA_SYMBOL_TO_COLOR: Record<string, CardColor> = {
 function colorFromManaCost(manaCost?: string[]): CardColor {
   if (!manaCost) return 'colorless';
   for (const symbol of manaCost) {
-    // Extract letter from symbols like "{W}", "W", "{2/W}", etc.
+    // The first color letter of a symbol such as "{W}" or "{2/W}".
     const match = symbol.match(/[WUBRG]/);
     if (match) {
       return MANA_SYMBOL_TO_COLOR[match[0]];

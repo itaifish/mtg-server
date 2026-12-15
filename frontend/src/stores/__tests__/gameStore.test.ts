@@ -8,7 +8,7 @@ import {
 } from '../gameStore';
 import type { MtgApiClient } from '../../api/client';
 import type { GetGameStateResponse } from '../../types/api';
-import { GameStatus, LegalActionType } from '../../types/enums';
+import { GamePhase, GameStatus, LegalActionType } from '../../types/enums';
 import { createPassPriority } from '../../types/actions';
 
 function mockClient(overrides: Partial<MtgApiClient> = {}): MtgApiClient {
@@ -33,6 +33,7 @@ const gameStateResponse: GetGameStateResponse = {
   ],
   turnNumber: 1,
   actionCount: 5,
+  phase: GamePhase.PRECOMBAT_MAIN,
   priorityPlayerId: 'p1',
   activePlayerId: 'p1',
 };
@@ -167,7 +168,11 @@ describe('gameStore', () => {
       const getGameState = vi.fn().mockResolvedValue(gameStateResponse);
       const getLegalActions = vi.fn().mockResolvedValue({ gameId: 'g1', actions: [] });
       const client = mockClient({ getGameState, getLegalActions });
-      const flush = () => Promise.resolve().then(() => Promise.resolve());
+      // A tick is skipped while the previous one is in flight, so each tick
+      // must finish both of its requests before the next timer fires.
+      const flush = async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      };
 
       useGameStore.getState().startPolling(client, 'g1', 'p1', 1000);
       expect(useGameStore.getState().pollingInterval).not.toBeNull();
@@ -227,8 +232,8 @@ describe('gameStore', () => {
   });
 
   describe('selectors', () => {
-    it('selectCurrentPhase returns status', () => {
-      expect(selectCurrentPhase({ ...useGameStore.getState(), gameState: gameStateResponse })).toBe(GameStatus.IN_PROGRESS);
+    it('selectCurrentPhase returns the phase', () => {
+      expect(selectCurrentPhase({ ...useGameStore.getState(), gameState: gameStateResponse })).toBe(GamePhase.PRECOMBAT_MAIN);
     });
 
     it('selectCurrentPhase returns undefined when no game state', () => {

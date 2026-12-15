@@ -2,9 +2,9 @@
 //! Downloads normal-size card images to S3 and stores the S3 key in the DB.
 //!
 //! Required env vars:
-//!   DB_SECRET or DATABASE_URL — Postgres connection
-//!   CARD_IMAGES_BUCKET        — S3 bucket name
-//!   AWS_REGION (or defaults)  — for S3 client
+//!   DB_SECRET or DATABASE_URL: Postgres connection
+//!   CARD_IMAGES_BUCKET: S3 bucket name
+//!   AWS_REGION (or defaults): for the S3 client
 
 mod db;
 
@@ -175,7 +175,7 @@ async fn main() -> Result<(), anyhow::Error> {
         .await?;
 
         count += 1;
-        if count % 1000 == 0 {
+        if count.is_multiple_of(1000) {
             tracing::info!(count, "progress");
         }
     }

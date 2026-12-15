@@ -13,6 +13,7 @@ operation GetGameState {
     errors: [
         ValidationException
         NotFoundError
+        UnauthorizedError
         ServerError
     ]
 }
@@ -23,8 +24,9 @@ structure GetGameStateInput {
     @httpLabel
     gameId: String
 
-    @httpQuery("perspective")
-    perspectivePlayerId: String
+    /// Without a token the response holds public information only.
+    @httpHeader("x-mtg-player-token")
+    playerToken: PlayerToken
 }
 
 @output
@@ -56,7 +58,8 @@ structure GetGameStateOutput {
     /// Permanents on the battlefield (visible to all).
     battlefield: PermanentList
 
-    /// Cards in the requesting player's hand (only if perspectivePlayerId is set).
+    /// The hand of the player who holds the request's player token. Absent
+    /// when the request carries no token.
     hand: CardInfoList
 
     /// Each player's graveyard (public zone, visible to all).
@@ -68,7 +71,7 @@ structure GetGameStateOutput {
     /// Command zone (public, visible to all).
     command: CardInfoList
 
-    /// Stack — spells and abilities waiting to resolve.
+    /// Stack: spells and abilities waiting to resolve.
     stack: StackEntryList
 
     /// Current phase/step.
@@ -114,14 +117,14 @@ structure CardInfo {
     @required
     name: String
 
-    /// Scryfall oracle ID — used to look up card images from S3.
+    /// Scryfall oracle ID: used to look up card images from S3.
     @required
     oracleId: String
 
     @required
     cardTypes: StringList
 
-    /// Mana cost symbols as strings (e.g., ["{1}", "{W}"]).
+    /// Mana cost symbols in CR 107.4 notation (e.g., ["{1}", "{W}"]).
     manaCost: StringList
 
     @required
@@ -204,6 +207,7 @@ operation SubmitAction {
     errors: [
         ValidationException
         NotFoundError
+        UnauthorizedError
         IllegalActionError
         ServerError
     ]
@@ -217,6 +221,10 @@ structure SubmitActionInput {
 
     @required
     playerId: String
+
+    @required
+    @httpHeader("x-mtg-player-token")
+    playerToken: PlayerToken
 
     @required
     action: ActionInput
@@ -262,7 +270,7 @@ structure PlayLandAction {
     objectId: Long
 }
 
-/// CR 601 — Cast a spell from hand, paying its mana cost.
+/// CR 601: Cast a spell from hand, paying its mana cost.
 structure CastSpellAction {
     @required
     objectId: Long
@@ -271,10 +279,10 @@ structure CastSpellAction {
     @required
     manaPayment: ManaPaymentList
 
-    /// CR 601.2c — Targets chosen for the spell.
+    /// CR 601.2c: Targets chosen for the spell.
     targets: TargetList
 
-    /// CR 601.2b — Modal choices (e.g., "choose one" / "choose two").
+    /// CR 601.2b: Modal choices (e.g., "choose one" / "choose two").
     modeChoices: IntegerList
 }
 
@@ -335,7 +343,7 @@ structure ActivateManaAbilityAction {
     abilityIndex: Integer
 }
 
-/// CR 508 — Declare which creatures are attacking and what they're attacking.
+/// CR 508: Declare which creatures are attacking and what they're attacking.
 structure DeclareAttackersAction {
     @required
     attackers: AttackerList
@@ -355,7 +363,7 @@ structure AttackerEntry {
     targetPlayerId: String
 }
 
-/// CR 509 — Declare which creatures are blocking and what they're blocking.
+/// CR 509: Declare which creatures are blocking and what they're blocking.
 structure DeclareBlockersAction {
     @required
     blockers: BlockerList
@@ -374,7 +382,7 @@ structure BlockerEntry {
     blockingId: Long
 }
 
-/// CR 103.1 — The chosen player picks who goes first.
+/// CR 103.1: The chosen player picks who goes first.
 structure ChooseFirstPlayerAction {
     @required
     firstPlayerId: String
@@ -424,6 +432,7 @@ operation GetLegalActions {
     errors: [
         ValidationException
         NotFoundError
+        UnauthorizedError
         ServerError
     ]
 }
@@ -437,6 +446,10 @@ structure GetLegalActionsInput {
     @required
     @httpQuery("playerId")
     playerId: String
+
+    @required
+    @httpHeader("x-mtg-player-token")
+    playerToken: PlayerToken
 }
 
 @output
@@ -458,10 +471,15 @@ structure LegalAction {
 
     objectId: Long
 
+    /// For ACTIVATE_MANA_ABILITY: the index to send back in
+    /// ActivateManaAbilityAction. It counts every activated ability of the
+    /// permanent, including the ones that are not legal right now.
+    abilityIndex: Integer
+
     /// For CAST_SPELL: target requirements, one entry per required target.
     targetRequirements: TargetRequirementList
 
-    /// For CAST_SPELL: mana cost symbols (e.g., ["{1}", "{R}"]).
+    /// For CAST_SPELL: mana cost symbols in CR 107.4 notation (e.g., ["{1}", "{R}"]).
     manaCost: StringList
 
     /// For ACTIVATE_MANA_ABILITY: mana that will be produced.

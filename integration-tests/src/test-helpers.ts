@@ -11,7 +11,7 @@ export function createClient({
 	const client = new MtgServiceClient({ endpoint: API_URL });
 	if (withApiKey && API_KEY) {
 		// Middleware is inlined (not a standalone typed function) so its type is
-		// inferred from the client's own middlewareStack.add() signature. This avoids
+		// inferred from the client's middlewareStack.add() signature. This avoids
 		// depending on a separately-resolved @smithy/types, which drifted from the
 		// generated SDK's copy and broke the alpha typecheck.
 		const apiKey = API_KEY;

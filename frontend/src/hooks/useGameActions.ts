@@ -16,7 +16,7 @@ import {
   createSetAutoPass,
   createMakeChoice,
 } from '@/types/actions';
-import type { SpellTarget } from '@/types/actions';
+import type { ActionInput, SpellTarget } from '@/types/actions';
 import type { AttackerEntry, BlockerEntry, SymbolPaymentEntry } from '@/types/models';
 import type { AutoPassMode, GamePhase } from '@/types/enums';
 
@@ -46,7 +46,7 @@ export function useGameActions(): UseGameActionsReturn {
   const [error, setError] = useState<string | null>(null);
 
   const submit = useCallback(
-    async (actionCreator: () => ReturnType<typeof createPassPriority>) => {
+    async (actionCreator: () => ActionInput) => {
       if (!gameId || !playerId) return;
       setIsLoading(true);
       setError(null);

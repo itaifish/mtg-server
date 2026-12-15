@@ -39,8 +39,10 @@ export interface TargetRequirement {
 export interface LegalAction {
   actionType: LegalActionType;
   objectId?: number;
+  /** For ACTIVATE_MANA_ABILITY: the index to send back when activating. */
   abilityIndex?: number;
   targetRequirements?: TargetRequirement[];
+  /** For CAST_SPELL: one CR 107.4 symbol per entry, for example ["{1}", "{R}"]. */
   manaCost?: string[];
   manaProduced?: ManaPoolInfo;
   description?: string;

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MtgApiClient, ApiError } from '../client';
+import { forgetAllPlayerTokens, rememberPlayerToken } from '../playerTokens';
 
 function mockFetchOk(body: unknown) {
   return vi.spyOn(globalThis, 'fetch').mockResolvedValue({
@@ -22,6 +23,8 @@ describe('MtgApiClient', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    forgetAllPlayerTokens();
+    rememberPlayerToken('g1', 'p1', 'p1-token');
     client = new MtgApiClient({ baseUrl: 'http://localhost:13734/' });
   });
 
@@ -49,7 +52,7 @@ describe('MtgApiClient', () => {
 
   describe('createGame', () => {
     it('sends POST with body', async () => {
-      const spy = mockFetchOk({ gameId: 'g1', playerId: 'p1' });
+      const spy = mockFetchOk({ gameId: 'g1', playerId: 'p1', playerToken: 'p1-token' });
       const res = await client.createGame({ format: 'STANDARD', gameName: 'Test Game', playerName: 'Alice', decklist: [{ count: 4, cardName: 'Bolt' }] });
       expect(res.gameId).toBe('g1');
       expect(spy).toHaveBeenCalledWith('http://localhost:13734/games', expect.objectContaining({ method: 'POST' }));
@@ -58,7 +61,7 @@ describe('MtgApiClient', () => {
 
   describe('joinGame', () => {
     it('URL-encodes gameId', async () => {
-      const spy = mockFetchOk({ playerId: 'p2' });
+      const spy = mockFetchOk({ playerId: 'p2', playerToken: 'p2-token' });
       await client.joinGame({ gameId: 'a/b', playerName: 'Bob', decklist: [{ count: 1, cardName: 'X' }] });
       expect(spy).toHaveBeenCalledWith('http://localhost:13734/games/a%2Fb/join', expect.anything());
     });
@@ -73,13 +76,13 @@ describe('MtgApiClient', () => {
   });
 
   describe('getGameState', () => {
-    it('adds perspective query param', async () => {
+    it('never puts the player id in the URL', async () => {
       const spy = mockFetchOk({ gameId: 'g1', status: 'IN_PROGRESS', players: [], turnNumber: 1, actionCount: 0 });
-      await client.getGameState({ gameId: 'g1', perspectivePlayerId: 'p1' });
-      expect(spy).toHaveBeenCalledWith('http://localhost:13734/games/g1?perspective=p1', expect.anything());
+      await client.getGameState({ gameId: 'g1', playerId: 'p1' });
+      expect(spy).toHaveBeenCalledWith('http://localhost:13734/games/g1', expect.anything());
     });
 
-    it('omits query param when no perspective', async () => {
+    it('requests the public view when no player is given', async () => {
       const spy = mockFetchOk({ gameId: 'g1', status: 'IN_PROGRESS', players: [], turnNumber: 1, actionCount: 0 });
       await client.getGameState({ gameId: 'g1' });
       expect(spy).toHaveBeenCalledWith('http://localhost:13734/games/g1', expect.anything());

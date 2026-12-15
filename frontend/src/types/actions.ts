@@ -7,8 +7,10 @@ import type {
 } from './models';
 import type { AutoPassMode, GamePhase } from './enums';
 
-// Individual action interfaces
-export interface PassPriorityAction {}
+/** An action with no fields. The server expects an empty object. */
+export type EmptyAction = Record<string, never>;
+
+export type PassPriorityAction = EmptyAction;
 
 export interface PlayLandAction {
   objectId: number;
@@ -42,21 +44,20 @@ export interface KeepHandAction {
   cardsToBottom?: number[];
 }
 
-export interface MulliganAction {}
+export type MulliganAction = EmptyAction;
 
-export interface ConcedeAction {}
+export type ConcedeAction = EmptyAction;
 
 export interface SetAutoPassAction {
   mode: AutoPassMode;
   stopAtPhase?: GamePhase;
 }
 
-// SpellTarget discriminated union
 export type SpellTarget =
   | { player: PlayerTarget }
   | { object: ObjectTarget };
 
-// ActionInput tagged union — exactly one key present
+/** Exactly one key is present. */
 export type ActionInput =
   | { passPriority: PassPriorityAction }
   | { playLand: PlayLandAction }
@@ -75,7 +76,6 @@ export interface MakeChoiceAction {
   yesNo: boolean;
 }
 
-// Helper functions
 export function createPassPriority(): ActionInput {
   return { passPriority: {} };
 }
@@ -134,7 +134,6 @@ export function createSetAutoPass(mode: AutoPassMode, stopAtPhase?: GamePhase): 
   return { setAutoPass: { mode, stopAtPhase } };
 }
 
-// Type guard helpers
 export function isPlayerTarget(
   target: SpellTarget,
 ): target is { player: PlayerTarget } {
@@ -147,7 +146,6 @@ export function isObjectTarget(
   return 'object' in target;
 }
 
-// Helper to create spell targets
 export function playerTarget(playerId: string): SpellTarget {
   return { player: { playerId } };
 }

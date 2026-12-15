@@ -38,7 +38,7 @@ describe('Bolt game', () => {
 
 			const priorityId = state.priorityPlayerId;
 			if (!priorityId) {
-				// No one has priority — shouldn't happen during IN_PROGRESS
+				// No one has priority: shouldn't happen during IN_PROGRESS
 				break;
 			}
 
@@ -63,7 +63,7 @@ describe('Bolt game', () => {
 				await submitAction(gameId, priorityId, {
 					activateManaAbility: {
 						objectId: manaAbility.objectId!,
-						abilityIndex: 0,
+						abilityIndex: manaAbility.abilityIndex!,
 					},
 				});
 

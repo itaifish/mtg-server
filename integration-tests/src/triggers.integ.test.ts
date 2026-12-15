@@ -93,7 +93,7 @@ describe('Triggered abilities', () => {
 				await submitAction(gameId, aliceId, {
 					activateManaAbility: {
 						objectId: manaAbilities[0].objectId!,
-						abilityIndex: 0,
+						abilityIndex: manaAbilities[0].abilityIndex!,
 					},
 				});
 
@@ -112,12 +112,12 @@ describe('Triggered abilities', () => {
 						creaturescast++;
 						continue;
 					} catch {
-						// Might need 2 mana — tap another and try again
+						// Might need 2 mana: tap another and try again
 						if (manaAbilities.length > 1) {
 							await submitAction(gameId, aliceId, {
 								activateManaAbility: {
 									objectId: manaAbilities[1].objectId!,
-									abilityIndex: 0,
+									abilityIndex: manaAbilities[1].abilityIndex!,
 								},
 							});
 							const afterMana2 = await getLegalActions(gameId, aliceId);
