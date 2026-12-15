@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::card::CardDefinition;
 use super::continuous::{RuleAbility, StaticContinuous};
-use super::effect::Effect;
+use super::effect::{Condition, Effect};
 use super::event::{EventModification, TriggerEvent, TriggerFilter};
 use super::mana::{Color, ManaProduction, ManaType};
 use super::zone::ZoneType;
@@ -118,7 +118,7 @@ impl ActivatedAbility {
         costs: Vec<AbilityCost>,
         base: Vec<ManaProduction>,
         bonus: Vec<ManaProduction>,
-        condition: super::effect::Condition,
+        condition: Condition,
     ) -> Self {
         Self {
             costs,
@@ -211,7 +211,7 @@ pub enum AbilityEffect {
     AddManaConditional {
         base: Vec<ManaProduction>,
         bonus: Vec<ManaProduction>,
-        condition: Option<super::effect::Condition>,
+        condition: Option<Condition>,
     },
     Effect(Box<Effect>),
 }

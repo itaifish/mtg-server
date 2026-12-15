@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::game::card::{ObjectId, PlayerId};
+use crate::game::state::GameState;
 
 /// CR 500 and 514: facts about the current turn and step that cards check.
 /// Turn facts are reset in the cleanup step and when the next turn begins.
@@ -101,7 +102,7 @@ impl TurnTrackers {
     }
 }
 
-impl crate::game::state::GameState {
+impl GameState {
     /// Spells the player has cast this turn.
     pub fn spells_cast_this_turn(&self, player_id: &str) -> u32 {
         self.turn_trackers.spells_cast_by(player_id)

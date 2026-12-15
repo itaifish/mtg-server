@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::builders::{
-    cost, on_battlefield, sorcery, subtypes, vanilla, FIRST_TARGET, M1, M3, R, W,
+    cost, on_battlefield, sorcery, subtypes, vanilla, FIRST_TARGET, M1, M3, R, W, X,
 };
 use super::tokens;
 use crate::game::ability::{
@@ -17,10 +17,9 @@ use crate::game::effect::{
 };
 use crate::game::event::{EventModification, TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::keyword::Keyword;
-use crate::game::mana::{Color, ManaSymbol};
+use crate::game::mana::Color;
 use crate::game::zone::ZoneType;
 
-const X: ManaSymbol = ManaSymbol::X;
 const CAT: &str = "Cat";
 const PYROMANCER_DISCARD: u32 = 2;
 const PYROMANCER_DRAW: u32 = 2;

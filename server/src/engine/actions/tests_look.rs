@@ -1,3 +1,4 @@
+use super::resolve_choice;
 use super::tests_support::{cast_and_resolve, main_phase_game, ALICE};
 use crate::game::effect::{Effect, PlayerSpec, Value};
 use crate::game::state::tests_helper::stack_library;
@@ -36,8 +37,8 @@ fn scry_puts_the_chosen_card_on_the_bottom_and_the_rest_on_top() {
     .unwrap();
 
     // Mountain goes to the bottom, Plains stays on top.
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(false)).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(false)).unwrap();
 
     assert!(state.pending_decision.is_none());
     assert_eq!(library_names(&state), vec!["Plains", "Swamp", "Mountain"]);
@@ -58,15 +59,15 @@ fn scry_can_order_the_cards_that_go_back_on_top() {
     .unwrap();
 
     // Both stay on top, then choose Plains first and Mountain second.
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(false)).unwrap();
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(false)).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(false)).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(false)).unwrap();
     let decision = state.pending_decision.as_ref().unwrap();
     let options = match &decision.kind {
         DecisionKind::ChooseMode { options, .. } => options.clone(),
         other => panic!("expected an ordering choice, got {other:?}"),
     };
     let plains = options.iter().position(|name| name == "Plains").unwrap() as u32;
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![plains])).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![plains])).unwrap();
     assert!(state.pending_decision.is_none());
 
     assert_eq!(library_names(&state), vec!["Plains", "Mountain", "Swamp"]);
@@ -87,15 +88,15 @@ fn scry_can_order_the_cards_that_go_to_the_bottom() {
     .unwrap();
 
     // Both go to the bottom, then choose Mountain above Plains.
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
     let decision = state.pending_decision.as_ref().unwrap();
     let options = match &decision.kind {
         DecisionKind::ChooseMode { options, .. } => options.clone(),
         other => panic!("expected an ordering choice, got {other:?}"),
     };
     let mountain = options.iter().position(|name| name == "Mountain").unwrap() as u32;
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![mountain])).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![mountain])).unwrap();
     assert!(state.pending_decision.is_none());
 
     assert_eq!(library_names(&state), vec!["Swamp", "Mountain", "Plains"]);
@@ -115,8 +116,8 @@ fn surveil_puts_the_chosen_card_in_the_graveyard() {
     )
     .unwrap();
 
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(false)).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(false)).unwrap();
 
     assert!(state.pending_decision.is_none());
     assert_eq!(library_names(&state), vec!["Plains", "Swamp"]);

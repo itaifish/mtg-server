@@ -1,12 +1,14 @@
-use crate::engine::actions::resolve_choice;
+use super::NOT_YOUR_CHOICE;
 use crate::engine::actions::tests_support::{
-    assert_illegal, cast_and_resolve, graveyard, in_hand, life, main_phase_game, ALICE, BOB,
+    assert_illegal, cast_and_resolve, graveyard, in_hand, land, life, main_phase_game, ALICE, BOB,
 };
+use crate::engine::actions::{resolve_choice, ActionError};
 use crate::game::card::ObjectId;
 use crate::game::effect::{Effect, PlayerSpec, Value};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
+    Player,
 };
 
 const COUNT: u32 = 1;
@@ -34,13 +36,7 @@ fn set_pending(state: &mut GameState, kind: DecisionKind, answer: AnswerContinua
 
 fn lands_in_hand(state: &mut GameState, player_id: &str, count: usize) -> Vec<ObjectId> {
     (0..count)
-        .map(|_| {
-            in_hand(
-                state,
-                player_id,
-                crate::engine::actions::tests_support::land(),
-            )
-        })
+        .map(|_| in_hand(state, player_id, land()))
         .collect()
 }
 
@@ -79,10 +75,7 @@ fn yes_no_rejects_an_answer_of_another_kind() {
 
     let result = resolve_choice(&mut state, ALICE, DecisionAnswer::Number(1));
 
-    assert!(matches!(
-        result,
-        Err(crate::engine::actions::ActionError::Illegal(_))
-    ));
+    assert!(matches!(result, Err(ActionError::Illegal(_))));
     assert!(state.pending_decision.is_some());
 }
 
@@ -365,10 +358,7 @@ fn the_answer_must_come_from_the_deciding_player() {
         AnswerContinuation::Continue,
     );
 
-    assert_illegal(
-        resolve_choice(&mut state, BOB, true),
-        super::NOT_YOUR_CHOICE,
-    );
+    assert_illegal(resolve_choice(&mut state, BOB, true), NOT_YOUR_CHOICE);
     assert!(state.pending_decision.is_some());
 }
 
@@ -382,11 +372,7 @@ fn discard_answer_must_name_a_card_in_hand() {
     };
     cast_and_resolve(&mut state, effect, vec![]).unwrap();
 
-    let outside = in_hand(
-        &mut state,
-        BOB,
-        crate::engine::actions::tests_support::land(),
-    );
+    let outside = in_hand(&mut state, BOB, land());
     let result = resolve_choice(
         &mut state,
         ALICE,
@@ -404,7 +390,7 @@ fn discard_answer_must_name_a_card_in_hand() {
 fn every_player_discards_in_turn_order() {
     const CAROL: &str = "carol";
     let mut state = main_phase_game();
-    state.add_player(crate::game::state::Player::new(CAROL, "Carol"));
+    state.add_player(Player::new(CAROL, "Carol"));
     let alice_cards = lands_in_hand(&mut state, ALICE, 2);
     let bob_cards = lands_in_hand(&mut state, BOB, 2);
     let carol_cards = lands_in_hand(&mut state, CAROL, 2);

@@ -1,0 +1,52 @@
+use super::Effect;
+
+impl Effect {
+    /// The name of the variant, for a message about this effect.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::DealDamage { .. } => "DealDamage",
+            Self::GainLife { .. } => "GainLife",
+            Self::LoseLife { .. } => "LoseLife",
+            Self::DrawCards { .. } => "DrawCards",
+            Self::Discard { .. } => "Discard",
+            Self::Mill { .. } => "Mill",
+            Self::AddMana { .. } => "AddMana",
+            Self::Destroy { .. } => "Destroy",
+            Self::Exile { .. } => "Exile",
+            Self::Bounce { .. } => "Bounce",
+            Self::Tap { .. } => "Tap",
+            Self::Untap { .. } => "Untap",
+            Self::AddCounters { .. } => "AddCounters",
+            Self::RemoveCounters { .. } => "RemoveCounters",
+            Self::ModifyPowerToughness { .. } => "ModifyPowerToughness",
+            Self::Counter { .. } => "Counter",
+            Self::Sequence(_) => "Sequence",
+            Self::ForEach { .. } => "ForEach",
+            Self::Conditional { .. } => "Conditional",
+            Self::Choose { .. } => "Choose",
+            Self::GainEnergy { .. } => "GainEnergy",
+            Self::CreateToken { .. } => "CreateToken",
+            Self::SearchLibrary { .. } => "SearchLibrary",
+            Self::Scry { .. } => "Scry",
+            Self::Surveil { .. } => "Surveil",
+            Self::CreateTokenAttacking { .. } => "CreateTokenAttacking",
+            Self::Amass { .. } => "Amass",
+            Self::SearchStep(_) => "SearchStep",
+            Self::LookStep(_) => "LookStep",
+            Self::ActivateStep(_) => "ActivateStep",
+            Self::ActivateChosen { .. } => "ActivateChosen",
+            Self::SearchPlace { .. } => "SearchPlace",
+            Self::FinishLook(_) => "FinishLook",
+            Self::SetTapped { .. } => "SetTapped",
+            Self::SetAttacking { .. } => "SetAttacking",
+            Self::AddAttacker { .. } => "AddAttacker",
+            Self::Imprint { .. } => "Imprint",
+            Self::ImprintChoose { .. } => "ImprintChoose",
+            Self::ImprintChosen { .. } => "ImprintChosen",
+            Self::ReturnImprinted => "ReturnImprinted",
+            Self::AmassChosen { .. } => "AmassChosen",
+            Self::Custom { .. } => "Custom",
+            Self::Extended(effect) => effect.name(),
+        }
+    }
+}

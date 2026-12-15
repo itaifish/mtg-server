@@ -3,8 +3,9 @@ use crate::engine::actions::{play_land, resolve_choice};
 use crate::game::card::CardInstance;
 use crate::game::phases_and_steps::Phase;
 use crate::game::state::tests_helper::{add_to_hand, two_player_game};
+use crate::game::state::GameState;
 
-fn game_ready_for_land() -> crate::game::state::GameState {
+fn game_ready_for_land() -> GameState {
     let mut state = two_player_game();
     state.phase = Phase::PrecombatMain;
     state

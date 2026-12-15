@@ -246,41 +246,11 @@ pub(crate) fn pay_costs(
             AbilityCost::TapAnotherCreature => {
                 let chosen_id = choices.next().and_then(|chosen| chosen.first()).copied();
                 if let Some(chosen_id) = chosen_id {
-                    let power = state
-                        .effective_card(chosen_id)
-                        .and_then(|card| card.power)
-                        .unwrap_or(0)
-                        .max(0) as u32;
-                    if let Some(card) = state.objects.get_mut(&chosen_id) {
-                        card.tapped = true;
-                    }
-                    state
-                        .turn_trackers
-                        .last_cost_tapped_power
-                        .insert(source_id, power);
+                    tap_cost_creature(state, source_id, chosen_id);
                 }
             }
             AbilityCost::RemoveCountersAmong { counter, count } => {
-                let mut remaining = *count;
-                let candidates: Vec<ObjectId> = state
-                    .battlefield
-                    .iter()
-                    .filter(|object_id| {
-                        state
-                            .objects
-                            .get(object_id)
-                            .is_some_and(|card| card.controller() == player_id)
-                    })
-                    .copied()
-                    .collect();
-                for object_id in candidates {
-                    if remaining == 0 {
-                        break;
-                    }
-                    if let Some(card) = state.objects.get_mut(&object_id) {
-                        remaining -= card.remove_counters(counter, remaining);
-                    }
-                }
+                remove_counters_among(state, player_id, counter, *count);
             }
             // CR 606.4
             AbilityCost::Loyalty(change) => {
@@ -295,6 +265,52 @@ pub(crate) fn pay_costs(
         }
     }
     Ok(())
+}
+
+/// Taps the creature and records its power for the ability that reads it.
+fn tap_cost_creature(state: &mut GameState, source_id: ObjectId, chosen_id: ObjectId) {
+    let power = state
+        .effective_card(chosen_id)
+        .and_then(|card| card.power)
+        .unwrap_or(0)
+        .max(0) as u32;
+    if let Some(card) = state.objects.get_mut(&chosen_id) {
+        card.tapped = true;
+    }
+    state
+        .turn_trackers
+        .last_cost_tapped_power
+        .insert(source_id, power);
+}
+
+/// Removes `count` counters in total from the permanents of the player, in
+/// battlefield order.
+fn remove_counters_among(
+    state: &mut GameState,
+    player_id: &str,
+    counter: &CounterType,
+    count: u32,
+) {
+    let mut remaining = count;
+    let candidates: Vec<ObjectId> = state
+        .battlefield
+        .iter()
+        .filter(|object_id| {
+            state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.controller() == player_id)
+        })
+        .copied()
+        .collect();
+    for object_id in candidates {
+        if remaining == 0 {
+            break;
+        }
+        if let Some(card) = state.objects.get_mut(&object_id) {
+            remaining -= card.remove_counters(counter, remaining);
+        }
+    }
 }
 
 fn pay_mana(

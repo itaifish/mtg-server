@@ -6,6 +6,7 @@ use super::legality::SUMMONING_SICK;
 use super::tests_support::{
     assert_illegal, assert_unimplemented, creature, land, main_phase_game, on_battlefield, ALICE,
 };
+use super::ActionError;
 use crate::engine::legal_actions::{for_player, LegalAction};
 use crate::game::ability::{AbilityCost, ActivatedAbility};
 use crate::game::card::{CardDefinition, CardType, ObjectId};
@@ -50,7 +51,7 @@ fn until_end_of_turn(
     ));
 }
 
-fn activate(state: &mut GameState, source: ObjectId) -> Result<(), super::ActionError> {
+fn activate(state: &mut GameState, source: ObjectId) -> Result<(), ActionError> {
     activate_ability(state, ALICE, source, FIRST_ABILITY, vec![], &[])
 }
 

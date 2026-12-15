@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use super::{cast_spell, pass_priority, ActionError};
+use crate::cards::card_by_name;
 use crate::game::ability::{Abilities, StaticAbility, TriggeredAbility};
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::effect::{Effect, PlayerSpec, TargetKind, TargetSpec, Value};
@@ -19,6 +20,13 @@ pub(crate) const TRIGGER_DESCRIPTION: &str = "test trigger";
 const ONE_LIFE: u32 = 1;
 
 /// Alice is the active player and has priority in her first main phase.
+/// The registered card named `name`.
+pub(crate) fn registered(name: &str) -> CardDefinition {
+    card_by_name(name)
+        .unwrap_or_else(|| panic!("{name} is not registered"))
+        .clone()
+}
+
 pub(crate) fn main_phase_game() -> GameState {
     let mut state = two_player_game();
     state.phase = Phase::PrecombatMain;

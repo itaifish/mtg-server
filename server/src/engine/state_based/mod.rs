@@ -35,11 +35,32 @@ pub fn check(state: &mut GameState) -> bool {
     performed
 }
 
+/// A state-based action. Returns whether it was performed.
+type StateBasedAction = fn(&mut GameState) -> bool;
+
+/// CR 704.5: the state-based actions in the order this engine checks them.
+const STATE_BASED_ACTIONS: [StateBasedAction; 8] = [
+    players_lose,
+    tokens_cease_to_exist,
+    legend_rule,
+    planeswalkers_without_loyalty_die,
+    counters_cancel,
+    creatures_die,
+    city_blessing,
+    game_ends,
+];
+
 /// Returns true if any state-based action was performed.
 fn check_once(state: &mut GameState) -> bool {
     let mut changed = false;
+    for action in STATE_BASED_ACTIONS {
+        changed |= action(state);
+    }
+    changed
+}
 
-    // CR 704.5a, 704.5b, 704.5c
+/// CR 704.5a, 704.5b, 704.5c
+fn players_lose(state: &mut GameState) -> bool {
     let losers: Vec<PlayerId> = state
         .players
         .iter()
@@ -51,13 +72,14 @@ fn check_once(state: &mut GameState) -> bool {
         })
         .map(|p| p.id.clone())
         .collect();
-
-    for loser in losers {
-        state.eliminate_player(&loser);
-        changed = true;
+    for loser in &losers {
+        state.eliminate_player(loser);
     }
+    !losers.is_empty()
+}
 
-    // CR 704.5d: a token outside the battlefield ceases to exist.
+/// CR 704.5d: a token outside the battlefield ceases to exist.
+fn tokens_cease_to_exist(state: &mut GameState) -> bool {
     let dead_tokens: Vec<ObjectId> = state
         .objects
         .iter()
@@ -69,17 +91,19 @@ fn check_once(state: &mut GameState) -> bool {
         })
         .map(|(&id, _)| id)
         .collect();
-    for id in dead_tokens {
-        state.remove_token(id);
-        changed = true;
+    for id in &dead_tokens {
+        state.remove_token(*id);
     }
+    !dead_tokens.is_empty()
+}
 
-    // CR 704.5j: the controller waits on no other decision when it chooses.
-    if state.pending_decision.is_none() {
-        changed |= legend::apply(state);
-    }
+/// CR 704.5j: the controller waits on no other decision when it chooses.
+fn legend_rule(state: &mut GameState) -> bool {
+    state.pending_decision.is_none() && legend::apply(state)
+}
 
-    // CR 704.5i: a planeswalker with 0 loyalty is put into its graveyard.
+/// CR 704.5i: a planeswalker with 0 loyalty is put into its graveyard.
+fn planeswalkers_without_loyalty_die(state: &mut GameState) -> bool {
     let zero_loyalty: Vec<ObjectId> = state
         .battlefield_of_type(CardType::Planeswalker)
         .into_iter()
@@ -90,12 +114,15 @@ fn check_once(state: &mut GameState) -> bool {
                 .is_some_and(|object| object.total_loyalty() == 0)
         })
         .collect();
-    for id in zero_loyalty {
-        state.send_to_graveyard(id);
-        changed = true;
+    for id in &zero_loyalty {
+        state.send_to_graveyard(*id);
     }
+    !zero_loyalty.is_empty()
+}
 
-    // CR 704.5q: +1/+1 and -1/-1 counters remove each other.
+/// CR 704.5q: +1/+1 and -1/-1 counters remove each other.
+fn counters_cancel(state: &mut GameState) -> bool {
+    let mut changed = false;
     for id in &state.battlefield {
         let Some(card) = state.objects.get_mut(id) else {
             continue;
@@ -109,8 +136,11 @@ fn check_once(state: &mut GameState) -> bool {
             changed = true;
         }
     }
+    changed
+}
 
-    // CR 704.5f, 704.5g, 704.5h
+/// CR 704.5f, 704.5g, 704.5h
+fn creatures_die(state: &mut GameState) -> bool {
     let mut put_into_graveyard = BTreeSet::new();
     for id in state.battlefield_of_type(CardType::Creature) {
         let Some(effective) = state.effective_card(id) else {
@@ -134,13 +164,16 @@ fn check_once(state: &mut GameState) -> bool {
             put_into_graveyard.insert(id);
         }
     }
+    let changed = !put_into_graveyard.is_empty();
     for id in put_into_graveyard {
         state.send_to_graveyard(id);
-        changed = true;
     }
+    changed
+}
 
-    // CR 702.131b: ascend on a permanent gives the city's blessing at ten
-    // or more permanents, and it lasts for the rest of the game.
+/// CR 702.131b: ascend on a permanent gives the city's blessing at ten
+/// or more permanents, and it lasts for the rest of the game.
+fn city_blessing(state: &mut GameState) -> bool {
     let blessed: Vec<PlayerId> = state
         .players
         .iter()
@@ -156,20 +189,23 @@ fn check_once(state: &mut GameState) -> bool {
         })
         .map(|player| player.id.clone())
         .collect();
+    let mut changed = false;
     for player_id in blessed {
         if let Some(player) = state.get_player_mut(&player_id) {
             player.city_blessing = true;
             changed = true;
         }
     }
+    changed
+}
 
-    // CR 104.2a
+/// CR 104.2a
+fn game_ends(state: &mut GameState) -> bool {
     if state.alive_count() <= 1 && state.status != GameStatus::Finished {
         state.status = GameStatus::Finished;
-        changed = true;
+        return true;
     }
-
-    changed
+    false
 }
 
 #[cfg(test)]

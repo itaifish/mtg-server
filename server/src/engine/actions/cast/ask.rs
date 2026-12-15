@@ -1,0 +1,169 @@
+use crate::game::card::CardDefinition;
+use crate::game::casting::{CastChoice, CastRequest, CastWay, CastingRules, Modes};
+use crate::game::effect::extended::ExtendedAnswer;
+use crate::game::mana::{ManaCost, ManaSymbol};
+use crate::game::stack::SpellTarget;
+use crate::game::state::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
+};
+
+use super::cost::pool_total;
+
+/// CR 601.2b: a spell is cast for one cost.
+const ONE_WAY: u32 = 1;
+const MANA_COST_LABEL: &str = "Mana cost";
+const WAY_PROMPT: &str = "Choose how to cast the spell";
+const MODE_PROMPT: &str = "Choose the modes of the spell";
+const OPTIONAL_COST_PROMPT: &str = "Choose the optional costs to pay";
+const COST_OBJECTS_PROMPT: &str = "Choose the cards to exile for the cost";
+const X_PROMPT: &str = "Choose the value of X";
+
+pub(super) fn ask_way(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    definition: &CardDefinition,
+    ways: Vec<CastWay>,
+) {
+    let options = ways
+        .iter()
+        .filter_map(|way| match way {
+            CastWay::Normal => definition
+                .mana_cost
+                .as_ref()
+                .map(|cost| format!("{MANA_COST_LABEL} {cost}")),
+            CastWay::Alternative(index) => definition
+                .casting
+                .alternative_costs
+                .get(*index)
+                .map(|cost| format!("{} {}", cost.kind.label(), cost.mana)),
+        })
+        .collect();
+    let kind = DecisionKind::ChooseMode {
+        min: ONE_WAY,
+        max: ONE_WAY,
+        options,
+    };
+    let choice = CastChoice::Way { ways };
+    ask(state, player_id, request, choice, kind, WAY_PROMPT.into())
+}
+
+pub(super) fn ask_modes(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    modes: &Modes,
+) {
+    let kind = DecisionKind::ChooseMode {
+        min: modes.min,
+        max: modes.max,
+        options: modes
+            .options
+            .iter()
+            .map(|mode| mode.label.clone())
+            .collect(),
+    };
+    let choice = CastChoice::Modes;
+    ask(state, player_id, request, choice, kind, MODE_PROMPT.into())
+}
+
+pub(super) fn ask_optional_costs(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    rules: &CastingRules,
+    indexes: Vec<u32>,
+) {
+    let options: Vec<String> = indexes
+        .iter()
+        .filter_map(|index| rules.additional_costs.get(*index as usize))
+        .map(|cost| match &cost.mana {
+            Some(mana) => format!("{} {mana}", cost.label),
+            None => cost.label.clone(),
+        })
+        .collect();
+    let kind = DecisionKind::ChooseMode {
+        min: 0,
+        max: u32::try_from(options.len()).unwrap_or(u32::MAX),
+        options,
+    };
+    let choice = CastChoice::OptionalCosts { indexes };
+    let prompt = OPTIONAL_COST_PROMPT.into();
+    ask(state, player_id, request, choice, kind, prompt)
+}
+
+pub(super) fn ask_cost_objects(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    count: u32,
+) {
+    let legal = state
+        .player_zones
+        .get(player_id)
+        .map(|zones| {
+            zones
+                .graveyard
+                .iter()
+                .filter(|card| **card != request.object_id)
+                .copied()
+                .map(SpellTarget::Object)
+                .collect()
+        })
+        .unwrap_or_default();
+    let kind = DecisionKind::ChooseObjects {
+        min: count,
+        max: count,
+        legal,
+        reveal_hidden: false,
+        allow_repeats: false,
+    };
+    let choice = CastChoice::CostObjects;
+    let prompt = COST_OBJECTS_PROMPT.into();
+    ask(state, player_id, request, choice, kind, prompt)
+}
+
+/// CR 601.2b: the caster announces X. The mana in the pool, shared among
+/// the {X} symbols of `cost`, is the most that X can be.
+pub(super) fn ask_x(state: &mut GameState, player_id: &str, request: CastRequest, cost: &ManaCost) {
+    let purpose = state.spell_purpose(request.object_id);
+    let x_symbols = cost
+        .symbols
+        .iter()
+        .filter(|symbol| **symbol == ManaSymbol::X)
+        .count();
+    let x_symbols = u32::try_from(x_symbols).unwrap_or(u32::MAX).max(1);
+    let max = state
+        .get_player(player_id)
+        .map_or(0, |player| pool_total(&player.mana_pool, &purpose))
+        / x_symbols;
+    let kind = DecisionKind::ChooseNumber { min: 0, max };
+    ask(
+        state,
+        player_id,
+        request,
+        CastChoice::X,
+        kind,
+        X_PROMPT.into(),
+    )
+}
+
+pub(super) fn ask(
+    state: &mut GameState,
+    player_id: &str,
+    mut request: CastRequest,
+    choice: CastChoice,
+    kind: DecisionKind,
+    prompt: String,
+) {
+    request.asked = true;
+    state.pending_decision = Some(PendingDecision {
+        player_id: player_id.to_string(),
+        kind,
+        prompt,
+        continuation: Continuation::after(AnswerContinuation::Extended(ExtendedAnswer::Cast {
+            request: Box::new(request),
+            choice,
+        })),
+    });
+}

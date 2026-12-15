@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
+use std::ops::ControlFlow;
 
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +68,15 @@ struct CombatDamage {
     amount: u32,
 }
 
+/// The combat damage assigned so far in one combat damage step.
+#[derive(Default)]
+struct DamagePlan {
+    assignments: Vec<CombatDamage>,
+    assigned: BTreeMap<ObjectId, AssignedDamage>,
+    /// Attackers with trample and blockers, with their damage and blockers.
+    trample_attackers: Vec<(AttackerInfo, u32, Vec<ObjectId>)>,
+}
+
 #[derive(Default)]
 pub(super) struct AssignedDamage {
     amount: u32,
@@ -113,113 +124,24 @@ impl GameState {
 
         // CR 510.2: all combat damage is dealt simultaneously, so every
         // creature assigns its damage before any damage is dealt.
-        let mut assignments = vec![];
-        let mut assigned: BTreeMap<ObjectId, AssignedDamage> = BTreeMap::new();
-        let mut trample_attackers = vec![];
-
+        let mut plan = DamagePlan::default();
         for attacker in &combat.attackers {
             let Some(amount) =
                 self.combat_damage_assigned_by(&combat, attacker.object_id, is_first_strike_step)
             else {
                 continue;
             };
-            let blockers = self.remaining_blockers(&combat, attacker.object_id);
-            let was_blocked = combat
-                .blockers
-                .iter()
-                .any(|blocker| blocker.blocking == attacker.object_id);
-            let trample = self.has_effective_keyword(attacker.object_id, &Keyword::Trample);
-            let deathtouch = self.has_effective_keyword(attacker.object_id, &Keyword::Deathtouch);
-
-            if blockers.is_empty() {
-                // CR 702.19d: a blocked creature with trample whose blockers
-                // left assigns all its damage to the player or planeswalker.
-                if !was_blocked || trample {
-                    assignments.push(CombatDamage {
-                        source: attacker.object_id,
-                        target: self.attacker_damage_target(&attacker.target),
-                        amount,
-                    });
-                }
-                continue;
-            }
-
-            if blockers.len() >= MIN_BLOCKERS_TO_DIVIDE {
-                let Some(division) = combat.damage_divisions.get(&attacker.object_id) else {
-                    self.ask_damage_division(attacker, amount, &blockers, trample);
-                    return;
-                };
-                for (target, amount) in division_totals(division) {
-                    if let DamageTarget::Object(blocker) = target {
-                        assigned.entry(blocker).or_default().add(amount, deathtouch);
-                    }
-                    assignments.push(CombatDamage {
-                        source: attacker.object_id,
-                        target: Some(target),
-                        amount,
-                    });
-                }
-            } else if trample {
-                trample_attackers.push((attacker.clone(), amount, blockers));
-            } else {
-                // CR 510.1c: one blocker gets all the damage.
-                let target = blockers[0];
-                assignments.push(CombatDamage {
-                    source: attacker.object_id,
-                    target: Some(DamageTarget::Object(target)),
-                    amount,
-                });
-                assigned.entry(target).or_default().add(amount, deathtouch);
-            }
-        }
-
-        // CR 702.19b: trample assigns lethal damage to the blocker, then the
-        // excess to the player, planeswalker or battle.
-        for (attacker, amount, blockers) in trample_attackers {
-            let deathtouch = self.has_effective_keyword(attacker.object_id, &Keyword::Deathtouch);
-            let mut remaining = amount;
-            let mut all_blockers_lethal = true;
-            for blocker in &blockers {
-                let needed = self.lethal_damage_needed(*blocker, deathtouch, &assigned);
-                let assigned_amount = needed.min(remaining);
-                if assigned_amount > 0 {
-                    assignments.push(CombatDamage {
-                        source: attacker.object_id,
-                        target: Some(DamageTarget::Object(*blocker)),
-                        amount: assigned_amount,
-                    });
-                    assigned
-                        .entry(*blocker)
-                        .or_default()
-                        .add(assigned_amount, deathtouch);
-                    remaining -= assigned_amount;
-                }
-                if !self.has_lethal_assignment(*blocker, &assigned) {
-                    all_blockers_lethal = false;
-                }
-            }
-            if remaining > 0 && all_blockers_lethal {
-                assignments.push(CombatDamage {
-                    source: attacker.object_id,
-                    target: self.attacker_damage_target(&attacker.target),
-                    amount: remaining,
-                });
-            }
-        }
-
-        // CR 510.1d: a blocking creature assigns its combat damage to the
-        // creature it is blocking.
-        for blocker in &combat.blockers {
-            if let Some(amount) =
-                self.combat_damage_assigned_by(&combat, blocker.object_id, is_first_strike_step)
+            if self
+                .plan_attacker_damage(&combat, attacker, amount, &mut plan)
+                .is_break()
             {
-                assignments.push(CombatDamage {
-                    source: blocker.object_id,
-                    target: Some(DamageTarget::Object(blocker.blocking)),
-                    amount,
-                });
+                return;
             }
         }
+        for (attacker, amount, blockers) in mem::take(&mut plan.trample_attackers) {
+            self.plan_trample_damage(&attacker, amount, &blockers, &mut plan);
+        }
+        self.plan_blocker_damage(&combat, is_first_strike_step, &mut plan);
 
         if let Some(combat) = self.combat.as_mut() {
             combat.damage_divisions.clear();
@@ -228,10 +150,139 @@ impl GameState {
             source,
             target,
             amount,
-        } in assignments
+        } in plan.assignments
         {
             if let Some(target) = target {
                 self.deal_damage(source, target, amount, true);
+            }
+        }
+    }
+
+    /// Assigns the damage of one attacker, except trample over blockers,
+    /// which waits until every other attacker has assigned. Breaks when the
+    /// attacking player must first divide the damage.
+    fn plan_attacker_damage(
+        &mut self,
+        combat: &CombatState,
+        attacker: &AttackerInfo,
+        amount: u32,
+        plan: &mut DamagePlan,
+    ) -> ControlFlow<()> {
+        let blockers = self.remaining_blockers(combat, attacker.object_id);
+        let was_blocked = combat
+            .blockers
+            .iter()
+            .any(|blocker| blocker.blocking == attacker.object_id);
+        let trample = self.has_effective_keyword(attacker.object_id, &Keyword::Trample);
+        let deathtouch = self.has_effective_keyword(attacker.object_id, &Keyword::Deathtouch);
+
+        if blockers.is_empty() {
+            // CR 702.19d: a blocked creature with trample whose blockers
+            // left assigns all its damage to the player or planeswalker.
+            if !was_blocked || trample {
+                plan.assignments.push(CombatDamage {
+                    source: attacker.object_id,
+                    target: self.attacker_damage_target(&attacker.target),
+                    amount,
+                });
+            }
+            return ControlFlow::Continue(());
+        }
+
+        if blockers.len() >= MIN_BLOCKERS_TO_DIVIDE {
+            let Some(division) = combat.damage_divisions.get(&attacker.object_id) else {
+                self.ask_damage_division(attacker, amount, &blockers, trample);
+                return ControlFlow::Break(());
+            };
+            for (target, amount) in division_totals(division) {
+                if let DamageTarget::Object(blocker) = target {
+                    plan.assigned
+                        .entry(blocker)
+                        .or_default()
+                        .add(amount, deathtouch);
+                }
+                plan.assignments.push(CombatDamage {
+                    source: attacker.object_id,
+                    target: Some(target),
+                    amount,
+                });
+            }
+        } else if trample {
+            plan.trample_attackers
+                .push((attacker.clone(), amount, blockers));
+        } else {
+            // CR 510.1c: one blocker gets all the damage.
+            let target = blockers[0];
+            plan.assignments.push(CombatDamage {
+                source: attacker.object_id,
+                target: Some(DamageTarget::Object(target)),
+                amount,
+            });
+            plan.assigned
+                .entry(target)
+                .or_default()
+                .add(amount, deathtouch);
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// CR 702.19b: trample assigns lethal damage to the blocker, then the
+    /// excess to the player, planeswalker or battle.
+    fn plan_trample_damage(
+        &self,
+        attacker: &AttackerInfo,
+        amount: u32,
+        blockers: &[ObjectId],
+        plan: &mut DamagePlan,
+    ) {
+        let deathtouch = self.has_effective_keyword(attacker.object_id, &Keyword::Deathtouch);
+        let mut remaining = amount;
+        let mut all_blockers_lethal = true;
+        for blocker in blockers {
+            let needed = self.lethal_damage_needed(*blocker, deathtouch, &plan.assigned);
+            let assigned_amount = needed.min(remaining);
+            if assigned_amount > 0 {
+                plan.assignments.push(CombatDamage {
+                    source: attacker.object_id,
+                    target: Some(DamageTarget::Object(*blocker)),
+                    amount: assigned_amount,
+                });
+                plan.assigned
+                    .entry(*blocker)
+                    .or_default()
+                    .add(assigned_amount, deathtouch);
+                remaining -= assigned_amount;
+            }
+            if !self.has_lethal_assignment(*blocker, &plan.assigned) {
+                all_blockers_lethal = false;
+            }
+        }
+        if remaining > 0 && all_blockers_lethal {
+            plan.assignments.push(CombatDamage {
+                source: attacker.object_id,
+                target: self.attacker_damage_target(&attacker.target),
+                amount: remaining,
+            });
+        }
+    }
+
+    /// CR 510.1d: a blocking creature assigns its combat damage to the
+    /// creature it is blocking.
+    fn plan_blocker_damage(
+        &self,
+        combat: &CombatState,
+        is_first_strike_step: bool,
+        plan: &mut DamagePlan,
+    ) {
+        for blocker in &combat.blockers {
+            if let Some(amount) =
+                self.combat_damage_assigned_by(combat, blocker.object_id, is_first_strike_step)
+            {
+                plan.assignments.push(CombatDamage {
+                    source: blocker.object_id,
+                    target: Some(DamageTarget::Object(blocker.blocking)),
+                    amount,
+                });
             }
         }
     }

@@ -7,6 +7,7 @@ use crate::game::mana::Color;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState};
 
+use super::legality::is_defending;
 use super::{check_state_and_triggers, process_auto_passes, validate_player, ActionError};
 
 mod damage_assignment;
@@ -265,7 +266,7 @@ pub fn declare_blockers(
 
     let combat = state.combat.as_ref().ok_or_else(|| illegal(NO_COMBAT))?;
 
-    if !super::legality::is_defending(state, combat, player_id) {
+    if !is_defending(state, combat, player_id) {
         return Err(illegal(NOT_DEFENDING_PLAYER));
     }
     if combat.blockers_declared_by.contains(player_id) {

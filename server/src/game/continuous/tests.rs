@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::{AffectedFilter, AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
-use crate::game::ability::{Abilities, ActivatedAbility};
+use crate::game::ability::{Abilities, AbilityEffect, ActivatedAbility};
 use crate::game::card::{CardDefinition, CardType, ObjectId, Supertype};
 use crate::game::effect::{ControllerFilter, Effect, PlayerSpec, Value};
 use crate::game::keyword::Keyword;
@@ -99,7 +99,7 @@ fn remove_abilities_clears_printed_keywords_and_type_change_adds_mountain_mana()
     let mut state = two_player_game();
     let printed_ability = ActivatedAbility {
         costs: vec![],
-        effect: crate::game::ability::AbilityEffect::Effect(Box::new(Effect::GainLife {
+        effect: AbilityEffect::Effect(Box::new(Effect::GainLife {
             amount: Value::Constant(1),
             player: PlayerSpec::Controller,
         })),

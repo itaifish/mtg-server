@@ -92,57 +92,10 @@ impl GameState {
         // CR 614.6
         let to_zone = self.replaced_destination(object_id, from, to_zone);
         if from == Some(ZoneType::Battlefield) && to_zone != ZoneType::Battlefield {
-            self.turn_trackers
-                .permanents_left_battlefield
-                .insert(object_id);
-            if self
-                .effective_card(object_id)
-                .is_some_and(|card| card.is_creature())
-            {
-                self.turn_trackers
-                    .creatures_left_battlefield
-                    .insert(object_id);
-            }
-            if let Some(card) = self.objects.get_mut(&object_id) {
-                card.reset_to_front_face();
-            }
+            self.record_leaving_battlefield(object_id);
         }
         self.remove_from_current_zone(object_id);
-
-        match to_zone {
-            ZoneType::Battlefield => {
-                self.battlefield.insert(object_id);
-            }
-            ZoneType::Stack => {
-                panic!("use push_to_stack() instead of move_object for stack")
-            }
-            ZoneType::Exile => {
-                self.exile.insert(object_id);
-            }
-            ZoneType::Command => {
-                self.command.insert(object_id);
-            }
-            ZoneType::None => {}
-            ZoneType::Library | ZoneType::Hand | ZoneType::Graveyard => {
-                let player_id = self
-                    .objects
-                    .get(&object_id)
-                    .map(|o| o.owner.clone())
-                    .expect("object must have an owner");
-                let zones = self
-                    .player_zones
-                    .get_mut(&player_id)
-                    .expect("player zones must exist");
-                match to_zone {
-                    ZoneType::Library => zones.library.push(object_id),
-                    ZoneType::Hand => {
-                        zones.hand.insert(object_id);
-                    }
-                    ZoneType::Graveyard => zones.graveyard.push(object_id),
-                    _ => unreachable!(),
-                }
-            }
-        }
+        self.insert_into_zone(object_id, to_zone);
 
         // CR 613.7d
         let timestamp = self.continuous_effects.take_timestamp();
@@ -181,6 +134,57 @@ impl GameState {
             controller: event_controller,
         };
         self.emit_event(&event);
+    }
+
+    fn record_leaving_battlefield(&mut self, object_id: ObjectId) {
+        self.turn_trackers
+            .permanents_left_battlefield
+            .insert(object_id);
+        if self
+            .effective_card(object_id)
+            .is_some_and(|card| card.is_creature())
+        {
+            self.turn_trackers
+                .creatures_left_battlefield
+                .insert(object_id);
+        }
+        if let Some(card) = self.objects.get_mut(&object_id) {
+            card.reset_to_front_face();
+        }
+    }
+
+    fn insert_into_zone(&mut self, object_id: ObjectId, to_zone: ZoneType) {
+        match to_zone {
+            ZoneType::Battlefield => {
+                self.battlefield.insert(object_id);
+            }
+            ZoneType::Stack => {
+                panic!("use push_to_stack() instead of move_object for stack")
+            }
+            ZoneType::Exile => {
+                self.exile.insert(object_id);
+            }
+            ZoneType::Command => {
+                self.command.insert(object_id);
+            }
+            ZoneType::None => {}
+            ZoneType::Library => self.owner_zones_mut(object_id).library.push(object_id),
+            ZoneType::Hand => {
+                self.owner_zones_mut(object_id).hand.insert(object_id);
+            }
+            ZoneType::Graveyard => self.owner_zones_mut(object_id).graveyard.push(object_id),
+        }
+    }
+
+    fn owner_zones_mut(&mut self, object_id: ObjectId) -> &mut PlayerZones {
+        let player_id = self
+            .objects
+            .get(&object_id)
+            .map(|o| o.owner.clone())
+            .expect("object must have an owner");
+        self.player_zones
+            .get_mut(&player_id)
+            .expect("player zones must exist")
     }
 
     /// CR 704.5d: a token that is not on the battlefield ceases to exist.

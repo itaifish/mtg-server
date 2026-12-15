@@ -90,7 +90,7 @@ fn cast_creature_with_mana() {
     activate_mana_ability(&mut state, "alice", 10, 0).unwrap();
     activate_mana_ability(&mut state, "alice", 11, 0).unwrap();
 
-    // Cast Grizzly Bears ({1}{G}) — pay {1} with green, {G} with green
+    // Cast Grizzly Bears ({1}{G}): pay {1} with green, {G} with green
     let payment = vec![
         SymbolPayment {
             paid_with: vec![ManaType::Green],
@@ -105,7 +105,7 @@ fn cast_creature_with_mana() {
     assert!(state.stack.contains(&20));
     assert!(!state.battlefield.contains(&20));
 
-    // Both players pass priority — spell resolves
+    // Both players pass priority: spell resolves
     pass_priority(&mut state, "alice").unwrap();
     pass_priority(&mut state, "bob").unwrap();
 

@@ -1,190 +1,83 @@
-use crate::engine::actions::cast::answer_cast_choice;
-use crate::engine::actions::legality::illegal;
-use crate::engine::actions::resolve::deck::{continue_type_cull, finish_discard_then_draw};
-use crate::engine::actions::ActionError;
 use rand::seq::SliceRandom;
 
-use crate::game::card::ObjectId;
+use crate::engine::actions::cast::answer_cast_choice;
+use crate::engine::actions::legality::illegal;
+use crate::engine::actions::resolve::deck::{
+    continue_type_cull, finish_discard_then_draw, TypeCull,
+};
+use crate::engine::actions::ActionError;
+use crate::game::ability::CARD_NAME_COUNTER_PREFIX;
+use crate::game::card::{ObjectId, PlayerId};
+use crate::game::counter::CounterType;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
+use crate::game::effect::Effect;
+use crate::game::stack::SpellTarget;
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
 };
+use crate::game::zone::ZoneType;
 
 use super::{
     finish_decision, object_targets, resume_continuation, resume_with_effects, WRONG_CONTINUATION,
 };
 
 const NOT_ENOUGH_ENERGY: &str = "not enough {E} to pay";
+/// Stone Brain exiles up to four cards with the chosen name.
+const STONE_BRAIN_MAX: u32 = 4;
 
 pub(super) fn apply(
     state: &mut GameState,
     extended: ExtendedAnswer,
     answer: DecisionAnswer,
-    mut continuation: Continuation,
+    continuation: Continuation,
     decision: PendingDecision,
 ) -> Result<(), ActionError> {
     match (extended, answer) {
         (ExtendedAnswer::PayEnergy { then }, DecisionAnswer::Number(amount)) => {
-            if !state.pay_energy(&decision.player_id, amount) {
-                return Err(illegal(NOT_ENOUGH_ENERGY));
-            }
-            // CR 107.3: the effect that follows reads the amount as X.
-            continuation.context.x = amount;
-            state.pending_decision = None;
-            resume_with_effects(state, continuation, decision, vec![*then])
+            pay_energy(state, *then, amount, continuation, decision)
         }
         (ExtendedAnswer::MoveChosen { destination }, DecisionAnswer::Objects(targets)) => {
-            let objects = object_targets(&targets)?;
-            state.pending_decision = None;
-            for object_id in objects {
-                state.move_object(object_id, destination);
-            }
-            resume_continuation(state, continuation, decision)
+            let act = |state: &mut GameState, objects| move_all(state, objects, destination);
+            on_chosen(state, &targets, continuation, decision, act)
         }
         (ExtendedAnswer::PutOnBottom, DecisionAnswer::Objects(targets)) => {
-            let objects = object_targets(&targets)?;
-            state.pending_decision = None;
-            put_on_bottom(state, &objects);
-            resume_continuation(state, continuation, decision)
+            let act =
+                |state: &mut GameState, objects: Vec<ObjectId>| put_on_bottom(state, &objects);
+            on_chosen(state, &targets, continuation, decision, act)
         }
         (ExtendedAnswer::WishForArtifact, DecisionAnswer::Objects(targets)) => {
-            let objects = object_targets(&targets)?;
-            state.pending_decision = None;
-            for object_id in objects {
-                if !state.move_sideboard_to_hand(&decision.player_id, object_id)
-                    && state.exile.contains(&object_id)
-                {
-                    state.move_object(object_id, crate::game::zone::ZoneType::Hand);
-                }
-            }
-            resume_continuation(state, continuation, decision)
+            let player_id = decision.player_id.clone();
+            let act = |state: &mut GameState, objects| wish(state, &player_id, objects);
+            on_chosen(state, &targets, continuation, decision, act)
         }
         (ExtendedAnswer::DevourerKeep { cards, player }, DecisionAnswer::Objects(targets)) => {
-            let chosen = object_targets(&targets)?;
-            state.pending_decision = None;
-            for object_id in &cards {
-                if !state
-                    .player_zones
-                    .get(&player)
-                    .is_some_and(|zones| zones.library.contains(object_id))
-                {
-                    continue;
-                }
-                if chosen.contains(object_id) {
-                    if let Some(zones) = state.player_zones.get_mut(&player) {
-                        zones.library.retain(|id| id != object_id);
-                        zones.library.push(*object_id);
-                    }
-                } else {
-                    state.move_object(*object_id, crate::game::zone::ZoneType::Exile);
-                }
-            }
-            resume_continuation(state, continuation, decision)
+            let act = |state: &mut GameState, chosen: Vec<ObjectId>| {
+                devourer_keep(state, &cards, &player, &chosen);
+            };
+            on_chosen(state, &targets, continuation, decision, act)
         }
         (ExtendedAnswer::ChooseBasicLands { types }, DecisionAnswer::Objects(targets)) => {
-            let objects = object_targets(&targets)?;
-            if !assign_basic_types(state, &objects, &types, &mut vec![]) {
-                return Err(illegal(WRONG_CONTINUATION));
-            }
-            state.pending_decision = None;
-            for object_id in objects {
-                state.send_to_graveyard(object_id);
-            }
-            resume_continuation(state, continuation, decision)
+            destroy_basic_lands(state, &types, &targets, continuation, decision)
         }
         (ExtendedAnswer::NameChoice { purpose, names }, DecisionAnswer::Modes(indices)) => {
-            let index = indices.first().copied().unwrap_or(0) as usize;
-            let Some(name) = names.get(index).cloned() else {
-                return Err(illegal(WRONG_CONTINUATION));
-            };
-            match purpose {
-                NameChoicePurpose::DisruptorFlute => {
-                    if let Some(source) = state.objects.get_mut(&continuation.context.source_id) {
-                        source.add_counters(
-                            crate::game::counter::CounterType::Named(format!(
-                                "{}{}",
-                                crate::game::ability::CARD_NAME_COUNTER_PREFIX,
-                                name
-                            )),
-                            1,
-                        );
-                    }
-                    state.pending_decision = None;
-                    resume_continuation(state, continuation, decision)
-                }
-                NameChoicePurpose::StoneBrain { player } => {
-                    let cards = cards_named_in_zones(state, &player, &name);
-                    if cards.len() > 4 {
-                        let legal = cards
-                            .into_iter()
-                            .map(crate::game::stack::SpellTarget::Object)
-                            .collect();
-                        state.pending_decision = Some(PendingDecision {
-                            player_id: decision.player_id.clone(),
-                            kind: DecisionKind::ChooseObjects {
-                                min: 0,
-                                max: 4,
-                                legal,
-                                reveal_hidden: true,
-                                allow_repeats: false,
-                            },
-                            prompt: format!("Exile up to four cards named {name}"),
-                            continuation: Continuation {
-                                answer: AnswerContinuation::Extended(
-                                    ExtendedAnswer::StoneBrainExile {
-                                        player: player.clone(),
-                                    },
-                                ),
-                                ..continuation
-                            },
-                        });
-                        return Ok(());
-                    }
-                    state.pending_decision = None;
-                    let drawn = exile_named(state, &cards, &player);
-                    for _ in 0..drawn {
-                        state.draw_card(&player);
-                    }
-                    resume_continuation(state, continuation, decision)
-                }
-            }
+            name_choice(state, purpose, &names, &indices, continuation, decision)
         }
         (ExtendedAnswer::StoneBrainExile { player }, DecisionAnswer::Objects(targets)) => {
-            let objects = object_targets(&targets)?;
-            state.pending_decision = None;
-            let drawn = exile_named(state, &objects, &player);
-            for _ in 0..drawn {
-                state.draw_card(&player);
-            }
-            resume_continuation(state, continuation, decision)
+            let act = |state: &mut GameState, objects: Vec<ObjectId>| {
+                exile_named_and_draw(state, &objects, &player);
+            };
+            on_chosen(state, &targets, continuation, decision, act)
         }
         (ExtendedAnswer::Cast { request, choice }, answer) => {
             state.pending_decision = None;
-            match answer_cast_choice(state, &decision.player_id, *request, choice, answer) {
-                Ok(_) => finish_decision(state),
-                // CR 730.1: a cast that turns out to be illegal is undone.
-                // Nothing was paid, so the cast is dropped.
-                Err(ActionError::Illegal(reason)) => {
-                    tracing::info!(player_id = decision.player_id, reason, "cast abandoned");
-                    state.pending_decision = None;
-                    finish_decision(state)
-                }
-                Err(error) => {
-                    state.pending_decision = Some(decision);
-                    Err(error)
-                }
-            }
+            let result = answer_cast_choice(state, &decision.player_id, *request, choice, answer);
+            finish_cast_answer(state, result, decision)
         }
         (ExtendedAnswer::DiscardThenDraw { draw, token, .. }, DecisionAnswer::Objects(targets)) => {
             let discarded = object_targets(&targets)?;
             state.pending_decision = None;
-            finish_discard_then_draw(
-                state,
-                &continuation.context,
-                &discarded,
-                draw,
-                token.map(|token| *token),
-            );
+            let token = token.map(|token| *token);
+            finish_discard_then_draw(state, &continuation.context, &discarded, draw, token);
             finish_decision(state)
         }
         (
@@ -196,25 +89,226 @@ pub(super) fn apply(
             },
             DecisionAnswer::Objects(targets),
         ) => {
-            let chosen = object_targets(&targets)?
-                .first()
-                .copied()
-                .ok_or_else(|| illegal(WRONG_CONTINUATION))?;
-            state.pending_decision = None;
-            continue_type_cull(
-                state,
-                &continuation.context,
+            let cull = TypeCull {
                 opponent,
                 remaining_opponents,
                 kept,
                 stage,
-                chosen,
-                &continuation.remaining,
-                &continuation.completion,
-            )?;
-            finish_decision(state)
+            };
+            type_cull(state, cull, &targets, continuation)
         }
         _ => Err(illegal(WRONG_CONTINUATION)),
+    }
+}
+
+/// CR 205.3i: the chosen lands must cover every basic land type, one type
+/// for each land.
+fn destroy_basic_lands(
+    state: &mut GameState,
+    types: &[String],
+    targets: &[SpellTarget],
+    continuation: Continuation,
+    decision: PendingDecision,
+) -> Result<(), ActionError> {
+    let objects = object_targets(targets)?;
+    if !assign_basic_types(state, &objects, types, &mut vec![]) {
+        return Err(illegal(WRONG_CONTINUATION));
+    }
+    state.pending_decision = None;
+    for object_id in objects {
+        state.send_to_graveyard(object_id);
+    }
+    resume_continuation(state, continuation, decision)
+}
+
+fn type_cull(
+    state: &mut GameState,
+    cull: TypeCull,
+    targets: &[SpellTarget],
+    continuation: Continuation,
+) -> Result<(), ActionError> {
+    let chosen = object_targets(targets)?
+        .first()
+        .copied()
+        .ok_or_else(|| illegal(WRONG_CONTINUATION))?;
+    state.pending_decision = None;
+    continue_type_cull(
+        state,
+        &continuation.context,
+        cull,
+        chosen,
+        &continuation.remaining,
+        &continuation.completion,
+    )?;
+    finish_decision(state)
+}
+
+fn name_choice(
+    state: &mut GameState,
+    purpose: NameChoicePurpose,
+    names: &[String],
+    indices: &[u32],
+    continuation: Continuation,
+    decision: PendingDecision,
+) -> Result<(), ActionError> {
+    let index = indices.first().copied().unwrap_or(0) as usize;
+    let Some(name) = names.get(index) else {
+        return Err(illegal(WRONG_CONTINUATION));
+    };
+    match purpose {
+        NameChoicePurpose::DisruptorFlute => {
+            name_with_counter(state, &continuation, name);
+            state.pending_decision = None;
+            resume_continuation(state, continuation, decision)
+        }
+        NameChoicePurpose::StoneBrain { player } => {
+            stone_brain(state, &player, name, continuation, decision)
+        }
+    }
+}
+
+fn finish_cast_answer<T>(
+    state: &mut GameState,
+    result: Result<T, ActionError>,
+    decision: PendingDecision,
+) -> Result<(), ActionError> {
+    match result {
+        Ok(_) => finish_decision(state),
+        // CR 730.1: a cast that turns out to be illegal is undone.
+        // Nothing was paid, so the cast is dropped.
+        Err(ActionError::Illegal(reason)) => {
+            tracing::info!(player_id = decision.player_id, reason, "cast abandoned");
+            state.pending_decision = None;
+            finish_decision(state)
+        }
+        Err(error) => {
+            state.pending_decision = Some(decision);
+            Err(error)
+        }
+    }
+}
+
+fn pay_energy(
+    state: &mut GameState,
+    then: Effect,
+    amount: u32,
+    mut continuation: Continuation,
+    decision: PendingDecision,
+) -> Result<(), ActionError> {
+    if !state.pay_energy(&decision.player_id, amount) {
+        return Err(illegal(NOT_ENOUGH_ENERGY));
+    }
+    // CR 107.3: the effect that follows reads the amount as X.
+    continuation.context.x = amount;
+    state.pending_decision = None;
+    resume_with_effects(state, continuation, decision, vec![then])
+}
+
+/// Clears the decision, acts on the chosen objects, and resumes the
+/// resolution.
+fn on_chosen(
+    state: &mut GameState,
+    targets: &[SpellTarget],
+    continuation: Continuation,
+    decision: PendingDecision,
+    act: impl FnOnce(&mut GameState, Vec<ObjectId>),
+) -> Result<(), ActionError> {
+    let objects = object_targets(targets)?;
+    state.pending_decision = None;
+    act(state, objects);
+    resume_continuation(state, continuation, decision)
+}
+
+fn move_all(state: &mut GameState, objects: Vec<ObjectId>, destination: ZoneType) {
+    for object_id in objects {
+        state.move_object(object_id, destination);
+    }
+}
+
+fn wish(state: &mut GameState, player_id: &str, objects: Vec<ObjectId>) {
+    for object_id in objects {
+        if !state.move_sideboard_to_hand(player_id, object_id) && state.exile.contains(&object_id) {
+            state.move_object(object_id, ZoneType::Hand);
+        }
+    }
+}
+
+/// The chosen cards go back on top of the library and the rest are exiled.
+fn devourer_keep(
+    state: &mut GameState,
+    cards: &[ObjectId],
+    player: &PlayerId,
+    chosen: &[ObjectId],
+) {
+    for object_id in cards {
+        if !state
+            .player_zones
+            .get(player)
+            .is_some_and(|zones| zones.library.contains(object_id))
+        {
+            continue;
+        }
+        if chosen.contains(object_id) {
+            if let Some(zones) = state.player_zones.get_mut(player) {
+                zones.library.retain(|id| id != object_id);
+                zones.library.push(*object_id);
+            }
+        } else {
+            state.move_object(*object_id, ZoneType::Exile);
+        }
+    }
+}
+
+fn name_with_counter(state: &mut GameState, continuation: &Continuation, name: &str) {
+    if let Some(source) = state.objects.get_mut(&continuation.context.source_id) {
+        source.add_counters(
+            CounterType::Named(format!("{CARD_NAME_COUNTER_PREFIX}{name}")),
+            1,
+        );
+    }
+}
+
+/// With more cards of the name than Stone Brain exiles, the controller
+/// chooses which ones.
+fn stone_brain(
+    state: &mut GameState,
+    player: &PlayerId,
+    name: &str,
+    continuation: Continuation,
+    decision: PendingDecision,
+) -> Result<(), ActionError> {
+    let cards = cards_named_in_zones(state, player, name);
+    if cards.len() > STONE_BRAIN_MAX as usize {
+        let legal = cards.into_iter().map(SpellTarget::Object).collect();
+        state.pending_decision = Some(PendingDecision {
+            player_id: decision.player_id.clone(),
+            kind: DecisionKind::ChooseObjects {
+                min: 0,
+                max: STONE_BRAIN_MAX,
+                legal,
+                reveal_hidden: true,
+                allow_repeats: false,
+            },
+            prompt: format!("Exile up to four cards named {name}"),
+            continuation: Continuation {
+                answer: AnswerContinuation::Extended(ExtendedAnswer::StoneBrainExile {
+                    player: player.clone(),
+                }),
+                ..continuation
+            },
+        });
+        return Ok(());
+    }
+    state.pending_decision = None;
+    exile_named_and_draw(state, &cards, player);
+    resume_continuation(state, continuation, decision)
+}
+
+/// The player draws a card for each exiled card that was in their hand.
+fn exile_named_and_draw(state: &mut GameState, cards: &[ObjectId], player: &str) {
+    let drawn = exile_named(state, cards, player);
+    for _ in 0..drawn {
+        state.draw_card(player);
     }
 }
 
@@ -255,7 +349,7 @@ fn exile_named(state: &mut GameState, cards: &[ObjectId], player: &str) -> u32 {
         if state.is_in_hand(player, *object_id) {
             from_hand += 1;
         }
-        state.move_object(*object_id, crate::game::zone::ZoneType::Exile);
+        state.move_object(*object_id, ZoneType::Exile);
     }
     if let Some(zones) = state.player_zones.get_mut(player) {
         zones.library.shuffle(&mut state.rng);

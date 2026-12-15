@@ -24,11 +24,17 @@ mod tests_completeness;
 #[cfg(test)]
 mod tests_creatures;
 #[cfg(test)]
+mod tests_creatures_eldrazi;
+#[cfg(test)]
 mod tests_deck_boros;
+#[cfg(test)]
+mod tests_deck_boros_spells;
 #[cfg(test)]
 mod tests_deck_tron;
 #[cfg(test)]
 mod tests_deck_tron_game;
+#[cfg(test)]
+mod tests_deck_tron_hate;
 #[cfg(test)]
 mod tests_deck_tron_rules;
 #[cfg(test)]
@@ -39,6 +45,10 @@ mod tests_greedy_player;
 mod tests_land_mana;
 #[cfg(test)]
 mod tests_spells;
+#[cfg(test)]
+mod tests_spells_eldrazi;
+#[cfg(test)]
+mod tests_spells_hate;
 #[cfg(test)]
 mod tests_support;
 

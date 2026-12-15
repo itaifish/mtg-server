@@ -18,7 +18,7 @@ use super::legality::{
     NOT_YOUR_PERMANENT,
 };
 use super::selector::condition_holds;
-use super::ActionError;
+use super::{check_state_and_triggers, ActionError};
 
 const NO_ABILITY_HERE: &str = "no such ability on this object";
 pub(crate) const NOT_AN_ACTIVATED_ABILITY: &str = "ability is not an activated ability";
@@ -208,7 +208,7 @@ fn finish_activation(
     // CR 117.3c: the activator receives priority and a new round starts.
     state.players_passed.clear();
     state.record_action();
-    super::check_state_and_triggers(state);
+    check_state_and_triggers(state);
     Ok(())
 }
 

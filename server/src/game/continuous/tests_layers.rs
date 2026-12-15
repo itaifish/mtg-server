@@ -1,5 +1,7 @@
 use super::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::card::{CardDefinition, CardType};
+use crate::game::keyword::Keyword;
+use crate::game::mana::Color;
 use crate::game::state::tests_helper::{add_object, two_player_game};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
@@ -100,14 +102,14 @@ fn type_color_and_ability_layers_apply_before_power_and_toughness() {
         Layer::Color,
         Duration::UntilEndOfTurn,
         AffectedSelector::Object(id),
-        Modification::SetColors(vec![crate::game::mana::Color::Red]),
+        Modification::SetColors(vec![Color::Red]),
     ));
     state.continuous_effects.add(ContinuousEffect::new(
         id,
         Layer::Ability,
         Duration::UntilEndOfTurn,
         AffectedSelector::Object(id),
-        Modification::AddKeyword(crate::game::keyword::Keyword::Flying),
+        Modification::AddKeyword(Keyword::Flying),
     ));
     state.continuous_effects.add(ContinuousEffect::new(
         id,
@@ -123,8 +125,8 @@ fn type_color_and_ability_layers_apply_before_power_and_toughness() {
 
     let effective = state.effective_card(id).unwrap();
 
-    assert_eq!(effective.colors, vec![crate::game::mana::Color::Red]);
-    assert!(effective.has_keyword(&crate::game::keyword::Keyword::Flying));
+    assert_eq!(effective.colors, vec![Color::Red]);
+    assert!(effective.has_keyword(&Keyword::Flying));
     assert!(effective.subtypes.contains(&"Wizard".to_string()));
     assert!(effective.is_creature());
 }

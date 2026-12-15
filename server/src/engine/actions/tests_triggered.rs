@@ -1,7 +1,9 @@
 use crate::cards::card_by_name;
 use crate::deck::loader::{load_deck, DeckEntry};
+use crate::game::card::CardInstance;
 use crate::game::phases_and_steps::Phase;
 use crate::game::state::{GameState, GameStatus, Player};
+use crate::game::zone::ZoneType;
 
 fn setup_soul_warden_pridemate_game() -> GameState {
     let mut state = GameState::new(
@@ -53,16 +55,16 @@ fn soul_warden_triggers_on_creature_etb() {
 
     // Manually put Soul Warden on the battlefield
     let sw_def = card_by_name("Soul Warden").unwrap().clone();
-    let sw = crate::game::card::CardInstance::new(900, "alice", sw_def);
+    let sw = CardInstance::new(900, "alice", sw_def);
     state.objects.insert(900, sw);
     state.battlefield.insert(900);
 
     // Put a creature on the battlefield (simulating resolution)
     let lion_def = card_by_name("Savannah Lions").unwrap().clone();
-    let lion = crate::game::card::CardInstance::new(901, "alice", lion_def);
+    let lion = CardInstance::new(901, "alice", lion_def);
     state.objects.insert(901, lion);
 
-    // Move lion to battlefield — this should emit a ZoneChange event
+    // Move lion to battlefield: this should emit a ZoneChange event
     // and Soul Warden should trigger
     state
         .player_zones
@@ -70,7 +72,7 @@ fn soul_warden_triggers_on_creature_etb() {
         .unwrap()
         .hand
         .insert(901);
-    state.move_object(901, crate::game::zone::ZoneType::Battlefield);
+    state.move_object(901, ZoneType::Battlefield);
 
     // Soul Warden should have created a pending trigger
     assert_eq!(state.pending_triggers.len(), 1);
@@ -86,12 +88,8 @@ fn pridemate_triggers_on_life_gain_from_soul_warden() {
     let mut state = setup_soul_warden_pridemate_game();
 
     // Put Soul Warden and Ajani's Pridemate on the battlefield
-    let sw = crate::game::card::CardInstance::new(
-        900,
-        "alice",
-        card_by_name("Soul Warden").unwrap().clone(),
-    );
-    let pm = crate::game::card::CardInstance::new(
+    let sw = CardInstance::new(900, "alice", card_by_name("Soul Warden").unwrap().clone());
+    let pm = CardInstance::new(
         901,
         "alice",
         card_by_name("Ajani's Pridemate").unwrap().clone(),
@@ -101,8 +99,8 @@ fn pridemate_triggers_on_life_gain_from_soul_warden() {
     state.battlefield.insert(900);
     state.battlefield.insert(901);
 
-    // A creature enters — Soul Warden triggers
-    let lion = crate::game::card::CardInstance::new(
+    // A creature enters: Soul Warden triggers
+    let lion = CardInstance::new(
         902,
         "alice",
         card_by_name("Savannah Lions").unwrap().clone(),
@@ -114,7 +112,7 @@ fn pridemate_triggers_on_life_gain_from_soul_warden() {
         .unwrap()
         .hand
         .insert(902);
-    state.move_object(902, crate::game::zone::ZoneType::Battlefield);
+    state.move_object(902, ZoneType::Battlefield);
 
     // Soul Warden triggered
     assert_eq!(state.pending_triggers.len(), 1);

@@ -77,9 +77,13 @@ mod tests_etb;
 #[cfg(test)]
 mod tests_extended_effects;
 #[cfg(test)]
+mod tests_extended_triggers;
+#[cfg(test)]
 mod tests_fizzle;
 #[cfg(test)]
 mod tests_fuse;
+#[cfg(test)]
+mod tests_land_abilities;
 #[cfg(test)]
 mod tests_legality;
 #[cfg(test)]
