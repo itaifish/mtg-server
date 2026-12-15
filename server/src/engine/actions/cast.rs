@@ -23,6 +23,8 @@ use super::legality::{
 use super::{check_state_and_triggers, ActionError};
 
 mod cost;
+#[cfg(test)]
+mod tests_x;
 
 #[cfg(test)]
 pub(crate) use cost::{NOT_ENOUGH_MANA, UNEQUAL_X};
@@ -230,11 +232,14 @@ pub(crate) fn advance_cast(
     // payment sent with the action was made before the choice.
     let explicit = request.payment.clone().filter(|_| !request.asked);
     let has_x = base.symbols.contains(&ManaSymbol::X);
-    let x = match (&explicit, request.x) {
+    let announced_x = match &explicit {
+        Some(payment) => x_value(&base, payment)?,
+        None => request.x,
+    };
+    let x = match announced_x {
         _ if !has_x => 0,
-        (Some(payment), _) => x_value(&base, payment)?,
-        (None, Some(x)) => x,
-        (None, None) => return ask_x(state, player_id, request),
+        Some(x) => x,
+        None => return ask_x(state, player_id, request, &base),
     };
 
     // CR 601.2c
@@ -645,17 +650,25 @@ fn ask_cost_objects(
     ))
 }
 
-/// CR 601.2b: the caster announces X. The mana in the pool is the most
-/// that X can be.
+/// CR 601.2b: the caster announces X. The mana in the pool, shared among
+/// the {X} symbols of `cost`, is the most that X can be.
 fn ask_x(
     state: &mut GameState,
     player_id: &str,
     request: CastRequest,
+    cost: &ManaCost,
 ) -> Result<CastProgress, ActionError> {
     let purpose = state.spell_purpose(request.object_id);
+    let x_symbols = cost
+        .symbols
+        .iter()
+        .filter(|symbol| **symbol == ManaSymbol::X)
+        .count();
+    let x_symbols = u32::try_from(x_symbols).unwrap_or(u32::MAX).max(1);
     let max = state
         .get_player(player_id)
-        .map_or(0, |player| pool_total(&player.mana_pool, &purpose));
+        .map_or(0, |player| pool_total(&player.mana_pool, &purpose))
+        / x_symbols;
     let kind = DecisionKind::ChooseNumber { min: 0, max };
     Ok(ask(
         state,

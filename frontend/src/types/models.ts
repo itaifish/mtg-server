@@ -5,8 +5,25 @@ export interface DecklistEntry {
   count: number;
 }
 
+/** CR 106.6: the server names each restriction on how mana can be spent. */
+export const ManaRestriction = {
+  CREATURE_SPELL: 'CreatureSpell',
+  ELDRAZI_SPELL_OR_ABILITY: 'EldraziSpellOrAbility',
+  HASTE_FOR_CREATURE_SPELL: 'HasteForCreatureSpell',
+} as const;
+export type ManaRestriction = (typeof ManaRestriction)[keyof typeof ManaRestriction];
+
+/** Mana that can pay only for what its restriction names. */
+export interface RestrictedManaInfo {
+  amount: number;
+  /** A `ManaRestriction`. An older or newer server can send a name this client does not know. */
+  restriction: string;
+}
+
 export interface ManaPoolSlotInfo {
+  /** The mana that can pay for anything. */
   unrestricted: number;
+  restricted?: RestrictedManaInfo[];
 }
 
 export interface ManaPoolInfo {

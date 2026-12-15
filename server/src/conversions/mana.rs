@@ -1,6 +1,22 @@
 use mtg_server_sdk::model as api;
 
-use crate::game::mana::{ManaPool, ManaPoolSlot, ManaType, SpendPurpose, SymbolPayment};
+use crate::game::mana::{
+    ManaPool, ManaPoolSlot, ManaRestriction, ManaType, SpendPurpose, SymbolPayment,
+};
+
+/// The names the API gives restrictions. The frontend reads these to tell
+/// which costs the restricted mana can pay.
+const CREATURE_SPELL: &str = "CreatureSpell";
+const ELDRAZI_SPELL_OR_ABILITY: &str = "EldraziSpellOrAbility";
+const HASTE_FOR_CREATURE_SPELL: &str = "HasteForCreatureSpell";
+
+fn restriction_name(restriction: &ManaRestriction) -> &'static str {
+    match restriction {
+        ManaRestriction::CreatureSpell => CREATURE_SPELL,
+        ManaRestriction::EldraziSpellOrAbility => ELDRAZI_SPELL_OR_ABILITY,
+        ManaRestriction::HasteForCreatureSpell => HASTE_FOR_CREATURE_SPELL,
+    }
+}
 
 impl From<&api::ManaTypeEnum> for ManaType {
     fn from(mana_type: &api::ManaTypeEnum) -> Self {
@@ -35,7 +51,7 @@ impl From<&ManaPoolSlot> for api::ManaPoolSlotInfo {
                 .filter(|restricted| !restricted.restriction.allows(&SpendPurpose::Other))
                 .map(|restricted| api::RestrictedManaInfo {
                     amount: restricted.amount as i32,
-                    restriction: format!("{:?}", restricted.restriction),
+                    restriction: restriction_name(&restricted.restriction).to_string(),
                 })
                 .collect(),
         }

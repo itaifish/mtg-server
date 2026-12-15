@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { ManaPoolInfo } from '@/types/models';
+import { slotTotal } from '@/utils/manaPayment';
 
 const PRODUCED_MANA_SYMBOLS: { key: keyof ManaPoolInfo; symbol: string }[] = [
   { key: 'white', symbol: '{W}' },
@@ -13,7 +14,7 @@ const PRODUCED_MANA_SYMBOLS: { key: keyof ManaPoolInfo; symbol: string }[] = [
 /** The mana symbols a pool or ability provides, one entry per non-empty color. */
 export function manaSymbolsForPool(pool: ManaPoolInfo): string[] {
   return PRODUCED_MANA_SYMBOLS
-    .filter(({ key }) => pool[key].unrestricted > 0)
+    .filter(({ key }) => slotTotal(pool[key]) > 0)
     .map(({ symbol }) => symbol);
 }
 

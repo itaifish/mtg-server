@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useUiStore } from '@/stores/uiStore';
 import type { PendingCast } from '@/stores/uiStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -8,12 +8,34 @@ import { LegalActionType } from '@/types/enums';
 import { ManaPoolDisplay, EMPTY_POOL } from './ManaPoolDisplay';
 import { ManaCost } from './ManaCost';
 import { Button } from '@/components/shared';
-import { buildManaPayment, canPayManaCost, nextManaAbilityToTap } from '@/utils/manaPayment';
+import {
+  buildManaPayment,
+  canPayManaCost,
+  lifeCost,
+  maxX,
+  nextManaAbilityToTap,
+  phyrexianSymbolCount,
+  PHYREXIAN_LIFE,
+  poolWithSources,
+  xSymbolCount,
+} from '@/utils/manaPayment';
+import type { CastChoices } from '@/utils/manaPayment';
+import { CastChoicesPanel } from './CastChoicesPanel';
+import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
+import { useCardOracle } from './useCardOracle';
 import { targetLabel } from './targeting';
 import type { SpellTarget } from '@/types/actions';
 
 const AUTO_TAP_BLOCKED_MESSAGE =
   'Auto-tap cannot cover this cost. Tap lands yourself or cancel.';
+
+/** What the caster announced for one pending cast. */
+interface AnnouncedChoices {
+  cast: PendingCast;
+  x: number;
+  phyrexianLife: number;
+  confirmed: boolean;
+}
 
 export function CastingOverlay() {
   const pendingCast = useUiStore((s) => s.pendingCast);
@@ -27,6 +49,7 @@ export function CastingOverlay() {
   const playerId = useLobbyStore((s) => s.playerId);
   const { castSpell, activateManaAbility, isLoading } = useGameActions();
   const attemptedManaAbilities = useRef(new WeakMap<PendingCast, Set<string>>());
+  const [announced, setAnnounced] = useState<AnnouncedChoices | null>(null);
 
   const attemptedFor = useCallback((cast: PendingCast): Set<string> => {
     let attempted = attemptedManaAbilities.current.get(cast);
@@ -48,15 +71,44 @@ export function CastingOverlay() {
   const manaCost = useMemo(() => pendingCast?.manaCost ?? [], [pendingCast]);
   const targetReqs = useMemo(() => pendingCast?.targetRequirements ?? [], [pendingCast]);
   const needsTargets = targetReqs.length > 0;
-  const canPay = canPayManaCost(manaCost, pool);
+
+  const card = gameState?.hand?.find((candidate) => candidate.objectId === pendingCast?.objectId);
+  const restrictedManaInPlay = hasRestrictedMana(pool)
+    || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
+  const { data: oracle } = useCardOracle(restrictedManaInPlay ? card?.oracleId : undefined);
+  const purpose = useMemo(() => spendPurposeFor(card, oracle), [card, oracle]);
+
+  const current = pendingCast && announced?.cast === pendingCast ? announced : null;
+  const xCount = xSymbolCount(manaCost);
+  const phyrexianCount = phyrexianSymbolCount(manaCost);
+  const needsChoices = xCount > 0 || phyrexianCount > 0;
+  const choicesMade = !needsChoices || (current?.confirmed ?? false);
+  const lifeTotal = player?.lifeTotal;
+  const choices: CastChoices = useMemo(() => ({
+    x: current?.x ?? 0,
+    phyrexianLife: current?.phyrexianLife ?? 0,
+    purpose,
+    lifeTotal,
+  }), [current, purpose, lifeTotal]);
+  const canPay = canPayManaCost(manaCost, pool, choices);
+
+  const updateAnnounced = useCallback((change: Partial<Omit<AnnouncedChoices, 'cast'>>) => {
+    if (!pendingCast) return;
+    setAnnounced((previous) => {
+      const base = previous?.cast === pendingCast
+        ? previous
+        : { cast: pendingCast, x: 0, phyrexianLife: 0, confirmed: false };
+      return { ...base, ...change };
+    });
+  }, [pendingCast]);
 
   const doSubmit = useCallback(async (targets?: SpellTarget[]) => {
     if (!pendingCast) return;
-    const payment = pendingCast.manaCost ? buildManaPayment(pendingCast.manaCost, pool) : [];
+    const payment = pendingCast.manaCost ? buildManaPayment(pendingCast.manaCost, pool, choices) : [];
     await castSpell(pendingCast.objectId, payment, targets);
     exitTargetingMode();
     cancelCasting();
-  }, [pendingCast, pool, castSpell, exitTargetingMode, cancelCasting]);
+  }, [pendingCast, pool, choices, castSpell, exitTargetingMode, cancelCasting]);
 
   const proceedAfterMana = useCallback(() => {
     if (needsTargets) {
@@ -70,7 +122,7 @@ export function CastingOverlay() {
   }, [needsTargets, targetReqs.length, enterTargetingMode, doSubmit]);
 
   useEffect(() => {
-    if (!pendingCast || !autoTapLands || targetingMode) return;
+    if (!pendingCast || !autoTapLands || targetingMode || !choicesMade) return;
 
     if (canPay) {
       proceedAfterMana();
@@ -82,7 +134,7 @@ export function CastingOverlay() {
       const key = `${ability.objectId}:${ability.abilityIndex ?? 0}`;
       return !attempted.has(key);
     });
-    const next = nextManaAbilityToTap(manaCost, pool, remaining);
+    const next = nextManaAbilityToTap(manaCost, pool, remaining, choices);
     if (next?.objectId != null) {
       attempted.add(`${next.objectId}:${next.abilityIndex ?? 0}`);
       void activateManaAbility(next.objectId, next.abilityIndex ?? 0);
@@ -91,9 +143,11 @@ export function CastingOverlay() {
     pendingCast,
     autoTapLands,
     targetingMode,
+    choicesMade,
     canPay,
     manaCost,
     pool,
+    choices,
     manaAbilities,
     activateManaAbility,
     proceedAfterMana,
@@ -106,6 +160,33 @@ export function CastingOverlay() {
   };
 
   if (!pendingCast) return null;
+
+  if (!choicesMade) {
+    const reachable = poolWithSources(pool, manaAbilities, purpose);
+    const lifeSymbols = choices.phyrexianLife;
+    const affordableLifeSymbols = lifeTotal === undefined
+      ? phyrexianCount
+      : Math.min(phyrexianCount, Math.floor(lifeTotal / PHYREXIAN_LIFE));
+    return (
+      <CastChoicesPanel
+        cardName={pendingCast.cardName}
+        manaCost={pendingCast.manaCost}
+        x={xCount > 0 ? { value: choices.x, max: maxX(manaCost, reachable, choices) } : undefined}
+        phyrexianLife={phyrexianCount > 0
+          ? { value: lifeSymbols, max: affordableLifeSymbols, total: phyrexianCount }
+          : undefined}
+        onXChange={(x) => updateAnnounced({ x })}
+        onPhyrexianLifeChange={(phyrexianLife) => updateAnnounced({ phyrexianLife })}
+        onContinue={() => updateAnnounced({ confirmed: true })}
+        onCancel={handleCancel}
+      />
+    );
+  }
+
+  const announcement = [
+    xCount > 0 ? `X = ${choices.x}` : undefined,
+    phyrexianCount > 0 ? `Life cost: ${lifeCost(manaCost, choices)}` : undefined,
+  ].filter(Boolean).join(', ');
 
   const attempted = attemptedFor(pendingCast);
   const hasUntriedManaAbility = manaAbilities.some((ability) => {
@@ -187,6 +268,9 @@ export function CastingOverlay() {
         <span>Casting: {pendingCast.cardName}</span>
         <ManaCost symbols={pendingCast.manaCost} size={18} />
       </div>
+      {announcement && (
+        <div style={{ fontSize: '0.8rem' }}>{announcement}</div>
+      )}
       {autoTapLands && !canPay && (
         <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-danger)' }}>
           {AUTO_TAP_BLOCKED_MESSAGE}

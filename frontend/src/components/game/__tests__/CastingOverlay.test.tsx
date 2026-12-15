@@ -21,6 +21,10 @@ vi.mock('@/hooks/useGameActions', () => ({
   }),
 }));
 
+vi.mock('../useCardOracle', () => ({
+  useCardOracle: () => ({ data: null, loading: false }),
+}));
+
 const emptyPool = (): ManaPoolInfo => ({
   white: { unrestricted: 0 },
   blue: { unrestricted: 0 },
