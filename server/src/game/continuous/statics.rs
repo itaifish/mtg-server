@@ -1,0 +1,63 @@
+use serde::{Deserialize, Serialize};
+
+use super::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
+use crate::game::ability::{Abilities, StaticAbility};
+use crate::game::state::GameState;
+use crate::game::zone::ZoneType;
+
+/// CR 604.1, 611.3: a static ability whose effect changes the
+/// characteristics of objects, such as "Creatures you control get +1/+1".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaticContinuous {
+    pub layer: Layer,
+    /// `Source` or `Filter`. CR 611.3a: the set of affected objects is not
+    /// fixed.
+    pub affected: AffectedSelector,
+    pub modification: Modification,
+}
+
+impl From<StaticContinuous> for StaticAbility {
+    fn from(ability: StaticContinuous) -> Self {
+        Self::Continuous(ability)
+    }
+}
+
+pub(super) fn has_static_continuous(abilities: &Abilities) -> bool {
+    abilities
+        .static_in(ZoneType::Battlefield)
+        .iter()
+        .any(|ability| matches!(ability, StaticAbility::Continuous(_)))
+}
+
+impl GameState {
+    /// CR 611.3: the continuous effects of the static abilities printed on
+    /// the permanents on the battlefield. They exist only while their
+    /// source is there.
+    /// CR 613.7a: each has the timestamp of its source.
+    pub(super) fn static_effects(&self) -> Vec<ContinuousEffect> {
+        self.battlefield
+            .iter()
+            .filter_map(|source_id| self.objects.get(source_id))
+            .flat_map(|source| {
+                source
+                    .definition
+                    .abilities
+                    .static_in(ZoneType::Battlefield)
+                    .iter()
+                    .filter_map(|ability| match ability {
+                        StaticAbility::Continuous(ability) => Some(ContinuousEffect {
+                            timestamp: source.zone_timestamp,
+                            ..ContinuousEffect::new(
+                                source.id,
+                                ability.layer,
+                                Duration::WhileSourceOnBattlefield,
+                                ability.affected.clone(),
+                                ability.modification.clone(),
+                            )
+                        }),
+                        _ => None,
+                    })
+            })
+            .collect()
+    }
+}

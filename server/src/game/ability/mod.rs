@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::card::{CardDefinition, ObjectId};
+use super::continuous::{RuleAbility, StaticContinuous};
 use super::effect::Effect;
 use super::event::{EventModification, TriggerEvent, TriggerFilter};
 use super::mana::{ManaProduction, ManaType};
@@ -51,6 +52,9 @@ pub enum StaticAbility {
         /// CR 614.15, 616.1a: self-replacement effects apply first.
         is_self_replacement: bool,
     },
+    /// CR 611.3
+    Continuous(StaticContinuous),
+    Rule(RuleAbility),
 }
 
 /// CR 602
@@ -93,6 +97,8 @@ pub enum AbilityCost {
     Exile(ObjectId),
     PayLife(u32),
     Discard(ObjectId),
+    /// CR 701.43a
+    ExertSelf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

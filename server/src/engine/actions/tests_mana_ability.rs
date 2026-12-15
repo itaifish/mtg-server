@@ -14,6 +14,7 @@ use crate::game::zone::ZoneType;
 
 const FIRST_ABILITY: usize = 0;
 const STARTING_LIFE: i32 = 20;
+const UNKNOWN_CARD: u64 = 999;
 
 fn with_ability(mut definition: CardDefinition, ability: ActivatedAbility) -> CardDefinition {
     definition
@@ -100,12 +101,12 @@ fn a_player_cannot_use_a_permanent_of_another_player() {
 fn no_cost_is_paid_when_one_cost_cannot_be_paid() {
     let mut state = main_phase_game();
     let mut ability = ActivatedAbility::tap_for(ManaType::Red);
-    ability.costs.push(AbilityCost::SacrificeSelf);
+    ability.costs.push(AbilityCost::Discard(UNKNOWN_CARD));
     let source = on_battlefield(&mut state, ALICE, with_ability(land(), ability));
 
     assert_unimplemented(
         activate_mana_ability(&mut state, ALICE, source, FIRST_ABILITY),
-        "the cost SacrificeSelf",
+        &format!("the cost Discard({UNKNOWN_CARD})"),
     );
     assert!(!state.objects[&source].tapped);
     assert_eq!(red_mana(&state, ALICE), 0);

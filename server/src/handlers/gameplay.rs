@@ -6,12 +6,13 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 
 use crate::conversions::{
-    ability_index, auto_pass_mode, game_state_output, legal_action_info, object_id, object_ids,
-    pending_decision_info,
+    ability_index, auto_pass_mode, game_state_output, legal_action_info, mode_index, object_id,
+    object_ids, pending_decision_info,
 };
 use crate::engine::actions::{self, combat, pregame, ActionError};
 use crate::engine::legal_actions;
 use crate::engine::triggers::is_target_decision;
+use crate::game::casting::CastRequest;
 use crate::game::state::{DecisionAnswer, GameState};
 use crate::handler_helpers::{authenticate, authorize_player, get_game, server_err};
 use crate::store::{GameStore, StoredGame};
@@ -54,16 +55,27 @@ pub(super) fn apply_action(
                 .iter()
                 .map(TryInto::try_into)
                 .collect::<Result<Vec<_>, _>>()?;
-            actions::cast_spell(
+            let modes = cast
+                .mode_choices
+                .as_deref()
+                .map(|modes| modes.iter().copied().map(mode_index).collect())
+                .transpose()?;
+            actions::cast_spell_with(
                 state,
                 player_id,
-                object_id(cast.object_id)?,
-                &payments,
-                targets,
+                CastRequest {
+                    object_id: object_id(cast.object_id)?,
+                    payment: Some(payments),
+                    targets: Some(targets),
+                    modes,
+                    ..Default::default()
+                },
             )?;
             // CR 117.3c: the caster gets priority back. Most players pass it
             // at once, so the server does that unless the client asks to hold.
-            if !hold_priority && state.has_priority(player_id) {
+            // A cast that waits on a choice of the caster is not finished.
+            let cast_is_finished = state.pending_decision.is_none();
+            if !hold_priority && cast_is_finished && state.has_priority(player_id) {
                 actions::pass_priority(state, player_id)?;
             }
             Ok(())

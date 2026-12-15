@@ -1,0 +1,127 @@
+#[cfg(test)]
+use crate::game::ability::all_activated;
+use crate::game::ability::{AbilityEffect, ActivatedAbility};
+#[cfg(test)]
+use crate::game::card::CardDefinition;
+use crate::game::card::{CardType, ObjectId, Supertype};
+use crate::game::effect::extended::ExtendedFilter;
+use crate::game::effect::Filter;
+use crate::game::mana::{Color, ManaType};
+use crate::game::state::GameState;
+use crate::game::zone::ZoneType;
+
+/// The characteristics that a filter reads.
+struct Subject<'a> {
+    card_types: &'a [CardType],
+    subtypes: &'a [String],
+    supertypes: &'a [Supertype],
+    colors: &'a [Color],
+    power: Option<i32>,
+    toughness: Option<i32>,
+    /// CR 202.3a: an object with no mana cost has mana value 0.
+    mana_value: u32,
+    activated: Vec<ActivatedAbility>,
+    attacking: bool,
+}
+
+impl Subject<'_> {
+    fn matches(&self, filter: &Filter) -> bool {
+        match filter {
+            Filter::HasType(name) => self
+                .card_types
+                .iter()
+                .any(|card_type| format!("{card_type:?}") == *name),
+            Filter::HasSubtype(subtype) => self.subtypes.contains(subtype),
+            Filter::HasColor(color) => self.colors.contains(color),
+            Filter::PowerLessOrEqual(limit) => self.power.is_some_and(|power| power <= *limit),
+            Filter::PowerGreaterOrEqual(limit) => self.power.is_some_and(|power| power >= *limit),
+            Filter::ToughnessLessOrEqual(limit) => {
+                self.toughness.is_some_and(|toughness| toughness <= *limit)
+            }
+            Filter::ManaValueLessOrEqual(limit) => self.mana_value <= *limit,
+            Filter::Extended(extended) => self.matches_extended(extended),
+        }
+    }
+
+    fn matches_extended(&self, filter: &ExtendedFilter) -> bool {
+        match filter {
+            ExtendedFilter::Not(inner) => !self.matches(inner),
+            ExtendedFilter::Colored => !self.colors.is_empty(),
+            ExtendedFilter::Supertype(supertype) => self.supertypes.contains(supertype),
+            ExtendedFilter::CardType(card_type) => self.card_types.contains(card_type),
+            ExtendedFilter::Attacking => self.attacking,
+            ExtendedFilter::ProducesMana(mana_type) => self.produces(*mana_type),
+            // CR 107.3: X is unknown until `bind_x` writes it in.
+            ExtendedFilter::ManaValueAtMostX => false,
+        }
+    }
+
+    fn produces(&self, mana_type: ManaType) -> bool {
+        self.activated.iter().any(|ability| {
+            ability.is_mana_ability
+                && matches!(
+                    &ability.effect,
+                    AbilityEffect::AddMana(productions)
+                        if productions.iter().any(|production| production.mana_type == mana_type)
+                )
+        })
+    }
+}
+
+/// Whether the printed characteristics of a card match every filter.
+#[cfg(test)]
+pub fn card_matches_filters(definition: &CardDefinition, filters: &[Filter]) -> bool {
+    let subject = Subject {
+        card_types: &definition.card_types,
+        subtypes: &definition.subtypes,
+        supertypes: &definition.supertypes,
+        colors: &definition.colors,
+        power: definition.power,
+        toughness: definition.toughness,
+        mana_value: mana_value_of(definition),
+        activated: all_activated(definition, ZoneType::Battlefield),
+        attacking: false,
+    };
+    filters.iter().all(|filter| subject.matches(filter))
+}
+
+/// CR 613: whether the object matches every filter after continuous
+/// effects. An object that is not on the battlefield is read as printed.
+pub fn object_matches_filters(state: &GameState, object_id: ObjectId, filters: &[Filter]) -> bool {
+    let Some(effective) = state.effective_card(object_id) else {
+        return false;
+    };
+    let on_battlefield = state.battlefield.contains(&object_id);
+    let attacking = on_battlefield
+        && state.combat.as_ref().is_some_and(|combat| {
+            combat
+                .attackers
+                .iter()
+                .any(|attacker| attacker.object_id == object_id)
+        });
+    let activated = if on_battlefield {
+        effective.activated_abilities(ZoneType::Battlefield)
+    } else {
+        vec![]
+    };
+    let subject = Subject {
+        card_types: &effective.card_types,
+        subtypes: &effective.subtypes,
+        supertypes: &effective.supertypes,
+        colors: &effective.colors,
+        power: effective.power,
+        toughness: effective.toughness,
+        mana_value: state.mana_value(object_id),
+        activated,
+        attacking,
+    };
+    filters.iter().all(|filter| subject.matches(filter))
+}
+
+#[cfg(test)]
+fn mana_value_of(definition: &CardDefinition) -> u32 {
+    definition
+        .mana_cost
+        .as_ref()
+        .map_or(0, |cost| cost.mana_value())
+}

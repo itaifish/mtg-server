@@ -1,7 +1,13 @@
-use crate::game::ability::{AbilityCost, StaticAbility};
-use crate::game::card::{CardInstance, ObjectId};
+use crate::game::ability::AbilityCost;
+use crate::game::card::ObjectId;
+use crate::game::casting::AlternativeCostKind;
+use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
-use crate::game::event::EventModification;
+use crate::game::effect::extended::{ExtendedEffect, ObjectAction};
+use crate::game::effect::Value;
+use crate::game::event::{EventModification, PendingTrigger, TriggerEvent};
+use crate::game::keyword::Keyword;
+use crate::game::phases_and_steps::{EndingStep, Phase};
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
@@ -11,6 +17,11 @@ use super::legality::{check_costs, illegal, OBJECT_NOT_FOUND};
 use super::selector::condition_holds;
 use super::ActionError;
 
+pub(crate) const DASH_RETURN: &str =
+    "Dash: return this permanent to its owner's hand at the beginning of the next end step.";
+pub(crate) const EVOKE_SACRIFICE: &str =
+    "Evoke: when this permanent enters, its controller sacrifices it.";
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Entry {
     Entered,
@@ -19,8 +30,8 @@ pub(crate) enum Entry {
     AwaitsChoice,
 }
 
-/// CR 614.12: applies the replacement effects of the object that change how
-/// it enters, then puts it on the battlefield.
+/// CR 614.12: applies the replacement effects that change how the object
+/// enters, then puts it on the battlefield.
 pub(crate) fn enter_battlefield(
     state: &mut GameState,
     object_id: ObjectId,
@@ -43,24 +54,24 @@ pub(crate) fn enter_battlefield_resuming(
 
     let mut tapped = false;
     let mut payment: Option<Vec<AbilityCost>> = None;
-    for modification in self_replacements(card) {
+    for modification in state.entry_modifications(object_id) {
         match modification {
             EventModification::EntersTapped => tapped = true,
             EventModification::EntersTappedUnless(condition) => {
-                if !condition_holds(state, condition, &controller)? {
+                if !condition_holds(state, &condition, &controller)? {
                     tapped = true;
                 }
             }
             // `put_on_battlefield` adds the counters.
-            EventModification::EntersWith { .. } => {}
-            EventModification::ChooseOrElse { cost, fallback } => match fallback.as_ref() {
-                EventModification::EntersTapped => payment = Some(cost.clone()),
-                unsupported => return Err(unimplemented_modification(unsupported)),
+            EventModification::EntersWith { .. } | EventModification::EntersWithValue { .. } => {}
+            EventModification::ChooseOrElse { cost, fallback } => match *fallback {
+                EventModification::EntersTapped => payment = Some(cost),
+                unsupported => return Err(unimplemented_modification(&unsupported)),
             },
             unsupported @ (EventModification::Prevent
             | EventModification::RedirectToZone(_)
             | EventModification::ReplaceWith(_)) => {
-                return Err(unimplemented_modification(unsupported));
+                return Err(unimplemented_modification(&unsupported));
             }
         }
     }
@@ -90,6 +101,10 @@ pub(crate) fn enter_battlefield_resuming(
 /// CR 400.7: it is a new object, so nothing from an earlier time on the
 /// battlefield stays on it.
 pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tapped: bool) {
+    // CR 608.3: a resolving permanent spell is in no zone. So is a token
+    // that is being created, and a token has no cast record.
+    let was_spell = state.find_zone(object_id).is_none();
+    let counters = entering_counters(state, object_id);
     state.move_object(object_id, ZoneType::Battlefield);
 
     let Some(card) = state.objects.get_mut(&object_id) else {
@@ -100,36 +115,106 @@ pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tap
     card.summoning_sick = true;
     card.damage_marked = 0;
     card.counters.clear();
-    for (counter, count) in enters_with_counters(card) {
+    for (counter, count) in counters {
         card.add_counters(counter, count);
     }
+    apply_cast_riders(state, object_id, was_spell);
 }
 
-/// CR 614.12: the replacement effects of the object that change only how
-/// that object enters.
-fn self_replacements(card: &CardInstance) -> impl Iterator<Item = &EventModification> {
-    card.definition
-        .abilities
-        .static_in(ZoneType::Battlefield)
-        .iter()
-        .filter_map(|ability| {
-            let StaticAbility::Replacement {
-                modification,
-                is_self_replacement,
-                ..
-            } = ability;
-            is_self_replacement.then_some(modification)
-        })
-}
-
-/// CR 614.1c
-fn enters_with_counters(card: &CardInstance) -> Vec<(CounterType, u32)> {
-    self_replacements(card)
+/// CR 614.1c: the counters the object enters with.
+fn entering_counters(state: &GameState, object_id: ObjectId) -> Vec<(CounterType, u32)> {
+    state
+        .entry_modifications(object_id)
+        .into_iter()
         .filter_map(|modification| match modification {
-            EventModification::EntersWith { counter, count } => Some((counter.clone(), *count)),
+            EventModification::EntersWith { counter, count } => Some((counter, count)),
+            EventModification::EntersWithValue { counter, count } => {
+                Some((counter, entering_value(state, object_id, &count)))
+            }
             _ => None,
         })
         .collect()
+}
+
+/// CR 107.3: X is the value chosen as the spell was cast, and 0 for a
+/// permanent that was not cast.
+fn entering_value(state: &GameState, object_id: ObjectId, value: &Value) -> u32 {
+    match value {
+        Value::Constant(amount) => *amount,
+        Value::XValue => state.cast_record(object_id).map_or(0, |record| record.x),
+        Value::Count(selector) => state
+            .objects
+            .get(&object_id)
+            .and_then(|card| state.select(selector, card.controller()).ok())
+            .map_or(0, |matched| {
+                u32::try_from(matched.len()).unwrap_or(u32::MAX)
+            }),
+        Value::Extended(_) => 0,
+    }
+}
+
+/// What a permanent gets from the way it was cast.
+/// - CR 702.109a (dash): haste, and a return to its owner's hand at the
+///   beginning of the next end step.
+/// - CR 702.74a (evoke): its controller sacrifices it when it enters.
+fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool) {
+    let Some(record) = state.permanent_cast_record(object_id, was_spell) else {
+        return;
+    };
+    let Some(object) = state.object_epoch(object_id) else {
+        return;
+    };
+    let Some(controller) = state
+        .objects
+        .get(&object_id)
+        .map(|card| card.controller().clone())
+    else {
+        return;
+    };
+    let on_this_permanent = |action| {
+        ExtendedEffect::OnObjects {
+            objects: vec![object],
+            action,
+        }
+        .into()
+    };
+    match record.alternative {
+        Some(AlternativeCostKind::Dash) => {
+            state.add_continuous_effect(ContinuousEffect::new(
+                object_id,
+                Layer::Ability,
+                Duration::Indefinite,
+                AffectedSelector::Object(object_id),
+                Modification::AddKeyword(Keyword::Haste),
+            ));
+            state.continuous_effects.add_delayed_trigger(
+                object_id,
+                controller,
+                TriggerEvent::PhaseStarted {
+                    phase: Phase::Ending(EndingStep::End),
+                },
+                vec![],
+                on_this_permanent(ObjectAction::ReturnToHand),
+                DASH_RETURN,
+            );
+        }
+        Some(AlternativeCostKind::Evoke) => {
+            let is_silent = state.creature_entries_dont_trigger()
+                && state
+                    .effective_card(object_id)
+                    .is_some_and(|card| card.is_creature());
+            if !is_silent {
+                state.pending_triggers.push(PendingTrigger {
+                    source_id: object_id,
+                    controller,
+                    effect: on_this_permanent(ObjectAction::Sacrifice),
+                    needs_targets: false,
+                    description: EVOKE_SACRIFICE.into(),
+                });
+            }
+        }
+        Some(AlternativeCostKind::Escape) | None => {}
+    }
 }
 
 /// CR 614.12a: the controller may pay `costs` so that the permanent enters

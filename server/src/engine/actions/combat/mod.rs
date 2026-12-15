@@ -21,6 +21,7 @@ pub(crate) const ATTACKER_NOT_CREATURE: &str = "only creatures can attack";
 pub(crate) const ATTACKER_TAPPED: &str = "tapped creatures can't attack";
 pub(crate) const ATTACKER_SUMMONING_SICK: &str = "creature has summoning sickness";
 pub(crate) const ATTACKER_HAS_DEFENDER: &str = "creatures with defender can't attack";
+pub(crate) const CREATURES_CANT_ATTACK: &str = "an effect says creatures can't attack this turn";
 pub(crate) const CANNOT_ATTACK_SELF: &str = "a player can't attack themself";
 pub(crate) const INVALID_ATTACK_TARGET: &str = "invalid attack target";
 pub(crate) const ATTACK_TARGET_NOT_ON_BATTLEFIELD: &str =
@@ -155,6 +156,10 @@ fn validate_attacker(
     // CR 702.3b
     if effective.has_keyword(&Keyword::Defender) {
         return Err(illegal(ATTACKER_HAS_DEFENDER));
+    }
+    // CR 508.1c
+    if state.creatures_cant_attack() {
+        return Err(illegal(CREATURES_CANT_ATTACK));
     }
     Ok(())
 }

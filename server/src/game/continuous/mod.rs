@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +9,44 @@ use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
+
+mod cast_record;
+mod delayed;
+mod rules;
+mod statics;
+
+pub use cast_record::CastRecord;
+pub use delayed::DelayedTrigger;
+pub use rules::{CastWindow, RuleAbility, RuleEffect, RuleEffectKind};
+#[cfg(test)]
+pub use rules::{
+    CostChanges, SpellFilter, CANT_CAST_FROM_ZONE, CANT_CAST_SPELLS, SPELL_LIMIT_REACHED,
+};
+pub use statics::StaticContinuous;
+
+use delayed::StepBatches;
+use statics::has_static_continuous;
+
+/// CR 205.3i: the land types. A land that gets a new basic land type keeps
+/// every subtype that is not on this list.
+const LAND_TYPES: [&str; 16] = [
+    "Cave",
+    "Desert",
+    "Forest",
+    "Gate",
+    "Island",
+    "Lair",
+    "Locus",
+    "Mine",
+    "Mountain",
+    "Plains",
+    "Power-Plant",
+    "Sphere",
+    "Swamp",
+    "Tower",
+    "Town",
+    "Urza's",
+];
 
 /// CR 613.1: the layers in which continuous effects are applied. Layers 1
 /// through 3 have no implementation yet. The four power and toughness
@@ -65,6 +103,9 @@ pub enum Duration {
     /// CR 611.2b: the effect applies only while its source is on the
     /// battlefield.
     WhileSourceOnBattlefield,
+    /// CR 611.2a: an effect with no stated end lasts while the affected
+    /// permanent stays the same object.
+    Indefinite,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,10 +118,22 @@ pub struct AffectedFilter {
     /// Empty matches every supertype.
     pub supertypes: Vec<Supertype>,
     pub excluded_supertypes: Vec<Supertype>,
+    /// "Other creatures you control": the source is not affected.
+    #[serde(default)]
+    pub exclude_source: bool,
 }
 
 impl AffectedFilter {
-    fn matches(&self, card: &CardInstance, effective: &EffectiveCard, source: &str) -> bool {
+    fn matches(
+        &self,
+        card: &CardInstance,
+        effective: &EffectiveCard,
+        source_id: ObjectId,
+        source: &str,
+    ) -> bool {
+        if self.exclude_source && card.id == source_id {
+            return false;
+        }
         let controller_matches = match self.controller {
             ControllerFilter::You => card.controller() == source,
             ControllerFilter::Opponent => card.controller() != source,
@@ -142,6 +195,10 @@ pub enum Modification {
         supertypes: Vec<Supertype>,
     },
     SetColors(Vec<Color>),
+    /// CR 305.7: the land gets these basic land types in place of its land
+    /// types, and loses the abilities of its rules text. It applies in
+    /// layer 4. The mana abilities of the new types are intrinsic.
+    SetLandTypes(Vec<String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +210,10 @@ pub struct ContinuousEffect {
     pub modification: Modification,
     /// CR 613.7: earlier effects apply first within a layer.
     pub timestamp: u64,
+    /// CR 400.7: when each affected object entered the battlefield. The
+    /// effect does not follow an object that left and came back.
+    #[serde(default)]
+    pub affected_epochs: BTreeMap<ObjectId, u64>,
 }
 
 impl ContinuousEffect {
@@ -170,14 +231,33 @@ impl ContinuousEffect {
             affected,
             modification,
             timestamp: 0,
+            affected_epochs: BTreeMap::new(),
         }
     }
 
-    pub fn applies(&self, battlefield: &std::collections::BTreeSet<ObjectId>) -> bool {
+    pub fn applies(&self, battlefield: &BTreeSet<ObjectId>) -> bool {
         match self.duration {
-            Duration::UntilEndOfTurn => true,
+            Duration::UntilEndOfTurn | Duration::Indefinite => true,
             Duration::WhileSourceOnBattlefield => battlefield.contains(&self.source),
         }
+    }
+
+    fn affected_objects(&self) -> &[ObjectId] {
+        match &self.affected {
+            AffectedSelector::Object(object_id) => std::slice::from_ref(object_id),
+            AffectedSelector::Objects(objects) => objects,
+            AffectedSelector::Source | AffectedSelector::Filter(_) => &[],
+        }
+    }
+
+    /// CR 611.2a: an effect with no stated end is over when no object it
+    /// affects is on the battlefield.
+    fn is_spent(&self, battlefield: &BTreeSet<ObjectId>) -> bool {
+        self.duration == Duration::Indefinite
+            && !self
+                .affected_objects()
+                .iter()
+                .any(|object_id| battlefield.contains(object_id))
     }
 }
 
@@ -226,6 +306,21 @@ pub struct ContinuousEffects {
     effects: Vec<ContinuousEffect>,
     #[serde(default)]
     next_timestamp: u64,
+    /// CR 603.7
+    #[serde(default)]
+    delayed: Vec<DelayedTrigger>,
+    #[serde(default)]
+    next_delayed_id: u64,
+    #[serde(default)]
+    step_batches: StepBatches,
+    /// Effects of resolved spells and abilities that change what players
+    /// can do.
+    #[serde(default)]
+    rule_effects: Vec<RuleEffect>,
+    /// CR 601.2: how each spell on the stack, and each permanent that was
+    /// a spell, was cast.
+    #[serde(default)]
+    cast_records: BTreeMap<ObjectId, CastRecord>,
 }
 
 impl ContinuousEffects {
@@ -250,7 +345,7 @@ impl ContinuousEffects {
 
     pub fn active<'a>(
         &'a self,
-        battlefield: &'a std::collections::BTreeSet<ObjectId>,
+        battlefield: &'a BTreeSet<ObjectId>,
     ) -> impl Iterator<Item = &'a ContinuousEffect> {
         self.effects
             .iter()
@@ -259,10 +354,17 @@ impl ContinuousEffects {
 
     /// CR 514.2: until-end-of-turn effects end during cleanup. Static
     /// effects whose source left the battlefield are removed with them.
-    pub fn cleanup_end_of_turn(&mut self, battlefield: &std::collections::BTreeSet<ObjectId>) {
+    pub fn cleanup_end_of_turn(&mut self, battlefield: &BTreeSet<ObjectId>) {
         self.effects.retain(|effect| {
-            effect.duration != Duration::UntilEndOfTurn && effect.applies(battlefield)
+            effect.duration != Duration::UntilEndOfTurn
+                && effect.applies(battlefield)
+                && !effect.is_spent(battlefield)
         });
+        self.rule_effects
+            .retain(|effect| effect.duration != Duration::UntilEndOfTurn);
+        self.cast_records
+            .retain(|object_id, record| record.is_spell() || battlefield.contains(object_id));
+        self.step_batches = StepBatches::default();
     }
 
     pub fn len(&self) -> usize {
@@ -272,21 +374,85 @@ impl ContinuousEffects {
 
 impl GameState {
     /// CR 613: the computed characteristics of `object_id`, or `None` if the
-    /// object is not in the game.
+    /// object is not in the game. An object that is not on the battlefield
+    /// has its printed characteristics.
     pub fn effective_card(&self, object_id: ObjectId) -> Option<EffectiveCard> {
+        self.characteristics(object_id, &self.layered_effects(), false)
+    }
+
+    /// CR 614.12: the characteristics that `object_id` would have on the
+    /// battlefield. Replacement effects that change how it enters read
+    /// these.
+    pub fn effective_card_as_entering(&self, object_id: ObjectId) -> Option<EffectiveCard> {
+        self.characteristics(object_id, &self.layered_effects(), true)
+    }
+
+    pub fn has_effective_keyword(&self, object_id: ObjectId, keyword: &Keyword) -> bool {
+        self.effective_card(object_id)
+            .is_some_and(|card| card.has_keyword(keyword))
+    }
+
+    /// CR 611.2c: adds the effect of a resolving spell or ability. The
+    /// objects it names are affected only while they stay the permanents
+    /// they are now.
+    pub fn add_continuous_effect(&mut self, mut effect: ContinuousEffect) {
+        effect.affected_epochs = effect
+            .affected_objects()
+            .iter()
+            .filter_map(|object_id| {
+                let card = self.objects.get(object_id)?;
+                Some((*object_id, card.zone_timestamp))
+            })
+            .collect();
+        self.continuous_effects.add(effect);
+    }
+
+    /// Every continuous effect that applies now: the stored effects of
+    /// resolved spells and abilities, and the effects of the static
+    /// abilities of permanents (CR 611.3).
+    fn layered_effects(&self) -> Vec<ContinuousEffect> {
+        let mut effects: Vec<ContinuousEffect> = self
+            .continuous_effects
+            .active(&self.battlefield)
+            .cloned()
+            .collect();
+        let statics = self.static_effects();
+        if statics.is_empty() {
+            return effects;
+        }
+
+        // CR 613.6: a static ability that another effect removed has no
+        // effect. One pass with every static ability shows which sources
+        // keep theirs.
+        let mut with_statics = effects.clone();
+        with_statics.extend(statics.iter().cloned());
+        effects.extend(statics.into_iter().filter(|effect| {
+            self.characteristics(effect.source, &with_statics, false)
+                .is_some_and(|source| has_static_continuous(&source.abilities))
+        }));
+        effects
+    }
+
+    fn characteristics(
+        &self,
+        object_id: ObjectId,
+        effects: &[ContinuousEffect],
+        as_entering: bool,
+    ) -> Option<EffectiveCard> {
         let card = self.objects.get(&object_id)?;
         let mut effective = EffectiveCard::from_printed(card);
 
-        for layer in Layer::ORDER {
-            let mut effects: Vec<&ContinuousEffect> = self
-                .continuous_effects
-                .active(&self.battlefield)
-                .filter(|effect| effect.layer == layer)
-                .collect();
-            effects.sort_by_key(|effect| effect.timestamp);
-            for effect in effects {
-                if self.effect_affects(effect, object_id, &effective) {
-                    apply(effect, layer, &mut effective);
+        if as_entering || self.battlefield.contains(&object_id) {
+            for layer in Layer::ORDER {
+                let mut in_layer: Vec<&ContinuousEffect> = effects
+                    .iter()
+                    .filter(|effect| effect.layer == layer)
+                    .collect();
+                in_layer.sort_by_key(|effect| (effect.timestamp, effect.source));
+                for effect in in_layer {
+                    if self.effect_affects(effect, card, &effective) {
+                        apply(effect, layer, &mut effective);
+                    }
                 }
             }
         }
@@ -302,32 +468,25 @@ impl GameState {
         Some(effective)
     }
 
-    pub fn has_effective_keyword(&self, object_id: ObjectId, keyword: &Keyword) -> bool {
-        self.effective_card(object_id)
-            .is_some_and(|card| card.has_keyword(keyword))
-    }
-
     fn effect_affects(
         &self,
         effect: &ContinuousEffect,
-        object_id: ObjectId,
+        card: &CardInstance,
         effective: &EffectiveCard,
     ) -> bool {
-        if !self.battlefield.contains(&object_id) {
-            return false;
-        }
+        let same_object = effect
+            .affected_epochs
+            .get(&card.id)
+            .is_none_or(|epoch| *epoch == card.zone_timestamp);
         match &effect.affected {
-            AffectedSelector::Source => effect.source == object_id,
-            AffectedSelector::Object(affected) => *affected == object_id,
-            AffectedSelector::Objects(objects) => objects.contains(&object_id),
+            AffectedSelector::Source => effect.source == card.id,
+            AffectedSelector::Object(affected) => *affected == card.id && same_object,
+            AffectedSelector::Objects(objects) => objects.contains(&card.id) && same_object,
             AffectedSelector::Filter(filter) => {
-                let Some(card) = self.objects.get(&object_id) else {
-                    return false;
-                };
                 let Some(source) = self.objects.get(&effect.source) else {
                     return false;
                 };
-                filter.matches(card, effective, source.controller())
+                filter.matches(card, effective, effect.source, source.controller())
             }
         }
     }
@@ -398,6 +557,17 @@ fn apply(effect: &ContinuousEffect, layer: Layer, effective: &mut EffectiveCard)
                 }
             }
         }
+        (Layer::Type, Modification::SetLandTypes(land_types)) => {
+            if !effective.card_types.contains(&CardType::Land) {
+                return;
+            }
+            effective
+                .subtypes
+                .retain(|subtype| !LAND_TYPES.contains(&subtype.as_str()));
+            effective.subtypes.extend(land_types.iter().cloned());
+            effective.keywords.clear();
+            effective.abilities = Abilities::default();
+        }
         (Layer::Color, Modification::SetColors(colors)) => {
             effective.colors = colors.clone();
         }
@@ -431,3 +601,7 @@ fn apply(effect: &ContinuousEffect, layer: Layer, effective: &mut EffectiveCard)
 mod tests;
 #[cfg(test)]
 mod tests_layers;
+#[cfg(test)]
+mod tests_rules;
+#[cfg(test)]
+mod tests_statics;

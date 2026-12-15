@@ -1,8 +1,10 @@
-use crate::game::ability::{all_activated, AbilityCost, ActivatedAbility};
-use crate::game::card::{CardInstance, CardType, ObjectId};
-use crate::game::effect::TargetKind;
+use crate::game::ability::{AbilityCost, ActivatedAbility};
+use crate::game::card::{CardType, ObjectId};
+use crate::game::casting::{AlternativeCost, CastTiming, CastWay, CostComponent};
+use crate::game::effect::extended::ExtendedTargetKind;
+use crate::game::effect::{ControllerFilter, TargetKind};
+use crate::game::event::object_matches_filters;
 use crate::game::keyword::Keyword;
-use crate::game::mana::ManaCost;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::stack::{SpellTarget, StackEntryKind};
 use crate::game::state::{AttackTarget, CombatState, GameState};
@@ -31,6 +33,7 @@ pub(crate) const ALREADY_TAPPED: &str = "permanent is already tapped";
 pub(crate) const SUMMONING_SICK: &str = "creature has summoning sickness";
 pub(crate) const NOT_ENOUGH_LIFE: &str = "not enough life to pay";
 pub(crate) const ILLEGAL_TARGET: &str = "illegal target";
+pub(crate) const WRONG_CAST_TIME: &str = "this spell can't be cast at this time";
 
 /// CR 305.2
 const LANDS_PER_TURN: u32 = 1;
@@ -91,39 +94,125 @@ pub(crate) fn check_sorcery_speed(state: &GameState, player_id: &str) -> Result<
 fn check_spell_timing(
     state: &GameState,
     player_id: &str,
-    card: &CardInstance,
+    object_id: ObjectId,
 ) -> Result<(), ActionError> {
-    let is_instant = card.definition.card_types.contains(&CardType::Instant);
-    if is_instant || card.has_keyword(&Keyword::Flash) {
+    let is_instant = state
+        .effective_card(object_id)
+        .is_some_and(|card| card.card_types.contains(&CardType::Instant));
+    if is_instant || state.has_flash(object_id) {
         check_priority(state, player_id)
     } else {
         check_sorcery_speed(state, player_id)
     }
 }
 
-/// CR 601.2: whether the player can start to cast the card now. The targets
-/// and the payment are checked as the spell is cast.
-/// CR 305.9: a land has no mana cost and cannot be cast.
-pub(crate) fn check_castable<'a>(
-    state: &'a GameState,
+/// "Cast this spell only ...": the time the card itself allows.
+fn check_cast_timing(
+    state: &GameState,
+    player_id: &str,
+    timing: Option<CastTiming>,
+) -> Result<(), ActionError> {
+    let is_their_turn = state.active_player().id == player_id;
+    let allowed = match timing {
+        None => true,
+        Some(CastTiming::YourTurn) => is_their_turn,
+        Some(CastTiming::OpponentsTurn) => !is_their_turn,
+        Some(CastTiming::Combat) => matches!(state.phase, Phase::Combat(_)),
+    };
+    if !allowed {
+        return Err(illegal(WRONG_CAST_TIME));
+    }
+    Ok(())
+}
+
+/// The zone the player can cast the card from, if any.
+/// - CR 601.3: a player casts cards from their hand.
+/// - CR 702.138a: escape casts the card from its owner's graveyard.
+/// - CR 601.3b: an effect can let a player cast a card from exile.
+fn cast_zone(state: &GameState, player_id: &str, object_id: ObjectId) -> Option<ZoneType> {
+    if state.is_in_hand(player_id, object_id) {
+        return Some(ZoneType::Hand);
+    }
+    let in_their_graveyard = state
+        .player_zones
+        .get(player_id)
+        .is_some_and(|zones| zones.graveyard.contains(&object_id));
+    if in_their_graveyard {
+        return Some(ZoneType::Graveyard);
+    }
+    state
+        .may_cast_from_exile(player_id, object_id)
+        .then_some(ZoneType::Exile)
+}
+
+/// Whether the parts of an alternative cost that are not mana can be paid.
+fn can_pay_components(
+    state: &GameState,
     player_id: &str,
     object_id: ObjectId,
-) -> Result<(&'a CardInstance, &'a ManaCost), ActionError> {
+    cost: &AlternativeCost,
+) -> bool {
+    cost.components.iter().all(|component| match component {
+        CostComponent::PayLife(amount) => state.can_pay_life(player_id, *amount),
+        CostComponent::ExileOtherCardsFromGraveyard(count) => {
+            let others = state.player_zones.get(player_id).map_or(0, |zones| {
+                zones
+                    .graveyard
+                    .iter()
+                    .filter(|card| **card != object_id)
+                    .count()
+            });
+            others >= *count as usize
+        }
+    })
+}
+
+/// CR 601.2: the ways the player can start to cast the card now. The
+/// targets and the payment are checked as the spell is cast.
+/// - CR 305.9: a land has no mana cost and cannot be cast.
+/// - CR 118.9: an alternative cost is paid in place of the mana cost.
+/// - CR 101.2: an effect that says a player can't cast spells wins.
+pub(crate) fn castable_ways(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+) -> Result<Vec<CastWay>, ActionError> {
     check_priority(state, player_id)?;
-    if !state.is_in_hand(player_id, object_id) {
-        return Err(illegal(NOT_IN_HAND));
-    }
+    let zone = cast_zone(state, player_id, object_id).ok_or_else(|| illegal(NOT_IN_HAND))?;
     let card = state
         .objects
         .get(&object_id)
         .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
-    let mana_cost = card
-        .definition
-        .mana_cost
-        .as_ref()
-        .ok_or_else(|| illegal(NO_MANA_COST))?;
-    check_spell_timing(state, player_id, card)?;
-    Ok((card, mana_cost))
+
+    let mut ways = vec![];
+    if zone != ZoneType::Graveyard && card.definition.mana_cost.is_some() {
+        ways.push(CastWay::Normal);
+    }
+    let alternatives = &card.definition.casting.alternative_costs;
+    ways.extend(
+        alternatives
+            .iter()
+            .enumerate()
+            .filter(|(_, cost)| {
+                cost.from_zone == zone && can_pay_components(state, player_id, object_id, cost)
+            })
+            .map(|(index, _)| CastWay::Alternative(index)),
+    );
+    if ways.is_empty() {
+        let reason = if zone == ZoneType::Hand {
+            NO_MANA_COST
+        } else {
+            NOT_IN_HAND
+        };
+        return Err(illegal(reason));
+    }
+
+    check_spell_timing(state, player_id, object_id)?;
+    check_cast_timing(state, player_id, card.definition.casting.timing)?;
+    if let Some(reason) = state.cast_prohibition(player_id, zone) {
+        return Err(illegal(reason));
+    }
+    Ok(ways)
 }
 
 /// CR 305.1, 305.2
@@ -142,9 +231,8 @@ pub(crate) fn check_land_play(
         return Err(illegal(NOT_IN_HAND));
     }
     let is_land = state
-        .objects
-        .get(&object_id)
-        .is_some_and(|card| card.definition.card_types.contains(&CardType::Land));
+        .effective_card(object_id)
+        .is_some_and(|card| card.card_types.contains(&CardType::Land));
     if !is_land {
         return Err(illegal(NOT_A_LAND));
     }
@@ -170,7 +258,12 @@ pub(crate) fn check_mana_ability(
     if card.controller() != player_id {
         return Err(illegal(NOT_YOUR_PERMANENT));
     }
-    let ability = all_activated(&card.definition, ZoneType::Battlefield)
+    // CR 613: a land that is a Mountain under Blood Moon has the mana
+    // ability of a Mountain and none of its printed abilities.
+    let ability = state
+        .effective_card(object_id)
+        .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?
+        .activated_abilities(ZoneType::Battlefield)
         .into_iter()
         .nth(ability_index)
         .ok_or_else(|| illegal(INVALID_ABILITY_INDEX))?;
@@ -209,13 +302,25 @@ fn check_cost(
             if card.tapped {
                 return Err(illegal(ALREADY_TAPPED));
             }
-            // CR 302.6
-            let is_creature = card.definition.card_types.contains(&CardType::Creature);
-            if is_creature && card.is_summoning_sick() {
+            // CR 302.6, 702.10b
+            let is_sick_creature = card.summoning_sick
+                && state.effective_card(object_id).is_some_and(|effective| {
+                    effective.is_creature() && !effective.has_keyword(&Keyword::Haste)
+                });
+            if is_sick_creature {
                 return Err(illegal(SUMMONING_SICK));
             }
             Ok(())
         }
+        // CR 701.21a: a player sacrifices a permanent they control.
+        AbilityCost::SacrificeSelf => {
+            if !state.battlefield.contains(&object_id) {
+                return Err(illegal(NOT_ON_BATTLEFIELD));
+            }
+            Ok(())
+        }
+        // CR 701.43b: a permanent can be exerted even if it is tapped.
+        AbilityCost::ExertSelf => Ok(()),
         // CR 119.4
         AbilityCost::PayLife(amount) => {
             if !state.can_pay_life(player_id, *amount) {
@@ -259,6 +364,14 @@ fn pay_cost(
             if !state.pay_life(player_id, *amount) {
                 return Err(illegal(NOT_ENOUGH_LIFE));
             }
+            Ok(())
+        }
+        AbilityCost::SacrificeSelf => {
+            state.send_to_graveyard(object_id);
+            Ok(())
+        }
+        AbilityCost::ExertSelf => {
+            state.exert(object_id);
             Ok(())
         }
         unsupported => Err(unimplemented_cost(unsupported)),
@@ -340,7 +453,8 @@ pub(crate) fn check_targets(
 }
 
 /// CR 115.1: whether a spell or ability that `controller` controls can
-/// target `target` as one of `kinds`.
+/// target `target` as one of `kinds`. A permanent is read after continuous
+/// effects (CR 613).
 /// TODO: CR 702.16, protection
 pub(crate) fn is_legal_target(
     state: &GameState,
@@ -348,13 +462,59 @@ pub(crate) fn is_legal_target(
     kinds: &[TargetKind],
     target: &SpellTarget,
 ) -> bool {
-    match target {
-        SpellTarget::Player(player_id) => {
-            kinds.contains(&TargetKind::Player) && state.living_turn_order.contains(player_id)
+    kinds
+        .iter()
+        .any(|kind| target_is_kind(state, controller, target, kind))
+}
+
+fn target_is_kind(
+    state: &GameState,
+    controller: &str,
+    target: &SpellTarget,
+    kind: &TargetKind,
+) -> bool {
+    match (kind, target) {
+        (TargetKind::Player, SpellTarget::Player(player_id)) => {
+            state.living_turn_order.contains(player_id)
         }
-        SpellTarget::Object(object_id) => kinds
-            .iter()
-            .any(|kind| object_is_kind(state, controller, *object_id, kind)),
+        (TargetKind::Extended(ExtendedTargetKind::Opponent), SpellTarget::Player(player_id)) => {
+            state.living_turn_order.contains(player_id) && player_id != controller
+        }
+        (
+            TargetKind::Extended(ExtendedTargetKind::Restricted {
+                kind,
+                controller: controlled_by,
+                filters,
+            }),
+            target,
+        ) => {
+            target_is_kind(state, controller, target, kind)
+                && match target {
+                    SpellTarget::Object(object_id) => {
+                        let target_controller = state
+                            .objects
+                            .get(object_id)
+                            .map(|card| card.controller().as_str());
+                        controller_matches(controlled_by, target_controller, controller)
+                            && object_matches_filters(state, *object_id, filters)
+                    }
+                    SpellTarget::Player(player_id) => {
+                        controller_matches(controlled_by, Some(player_id), controller)
+                    }
+                }
+        }
+        (_, SpellTarget::Player(_)) => false,
+        (kind, SpellTarget::Object(object_id)) => {
+            object_is_kind(state, controller, *object_id, kind)
+        }
+    }
+}
+
+fn controller_matches(filter: &ControllerFilter, player: Option<&str>, you: &str) -> bool {
+    match filter {
+        ControllerFilter::You => player == Some(you),
+        ControllerFilter::Opponent => player.is_some_and(|player| player != you),
+        ControllerFilter::Any => true,
     }
 }
 
@@ -365,37 +525,42 @@ fn object_is_kind(
     kind: &TargetKind,
 ) -> bool {
     match kind {
-        TargetKind::Player => false,
+        TargetKind::Player | TargetKind::Extended(ExtendedTargetKind::Opponent) => false,
         TargetKind::Spell => state.stack.contains(&object_id),
-        TargetKind::Permanent => targetable_permanent(state, controller, object_id).is_some(),
-        typed => targetable_permanent(state, controller, object_id).is_some_and(|card| {
-            PERMANENT_TARGET_TYPES
-                .iter()
-                .any(|(target_kind, card_type)| {
-                    target_kind == typed && card.definition.card_types.contains(card_type)
+        TargetKind::Permanent => is_targetable_permanent(state, controller, object_id),
+        TargetKind::Extended(ExtendedTargetKind::CardInGraveyard) => {
+            matches!(state.find_zone(object_id), Some((ZoneType::Graveyard, _)))
+        }
+        TargetKind::Extended(ExtendedTargetKind::Restricted { .. }) => {
+            target_is_kind(state, controller, &SpellTarget::Object(object_id), kind)
+        }
+        typed => {
+            is_targetable_permanent(state, controller, object_id)
+                && state.effective_card(object_id).is_some_and(|effective| {
+                    PERMANENT_TARGET_TYPES
+                        .iter()
+                        .any(|(target_kind, card_type)| {
+                            target_kind == typed && effective.card_types.contains(card_type)
+                        })
                 })
-        }),
+        }
     }
 }
 
 /// CR 702.11b: a permanent with hexproof cannot be the target of a spell or
 /// ability that an opponent controls.
-fn targetable_permanent<'a>(
-    state: &'a GameState,
-    controller: &str,
-    object_id: ObjectId,
-) -> Option<&'a CardInstance> {
+fn is_targetable_permanent(state: &GameState, controller: &str, object_id: ObjectId) -> bool {
     if !state.battlefield.contains(&object_id) {
-        return None;
+        return false;
     }
-    let card = state.objects.get(&object_id)?;
-    let is_hexproof_from_controller =
-        card.has_keyword(&Keyword::Hexproof) && card.controller() != controller;
-    (!is_hexproof_from_controller).then_some(card)
+    let Some(card) = state.objects.get(&object_id) else {
+        return false;
+    };
+    card.controller() == controller || !state.has_effective_keyword(object_id, &Keyword::Hexproof)
 }
 
-/// Every player, permanent, and spell that `controller` can target as one of
-/// `kinds`, in turn order and then in object order.
+/// Every player, permanent, spell, and card in a graveyard that `controller`
+/// can target as one of `kinds`, in turn order and then in object order.
 pub(crate) fn legal_targets(
     state: &GameState,
     controller: &str,
@@ -415,9 +580,15 @@ pub(crate) fn legal_targets(
             StackEntryKind::Spell { object_id } => Some(SpellTarget::Object(object_id)),
             StackEntryKind::Ability { .. } => None,
         });
+    let graveyard_cards = state
+        .player_zones
+        .values()
+        .flat_map(|zones| zones.graveyard.iter().copied())
+        .map(SpellTarget::Object);
     players
         .chain(permanents)
         .chain(spells)
+        .chain(graveyard_cards)
         .filter(|target| is_legal_target(state, controller, kinds, target))
         .collect()
 }

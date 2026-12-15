@@ -55,6 +55,8 @@ impl GameState {
     /// CR 400.7: an object that changes zones becomes a new object.
     pub fn move_object(&mut self, object_id: ObjectId, to_zone: ZoneType) {
         let from = self.find_zone(object_id).map(|(zone, _)| zone);
+        // CR 614.6
+        let to_zone = self.replaced_destination(object_id, from, to_zone);
         if from == Some(ZoneType::Battlefield) && to_zone != ZoneType::Battlefield {
             self.turn_trackers
                 .permanents_left_battlefield
@@ -153,7 +155,6 @@ impl GameState {
             .unwrap_or(false)
     }
 
-    /// TODO: replacement effects (e.g., Rest in Peace exiles instead)
     pub fn send_to_graveyard(&mut self, object_id: ObjectId) {
         self.move_object(object_id, ZoneType::Graveyard);
     }

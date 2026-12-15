@@ -19,6 +19,8 @@ pub async fn ping(_input: input::PingInput) -> output::PingOutput {
 #[cfg(test)]
 mod tests_cards;
 #[cfg(test)]
+mod tests_cast_choices;
+#[cfg(test)]
 mod tests_gameplay;
 #[cfg(test)]
 mod tests_lobby;

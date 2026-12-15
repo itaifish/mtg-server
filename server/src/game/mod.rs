@@ -1,6 +1,7 @@
 pub mod ability;
 pub mod action;
 pub mod card;
+pub mod casting;
 pub mod continuous;
 pub mod counter;
 pub mod effect;
@@ -8,6 +9,7 @@ pub mod event;
 pub mod keyword;
 pub mod mana;
 pub mod phases_and_steps;
+pub mod replacement;
 pub mod stack;
 pub mod state;
 pub mod zone;

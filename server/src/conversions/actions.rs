@@ -55,6 +55,10 @@ impl TryFrom<&api::SpellTarget> for SpellTarget {
     }
 }
 
+pub fn mode_index(raw: i32) -> Result<u32, ActionError> {
+    non_negative(raw, "mode index")
+}
+
 fn non_negative(raw: i32, what: &str) -> Result<u32, ActionError> {
     u32::try_from(raw)
         .map_err(|_| ActionError::Illegal(format!("{what} {raw} must not be negative")))
@@ -80,7 +84,8 @@ impl TryFrom<&api::MakeChoiceAction> for DecisionAnswer {
                 answer
                     .indices
                     .iter()
-                    .map(|index| non_negative(*index, "mode index"))
+                    .copied()
+                    .map(mode_index)
                     .collect::<Result<_, _>>()?,
             ),
             api::MakeChoiceAction::OrderObjects(answer) => {

@@ -1,0 +1,111 @@
+use serde::{Deserialize, Serialize};
+
+use crate::game::card::{ObjectId, PlayerId};
+use crate::game::casting::{AlternativeCostKind, CastWay};
+use crate::game::effect::Effect;
+use crate::game::mana::{Color, ManaSymbol};
+use crate::game::state::GameState;
+use crate::game::zone::ZoneType;
+
+/// CR 601.2: the choices made as a spell was cast. The spell reads them as
+/// it resolves, and the permanent it becomes reads them while it stays on
+/// the battlefield.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CastRecord {
+    pub caster: PlayerId,
+    pub way: CastWay,
+    /// CR 118.9: the alternative cost that was paid, if any.
+    pub alternative: Option<AlternativeCostKind>,
+    /// CR 702.33: indexes of the optional additional costs that were paid.
+    pub optional_costs: Vec<u32>,
+    /// CR 107.3a
+    pub x: u32,
+    /// CR 702.146a (converge)
+    pub colors_spent: Vec<Color>,
+    /// CR 601.2b, 601.2c: the effect of the spell with its modes and X.
+    pub effect: Option<Effect>,
+    /// When the spell became a permanent. `None` while it is a spell.
+    pub permanent_epoch: Option<u64>,
+}
+
+impl CastRecord {
+    pub(super) fn is_spell(&self) -> bool {
+        self.permanent_epoch.is_none()
+    }
+
+    /// CR 702.33d
+    pub fn was_kicked(&self) -> bool {
+        !self.optional_costs.is_empty()
+    }
+}
+
+impl GameState {
+    /// How the spell `object_id` was cast, or how the permanent it became
+    /// was. `None` for an object that changed zones since (CR 400.7).
+    pub fn cast_record(&self, object_id: ObjectId) -> Option<&CastRecord> {
+        let record = self.continuous_effects.cast_records.get(&object_id)?;
+        let zone = self.find_zone(object_id).map(|(zone, _)| zone);
+        let still_same_object = match (record.permanent_epoch, zone) {
+            // A resolving spell is in no zone until it finishes.
+            (None, None | Some(ZoneType::Stack)) => true,
+            (Some(epoch), Some(ZoneType::Battlefield)) => self
+                .objects
+                .get(&object_id)
+                .is_some_and(|card| card.zone_timestamp == epoch),
+            _ => false,
+        };
+        still_same_object.then_some(record)
+    }
+
+    /// Keeps the record of a spell that is being cast. No spell resolves
+    /// while another is cast, so a spell record whose card is not on the
+    /// stack belongs to a spell that is gone, and is dropped.
+    pub(crate) fn record_cast(&mut self, object_id: ObjectId, record: CastRecord) {
+        let stack = &self.stack;
+        self.continuous_effects
+            .cast_records
+            .retain(|spell, record| !record.is_spell() || stack.contains(spell));
+        self.continuous_effects
+            .cast_records
+            .insert(object_id, record);
+    }
+
+    /// CR 608.3: the spell `object_id` just became a permanent. Returns its
+    /// record. An object that enters any other way has none.
+    pub(crate) fn permanent_cast_record(
+        &mut self,
+        object_id: ObjectId,
+        entered_from_stack: bool,
+    ) -> Option<CastRecord> {
+        if !entered_from_stack {
+            self.continuous_effects.cast_records.remove(&object_id);
+            return None;
+        }
+        let epoch = self.objects.get(&object_id)?.zone_timestamp;
+        let record = self.continuous_effects.cast_records.get_mut(&object_id)?;
+        record.permanent_epoch = Some(epoch);
+        Some(record.clone())
+    }
+
+    /// CR 202.3: the mana value of an object. For a spell on the stack, X
+    /// is the value chosen for it (CR 202.3e).
+    pub fn mana_value(&self, object_id: ObjectId) -> u32 {
+        let Some(cost) = self
+            .objects
+            .get(&object_id)
+            .and_then(|card| card.definition.mana_cost.as_ref())
+        else {
+            return 0;
+        };
+        let x = match self.cast_record(object_id) {
+            Some(record) if record.is_spell() => record.x,
+            _ => 0,
+        };
+        let x_symbols = cost
+            .symbols
+            .iter()
+            .filter(|symbol| **symbol == ManaSymbol::X)
+            .count();
+        cost.mana_value() + x * u32::try_from(x_symbols).unwrap_or(u32::MAX)
+    }
+}

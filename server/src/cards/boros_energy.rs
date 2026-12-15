@@ -1,19 +1,17 @@
-use super::builders::{cost, has_type, on_battlefield, subtypes, W};
+use super::builders::{on_battlefield, subtypes};
 use crate::game::ability::{
-    Abilities, AbilityCost, ActivatedAbility, StaticAbility, TriggeredAbility, MOUNTAIN, PLAINS,
+    Abilities, AbilityCost, ActivatedAbility, StaticAbility, MOUNTAIN, PLAINS,
 };
 use crate::game::card::{CardDefinition, CardType};
-use crate::game::effect::{
-    Condition, ControllerFilter, Effect, Filter, PlayerSpec, Selector, Value,
-};
-use crate::game::event::{EventModification, TriggerEvent, TriggerFilter, TriggerPlayerRef};
-use crate::game::mana::{Color, ManaType};
+use crate::game::effect::{Condition, ControllerFilter, Filter, Selector};
+use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
+use crate::game::mana::ManaType;
 use crate::game::zone::ZoneType;
 
 const SHOCK_LAND_LIFE: u32 = 2;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![sacred_foundry(), arena_of_glory(), guide_of_souls()]
+    vec![sacred_foundry(), arena_of_glory()]
 }
 
 /// The Mountain and Plains subtypes supply "{T}: Add {R} or {W}" (CR 305.6).
@@ -65,50 +63,6 @@ fn arena_of_glory() -> CardDefinition {
         abilities: Abilities {
             activated: on_battlefield(vec![ActivatedAbility::tap_for(ManaType::Red)]),
             static_abilities,
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
-// TODO: "Whenever you attack, you may pay {E}{E}{E}. When you do, put two
-// +1/+1 counters and a flying counter on target attacking creature. It becomes
-// an Angel in addition to its other types."
-fn guide_of_souls() -> CardDefinition {
-    let triggered = on_battlefield(vec![TriggeredAbility {
-        trigger: TriggerEvent::EntersZone {
-            zone: ZoneType::Battlefield,
-        },
-        filters: vec![
-            TriggerFilter::ObjectMatches(vec![has_type(CardType::Creature)]),
-            TriggerFilter::Not(Box::new(TriggerFilter::IsSelf)),
-            TriggerFilter::ControlledBy(TriggerPlayerRef::You),
-        ],
-        effect: Effect::Sequence(vec![
-            Effect::GainLife {
-                amount: Value::Constant(1),
-                player: PlayerSpec::Controller,
-            },
-            Effect::GainEnergy {
-                amount: Value::Constant(1),
-                player: PlayerSpec::Controller,
-            },
-        ]),
-        needs_targets: false,
-        description: "Whenever another creature you control enters, you gain 1 life and get {E}."
-            .into(),
-    }]);
-    CardDefinition {
-        name: "Guide of Souls".into(),
-        oracle_id: "b304ac72-7f40-40de-b8d6-6392909b6029".into(),
-        mana_cost: Some(cost(&[W])),
-        colors: vec![Color::White],
-        card_types: vec![CardType::Creature],
-        subtypes: subtypes(&["Spirit"]),
-        power: Some(1),
-        toughness: Some(1),
-        abilities: Abilities {
-            triggered,
             ..Default::default()
         },
         ..Default::default()

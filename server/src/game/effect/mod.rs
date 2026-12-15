@@ -8,6 +8,12 @@ use super::counter::CounterType;
 use super::keyword::Keyword;
 use super::mana::{Color, ManaType};
 
+pub mod extended;
+
+use extended::{
+    ExtendedCondition, ExtendedEffect, ExtendedFilter, ExtendedTargetKind, ExtendedValue,
+};
+
 const PLAYER_TARGET: [TargetKind; 1] = [TargetKind::Player];
 
 /// One node of the tree that says what a spell or ability does.
@@ -115,6 +121,8 @@ pub enum Effect {
     Custom {
         name: String,
     },
+
+    Extended(Box<ExtendedEffect>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +132,7 @@ pub enum Value {
     XValue,
     /// The number of objects or players that the selector matches.
     Count(Selector),
+    Extended(ExtendedValue),
 }
 
 /// The objects or players that an effect applies to.
@@ -150,6 +159,7 @@ pub enum TargetKind {
     Land,
     Permanent,
     Spell,
+    Extended(ExtendedTargetKind),
 }
 
 /// The players that an effect applies to, relative to its controller.
@@ -194,6 +204,7 @@ pub enum Filter {
     PowerGreaterOrEqual(i32),
     ToughnessLessOrEqual(i32),
     ManaValueLessOrEqual(u32),
+    Extended(ExtendedFilter),
 }
 
 /// A fact about the game, from the point of view of one player.
@@ -204,6 +215,7 @@ pub enum Condition {
     LifeAtOrAbove(u32),
     OpponentControlsPermanent(Selector),
     StackIsEmpty,
+    Extended(ExtendedCondition),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -253,6 +265,7 @@ impl Effect {
             Self::GainEnergy { .. } => "GainEnergy",
             Self::CreateToken { .. } => "CreateToken",
             Self::Custom { .. } => "Custom",
+            Self::Extended(effect) => effect.name(),
         }
     }
 }
@@ -318,6 +331,7 @@ fn for_each_target(effect: &Effect, visit: &mut impl FnMut(usize, &[TargetKind])
             }
         }
         Effect::Custom { .. } => {}
+        Effect::Extended(effect) => extended::for_each_target(effect, visit),
     }
 }
 

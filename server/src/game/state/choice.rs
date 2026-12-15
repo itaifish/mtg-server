@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::ability::AbilityCost;
 use crate::game::card::{ObjectId, PlayerId};
+use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::effect::Effect;
 use crate::game::stack::SpellTarget;
 
@@ -128,7 +129,10 @@ pub enum AnswerContinuation {
     #[default]
     Continue,
     /// Resolve the branch the answer selected before the remaining effects.
-    YesNo { yes: Vec<Effect>, no: Vec<Effect> },
+    YesNo {
+        yes: Vec<Effect>,
+        no: Vec<Effect>,
+    },
     /// Move the chosen cards from `player_id`'s hand to the graveyard. When
     /// several players discard, `remaining_players` gets the same choice.
     Discard {
@@ -138,9 +142,13 @@ pub enum AnswerContinuation {
     },
     /// Resolve the effects at the chosen indexes before the remaining
     /// effects.
-    ChooseOptions { options: Vec<Effect> },
+    ChooseOptions {
+        options: Vec<Effect>,
+    },
     /// Put the trigger at this index on the stack with the chosen targets.
-    TriggerTargets { trigger_index: usize },
+    TriggerTargets {
+        trigger_index: usize,
+    },
     /// CR 614.12a: yes pays `costs` and enters with `tapped`; no enters
     /// tapped without paying. `then` resumes the effect that made the
     /// permanent.
@@ -150,4 +158,5 @@ pub enum AnswerContinuation {
         costs: Vec<AbilityCost>,
         then: Option<Box<Continuation>>,
     },
+    Extended(ExtendedAnswer),
 }

@@ -49,6 +49,8 @@ impl GameState {
             // CR 502.3
             Phase::Beginning(BeginningStep::Untap) => {
                 tracing::info!("Untapping permanents");
+                // CR 701.43a
+                let exerted = self.take_exerted(&active_id);
                 let to_untap: Vec<ObjectId> = self
                     .battlefield
                     .iter()
@@ -62,7 +64,9 @@ impl GameState {
                     .collect();
                 for id in to_untap {
                     if let Some(card) = self.objects.get_mut(&id) {
-                        card.tapped = false;
+                        if !exerted.contains(&id) {
+                            card.tapped = false;
+                        }
                         card.summoning_sick = false;
                     }
                 }
