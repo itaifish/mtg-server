@@ -28,7 +28,10 @@ impl TryFrom<&api::AttackerEntry> for AttackerInfo {
     fn try_from(entry: &api::AttackerEntry) -> Result<Self, Self::Error> {
         Ok(Self {
             object_id: object_id(entry.object_id)?,
-            target: AttackTarget::Player(entry.target_player_id.clone()),
+            target: match entry.target_planeswalker_id {
+                Some(planeswalker) => AttackTarget::Planeswalker(object_id(planeswalker)?),
+                None => AttackTarget::Player(entry.target_player_id.clone()),
+            },
         })
     }
 }

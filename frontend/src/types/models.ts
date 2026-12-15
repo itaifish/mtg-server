@@ -39,13 +39,40 @@ export interface TargetRequirement {
 export interface LegalAction {
   actionType: LegalActionType;
   objectId?: number;
-  /** For ACTIVATE_MANA_ABILITY: the index to send back when activating. */
+  /** For ACTIVATE_MANA_ABILITY and ACTIVATE_ABILITY: the index to send back. */
   abilityIndex?: number;
   targetRequirements?: TargetRequirement[];
-  /** For CAST_SPELL: one CR 107.4 symbol per entry, for example ["{1}", "{R}"]. */
+  /** For CAST_SPELL and ACTIVATE_ABILITY: CR 107.4 symbols. */
   manaCost?: string[];
   manaProduced?: ManaPoolInfo;
+  /** For ACTIVATE_ABILITY: the costs other than mana. */
+  costs?: AbilityCostInfo[];
+  /** For DECLARE_ATTACKERS: the players and planeswalkers to attack. */
+  attackTargets?: AttackTargetInfo[];
   description?: string;
+}
+
+export type AbilityCostKind =
+  | 'TAP'
+  | 'SACRIFICE_SELF'
+  | 'SACRIFICE'
+  | 'PAY_LIFE'
+  | 'EXILE_SELF'
+  | 'DISCARD'
+  | 'PAY_ENERGY'
+  | 'REMOVE_COUNTERS'
+  | 'LOYALTY'
+  | 'EXERT';
+
+export interface AbilityCostInfo {
+  kind: AbilityCostKind;
+  amount?: number;
+  description: string;
+}
+
+export interface AttackTargetInfo {
+  playerId: string;
+  planeswalkerId?: number;
 }
 
 export interface SymbolPaymentEntry {
@@ -54,7 +81,10 @@ export interface SymbolPaymentEntry {
 
 export interface AttackerEntry {
   objectId: number;
+  /** The defending player. */
   targetPlayerId: string;
+  /** Present when attacking this planeswalker instead of the player. */
+  targetPlaneswalkerId?: number;
 }
 
 export interface BlockerEntry {

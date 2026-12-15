@@ -1,9 +1,10 @@
-use crate::game::ability::AbilityEffect;
 use crate::game::card::ObjectId;
 use crate::game::state::GameState;
 
-use super::legality::{check_mana_ability, pay_costs, validate_player};
-use super::ActionError;
+use super::ability_cost::pay_fixed_costs;
+use super::activate::mana_produced;
+use super::legality::{check_mana_ability, validate_player};
+use super::{check_state_and_triggers, ActionError};
 
 const NON_MANA_EFFECT: &str = "a mana ability that does not add mana";
 
@@ -18,24 +19,28 @@ pub fn activate_mana_ability(
 ) -> Result<(), ActionError> {
     validate_player(state, player_id)?;
     let ability = check_mana_ability(state, player_id, object_id, ability_index)?;
-    let AbilityEffect::AddMana(productions) = &ability.effect else {
+    // The amount is read before the costs are paid, since a cost can move
+    // the source.
+    let produced = mana_produced(state, player_id, object_id, &ability.effect);
+    if produced.is_empty() {
         return Err(ActionError::Unimplemented(NON_MANA_EFFECT.into()));
-    };
+    }
 
-    pay_costs(state, player_id, object_id, &ability.costs)?;
+    pay_fixed_costs(state, player_id, object_id, &ability.costs)?;
 
-    for production in productions {
-        match &production.restriction {
+    for production in produced {
+        match production.restriction {
             None => state.add_mana(player_id, production.mana_type, production.amount),
             Some(restriction) => state.add_mana_restricted(
                 player_id,
                 production.mana_type,
                 production.amount,
-                restriction.clone(),
+                restriction,
             ),
         }
     }
 
     state.record_action();
+    check_state_and_triggers(state);
     Ok(())
 }

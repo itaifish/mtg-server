@@ -31,7 +31,9 @@ fn declare_attackers_offered_only_before_attackers_declared() {
     // Before attackers are declared (combat is None), it's a legal action.
     let actions = for_player(&state, &active);
     assert!(
-        actions.contains(&LegalAction::DeclareAttackers),
+        actions
+            .iter()
+            .any(|a| matches!(a, LegalAction::DeclareAttackers { .. })),
         "DeclareAttackers should be offered before attackers are declared"
     );
 
@@ -47,7 +49,9 @@ fn declare_attackers_offered_only_before_attackers_declared() {
     });
     let actions = for_player(&state, &active);
     assert!(
-        !actions.contains(&LegalAction::DeclareAttackers),
+        !actions
+            .iter()
+            .any(|a| matches!(a, LegalAction::DeclareAttackers { .. })),
         "DeclareAttackers should NOT be offered after attackers are declared"
     );
 }

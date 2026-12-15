@@ -13,7 +13,8 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::legality::{check_costs, illegal, OBJECT_NOT_FOUND};
+use super::ability_cost::can_pay_costs;
+use super::legality::{illegal, OBJECT_NOT_FOUND};
 use super::selector::condition_holds;
 use super::ActionError;
 
@@ -81,7 +82,7 @@ pub(crate) fn enter_battlefield_resuming(
         return Ok(Entry::Entered);
     };
 
-    match check_costs(state, &controller, object_id, &costs) {
+    match can_pay_costs(state, &controller, object_id, &costs) {
         Ok(()) => {
             state.pending_decision = Some(payment_choice(
                 controller, object_id, tapped, costs, resume,
@@ -157,6 +158,7 @@ fn entering_value(state: &GameState, object_id: ObjectId, value: &Value) -> u32 
 /// - CR 702.109a (dash): haste, and a return to its owner's hand at the
 ///   beginning of the next end step.
 /// - CR 702.74a (evoke): its controller sacrifices it when it enters.
+/// - CR 106.6: haste until end of turn from the mana that paid for it.
 fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool) {
     let Some(record) = state.permanent_cast_record(object_id, was_spell) else {
         return;
@@ -178,6 +180,16 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
         }
         .into()
     };
+    // CR 400.7a: an effect on a permanent spell stays on the permanent.
+    if record.gains_haste {
+        state.add_continuous_effect(ContinuousEffect::new(
+            object_id,
+            Layer::Ability,
+            Duration::UntilEndOfTurn,
+            AffectedSelector::Object(object_id),
+            Modification::AddKeyword(Keyword::Haste),
+        ));
+    }
     match record.alternative {
         Some(AlternativeCostKind::Dash) => {
             state.add_continuous_effect(ContinuousEffect::new(

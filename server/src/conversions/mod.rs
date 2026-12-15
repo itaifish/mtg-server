@@ -28,4 +28,6 @@ mod tests_legal_actions;
 #[cfg(test)]
 mod tests_lobby;
 #[cfg(test)]
+mod tests_mana;
+#[cfg(test)]
 mod tests_support;

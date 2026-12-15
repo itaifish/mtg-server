@@ -24,6 +24,9 @@ pub struct CastRecord {
     pub colors_spent: Vec<Color>,
     /// CR 601.2b, 601.2c: the effect of the spell with its modes and X.
     pub effect: Option<Effect>,
+    /// CR 106.6: mana spent on the spell gave it haste until end of turn.
+    #[serde(default)]
+    pub gains_haste: bool,
     /// When the spell became a permanent. `None` while it is a spell.
     pub permanent_epoch: Option<u64>,
 }

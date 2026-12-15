@@ -67,6 +67,8 @@ export interface PermanentInfo {
   summoningSick: boolean;
   damageMarked: number;
   counters: CounterInfo[];
+  /** CR 306.5c: loyalty counters on a planeswalker. */
+  loyalty?: number;
   keywords: string[];
 }
 
@@ -183,6 +185,7 @@ export interface CombatInfo {
 export interface CombatAttackerInfo {
   objectId: number;
   targetPlayerId: string;
+  targetPlaneswalkerId?: number;
   name?: string;
 }
 

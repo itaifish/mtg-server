@@ -23,6 +23,10 @@ pub struct TurnTrackers {
     /// CR 500.1: each step is separate. This is reset at every step change.
     #[serde(default)]
     pub cards_drawn_this_step: BTreeMap<PlayerId, u32>,
+    /// CR 606.3: planeswalkers whose loyalty ability was activated this
+    /// turn.
+    #[serde(default)]
+    pub loyalty_activated: BTreeSet<ObjectId>,
 }
 
 impl TurnTrackers {
@@ -34,6 +38,7 @@ impl TurnTrackers {
         self.creatures_left_battlefield.clear();
         self.permanents_left_battlefield.clear();
         self.cards_drawn_this_step.clear();
+        self.loyalty_activated.clear();
     }
 
     pub fn start_step(&mut self) {

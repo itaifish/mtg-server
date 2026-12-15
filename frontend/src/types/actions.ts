@@ -28,6 +28,13 @@ export interface ActivateManaAbilityAction {
   abilityIndex: number;
 }
 
+export interface ActivateAbilityAction {
+  objectId: number;
+  abilityIndex: number;
+  targets?: SpellTarget[];
+  manaPayment?: SymbolPaymentEntry[];
+}
+
 export interface DeclareAttackersAction {
   attackers: AttackerEntry[];
 }
@@ -63,6 +70,7 @@ export type ActionInput =
   | { playLand: PlayLandAction }
   | { castSpell: CastSpellAction }
   | { activateManaAbility: ActivateManaAbilityAction }
+  | { activateAbility: ActivateAbilityAction }
   | { declareAttackers: DeclareAttackersAction }
   | { declareBlockers: DeclareBlockersAction }
   | { chooseFirstPlayer: ChooseFirstPlayerAction }
@@ -122,6 +130,15 @@ export function createActivateManaAbility(
   abilityIndex: number,
 ): ActionInput {
   return { activateManaAbility: { objectId, abilityIndex } };
+}
+
+export function createActivateAbility(
+  objectId: number,
+  abilityIndex: number,
+  targets?: SpellTarget[],
+  manaPayment?: SymbolPaymentEntry[],
+): ActionInput {
+  return { activateAbility: { objectId, abilityIndex, targets, manaPayment } };
 }
 
 export function createDeclareAttackers(

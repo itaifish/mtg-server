@@ -6,7 +6,7 @@ use crate::game::card::CardDefinition;
 use crate::game::card::{CardType, ObjectId, Supertype};
 use crate::game::effect::extended::ExtendedFilter;
 use crate::game::effect::Filter;
-use crate::game::mana::{Color, ManaType};
+use crate::game::mana::{Color, ManaProduction, ManaType};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -58,12 +58,17 @@ impl Subject<'_> {
 
     fn produces(&self, mana_type: ManaType) -> bool {
         self.activated.iter().any(|ability| {
+            let productions: Vec<&ManaProduction> = match &ability.effect {
+                AbilityEffect::AddMana(productions) => productions.iter().collect(),
+                AbilityEffect::AddManaConditional { base, bonus, .. } => {
+                    base.iter().chain(bonus).collect()
+                }
+                AbilityEffect::Effect(_) => vec![],
+            };
             ability.is_mana_ability
-                && matches!(
-                    &ability.effect,
-                    AbilityEffect::AddMana(productions)
-                        if productions.iter().any(|production| production.mana_type == mana_type)
-                )
+                && productions
+                    .iter()
+                    .any(|production| production.mana_type == mana_type)
         })
     }
 }

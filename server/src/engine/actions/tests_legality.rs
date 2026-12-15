@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 use std::slice;
 
+use super::ability_cost::pay_fixed_costs;
 use super::combat::{BLOCKERS_ALREADY_DECLARED, NOT_DEFENDING_PLAYER};
 use super::legality::{
-    check_declare_blockers, is_legal_target, legal_targets, pay_costs, CHOICE_PENDING,
-    NOT_ENOUGH_LIFE, NOT_SORCERY_SPEED,
+    check_declare_blockers, is_legal_target, legal_targets, CHOICE_PENDING, NOT_ENOUGH_LIFE,
+    NOT_SORCERY_SPEED,
 };
 use super::tests_support::{
     assert_illegal, creature, in_hand, land, main_phase_game, object_targets, on_battlefield,
@@ -196,7 +197,7 @@ fn no_cost_is_paid_when_a_later_cost_cannot_be_paid() {
     ];
 
     assert_illegal(
-        pay_costs(&mut state, ALICE, source, &costs),
+        pay_fixed_costs(&mut state, ALICE, source, &costs),
         NOT_ENOUGH_LIFE,
     );
     assert!(!state.objects[&source].tapped);

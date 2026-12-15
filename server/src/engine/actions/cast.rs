@@ -260,6 +260,7 @@ pub(crate) fn advance_cast(
     check_targets(state, player_id, &requirements, &targets)?;
 
     // CR 601.2f, 601.2g
+    let purpose = state.spell_purpose(object_id);
     let pool = state
         .get_player(player_id)
         .ok_or_else(|| ActionError::PlayerNotFound(player_id.to_string()))?
@@ -273,13 +274,13 @@ pub(crate) fn advance_cast(
         }
         None => {
             let total = total_cost(state, player_id, &definition, &base, x, 0);
-            let payments = automatic_payment(&pool, &total, x)?;
+            let payments = automatic_payment(&pool, &total, x, &purpose)?;
             let life_symbols = life_paid_symbols(&total, &payments);
             if life_symbols == 0 {
                 (total, payments)
             } else {
                 let total = total_cost(state, player_id, &definition, &base, x, life_symbols);
-                let payments = automatic_payment(&pool, &total, x)?;
+                let payments = automatic_payment(&pool, &total, x, &purpose)?;
                 (total, payments)
             }
         }
@@ -299,11 +300,11 @@ pub(crate) fn advance_cast(
 
     // CR 601.2h
     let (mana_cost, mana_payments) = without_life_paid_symbols(&total, &payments);
-    state
+    let spent_restrictions = state
         .get_player_mut(player_id)
         .ok_or_else(|| ActionError::PlayerNotFound(player_id.to_string()))?
         .mana_pool
-        .try_pay(&mana_cost, &mana_payments)
+        .try_pay_for(&mana_cost, &mana_payments, &purpose)
         .map_err(|error| ActionError::Illegal(error.to_string()))?;
     state.pay_life(player_id, life);
     for card in cost_objects {
@@ -324,6 +325,9 @@ pub(crate) fn advance_cast(
             x,
             colors_spent: colors_spent(&payments),
             effect,
+            gains_haste: spent_restrictions
+                .iter()
+                .any(|restriction| restriction.grants_haste(&purpose)),
             permanent_epoch: None,
         },
     );
@@ -648,9 +652,10 @@ fn ask_x(
     player_id: &str,
     request: CastRequest,
 ) -> Result<CastProgress, ActionError> {
+    let purpose = state.spell_purpose(request.object_id);
     let max = state
         .get_player(player_id)
-        .map_or(0, |player| pool_total(&player.mana_pool));
+        .map_or(0, |player| pool_total(&player.mana_pool, &purpose));
     let kind = DecisionKind::ChooseNumber { min: 0, max };
     Ok(ask(
         state,

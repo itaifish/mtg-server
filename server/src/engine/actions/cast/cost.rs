@@ -2,7 +2,9 @@ use crate::engine::actions::legality::illegal;
 use crate::engine::actions::ActionError;
 use crate::game::card::CardDefinition;
 use crate::game::effect::Value;
-use crate::game::mana::{Color, ManaCost, ManaPool, ManaSymbol, ManaType, SymbolPayment};
+use crate::game::mana::{
+    Color, ManaCost, ManaPool, ManaSymbol, ManaType, SpendPurpose, SymbolPayment,
+};
 use crate::game::state::GameState;
 
 pub(crate) const UNEQUAL_X: &str = "every {X} in a cost takes the same amount of mana";
@@ -187,10 +189,11 @@ pub(super) fn colors_spent(payments: &[SymbolPayment]) -> Vec<Color> {
         .collect()
 }
 
-pub(super) fn pool_total(pool: &ManaPool) -> u32 {
+/// CR 106.6: the mana in the pool that can pay for `purpose`.
+pub(super) fn pool_total(pool: &ManaPool, purpose: &SpendPurpose) -> u32 {
     MANA_TYPES
         .iter()
-        .map(|mana_type| pool.available(*mana_type))
+        .map(|mana_type| pool.available_for(*mana_type, purpose))
         .sum()
 }
 
@@ -198,8 +201,8 @@ pub(super) fn pool_total(pool: &ManaPool) -> u32 {
 struct Remaining([u32; MANA_TYPES.len()]);
 
 impl Remaining {
-    fn of(pool: &ManaPool) -> Self {
-        Self(MANA_TYPES.map(|mana_type| pool.available(mana_type)))
+    fn of(pool: &ManaPool, purpose: &SpendPurpose) -> Self {
+        Self(MANA_TYPES.map(|mana_type| pool.available_for(mana_type, purpose)))
     }
 
     fn take(&mut self, mana_type: ManaType) -> Option<ManaType> {
@@ -232,16 +235,17 @@ impl Remaining {
     }
 }
 
-/// CR 601.2h: pays `cost` from the unrestricted mana in the pool without a
-/// choice by the player. Each symbol that names a type of mana is paid
+/// CR 601.2h: pays `cost` from the mana in the pool that can pay for
+/// `purpose`, without a choice by the player. Each symbol that names a type of mana is paid
 /// first, then the generic symbols and X. A Phyrexian symbol with no mana of
 /// its color is paid with life, as an empty payment.
 pub(super) fn automatic_payment(
     pool: &ManaPool,
     cost: &ManaCost,
     x: u32,
+    purpose: &SpendPurpose,
 ) -> Result<Vec<SymbolPayment>, ActionError> {
-    let mut remaining = Remaining::of(pool);
+    let mut remaining = Remaining::of(pool, purpose);
     let mut payments: Vec<Option<Vec<ManaType>>> = vec![None; cost.symbols.len()];
 
     for (symbol, payment) in cost.symbols.iter().zip(&mut payments) {

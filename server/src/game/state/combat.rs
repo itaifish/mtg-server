@@ -29,7 +29,7 @@ pub struct AttackerInfo {
 }
 
 /// CR 508.1b
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AttackTarget {
     Player(PlayerId),
     /// CR 306.6

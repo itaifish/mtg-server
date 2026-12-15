@@ -1,7 +1,7 @@
 use mtg_server_sdk::model as api;
 use mtg_server_sdk::output::GetGameStateOutput;
 
-use crate::game::card::{CardInstance, ObjectId};
+use crate::game::card::{CardInstance, CardType, ObjectId};
 use crate::game::keyword::Keyword;
 use crate::game::mana::ManaCost;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
@@ -281,6 +281,11 @@ fn permanent_info(state: &GameState, card: &CardInstance) -> Option<api::Permane
                 count: counter.count as i32,
             })
             .collect(),
+        // CR 306.5c
+        loyalty: effective
+            .card_types
+            .contains(&CardType::Planeswalker)
+            .then_some(card.total_loyalty() as i32),
         keywords: effective
             .keywords
             .iter()
@@ -332,10 +337,13 @@ impl From<&AttackerInfo> for api::CombatAttackerInfo {
     fn from(attacker: &AttackerInfo) -> Self {
         Self {
             object_id: attacker.object_id as i64,
-            // The API can name only a player as the attack target.
             target_player_id: match &attacker.target {
                 AttackTarget::Player(player_id) => player_id.clone(),
                 _ => String::new(),
+            },
+            target_planeswalker_id: match &attacker.target {
+                AttackTarget::Planeswalker(object_id) => Some(*object_id as i64),
+                _ => None,
             },
         }
     }

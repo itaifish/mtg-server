@@ -150,12 +150,74 @@ impl ManaProduction {
     }
 }
 
-/// CR 106.6
+/// CR 106.6: a limit on how mana can be spent, or an effect on what the
+/// mana is spent on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ManaRestriction {
     /// e.g., Ancient Ziggurat: "spend this mana only to cast creature spells"
     CreatureSpell,
-    // TODO: add more as needed (e.g., ArtifactSpell, ActivatedAbility, etc.)
+    /// Eldrazi Temple: "spend this mana only to cast colorless Eldrazi
+    /// spells or activate abilities of colorless Eldrazi."
+    EldraziSpellOrAbility,
+    /// Arena of Glory: "If that mana is spent on a creature spell, it gains
+    /// haste until end of turn." The mana can pay for anything.
+    HasteForCreatureSpell,
+}
+
+/// CR 106.6: what mana is spent on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpendPurpose {
+    /// A cost that no restriction names.
+    Other,
+    Spell {
+        is_creature: bool,
+        is_colorless_eldrazi: bool,
+    },
+    Ability {
+        of_colorless_eldrazi: bool,
+    },
+}
+
+impl ManaRestriction {
+    /// Whether mana with this restriction can pay for `purpose`.
+    pub fn allows(&self, purpose: &SpendPurpose) -> bool {
+        match self {
+            Self::HasteForCreatureSpell => true,
+            _ => self.is_meant_for(purpose),
+        }
+    }
+
+    /// CR 106.6: whether the mana gives haste to what it pays for.
+    pub fn grants_haste(&self, purpose: &SpendPurpose) -> bool {
+        *self == Self::HasteForCreatureSpell && self.is_meant_for(purpose)
+    }
+
+    /// Whether `purpose` is what the restriction names. Such mana is spent
+    /// before unrestricted mana, which can pay for more.
+    fn is_meant_for(&self, purpose: &SpendPurpose) -> bool {
+        match (self, purpose) {
+            (
+                Self::CreatureSpell | Self::HasteForCreatureSpell,
+                SpendPurpose::Spell { is_creature, .. },
+            ) => *is_creature,
+            (
+                Self::EldraziSpellOrAbility,
+                SpendPurpose::Spell {
+                    is_colorless_eldrazi: is_eldrazi,
+                    ..
+                }
+                | SpendPurpose::Ability {
+                    of_colorless_eldrazi: is_eldrazi,
+                },
+            ) => *is_eldrazi,
+            _ => false,
+        }
+    }
+}
+
+enum SpentMana {
+    Unrestricted,
+    Restricted(ManaRestriction),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +230,19 @@ pub struct RestrictedMana {
 pub struct ManaPoolSlot {
     pub unrestricted: u32,
     pub restricted: Vec<RestrictedMana>,
+}
+
+impl ManaPoolSlot {
+    /// CR 106.6: the mana in the slot that can pay for `purpose`.
+    pub fn available_for(&self, purpose: &SpendPurpose) -> u32 {
+        let restricted: u32 = self
+            .restricted
+            .iter()
+            .filter(|restricted| restricted.restriction.allows(purpose))
+            .map(|restricted| restricted.amount)
+            .sum();
+        self.unrestricted + restricted
+    }
 }
 
 /// CR 106.4
@@ -255,9 +330,38 @@ impl ManaPool {
         true
     }
 
-    /// Restricted mana does not count.
+    /// Spends one mana. Restricted mana that is meant for `purpose` goes
+    /// first, then unrestricted mana, then restricted mana that can pay for
+    /// anything. `None` if no mana of the type can pay.
+    fn spend_for(&mut self, mana_type: ManaType, purpose: &SpendPurpose) -> Option<SpentMana> {
+        let slot = self.slot_mut(mana_type);
+        let position = |slot: &ManaPoolSlot, wanted: &dyn Fn(&ManaRestriction) -> bool| {
+            slot.restricted
+                .iter()
+                .position(|restricted| restricted.amount > 0 && wanted(&restricted.restriction))
+        };
+        let meant = position(slot, &|restriction| restriction.is_meant_for(purpose));
+        let index = match meant {
+            Some(index) => index,
+            None if slot.unrestricted > 0 => {
+                slot.unrestricted -= 1;
+                return Some(SpentMana::Unrestricted);
+            }
+            None => position(slot, &|restriction| restriction.allows(purpose))?,
+        };
+        let restricted = &mut slot.restricted[index];
+        restricted.amount -= 1;
+        Some(SpentMana::Restricted(restricted.restriction.clone()))
+    }
+
+    /// The mana of this type that can pay for anything.
     pub fn available(&self, mana_type: ManaType) -> u32 {
-        self.slot(mana_type).unrestricted
+        self.available_for(mana_type, &SpendPurpose::Other)
+    }
+
+    /// CR 106.6: the mana of this type that can pay for `purpose`.
+    pub fn available_for(&self, mana_type: ManaType, purpose: &SpendPurpose) -> u32 {
+        self.slot(mana_type).available_for(purpose)
     }
 
     /// CR 106.4: the pool empties at the end of each step and phase.
@@ -271,12 +375,27 @@ impl ManaPool {
     }
 
     /// Pays `cost` with one `SymbolPayment` per symbol, in the order of the
-    /// symbols. The pool is unchanged on failure.
+    /// symbols. The pool is unchanged on failure. Mana with a restriction
+    /// on how it is spent stays in the pool; use `try_pay_for` to name what
+    /// the mana pays for.
     pub fn try_pay(
         &mut self,
         cost: &ManaCost,
         payments: &[SymbolPayment],
     ) -> Result<(), PaymentError> {
+        self.try_pay_for(cost, payments, &SpendPurpose::Other)
+            .map(|_| ())
+    }
+
+    /// CR 106.6: pays `cost` for `purpose`, with the restricted mana that
+    /// can pay for it. Returns the restriction of each restricted mana that
+    /// was spent. The pool is unchanged on failure.
+    pub fn try_pay_for(
+        &mut self,
+        cost: &ManaCost,
+        payments: &[SymbolPayment],
+        purpose: &SpendPurpose,
+    ) -> Result<Vec<ManaRestriction>, PaymentError> {
         if payments.len() != cost.symbols.len() {
             return Err(PaymentError::WrongPaymentCount);
         }
@@ -286,17 +405,24 @@ impl ManaPool {
         }
 
         let snapshot = self.clone();
+        let mut spent_restrictions = vec![];
 
         for payment in payments {
             for &mana_type in &payment.paid_with {
-                if !self.spend(mana_type, 1) {
-                    *self = snapshot;
-                    return Err(PaymentError::InsufficientMana);
+                match self.spend_for(mana_type, purpose) {
+                    Some(SpentMana::Unrestricted) => {}
+                    Some(SpentMana::Restricted(restriction)) => {
+                        spent_restrictions.push(restriction);
+                    }
+                    None => {
+                        *self = snapshot;
+                        return Err(PaymentError::InsufficientMana);
+                    }
                 }
             }
         }
 
-        Ok(())
+        Ok(spent_restrictions)
     }
 }
 
@@ -391,3 +517,5 @@ fn validate_payment(symbol: &ManaSymbol, paid_with: &[ManaType]) -> Result<(), P
 mod tests;
 #[cfg(test)]
 mod tests_display;
+#[cfg(test)]
+mod tests_purpose;

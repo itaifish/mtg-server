@@ -59,16 +59,26 @@ fn an_unimplemented_effect_stops_the_sequence_it_is_in() {
 }
 
 #[test]
-fn a_token_that_is_a_copy_is_unimplemented() {
+fn a_token_that_is_a_copy_copies_the_printed_characteristics() {
     let mut state = main_phase_game();
-    let original = on_battlefield(&mut state, ALICE, creature(1, 1));
+    let original = on_battlefield(&mut state, ALICE, creature(2, 3));
     let effect = Effect::CreateToken {
         token: TokenSource::CopyOf(chosen(0, TargetKind::Creature)),
         count: Value::Constant(1),
         player: PlayerSpec::Controller,
     };
 
-    let result = cast_and_resolve(&mut state, effect, object_targets(&[original])).map(|_| ());
+    cast_and_resolve(&mut state, effect, object_targets(&[original])).unwrap();
 
-    assert_unimplemented(result, "a token that is a copy");
+    let copy = state
+        .battlefield
+        .iter()
+        .copied()
+        .find(|id| *id != original)
+        .expect("the copy entered the battlefield");
+    let card = &state.objects[&copy];
+    assert!(card.is_token());
+    assert_eq!(card.definition.name, "Test Creature");
+    assert_eq!(card.effective_power(), Some(2));
+    assert_eq!(card.effective_toughness(), Some(3));
 }

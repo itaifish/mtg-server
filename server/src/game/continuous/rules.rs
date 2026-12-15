@@ -335,6 +335,17 @@ impl GameState {
         );
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_exerted(&self, object_id: ObjectId) -> bool {
+        self.rule_effects().any(|kind| {
+            matches!(
+                kind,
+                RuleEffectKind::Exerted { object, .. }
+                    if object.object_id == object_id && self.is_at_epoch(object)
+            )
+        })
+    }
+
     /// CR 701.43a, 502.3: the permanents that stay tapped in the untap step
     /// of `controller`. The exertion is used up.
     pub(crate) fn take_exerted(&mut self, controller: &str) -> BTreeSet<ObjectId> {
