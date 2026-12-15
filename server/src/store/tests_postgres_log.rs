@@ -7,6 +7,7 @@ use super::action::{GameAction, LoggedAction};
 use super::replay::replay;
 use super::tests_postgres::{connect, remove, store};
 use super::{StoredGame, WriteOutcome};
+use crate::deck::format::Format;
 use crate::game::state::{AutoPassMode, GameState, GameStatus, Player};
 use crate::player_tokens::PlayerTokens;
 
@@ -22,7 +23,7 @@ fn game_with_status(status: GameStatus) -> StoredGame {
         TEST_RNG_SEED,
     );
     state.status = status;
-    StoredGame::new(state, PlayerTokens::default())
+    StoredGame::new(state, PlayerTokens::default(), Format::Standard)
 }
 
 fn auto_pass(player_id: &str) -> LoggedAction {

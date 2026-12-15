@@ -9,8 +9,10 @@ use tokio_postgres::{Client, NoTls};
 use uuid::Uuid;
 
 use super::{GameStore, StoredGame, UnreadableGame, WriteOutcome};
+use crate::deck::format::Format;
 use crate::game::state::{GameState, Player};
 use crate::player_tokens::PlayerTokens;
+use crate::reconnect::Db;
 
 const DATABASE_URL_ENV_VAR: &str = "MTG_TEST_DATABASE_URL";
 const TEST_RNG_SEED: u64 = 11;
@@ -20,9 +22,12 @@ const UNREADABLE_STATE: &str = r#"{"not": "a game"}"#;
 
 static SCHEMA: OnceCell<()> = OnceCell::const_new();
 
+fn database_url() -> String {
+    env::var(DATABASE_URL_ENV_VAR).unwrap_or_else(|_| panic!("{DATABASE_URL_ENV_VAR} must be set"))
+}
+
 pub(super) async fn connect() -> Client {
-    let url = env::var(DATABASE_URL_ENV_VAR)
-        .unwrap_or_else(|_| panic!("{DATABASE_URL_ENV_VAR} must be set"));
+    let url = database_url();
     let (client, connection) = tokio_postgres::connect(&url, NoTls)
         .await
         .expect("connect to the test database");
@@ -30,19 +35,21 @@ pub(super) async fn connect() -> Client {
     client
 }
 
+pub(super) async fn db() -> Db {
+    Db::connect_url(&database_url())
+        .await
+        .expect("connect to the test database")
+}
+
 /// A store with an empty cache, like a second server task on the same DB.
 pub(super) async fn store() -> Arc<GameStore> {
     // Two tests creating the table at once can collide in the catalog.
     SCHEMA
         .get_or_init(|| async {
-            GameStore::new(connect().await)
-                .await
-                .expect("create the schema");
+            GameStore::new(db().await).await.expect("create the schema");
         })
         .await;
-    GameStore::new(connect().await)
-        .await
-        .expect("create the store")
+    GameStore::new(db().await).await.expect("create the store")
 }
 
 fn new_game(name: &str) -> StoredGame {
@@ -52,7 +59,7 @@ fn new_game(name: &str) -> StoredGame {
         vec![Player::new("alice", "Alice")],
         TEST_RNG_SEED,
     );
-    StoredGame::new(state, PlayerTokens::default())
+    StoredGame::new(state, PlayerTokens::default(), Format::Standard)
 }
 
 pub(super) async fn remove(game_id: &str) {

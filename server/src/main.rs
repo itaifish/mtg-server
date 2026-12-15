@@ -25,6 +25,7 @@ mod game_seed;
 mod handler_helpers;
 mod handlers;
 mod player_tokens;
+mod reconnect;
 #[cfg(test)]
 mod soak;
 mod store;
@@ -44,7 +45,9 @@ async fn main() {
         warn!("{GAME_SEED_ENV_VAR} is set, so every new game shuffles the same way");
     }
 
-    let db = db::connect().await.expect("failed to connect to database");
+    let db = reconnect::connect()
+        .await
+        .expect("failed to connect to database");
     let store = GameStore::new(db)
         .await
         .expect("failed to initialize game store");

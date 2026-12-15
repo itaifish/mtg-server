@@ -106,11 +106,13 @@ fn list_item_keeps_its_status_in_the_summary() {
         name: "Friday Night".into(),
         status: GameStatus::ResolvingMulligans,
         player_count: 2,
+        format: crate::deck::format::Format::Modern,
     });
 
     assert_eq!(summary.status, api::GameStatus::Mulligan);
     assert_eq!(summary.name, "Friday Night");
     assert_eq!(summary.player_count, 2);
+    assert_eq!(summary.format, api::GameFormat::Modern);
 }
 
 #[test]

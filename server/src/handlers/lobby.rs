@@ -29,9 +29,6 @@ const MAX_LIST_LIMIT: i32 = 100;
 pub(super) const MAX_PLAYERS_PER_GAME: usize = 2;
 const GAME_NOT_ACCEPTING_MESSAGE: &str = "game is not accepting players";
 const GAME_FULL_MESSAGE: &str = "game is full";
-/// The store does not record the format of a game yet, so a joining player's
-/// deck is checked against the rules of this format.
-const JOIN_FORMAT: Format = Format::Standard;
 
 /// Checks a client's decklist against the rules of `format`, then puts its
 /// cards into the player's library.
@@ -61,6 +58,34 @@ pub(super) fn seating_refusal(state: &GameState) -> Option<&'static str> {
     }
 }
 
+/// Seats a joining player after checking their deck against the format the
+/// game was created with.
+pub(super) fn seat_joining_player(
+    game: &mut StoredGame,
+    player_name: &str,
+    decklist: &[DecklistEntry],
+    sideboard: Option<&[DecklistEntry]>,
+) -> Result<(String, String), JoinGameError> {
+    if let Some(message) = seating_refusal(&game.state) {
+        return Err(JoinGameError::GameFullError(GameFullError {
+            message: message.into(),
+        }));
+    }
+
+    let player_id = Uuid::new_v4().to_string();
+    game.state
+        .add_player(Player::new(player_id.clone(), player_name.to_string()));
+    load_decklist(
+        &mut game.state,
+        &player_id,
+        game.format,
+        decklist,
+        sideboard,
+    )?;
+    let player_token = game.tokens.issue(&player_id);
+    Ok((player_id, player_token))
+}
+
 /// The page of games to read, as `(limit, offset)`. Values outside the
 /// allowed range move to the nearest allowed value.
 pub(super) fn list_page(limit: Option<i32>, offset: Option<i32>) -> (i64, i64) {
@@ -86,10 +111,11 @@ pub async fn create_game(
         )],
         game_seed.next_seed(),
     );
+    let format = Format::from(input.format.clone());
     load_decklist(
         &mut state,
         &player_id,
-        input.format.clone().into(),
+        format,
         input.decklist.inner(),
         input
             .sideboard
@@ -101,11 +127,11 @@ pub async fn create_game(
     let player_token = tokens.issue(&player_id);
 
     store
-        .create(StoredGame::new(state, tokens))
+        .create(StoredGame::new(state, tokens, format))
         .await
         .map_err(server_err::<CreateGameError>)?;
 
-    tracing::info!(%game_id, %player_id, format = ?input.format, "game created");
+    tracing::info!(%game_id, %player_id, ?format, "game created");
     Ok(output::CreateGameOutput {
         game_id,
         player_id,
@@ -119,29 +145,15 @@ pub async fn join_game(
 ) -> Result<output::JoinGameOutput, JoinGameError> {
     let (player_id, player_token) =
         update_game::<_, JoinGameError, _>(&store, &input.game_id, |game| {
-            if let Some(message) = seating_refusal(&game.state) {
-                return Err(JoinGameError::GameFullError(GameFullError {
-                    message: message.into(),
-                }));
-            }
-
-            let player_id = Uuid::new_v4().to_string();
-            game.state.add_player(Player::new(
-                player_id.clone(),
-                input.player_name.as_str().to_string(),
-            ));
-            load_decklist(
-                &mut game.state,
-                &player_id,
-                JOIN_FORMAT,
+            seat_joining_player(
+                game,
+                input.player_name.as_str(),
                 input.decklist.inner(),
                 input
                     .sideboard
                     .as_ref()
                     .map(|sideboard| sideboard.inner().as_slice()),
-            )?;
-            let player_token = game.tokens.issue(&player_id);
-            Ok((player_id, player_token))
+            )
         })
         .await?;
 

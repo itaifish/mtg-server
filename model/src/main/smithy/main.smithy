@@ -31,6 +31,9 @@ service MtgService {
 operation Ping {
     input: PingInput
     output: PingOutput
+    errors: [
+        ServerError
+    ]
 }
 
 @input

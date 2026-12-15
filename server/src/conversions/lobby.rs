@@ -75,7 +75,7 @@ impl From<GameListItem> for api::GameSummary {
             name: game.name,
             status: game.status.into(),
             player_count: game.player_count,
-            format: api::GameFormat::Standard,
+            format: game.format.into(),
         }
     }
 }

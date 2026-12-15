@@ -6,8 +6,8 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 
 use crate::conversions::{
-    ability_index, announced_x, auto_pass_mode, game_state_output, legal_action_info, mode_index,
-    object_id, object_ids, pending_decision_info,
+    ability_index, announced_x, auto_pass_mode, game_state_output_for_format, legal_action_info,
+    mode_index, object_id, object_ids, pending_decision_info,
 };
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions;
@@ -21,8 +21,12 @@ pub async fn get_game_state(
     input: input::GetGameStateInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::GetGameStateOutput, GetGameStateError> {
-    let StoredGame { state, tokens, .. } =
-        get_game::<GetGameStateError>(&store, &input.game_id).await?;
+    let StoredGame {
+        state,
+        tokens,
+        format,
+        ..
+    } = get_game::<GetGameStateError>(&store, &input.game_id).await?;
 
     let viewer = input
         .player_token
@@ -30,7 +34,11 @@ pub async fn get_game_state(
         .map(|token| authenticate::<GetGameStateError>(&tokens, token))
         .transpose()?;
 
-    Ok(game_state_output(&state, viewer.map(String::as_str)))
+    Ok(game_state_output_for_format(
+        &state,
+        viewer.map(String::as_str),
+        format,
+    ))
 }
 
 /// Runs one action of `player_id` against the game and returns it as the

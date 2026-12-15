@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use super::cache::GameCache;
 use super::StoredGame;
+use crate::deck::format::Format;
 use crate::game::state::{GameState, GameStatus, Player};
 use crate::player_tokens::PlayerTokens;
 
@@ -18,7 +19,7 @@ fn game(game_id: &str, version: i64) -> StoredGame {
     );
     StoredGame {
         version,
-        ..StoredGame::new(state, PlayerTokens::default())
+        ..StoredGame::new(state, PlayerTokens::default(), Format::Standard)
     }
 }
 

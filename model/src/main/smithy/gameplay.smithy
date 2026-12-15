@@ -35,6 +35,9 @@ structure GetGameStateOutput {
     gameId: String
 
     @required
+    format: GameFormat
+
+    @required
     status: GameStatus
 
     @required

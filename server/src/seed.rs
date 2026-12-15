@@ -40,7 +40,8 @@ async fn main() -> Result<(), anyhow::Error> {
         .init();
 
     let bucket = std::env::var("CARD_IMAGES_BUCKET").expect("CARD_IMAGES_BUCKET must be set");
-    let pg = db::connect().await?;
+    let db_config = db::ConnectionConfig::from_env()?;
+    let pg = db_config.connect().await?;
     let aws_config = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
     let s3 = aws_sdk_s3::Client::new(&aws_config);
     let http = reqwest::Client::new();
