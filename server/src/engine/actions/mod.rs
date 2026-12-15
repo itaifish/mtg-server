@@ -63,6 +63,8 @@ mod tests_activation_payment;
 #[cfg(test)]
 mod tests_auto_pass;
 #[cfg(test)]
+mod tests_card_name;
+#[cfg(test)]
 mod tests_cast;
 #[cfg(test)]
 mod tests_cast_costs;

@@ -14,6 +14,8 @@ pub(crate) enum Line {
     Escape,
     /// CR 702.74
     Evoke,
+    /// CR 118.9: Salvage Titan's "sacrifice three artifacts".
+    SacrificeCost,
     /// CR 702.33
     Kicker,
     /// CR 709.3: one half of a split card.
@@ -32,10 +34,11 @@ pub(crate) enum Line {
     GuestCards,
 }
 
-const ALTERNATIVE_LINES: [(AlternativeCostKind, Line); 3] = [
+const ALTERNATIVE_LINES: [(AlternativeCostKind, Line); 4] = [
     (AlternativeCostKind::Dash, Line::Dash),
     (AlternativeCostKind::Escape, Line::Escape),
     (AlternativeCostKind::Evoke, Line::Evoke),
+    (AlternativeCostKind::Sacrifice, Line::SacrificeCost),
 ];
 
 /// What one game used.

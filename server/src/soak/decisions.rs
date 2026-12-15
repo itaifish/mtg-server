@@ -5,8 +5,24 @@ use crate::engine::actions::ActionError;
 use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::state::{
     AnswerContinuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
+    TRAMPLE_NEEDS_LETHAL_DAMAGE,
 };
 use crate::store::action::GameAction;
+
+/// Rules that a decision's bounds do not state, so a random answer within
+/// the bounds can break them and the refusal is the bot's mistake.
+/// - CR 702.19b: a division of trample damage that assigns damage past a
+///   blocker without lethal damage on it.
+const RULES_OUTSIDE_THE_BOUNDS: [&str; 1] = [TRAMPLE_NEEDS_LETHAL_DAMAGE];
+
+/// Whether the engine refused an answer for a rule that the decision's
+/// bounds do not state.
+pub(crate) fn breaks_unstated_rule(error: &ActionError) -> bool {
+    let ActionError::Illegal(message) = error else {
+        return false;
+    };
+    RULES_OUTSIDE_THE_BOUNDS.contains(&message.as_str())
+}
 
 /// A seeded answer within the bounds the decision states.
 pub(crate) fn random_answer(rng: &mut impl Rng, decision: &PendingDecision) -> DecisionAnswer {

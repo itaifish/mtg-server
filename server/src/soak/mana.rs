@@ -2,8 +2,12 @@ use std::collections::BTreeSet;
 
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::LegalAction;
+use crate::game::ability::{AbilityCost, AbilityEffect};
 use crate::game::card::ObjectId;
 use crate::game::mana::{ManaCost, ManaPool, ManaProduction, ManaSymbol, ManaType, PaymentError};
+use crate::game::state::GameState;
+use crate::game::zone::ZoneType;
+use crate::store::action::GameAction;
 
 /// The engine's refusals that mean the bot tapped too little mana, split
 /// the pool badly, or could not pay Phyrexian mana with life. The engine
@@ -75,6 +79,52 @@ pub(crate) fn mana_sources(actions: &[LegalAction]) -> Vec<ManaSource> {
         })
         .filter(|source| seen.insert(source.object_id))
         .collect()
+}
+
+/// The sources the player can tap and stay in the game. A mana ability
+/// that costs life or hurts its controller, such as Fiery Islet's "Pay 1
+/// life" at 1 life, makes the player lose as soon as state-based actions
+/// are checked (CR 704.5a), and then every object of theirs leaves the game
+/// (CR 800.4a).
+pub(crate) fn survivable_sources(
+    state: &GameState,
+    player: &str,
+    sources: Vec<ManaSource>,
+) -> Vec<ManaSource> {
+    sources
+        .into_iter()
+        .filter(|source| !can_hurt(state, source) || survives_tapping(state, player, source))
+        .collect()
+}
+
+fn can_hurt(state: &GameState, source: &ManaSource) -> bool {
+    state
+        .effective_card(source.object_id)
+        .and_then(|card| {
+            card.activated_abilities(ZoneType::Battlefield)
+                .into_iter()
+                .nth(source.ability_index)
+        })
+        .is_some_and(|ability| {
+            matches!(ability.effect, AbilityEffect::AddManaWithEffect { .. })
+                || ability
+                    .costs
+                    .iter()
+                    .any(|cost| matches!(cost, AbilityCost::PayLife(_)))
+        })
+}
+
+fn survives_tapping(state: &GameState, player: &str, source: &ManaSource) -> bool {
+    let mut trial = state.clone();
+    let tap = GameAction::ActivateManaAbility {
+        object_id: source.object_id,
+        ability_index: source.ability_index,
+    };
+    tap.apply(&mut trial, player).is_ok()
+        && trial
+            .living_turn_order
+            .iter()
+            .any(|living| living == player)
 }
 
 /// A source for each colored or colorless symbol first, then the rest in

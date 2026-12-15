@@ -1,10 +1,11 @@
 /// <reference types="vitest" />
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 import { DEV_API_PROXY_PATH } from './src/api/devProxy';
 
 const host = process.env.TAURI_DEV_HOST;
+const RUST_SOURCES = resolve(__dirname, '../server/src');
 
 export default defineConfig(({ mode }) => {
   const apiUrl = loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL;
@@ -29,9 +30,11 @@ export default defineConfig(({ mode }) => {
     port: 5173,
     strictPort: true,
     host: host || false,
-    // The tests compare the card registry against the Rust sources beside this package.
+    // Vite serves only files under the frontend package unless a path is listed here.
+    // The sync tests in src/utils/__tests__ import Rust sources with `?raw`, and without
+    // this entry Vite refuses them with "Denied ID .../tests_completeness.rs?raw".
     fs: {
-      allow: ['..'],
+      allow: [searchForWorkspaceRoot(process.cwd()), RUST_SOURCES],
     },
     hmr: host
       ? {

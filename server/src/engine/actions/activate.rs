@@ -132,7 +132,9 @@ fn next_choice(costs: &[AbilityCost], chosen: &[Vec<ObjectId>]) -> Option<(usize
     let mut choice_index = 0;
     for (index, cost) in costs.iter().enumerate() {
         let count = match cost {
-            AbilityCost::Sacrifice { count, .. } | AbilityCost::Discard(count) => *count,
+            AbilityCost::Sacrifice { count, .. }
+            | AbilityCost::ExileFromGraveyard { count, .. }
+            | AbilityCost::Discard(count) => *count,
             AbilityCost::TapAnotherCreature => 1,
             _ => continue,
         };

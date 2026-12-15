@@ -63,6 +63,7 @@ pub(in crate::game::effect) fn for_each_target(
         | ExtendedEffect::MayPay { .. }
         | ExtendedEffect::PayAndTrigger { .. }
         | ExtendedEffect::CreaturesCantAttack
+        | ExtendedEffect::ReturnSourceToHand { .. }
         | ExtendedEffect::Mobilize { .. }
         | ExtendedEffect::CreateTokenCopies { .. }
         | ExtendedEffect::Reflexive { .. }
@@ -290,6 +291,7 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         | ExtendedEffect::MayPay { .. }
         | ExtendedEffect::PayAndTrigger { .. }
         | ExtendedEffect::CreaturesCantAttack
+        | ExtendedEffect::ReturnSourceToHand { .. }
         | ExtendedEffect::Mobilize { .. }
         | ExtendedEffect::CreateTokenCopies { .. }
         | ExtendedEffect::Reflexive { .. }

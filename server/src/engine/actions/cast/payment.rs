@@ -1,5 +1,6 @@
 use crate::game::card::{CardDefinition, ObjectId};
 use crate::game::casting::{AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent};
+use crate::game::effect::Filter;
 use crate::game::mana::{ManaCost, SpendPurpose, SymbolPayment};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
@@ -46,9 +47,20 @@ impl<'a> ChosenCosts<'a> {
             .iter()
             .map(|component| match component {
                 CostComponent::ExileOtherCardsFromGraveyard(count) => *count,
-                CostComponent::PayLife(_) => 0,
+                CostComponent::PayLife(_) | CostComponent::Sacrifice { .. } => 0,
             })
             .sum()
+    }
+
+    /// CR 701.21a: how many permanents the costs sacrifice, and the filters
+    /// they must pass.
+    pub(super) fn sacrifice(&self) -> Option<(u32, &'a [Filter])> {
+        self.components
+            .iter()
+            .find_map(|component| match component {
+                CostComponent::Sacrifice { count, filters } => Some((*count, filters.as_slice())),
+                CostComponent::PayLife(_) | CostComponent::ExileOtherCardsFromGraveyard(_) => None,
+            })
     }
 
     fn life(&self) -> u32 {
@@ -56,7 +68,8 @@ impl<'a> ChosenCosts<'a> {
             .iter()
             .map(|component| match component {
                 CostComponent::PayLife(amount) => *amount,
-                CostComponent::ExileOtherCardsFromGraveyard(_) => 0,
+                CostComponent::ExileOtherCardsFromGraveyard(_)
+                | CostComponent::Sacrifice { .. } => 0,
             })
             .sum()
     }
@@ -116,6 +129,8 @@ pub(super) struct CostObjects {
     pub(super) exiled: Vec<ObjectId>,
     /// CR 702.126a: the artifacts tapped for improvise.
     pub(super) tapped: Vec<ObjectId>,
+    /// CR 701.21a
+    pub(super) sacrificed: Vec<ObjectId>,
 }
 
 /// CR 702.56a: the replicate cost is added once for each time it is paid.
@@ -196,6 +211,9 @@ pub(super) fn pay_cost(
         if let Some(card) = state.objects.get_mut(&artifact) {
             card.tapped = true;
         }
+    }
+    for permanent in objects.sacrificed {
+        state.send_to_graveyard(permanent);
     }
     Ok(spent_restrictions
         .iter()

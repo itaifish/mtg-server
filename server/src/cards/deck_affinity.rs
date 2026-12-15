@@ -11,6 +11,7 @@ mod enchantments;
 mod equipment;
 mod lands;
 mod saga;
+mod salvage_titan;
 mod spells;
 mod tokens;
 
@@ -23,6 +24,7 @@ const METALCRAFT_ARTIFACTS: u32 = 3;
 pub(super) fn cards() -> Vec<CardDefinition> {
     let mut cards = vec![];
     cards.extend(creatures::cards());
+    cards.push(salvage_titan::salvage_titan());
     cards.extend(artifacts::cards());
     cards.extend(equipment::cards());
     cards.extend(lands::cards());

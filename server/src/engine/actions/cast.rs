@@ -20,6 +20,7 @@ mod checks;
 mod cost;
 mod improvise;
 mod payment;
+mod sacrifice;
 mod targets;
 #[cfg(test)]
 mod tests_x;
@@ -31,6 +32,7 @@ pub(crate) use cost::{automatic_payment, NOT_ENOUGH_MANA};
 #[cfg(test)]
 pub(crate) use cost::{UNEQUAL_X, X_NOT_PAID};
 pub(crate) use payment::cost_to_cast;
+pub(crate) use sacrifice::sacrifice_candidates;
 
 use ask::{ask_cost_objects, ask_modes, ask_optional_costs, ask_replicate, ask_way, ask_x};
 use checks::{check_cost_objects, check_modes};
@@ -39,6 +41,7 @@ use improvise::choose_improvise;
 use payment::{
     add_replicate_costs, base_cost, pay_cost, plan_payment, ChosenCosts, CostObjects, Payment,
 };
+use sacrifice::choose_sacrifice;
 use targets::mode_targets;
 
 pub(crate) const WAY_NOT_AVAILABLE: &str = "the card can't be cast that way now";
@@ -48,6 +51,8 @@ pub(crate) const INVALID_COST_OBJECTS: &str = "the cards chosen for the cost can
 pub(crate) const TOO_MANY_TARGETS: &str = "a mode has more targets than it allows";
 pub(crate) const INVALID_IMPROVISE: &str =
     "improvise taps untapped artifacts you control, at most one for each generic mana";
+pub(crate) const INVALID_SACRIFICE: &str =
+    "the cost sacrifices that many different permanents you control that it allows";
 const REPLICATE_TRIGGER: &str =
     "Replicate: copy this spell for each time its replicate cost was paid.";
 const WRONG_CAST_ANSWER: &str = "the answer does not fit the choice of the spell being cast";
@@ -147,6 +152,9 @@ pub(super) fn answer_cast_choice(
             request.improvise = Some(object_ids(&targets));
         }
         (CastChoice::Replicate, DecisionAnswer::Number(times)) => request.replicate = Some(times),
+        (CastChoice::Sacrifice, DecisionAnswer::Objects(targets)) => {
+            request.sacrificed = Some(object_ids(&targets));
+        }
         _ => return Err(illegal(WRONG_CAST_ANSWER)),
     }
     advance_cast(state, player_id, request)
@@ -187,6 +195,10 @@ pub(crate) fn advance_cast(
     let costs = ChosenCosts::new(&definition.casting, choices.way, &choices.optional_costs);
     let ControlFlow::Continue(cost_objects) =
         choose_cost_objects(state, player_id, &request, &costs)?
+    else {
+        return Ok(CastProgress::AwaitsChoice);
+    };
+    let ControlFlow::Continue(sacrificed) = choose_sacrifice(state, player_id, &request, &costs)?
     else {
         return Ok(CastProgress::AwaitsChoice);
     };
@@ -237,6 +249,7 @@ pub(crate) fn advance_cast(
     let objects = CostObjects {
         exiled: cost_objects,
         tapped: improvised,
+        sacrificed,
     };
     let gains_haste = pay_cost(state, player_id, &total, &payments, &purpose, life, objects)?;
 

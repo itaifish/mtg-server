@@ -73,6 +73,15 @@ pub(super) fn resolve(
                 }
             }
         }
+        ExtendedEffect::ReturnSourceToHand { from } => {
+            let source_id = context.source_id;
+            if state
+                .find_zone(source_id)
+                .is_some_and(|(zone, _)| zone == *from)
+            {
+                state.move_object(source_id, ZoneType::Hand);
+            }
+        }
         _ => return Err(unhandled(effect)),
     }
     Ok(())

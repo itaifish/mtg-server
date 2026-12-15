@@ -77,6 +77,7 @@ export const REGISTRY_CARD_NAMES: ReadonlySet<string> = new Set([
   'Rest in Peace',
   'Runeclaw Bear',
   'Sacred Foundry',
+  'Salvage Titan',
   'Sanctifier en-Vec',
   'Savannah Lions',
   'Seasoned Pyromancer',
