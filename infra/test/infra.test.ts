@@ -1,6 +1,7 @@
 import * as cdk from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { MtgServerStack, StageName } from '../lib/infra-stack';
+import { maskAssetHashes } from './mask-asset-hashes';
 
 const stages: StageName[] = ['test', 'beta', 'gamma', 'prod'];
 
@@ -17,7 +18,7 @@ describe.each(stages)('MtgServerStack (%s)', (stage) => {
 	const template = Template.fromStack(stack);
 
 	it('matches snapshot', () => {
-		expect(template.toJSON()).toMatchSnapshot();
+		expect(maskAssetHashes(template.toJSON())).toMatchSnapshot();
 	});
 
 	it('creates an RDS PostgreSQL instance', () => {

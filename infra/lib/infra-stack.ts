@@ -18,6 +18,12 @@ export interface MtgServerStackProps extends cdk.StackProps {
 	readonly osPatchEpoch: string;
 }
 
+/**
+ * ECS keeps every running task in service until its replacement passes the load balancer
+ * health check. Test and beta run 1 task, so a lower value lets a deploy stop that task first.
+ */
+const FARGATE_MIN_HEALTHY_PERCENT = 100;
+
 /** Gamma and prod are "prod-like" in terms of resource allocation. */
 function isProdLike(stage: StageName): boolean {
 	return stage === 'gamma' || stage === 'prod';
@@ -116,6 +122,7 @@ export class MtgServerStack extends cdk.Stack {
 				},
 				publicLoadBalancer: false,
 				circuitBreaker: { rollback: true },
+				minHealthyPercent: FARGATE_MIN_HEALTHY_PERCENT,
 			},
 		);
 

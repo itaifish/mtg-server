@@ -264,7 +264,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
       "Properties": {
         "Code": {
           "S3Bucket": "cdk-hnb659fds-assets-123456789012-us-east-1",
-          "S3Key": "faa95a81ae7d7373f3e1f242268f904eb748d8d0fdd306e8a6fe515a1905a7d6.zip",
+          "S3Key": "<asset-hash>.zip",
         },
         "Description": {
           "Fn::Join": [
@@ -834,7 +834,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
             "Rollback": true,
           },
           "MaximumPercent": 200,
-          "MinimumHealthyPercent": 50,
+          "MinimumHealthyPercent": 100,
         },
         "DeploymentController": {
           "Type": "ECS",
@@ -1061,7 +1061,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
             ],
             "Essential": true,
             "Image": {
-              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:2e31fb99f8a6cc5a40e3b73570b8854749ffacc833445c6ea48b9bd68b9c25b2",
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:<asset-hash>",
             },
             "LogConfiguration": {
               "LogDriver": "awslogs",
@@ -1926,7 +1926,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
       "Properties": {
         "Code": {
           "S3Bucket": "cdk-hnb659fds-assets-123456789012-us-east-1",
-          "S3Key": "faa95a81ae7d7373f3e1f242268f904eb748d8d0fdd306e8a6fe515a1905a7d6.zip",
+          "S3Key": "<asset-hash>.zip",
         },
         "Description": {
           "Fn::Join": [
@@ -2496,7 +2496,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
             "Rollback": true,
           },
           "MaximumPercent": 200,
-          "MinimumHealthyPercent": 50,
+          "MinimumHealthyPercent": 100,
         },
         "DeploymentController": {
           "Type": "ECS",
@@ -2723,7 +2723,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
             ],
             "Essential": true,
             "Image": {
-              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:2e31fb99f8a6cc5a40e3b73570b8854749ffacc833445c6ea48b9bd68b9c25b2",
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:<asset-hash>",
             },
             "LogConfiguration": {
               "LogDriver": "awslogs",
@@ -3624,7 +3624,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
       "Properties": {
         "Code": {
           "S3Bucket": "cdk-hnb659fds-assets-123456789012-us-east-1",
-          "S3Key": "faa95a81ae7d7373f3e1f242268f904eb748d8d0fdd306e8a6fe515a1905a7d6.zip",
+          "S3Key": "<asset-hash>.zip",
         },
         "Description": {
           "Fn::Join": [
@@ -4196,7 +4196,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
             "Rollback": true,
           },
           "MaximumPercent": 200,
-          "MinimumHealthyPercent": 50,
+          "MinimumHealthyPercent": 100,
         },
         "DeploymentController": {
           "Type": "ECS",
@@ -4423,7 +4423,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
             ],
             "Essential": true,
             "Image": {
-              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:2e31fb99f8a6cc5a40e3b73570b8854749ffacc833445c6ea48b9bd68b9c25b2",
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:<asset-hash>",
             },
             "LogConfiguration": {
               "LogDriver": "awslogs",
@@ -5324,7 +5324,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
       "Properties": {
         "Code": {
           "S3Bucket": "cdk-hnb659fds-assets-123456789012-us-east-1",
-          "S3Key": "faa95a81ae7d7373f3e1f242268f904eb748d8d0fdd306e8a6fe515a1905a7d6.zip",
+          "S3Key": "<asset-hash>.zip",
         },
         "Description": {
           "Fn::Join": [
@@ -5894,7 +5894,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
             "Rollback": true,
           },
           "MaximumPercent": 200,
-          "MinimumHealthyPercent": 50,
+          "MinimumHealthyPercent": 100,
         },
         "DeploymentController": {
           "Type": "ECS",
@@ -6121,7 +6121,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
             ],
             "Essential": true,
             "Image": {
-              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:2e31fb99f8a6cc5a40e3b73570b8854749ffacc833445c6ea48b9bd68b9c25b2",
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:<asset-hash>",
             },
             "LogConfiguration": {
               "LogDriver": "awslogs",

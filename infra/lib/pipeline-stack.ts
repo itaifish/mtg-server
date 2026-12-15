@@ -12,6 +12,20 @@ const OS_PATCH_REBUILD_WEEK_DAY = 'MON';
 const OS_PATCH_REBUILD_HOUR_UTC = '7';
 const OS_PATCH_REBUILD_MINUTE = '0';
 
+/** Stages the pipeline deploys, in order. */
+const PIPELINE_STAGES: readonly StageName[] = ['test', 'beta'];
+
+/**
+ * Generates the Rust server SDK and the TypeScript client from the Smithy model.
+ * The GitHub source artifact is a zip with no submodules, so smithy-rs is cloned at the
+ * release tag that `.gitmodules` names.
+ */
+const GENERATE_SDK_COMMANDS = [
+	'SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch)',
+	'git clone --depth 1 --branch "$SMITHY_RS_TAG" https://github.com/smithy-lang/smithy-rs.git smithy-rs',
+	'./gradlew assemble',
+];
+
 export interface MtgPipelineStackProps extends cdk.StackProps {
 	readonly githubOwner: string;
 	readonly githubRepo: string;
@@ -40,14 +54,7 @@ export class MtgPipelineStack extends cdk.Stack {
 			synth: new pipelines.ShellStep('Synth', {
 				input: source,
 				installCommands: ['n stable'],
-				commands: [
-					'SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch || git -C smithy-rs describe --tags --exact-match 2>/dev/null)',
-					'git clone --depth 1 --branch "$SMITHY_RS_TAG" https://github.com/smithy-lang/smithy-rs.git smithy-rs',
-					'./gradlew assemble',
-					'cd infra',
-					'npm ci',
-					'npx cdk synth',
-				],
+				commands: [...GENERATE_SDK_COMMANDS, 'cd infra', 'npm ci', 'npm test', 'npx cdk synth'],
 				primaryOutputDirectory: 'infra/cdk.out',
 			}),
 			dockerEnabledForSelfMutation: true,
@@ -59,15 +66,7 @@ export class MtgPipelineStack extends cdk.Stack {
 			},
 		});
 
-		// Deploy stages in order: test → beta → gamma → prod
-		const stages: { stage: StageName; manualApproval: boolean }[] = [
-			{ stage: 'test', manualApproval: false },
-			{ stage: 'beta', manualApproval: false },
-			{ stage: 'gamma', manualApproval: true },
-			{ stage: 'prod', manualApproval: true },
-		];
-
-		for (const { stage, manualApproval } of stages) {
+		for (const stage of PIPELINE_STAGES) {
 			const appStage = new MtgServerStage(this, `Deploy-${stage}`, {
 				stage,
 				osPatchEpoch: props.osPatchEpoch,
@@ -75,7 +74,6 @@ export class MtgPipelineStack extends cdk.Stack {
 			});
 
 			pipeline.addStage(appStage, {
-				pre: manualApproval ? [new pipelines.ManualApprovalStep(`Approve-${stage}`)] : undefined,
 				post: [
 					new pipelines.CodeBuildStep(`IntegTest-${stage}`, {
 						input: source,
@@ -91,11 +89,7 @@ export class MtgPipelineStack extends cdk.Stack {
 						],
 						installCommands: ['n stable'],
 						commands: [
-							// Regenerate the TS client (source checkout has no generated files)
-							'SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch)',
-							'git clone --depth 1 --branch "$SMITHY_RS_TAG" https://github.com/smithy-lang/smithy-rs.git smithy-rs',
-							'./gradlew assemble',
-							// Run integration tests
+							...GENERATE_SDK_COMMANDS,
 							'INTEG_TEST_API_KEY=$(aws apigateway get-api-key --api-key "$INTEG_TEST_API_KEY_ID" --include-value --query value --output text)',
 							'cd integration-tests',
 							'npm ci',

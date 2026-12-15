@@ -1,6 +1,6 @@
-infra/
-smithy-rs/
-.gradle/
-.git/
-target/
-model/
+# CDK hashes this build context to tag the image, so a change to any file listed here redeploys the service.
+*
+!Cargo.toml
+!Cargo.lock
+!server/
+!mtg-server-sdk/

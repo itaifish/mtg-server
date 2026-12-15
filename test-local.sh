@@ -14,13 +14,17 @@ PG_PASS="localdev"
 PG_DB="mtg"
 PG_PORT="5432"
 
-# Use finch if available, otherwise docker
-if command -v finch &>/dev/null; then
-    RUNTIME="finch"
-elif command -v docker &>/dev/null; then
-    RUNTIME="docker"
-else
-    echo "Error: neither finch nor docker found."
+# finch can be installed and still fail (it needs sudo on a Cloud Desktop),
+# so take the first runtime that can list containers.
+RUNTIME=""
+for candidate in finch docker; do
+    if command -v "$candidate" &>/dev/null && "$candidate" ps &>/dev/null; then
+        RUNTIME="$candidate"
+        break
+    fi
+done
+if [ -z "$RUNTIME" ]; then
+    echo "Error: neither finch nor docker can list containers."
     exit 1
 fi
 
