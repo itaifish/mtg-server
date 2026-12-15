@@ -30,6 +30,7 @@ fn of_type(
 #[test]
 fn ability_index_skips_abilities_that_are_not_legal() {
     let mut state = two_player_game();
+    state.phase = Phase::PrecombatMain;
     let land = add_land_with_unpayable_first_ability(&mut state, ALICE);
     state.get_player_mut(ALICE).unwrap().life_total = 0;
 
@@ -47,6 +48,7 @@ fn ability_index_skips_abilities_that_are_not_legal() {
 #[test]
 fn single_mana_ability_has_index_zero() {
     let mut state = two_player_game();
+    state.phase = Phase::PrecombatMain;
     add_permanent(&mut state, ALICE, "Forest");
 
     let actions = api_actions(&state, ALICE);

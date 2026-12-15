@@ -215,7 +215,9 @@ fn a_game_saved_while_its_caster_chooses_a_mode_resumes_the_cast() {
 
     let saved = serde_json::to_string(&state).unwrap();
     let mut state: GameState = serde_json::from_str(&saved).unwrap();
-    answer(&mut state, ALICE, DecisionAnswer::Modes(vec![1]));
+    // CR 700.2a: with no creature to target, the enchantment mode is the
+    // first one offered.
+    answer(&mut state, ALICE, DecisionAnswer::Modes(vec![0]));
     answer(
         &mut state,
         ALICE,

@@ -118,6 +118,15 @@ pub(super) fn answer_cast_choice(
                 .copied();
         }
         (CastChoice::Modes, DecisionAnswer::Modes(indexes)) => request.modes = Some(indexes),
+        (CastChoice::OfferedModes { offered }, DecisionAnswer::Modes(positions)) => {
+            request.modes = Some(
+                positions
+                    .iter()
+                    .filter_map(|position| offered.get(*position as usize))
+                    .copied()
+                    .collect(),
+            );
+        }
         (CastChoice::OptionalCosts { indexes }, DecisionAnswer::Modes(chosen)) => {
             request.optional_costs = Some(
                 chosen
@@ -283,7 +292,7 @@ fn make_choices(
             Modes::in_printed_order(chosen)
         }
         (Some(modes), None) => {
-            ask_modes(state, player_id, request.clone(), modes);
+            ask_modes(state, player_id, request.clone(), modes)?;
             return Ok(ControlFlow::Break(()));
         }
     };

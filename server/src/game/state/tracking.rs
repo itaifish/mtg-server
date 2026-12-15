@@ -25,9 +25,10 @@ pub struct TurnTrackers {
     #[serde(default)]
     pub cards_drawn_this_step: BTreeMap<PlayerId, u32>,
     /// CR 606.3: planeswalkers whose loyalty ability was activated this
-    /// turn.
+    /// turn, keyed to the timestamp of their entry so a planeswalker that
+    /// left and returned is a new object (CR 400.7).
     #[serde(default)]
-    pub loyalty_activated: BTreeSet<ObjectId>,
+    pub loyalty_activated_at: BTreeMap<ObjectId, u64>,
     /// Permanents that entered the battlefield this turn, keyed to the
     /// timestamp of that entry so a permanent that left and returned is a
     /// new object (CR 400.7).
@@ -48,7 +49,7 @@ impl TurnTrackers {
         self.creatures_left_battlefield.clear();
         self.permanents_left_battlefield.clear();
         self.cards_drawn_this_step.clear();
-        self.loyalty_activated.clear();
+        self.loyalty_activated_at.clear();
         self.permanents_entered_battlefield.clear();
         self.last_cost_tapped_power.clear();
     }

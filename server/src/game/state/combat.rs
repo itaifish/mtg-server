@@ -10,6 +10,7 @@ use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::stack::SpellTarget;
 
+use super::damage::LifelinkGain;
 use super::damage_division::division_totals;
 use super::GameState;
 
@@ -146,15 +147,27 @@ impl GameState {
         if let Some(combat) = self.combat.as_mut() {
             combat.damage_divisions.clear();
         }
+        // CR 120.3f, 702.15b: a source with lifelink causes one life gain
+        // event for all the combat damage it deals at once.
+        let mut lifelink: BTreeMap<ObjectId, LifelinkGain> = BTreeMap::new();
         for CombatDamage {
             source,
             target,
             amount,
         } in plan.assignments
         {
-            if let Some(target) = target {
-                self.deal_damage(source, target, amount, true);
+            let Some(target) = target else {
+                continue;
+            };
+            if let Some(gain) = self.deal_damage_before_lifelink(source, target, amount, true) {
+                lifelink
+                    .entry(source)
+                    .and_modify(|total| total.amount += gain.amount)
+                    .or_insert(gain);
             }
+        }
+        for LifelinkGain { controller, amount } in lifelink.into_values() {
+            self.gain_life(&controller, amount);
         }
     }
 
@@ -285,6 +298,49 @@ impl GameState {
                 });
             }
         }
+    }
+
+    /// CR 510.1c, 702.19b: the damage other attackers assign this step to
+    /// the blockers, which counts toward lethal damage for a division.
+    pub(super) fn assigned_by_other_attackers(
+        &self,
+        combat: &CombatState,
+        attacker: ObjectId,
+    ) -> BTreeMap<ObjectId, AssignedDamage> {
+        let is_first_strike_step =
+            matches!(self.phase, Phase::Combat(CombatStep::FirstStrikeDamage));
+        let mut assigned: BTreeMap<ObjectId, AssignedDamage> = BTreeMap::new();
+        for other in combat
+            .attackers
+            .iter()
+            .filter(|other| other.object_id != attacker)
+        {
+            let Some(amount) =
+                self.combat_damage_assigned_by(combat, other.object_id, is_first_strike_step)
+            else {
+                continue;
+            };
+            let deathtouch = self.has_effective_keyword(other.object_id, &Keyword::Deathtouch);
+            let blockers = self.remaining_blockers(combat, other.object_id);
+            if blockers.len() >= MIN_BLOCKERS_TO_DIVIDE {
+                let Some(division) = combat.damage_divisions.get(&other.object_id) else {
+                    continue;
+                };
+                for (target, amount) in division_totals(division) {
+                    if let DamageTarget::Object(blocker) = target {
+                        assigned.entry(blocker).or_default().add(amount, deathtouch);
+                    }
+                }
+            } else if let [blocker] = blockers.as_slice() {
+                if !self.has_effective_keyword(other.object_id, &Keyword::Trample) {
+                    assigned
+                        .entry(*blocker)
+                        .or_default()
+                        .add(amount, deathtouch);
+                }
+            }
+        }
+        assigned
     }
 
     /// CR 510.4

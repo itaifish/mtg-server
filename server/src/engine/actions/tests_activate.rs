@@ -158,8 +158,8 @@ fn a_loyalty_ability_is_sorcery_speed_and_once_per_turn() {
     assert_eq!(state.objects[&planeswalker].total_loyalty(), 4);
     assert!(state
         .turn_trackers
-        .loyalty_activated
-        .contains(&planeswalker));
+        .loyalty_activated_at
+        .contains_key(&planeswalker));
     pass_all(&mut state).unwrap();
 
     assert_illegal(

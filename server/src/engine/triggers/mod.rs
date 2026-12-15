@@ -8,23 +8,30 @@ use crate::game::state::{
 };
 
 mod modes;
+mod order;
 
 pub(crate) use modes::{apply_trigger_modes, mode_max, NOT_A_MODAL_TRIGGER};
+pub(crate) use order::apply_trigger_order;
 
 /// CR 603.3b: puts the abilities that triggered on the stack in APNAP order.
-/// The abilities of one player go on the stack in the order they triggered.
+/// Each player chooses the order of the abilities they control.
 /// CR 603.3c: a modal ability gets its modes as it goes on the stack.
 /// CR 603.3d: an ability with targets gets them as it goes on the stack. If
 /// its controller has to choose, the game waits on `pending_decision` and the
 /// abilities that are left stay in `pending_triggers`.
-/// TODO: CR 603.3b, a player chooses the order of the abilities they control
 pub fn process_pending_triggers(state: &mut GameState) {
     while state.pending_decision.is_none() {
+        order::clear_finished_order(state);
         let Some(index) = next_trigger_index(state) else {
             // Abilities of players who left the game.
             state.pending_triggers.clear();
+            state.triggers_ordered_by = None;
             return;
         };
+        let controller = state.pending_triggers[index].controller.clone();
+        if order::ask_trigger_order(state, &controller) {
+            return;
+        }
         if modes::choose_trigger_modes(state, index) {
             return;
         }
@@ -91,7 +98,9 @@ pub(crate) fn is_target_decision(decision: &PendingDecision) -> bool {
 pub(crate) fn is_trigger_decision(decision: &PendingDecision) -> bool {
     matches!(
         decision.continuation.answer,
-        AnswerContinuation::TriggerTargets { .. } | AnswerContinuation::TriggerModes { .. }
+        AnswerContinuation::TriggerTargets { .. }
+            | AnswerContinuation::TriggerModes { .. }
+            | AnswerContinuation::TriggerOrder
     )
 }
 
@@ -135,5 +144,7 @@ mod tests;
 mod tests_modes;
 #[cfg(test)]
 mod tests_order;
+#[cfg(test)]
+mod tests_order_choice;
 #[cfg(test)]
 mod tests_targets;

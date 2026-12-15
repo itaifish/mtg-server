@@ -14,8 +14,12 @@ use super::combat::{
 use super::selector::condition_holds_from;
 use super::ActionError;
 
+mod modes;
 mod targets;
+#[cfg(test)]
+mod tests_priority_windows;
 
+pub(crate) use modes::{check_enough_modes, choosable_modes, TOO_FEW_MODES, UNANNOUNCED_X};
 #[cfg(test)]
 pub(crate) use targets::is_legal_target;
 pub(crate) use targets::{
@@ -41,6 +45,9 @@ pub(crate) const ILLEGAL_TARGET: &str = "illegal target";
 pub(crate) const WRONG_CAST_TIME: &str = "this spell can't be cast at this time";
 pub(crate) const ACTIVATION_CONDITION_UNMET: &str =
     "the condition for activating this ability is not met";
+pub(crate) const BEFORE_FIRST_TURN: &str = "no player gets priority before the first turn";
+pub(crate) const DECLARATIONS_FIRST: &str =
+    "spells and abilities wait until attackers or blockers are declared";
 
 /// CR 305.2
 const LANDS_PER_TURN: u32 = 1;
@@ -65,7 +72,7 @@ pub(crate) fn check_no_pending_choice(state: &GameState) -> Result<(), ActionErr
     Ok(())
 }
 
-/// CR 117.1
+/// CR 117.1: the player holds priority and may pass it.
 pub(crate) fn check_priority(state: &GameState, player_id: &str) -> Result<(), ActionError> {
     check_no_pending_choice(state)?;
     if !state.has_priority(player_id) {
@@ -74,10 +81,37 @@ pub(crate) fn check_priority(state: &GameState, player_id: &str) -> Result<(), A
     Ok(())
 }
 
+/// CR 117.1: the player holds priority and may cast a spell, activate an
+/// ability or play a land.
+pub(crate) fn check_priority_action(state: &GameState, player_id: &str) -> Result<(), ActionError> {
+    check_priority(state, player_id)?;
+    // CR 103.8, 502.4: no player gets priority before the first turn.
+    if state.is_before_first_turn() {
+        return Err(illegal(BEFORE_FIRST_TURN));
+    }
+    if declarations_pending(state) {
+        return Err(illegal(DECLARATIONS_FIRST));
+    }
+    Ok(())
+}
+
+/// CR 508.1, 509.1, 117.3a: attackers and blockers are declared as the first
+/// action of their steps, before any player gets priority.
+pub(crate) fn declarations_pending(state: &GameState) -> bool {
+    match state.phase {
+        Phase::Combat(CombatStep::DeclareAttackers) => state.combat.is_none(),
+        Phase::Combat(CombatStep::DeclareBlockers) => state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| !combat.attackers.is_empty() && !combat.blockers_declared),
+        _ => false,
+    }
+}
+
 /// CR 307.1: a player who has priority, in a main phase of their turn, while
 /// the stack is empty.
 pub(crate) fn check_sorcery_speed(state: &GameState, player_id: &str) -> Result<(), ActionError> {
-    check_priority(state, player_id)?;
+    check_priority_action(state, player_id)?;
     let is_main_phase = matches!(state.phase, Phase::PrecombatMain | Phase::PostcombatMain);
     let is_their_turn = state.active_player().id == player_id;
     if !is_main_phase || !is_their_turn || !state.stack.is_empty() {
@@ -98,7 +132,7 @@ fn check_spell_timing(
         .effective_card(object_id)
         .is_some_and(|card| card.card_types.contains(&CardType::Instant));
     if is_instant || state.has_flash(object_id) {
-        check_priority(state, player_id)
+        check_priority_action(state, player_id)
     } else {
         check_sorcery_speed(state, player_id)
     }
@@ -176,7 +210,7 @@ pub(crate) fn castable_ways(
     player_id: &str,
     object_id: ObjectId,
 ) -> Result<Vec<CastWay>, ActionError> {
-    check_priority(state, player_id)?;
+    check_priority_action(state, player_id)?;
     let zone = cast_zone(state, player_id, object_id).ok_or_else(|| illegal(NOT_IN_HAND))?;
     let card = state
         .objects
@@ -213,6 +247,9 @@ pub(crate) fn castable_ways(
     check_cast_timing(state, player_id, card.definition.casting.timing)?;
     if let Some(reason) = state.cast_prohibition(player_id, zone) {
         return Err(illegal(reason));
+    }
+    if let Some(modes) = &card.definition.casting.modes {
+        check_enough_modes(state, player_id, modes)?;
     }
     Ok(ways)
 }
@@ -253,7 +290,7 @@ pub(crate) fn check_mana_ability(
     object_id: ObjectId,
     ability_index: usize,
 ) -> Result<ActivatedAbility, ActionError> {
-    check_priority(state, player_id)?;
+    check_priority_action(state, player_id)?;
     if !state.battlefield.contains(&object_id) {
         return Err(illegal(NOT_ON_BATTLEFIELD));
     }
