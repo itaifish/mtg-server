@@ -27,6 +27,12 @@ structure GetGameStateInput {
     /// Without a token the response holds public information only.
     @httpHeader("x-mtg-player-token")
     playerToken: PlayerToken
+
+    /// The actionCount of the state the client already holds. When a started
+    /// game is still at this count, the response sets notModified and leaves
+    /// out the state.
+    @httpQuery("knownActionCount")
+    knownActionCount: Integer
 }
 
 @output
@@ -95,6 +101,51 @@ structure GetGameStateOutput {
     /// list, so an entry never names a card in a hidden zone.
     @required
     recentEvents: GameLogEntryList
+
+    /// True when the game is still at the request's knownActionCount. The
+    /// client keeps the state it holds: players and recentEvents are empty
+    /// and every optional member is absent. The clock is still refreshed, so
+    /// the display keeps counting while the action count stands still.
+    notModified: Boolean
+
+    /// Present when the game was created with a time bank.
+    clock: GameClockInfo
+}
+
+/// CR 104.3a has a player lose by conceding. A player whose time bank runs
+/// out loses the same way, on the next request that reads or changes the
+/// game.
+structure GameClockInfo {
+    /// The time each player had left when the server built this response.
+    @required
+    players: PlayerClockList
+
+    /// The player whose time is running: the one who must answer a pending
+    /// decision, declare blockers, or act with priority. Absent while the
+    /// game waits on nobody.
+    runningPlayerId: String
+
+    /// The player who lost because their time ran out.
+    timedOutPlayerId: String
+}
+
+structure PlayerClockInfo {
+    @required
+    playerId: String
+
+    @required
+    remainingMillis: Long
+}
+
+list PlayerClockList {
+    member: PlayerClockInfo
+}
+
+/// The time each player gets for the whole game.
+enum TimeBank {
+    TEN_MINUTES
+    TWENTY_FIVE_MINUTES
+    FIFTY_MINUTES
 }
 
 structure GameLogEntry {
@@ -617,6 +668,12 @@ structure GetLegalActionsInput {
     @required
     @httpHeader("x-mtg-player-token")
     playerToken: PlayerToken
+
+    /// The actionCount of the legal actions the client already holds. When a
+    /// started game is still at this count, the response sets notModified
+    /// and leaves out the actions.
+    @httpQuery("knownActionCount")
+    knownActionCount: Integer
 }
 
 @output
@@ -633,6 +690,11 @@ structure GetLegalActionsOutput {
 
     /// The pending decision, present only when this player must answer it.
     pendingDecision: PendingDecisionInfo
+
+    /// True when the game is still at the request's knownActionCount. The
+    /// client keeps the actions and the decision it holds: actions is empty
+    /// and pendingDecision is absent.
+    notModified: Boolean
 }
 
 list LegalActionList {

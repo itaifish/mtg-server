@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { GameFormat } from '@/types/enums';
+import { GameFormat, TimeBank } from '@/types/enums';
+import type { TimeBank as TimeBankValue } from '@/types/enums';
 import type { DecklistEntry } from '@/types/models';
 import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
@@ -10,6 +11,17 @@ import { parseDeckText } from '@/utils/decklist';
 /** The server records every game under one format, so the lobby does not offer a choice. Both preset decks are Modern decks. */
 const GAME_FORMAT = GameFormat.MODERN;
 
+const TIME_BANK_OPTIONS: { value: TimeBankValue | ''; label: string }[] = [
+  { value: '', label: 'No clock' },
+  { value: TimeBank.TEN_MINUTES, label: '10 minutes each' },
+  { value: TimeBank.TWENTY_FIVE_MINUTES, label: '25 minutes each' },
+  { value: TimeBank.FIFTY_MINUTES, label: '50 minutes each' },
+];
+
+function asTimeBank(value: string): TimeBankValue | undefined {
+  return TIME_BANK_OPTIONS.find((option) => option.value === value)?.value || undefined;
+}
+
 export function CreateGameForm() {
   const client = useApiClient();
   const { createGame, isCreating, playerName, setPlayerName } = useLobbyStore();
@@ -17,6 +29,7 @@ export function CreateGameForm() {
   const [deckText, setDeckText] = useState('');
   const [decklist, setDecklist] = useState<DecklistEntry[]>([]);
   const [sideboard, setSideboard] = useState<DecklistEntry[]>([]);
+  const [timeBank, setTimeBank] = useState<TimeBankValue | undefined>(undefined);
   const [error, setError] = useState('');
 
   const handleDeckPick = (
@@ -38,7 +51,11 @@ export function CreateGameForm() {
     const finalSideboard = parsed ? parsed.sideboard : sideboard;
     if (finalDecklist.length === 0) { setError('Decklist must have at least one card'); return; }
     setError('');
-    createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard);
+    if (timeBank) {
+      createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard, timeBank);
+    } else {
+      createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard);
+    }
   };
 
   return (
@@ -59,6 +76,19 @@ export function CreateGameForm() {
         />
       </div>
       {error && <span style={{ color: 'var(--color-danger)', fontSize: '0.85rem' }} role="alert">{error}</span>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <label htmlFor="time-bank" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Time bank</label>
+        <select
+          id="time-bank"
+          value={timeBank ?? ''}
+          onChange={(e) => setTimeBank(asTimeBank(e.target.value))}
+          style={{ padding: '8px 12px', borderRadius: 'var(--radius)', border: 'var(--border-width) var(--border-style) var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text)' }}
+        >
+          {TIME_BANK_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+      </div>
       <Button type="submit" loading={isCreating}>Create Game</Button>
     </form>
   );

@@ -81,3 +81,11 @@ export const AutoPassMode = {
   UNTIL_STACK_OR_TURN: 'UNTIL_STACK_OR_TURN',
 } as const;
 export type AutoPassMode = (typeof AutoPassMode)[keyof typeof AutoPassMode];
+
+/** The optional time each player gets for the whole game. No value means no clock. */
+export const TimeBank = {
+  TEN_MINUTES: 'TEN_MINUTES',
+  TWENTY_FIVE_MINUTES: 'TWENTY_FIVE_MINUTES',
+  FIFTY_MINUTES: 'FIFTY_MINUTES',
+} as const;
+export type TimeBank = (typeof TimeBank)[keyof typeof TimeBank];

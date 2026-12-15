@@ -75,7 +75,11 @@ describe('gameStore refresh', () => {
       await useGameStore.getState().fetchGameState(client, 'g1');
 
       expect(client.getGameState).toHaveBeenNthCalledWith(1, { gameId: 'g1', playerId: 'p1' });
-      expect(client.getGameState).toHaveBeenNthCalledWith(2, { gameId: 'g1', playerId: undefined });
+      expect(client.getGameState).toHaveBeenNthCalledWith(2, {
+        gameId: 'g1',
+        playerId: undefined,
+        knownActionCount: 5,
+      });
     });
   });
 

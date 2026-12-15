@@ -1,3 +1,5 @@
+use std::time::SystemTime;
+
 use mtg_server_sdk::error::{
     CreateGameError, GetGameStateError, GetLegalActionsError, IllegalActionError, JoinGameError,
     LeaveGameError, ListGamesError, NotFoundError, ServerError, SetReadyError, SubmitActionError,
@@ -6,6 +8,7 @@ use mtg_server_sdk::error::{
 
 use crate::engine::actions::ActionError;
 use crate::game::card::PlayerId;
+use crate::game::state::Timestamp;
 use crate::player_tokens::PlayerTokens;
 use crate::store::action::LoggedAction;
 use crate::store::{GameStore, StoredGame, WriteOutcome};
@@ -33,11 +36,20 @@ pub async fn get_game<E>(store: &GameStore, game_id: &str) -> Result<StoredGame,
 where
     E: From<NotFound> + From<ServerErr>,
 {
-    store
+    let game = store
         .get(game_id)
         .await
         .map_err(server_err::<E>)?
-        .ok_or_else(|| E::from(NotFound::game(game_id)))
+        .ok_or_else(|| E::from(NotFound::game(game_id)))?;
+    if game.state.lobby_expired(Timestamp::from(SystemTime::now())) {
+        tracing::info!(game_id, "idle lobby expired");
+        store
+            .delete(game_id, game.version)
+            .await
+            .map_err(server_err::<E>)?;
+        return Err(E::from(NotFound::game(game_id)));
+    }
+    Ok(game)
 }
 
 pub fn server_err<E: From<ServerErr>>(e: anyhow::Error) -> E {
@@ -67,6 +79,7 @@ where
     for _ in 0..MAX_WRITE_ATTEMPTS {
         let mut game = get_game::<E>(store, game_id).await?;
         let (value, commit) = change(&mut game)?;
+        game.state.touch_lobby(Timestamp::from(SystemTime::now()));
         let outcome = match &commit {
             Commit::Save => store.save(&game).await,
             Commit::SaveAction(action) => store.save_action(&game, action).await,

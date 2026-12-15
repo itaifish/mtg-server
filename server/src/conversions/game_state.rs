@@ -86,6 +86,8 @@ pub fn game_state_output_for_format(
             .filter(|decision| Some(decision.player_id.as_str()) == viewer)
             .map(|decision| pending_decision_info(state, decision)),
         recent_events: state.event_log.entries().map(Into::into).collect(),
+        not_modified: None,
+        clock: None,
     }
 }
 

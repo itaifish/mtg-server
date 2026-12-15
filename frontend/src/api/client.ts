@@ -142,6 +142,7 @@ export class MtgApiClient {
         playerName: req.playerName,
         decklist: req.decklist,
         sideboard: req.sideboard ?? [],
+        timeBank: req.timeBank,
       },
     });
     rememberPlayerToken(res.gameId, res.playerId, res.playerToken);
@@ -173,7 +174,12 @@ export class MtgApiClient {
    * hand from the token, never from the player id.
    */
   async getGameState(req: GetGameStateRequest): Promise<GetGameStateResponse> {
-    return this.request('GET', gamePath(req.gameId), {
+    const params = new URLSearchParams();
+    if (req.knownActionCount != null) {
+      params.set('knownActionCount', String(req.knownActionCount));
+    }
+    const qs = params.toString();
+    return this.request('GET', gamePath(req.gameId, qs ? `?${qs}` : ''), {
       playerToken: req.playerId ? playerTokenFor(req.gameId, req.playerId) : undefined,
     });
   }
@@ -207,6 +213,9 @@ export class MtgApiClient {
     req: GetLegalActionsRequest,
   ): Promise<GetLegalActionsResponse> {
     const params = new URLSearchParams({ playerId: req.playerId });
+    if (req.knownActionCount != null) {
+      params.set('knownActionCount', String(req.knownActionCount));
+    }
     return this.request('GET', gamePath(req.gameId, `/legal-actions?${params.toString()}`), {
       playerToken: requirePlayerToken(req.gameId, req.playerId),
     });

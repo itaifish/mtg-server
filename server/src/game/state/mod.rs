@@ -14,6 +14,7 @@ use super::stack::Stack;
 
 mod attachments;
 mod choice;
+mod clock;
 mod combat;
 mod damage;
 mod damage_division;
@@ -34,6 +35,7 @@ pub use choice::{
     AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, PendingDecision,
     ResolutionCompletion, ResolutionContext,
 };
+pub use clock::{GameClock, TimeBank, Timestamp, Timing, LOBBY_IDLE_LIMIT};
 pub use combat::{AttackTarget, AttackerInfo, BlockerInfo, CombatState};
 #[cfg(test)]
 pub(crate) use damage_division::TRAMPLE_NEEDS_LETHAL_DAMAGE;
@@ -114,6 +116,9 @@ pub struct GameState {
     /// Players whose first upkeep has started.
     #[serde(default)]
     pub first_upkeeps_started: BTreeSet<PlayerId>,
+    /// Games saved before the clock have no time limit.
+    #[serde(default)]
+    pub timing: Timing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +170,7 @@ impl GameState {
             batch_triggers: BTreeMap::new(),
             opening_hand_revealed: BTreeSet::new(),
             first_upkeeps_started: BTreeSet::new(),
+            timing: Timing::default(),
         };
         for player in players {
             state.add_player(player);
@@ -212,6 +218,8 @@ pub mod tests_helper;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_clock;
 #[cfg(test)]
 mod tests_combat_damage;
 #[cfg(test)]

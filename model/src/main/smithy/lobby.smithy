@@ -31,6 +31,9 @@ structure CreateGameInput {
 
     /// Cards outside the game that wish effects can reach. At most 15.
     sideboard: Sideboard
+
+    /// Without it the game has no time limit.
+    timeBank: TimeBank
 }
 
 @output

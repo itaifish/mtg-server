@@ -1,7 +1,10 @@
 use std::sync::Arc;
+use std::time::SystemTime;
 
-use mtg_server_sdk::error::{GetGameStateError, GetLegalActionsError, SubmitActionError};
-use mtg_server_sdk::model::ActionInput;
+use mtg_server_sdk::error::{
+    GetGameStateError, GetLegalActionsError, IllegalActionError, SubmitActionError,
+};
+use mtg_server_sdk::model::{ActionInput, GameClockInfo, PlayerClockInfo};
 use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 
@@ -9,50 +12,200 @@ use crate::conversions::{
     ability_index, announced_x, auto_pass_mode, game_state_output_for_format, legal_action_info,
     mode_index, object_id, object_ids, pending_decision_info,
 };
+use crate::deck::format::Format;
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions;
 use crate::game::casting::CastRequest;
-use crate::game::state::{DecisionAnswer, GameState};
-use crate::handler_helpers::{authenticate, authorize_player, get_game, mutate_game, Commit};
+use crate::game::state::{DecisionAnswer, GameState, Timestamp};
+use crate::handler_helpers::{
+    authenticate, authorize_player, get_game, mutate_game, Commit, NotFound, ServerErr,
+};
 use crate::store::action::{GameAction, LoggedAction};
+use crate::store::replay::has_started;
 use crate::store::{GameStore, StoredGame};
+
+pub(super) const OUT_OF_TIME_MESSAGE: &str = "the game ended because a player ran out of time";
+
+/// The only place the gameplay handlers read the wall clock. The engine
+/// gets the value as an argument.
+fn wall_clock() -> Timestamp {
+    Timestamp::from(SystemTime::now())
+}
+
+/// CR 104.3a: a player whose time ran out by `now` loses as if that player
+/// had conceded. Returns the loss for the action log.
+pub(super) fn lose_on_time(
+    state: &mut GameState,
+    now: Timestamp,
+) -> Result<Option<LoggedAction>, ActionError> {
+    let Some(loser) = state.out_of_time(now).cloned() else {
+        return Ok(None);
+    };
+    let loss = LoggedAction::at(loser, GameAction::LoseOnTime, now);
+    loss.apply(state)?;
+    Ok(Some(loss))
+}
+
+/// Reads the game. A player whose time ran out loses first, and the loss is
+/// saved, so every later request sees the same finished game.
+async fn read_game<E>(store: &GameStore, game_id: &str, now: Timestamp) -> Result<StoredGame, E>
+where
+    E: From<NotFound> + From<ServerErr>,
+{
+    let game = get_game::<E>(store, game_id).await?;
+    if game.state.out_of_time(now).is_none() {
+        return Ok(game);
+    }
+    mutate_game::<_, E, _>(store, game_id, |game| {
+        let loss = lose_on_time(&mut game.state, now).map_err(|error| {
+            tracing::error!(%error, game_id, "the loss on time was refused");
+            E::from(ServerErr)
+        })?;
+        // Another request can save the loss first. Then nothing is left to
+        // log, and the save only repeats the stored state.
+        let commit = loss.map_or(Commit::Save, |loss| Commit::SaveAction(Box::new(loss)));
+        Ok((game.clone(), commit))
+    })
+    .await
+}
+
+/// Whether the client already holds this state. Before the game starts,
+/// players join and ready up without a change to the action count, so only a
+/// started game can be unmodified.
+pub(super) fn is_known(state: &GameState, known_action_count: Option<i32>) -> bool {
+    has_started(state.status)
+        && known_action_count.and_then(|known| u64::try_from(known).ok())
+            == Some(state.action_count)
+}
+
+/// The response for a client that already holds this state. The model
+/// requires the scalar members, and the lists stay empty.
+pub(super) fn unmodified_state(state: &GameState, format: Format) -> output::GetGameStateOutput {
+    output::GetGameStateOutput {
+        game_id: state.game_id.clone(),
+        format: format.into(),
+        status: state.status.into(),
+        players: vec![],
+        turn_number: state.turn_number as i32,
+        action_count: state.action_count as i32,
+        priority_player_id: None,
+        active_player_id: None,
+        play_order_chooser_id: None,
+        battlefield: None,
+        hand: None,
+        graveyards: None,
+        exile: None,
+        command: None,
+        stack: None,
+        phase: state.phase.into(),
+        lands_played_this_turn: state.lands_played_this_turn as i32,
+        combat: None,
+        pending_decision: None,
+        recent_events: vec![],
+        not_modified: Some(true),
+        clock: None,
+    }
+}
+
+pub(super) fn clock_info(state: &GameState, now: Timestamp) -> Option<GameClockInfo> {
+    let reading = state.clock_reading(now)?;
+    Some(GameClockInfo {
+        players: reading
+            .remaining_millis
+            .into_iter()
+            .map(|(player_id, remaining)| PlayerClockInfo {
+                player_id,
+                remaining_millis: i64::try_from(remaining).unwrap_or(i64::MAX),
+            })
+            .collect(),
+        running_player_id: reading.running,
+        timed_out_player_id: reading.timed_out,
+    })
+}
+
+/// The view of the game for one caller at `now`.
+pub(super) fn game_state_view(
+    game: &StoredGame,
+    viewer: Option<&str>,
+    known_action_count: Option<i32>,
+    now: Timestamp,
+) -> output::GetGameStateOutput {
+    if is_known(&game.state, known_action_count) {
+        let mut view = unmodified_state(&game.state, game.format);
+        view.clock = clock_info(&game.state, now);
+        return view;
+    }
+    let mut view = game_state_output_for_format(&game.state, viewer, game.format);
+    view.clock = clock_info(&game.state, now);
+    view
+}
 
 pub async fn get_game_state(
     input: input::GetGameStateInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::GetGameStateOutput, GetGameStateError> {
-    let StoredGame {
-        state,
-        tokens,
-        format,
-        ..
-    } = get_game::<GetGameStateError>(&store, &input.game_id).await?;
+    let now = wall_clock();
+    let game = read_game::<GetGameStateError>(&store, &input.game_id, now).await?;
 
     let viewer = input
         .player_token
         .as_deref()
-        .map(|token| authenticate::<GetGameStateError>(&tokens, token))
+        .map(|token| authenticate::<GetGameStateError>(&game.tokens, token))
         .transpose()?;
 
-    Ok(game_state_output_for_format(
-        &state,
+    Ok(game_state_view(
+        &game,
         viewer.map(String::as_str),
-        format,
+        input.known_action_count,
+        now,
     ))
 }
 
-/// Runs one action of `player_id` against the game and returns it as the
-/// log stores it. The caller has already proved that the request comes from
-/// that player.
+/// What a request to act did to the game. Either way the game changed and
+/// the action goes to the log.
+pub(super) enum Submission {
+    Applied(LoggedAction),
+    /// A player had no time left, so that player lost and the requested
+    /// action was not applied.
+    OutOfTime(LoggedAction),
+}
+
+impl Submission {
+    fn into_logged(self) -> LoggedAction {
+        match self {
+            Self::Applied(logged) | Self::OutOfTime(logged) => logged,
+        }
+    }
+}
+
+/// Runs one action of `player_id` against the game at `now`. The caller has
+/// already proved that the request comes from that player.
+pub(super) fn submit(
+    state: &mut GameState,
+    player_id: &str,
+    action: &ActionInput,
+    hold_priority: bool,
+    now: Timestamp,
+) -> Result<Submission, ActionError> {
+    if let Some(loss) = lose_on_time(state, now)? {
+        return Ok(Submission::OutOfTime(loss));
+    }
+    let logged = LoggedAction::at(player_id, game_action(state, action, hold_priority)?, now);
+    logged.apply(state)?;
+    Ok(Submission::Applied(logged))
+}
+
+/// Runs one action with no time, which leaves the clock as it is.
+#[cfg(test)]
 pub(super) fn apply_action(
     state: &mut GameState,
     player_id: &str,
     action: &ActionInput,
     hold_priority: bool,
 ) -> Result<GameAction, ActionError> {
-    let action = game_action(state, action, hold_priority)?;
-    action.apply(state, player_id)?;
-    Ok(action)
+    let logged = LoggedAction::new(player_id, game_action(state, action, hold_priority)?);
+    logged.apply(state)?;
+    Ok(logged.action.action)
 }
 
 /// The request as the action that the engine applies and the log stores.
@@ -180,30 +333,35 @@ pub async fn submit_action(
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::SubmitActionOutput, SubmitActionError> {
     let hold_priority = input.hold_priority.unwrap_or(false);
-    let (action_count, status) =
-        mutate_game::<_, SubmitActionError, _>(&store, &input.game_id, |game| {
-            authorize_player::<SubmitActionError>(
-                &game.tokens,
-                &input.player_id,
-                &input.player_token,
-            )?;
+    let now = wall_clock();
+    let applied = mutate_game::<_, SubmitActionError, _>(&store, &input.game_id, |game| {
+        authorize_player::<SubmitActionError>(&game.tokens, &input.player_id, &input.player_token)?;
+        if game.state.out_of_time(now).is_none() {
             check_expected_action_count(&game.state, input.expected_action_count)?;
-            let action = apply_action(
-                &mut game.state,
-                &input.player_id,
-                &input.action,
-                hold_priority,
-            )?;
-            Ok((
-                (game.state.action_count as i32, game.state.status),
-                Commit::SaveAction(Box::new(LoggedAction::new(
-                    input.player_id.as_str(),
-                    action,
-                ))),
-            ))
-        })
-        .await?;
+        }
+        let submission = submit(
+            &mut game.state,
+            &input.player_id,
+            &input.action,
+            hold_priority,
+            now,
+        )?;
+        let applied = match &submission {
+            Submission::Applied(_) => Some((game.state.action_count as i32, game.state.status)),
+            Submission::OutOfTime(_) => None,
+        };
+        Ok((
+            applied,
+            Commit::SaveAction(Box::new(submission.into_logged())),
+        ))
+    })
+    .await?;
 
+    let Some((action_count, status)) = applied else {
+        return Err(SubmitActionError::IllegalActionError(IllegalActionError {
+            message: OUT_OF_TIME_MESSAGE.into(),
+        }));
+    };
     Ok(output::SubmitActionOutput {
         game_id: input.game_id,
         action_count,
@@ -211,27 +369,46 @@ pub async fn submit_action(
     })
 }
 
-pub async fn get_legal_actions(
-    input: input::GetLegalActionsInput,
-    Extension(store): Extension<Arc<GameStore>>,
-) -> Result<output::GetLegalActionsOutput, GetLegalActionsError> {
-    let StoredGame { state, tokens, .. } =
-        get_game::<GetLegalActionsError>(&store, &input.game_id).await?;
-    authorize_player::<GetLegalActionsError>(&tokens, &input.player_id, &input.player_token)?;
-
-    let actions = legal_actions::for_player(&state, &input.player_id)
-        .into_iter()
-        .map(|action| legal_action_info(action, &state))
-        .collect();
-
-    Ok(output::GetLegalActionsOutput {
-        game_id: input.game_id,
+/// The legal actions of `player_id`, or the short answer for a client that
+/// already holds them.
+pub(super) fn legal_actions_view(
+    state: &GameState,
+    player_id: &str,
+    known_action_count: Option<i32>,
+) -> output::GetLegalActionsOutput {
+    let known = is_known(state, known_action_count);
+    let actions = if known {
+        vec![]
+    } else {
+        legal_actions::for_player(state, player_id)
+            .into_iter()
+            .map(|action| legal_action_info(action, state))
+            .collect()
+    };
+    output::GetLegalActionsOutput {
+        game_id: state.game_id.clone(),
         actions,
         action_count: state.action_count as i32,
         pending_decision: state
             .pending_decision
             .as_ref()
-            .filter(|decision| decision.player_id == input.player_id)
-            .map(|decision| pending_decision_info(&state, decision)),
-    })
+            .filter(|decision| !known && decision.player_id == player_id)
+            .map(|decision| pending_decision_info(state, decision)),
+        not_modified: known.then_some(true),
+    }
+}
+
+pub async fn get_legal_actions(
+    input: input::GetLegalActionsInput,
+    Extension(store): Extension<Arc<GameStore>>,
+) -> Result<output::GetLegalActionsOutput, GetLegalActionsError> {
+    let StoredGame { state, tokens, .. } =
+        read_game::<GetLegalActionsError>(&store, &input.game_id, wall_clock()).await?;
+    authorize_player::<GetLegalActionsError>(&tokens, &input.player_id, &input.player_token)?;
+
+    Ok(legal_actions_view(
+        &state,
+        &input.player_id,
+        input.known_action_count,
+    ))
 }

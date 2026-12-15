@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use mtg_server_sdk::error::{
     CreateGameError, GameFullError, IllegalActionError, JoinGameError, LeaveGameError,
@@ -14,7 +15,7 @@ use crate::deck::format::Format;
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::deck::validation::validate_deck;
 use crate::engine::actions::pregame;
-use crate::game::state::{GameState, GameStatus, Player};
+use crate::game::state::{GameClock, GameState, GameStatus, Player, Timestamp, LOBBY_IDLE_LIMIT};
 use crate::game_seed::GameSeed;
 use crate::handler_helpers::{
     authorize_player, mutate_game, server_err, update_game, Commit, InvalidInput,
@@ -123,6 +124,12 @@ pub async fn create_game(
             .map(|sideboard| sideboard.inner().as_slice()),
     )?;
 
+    state.timing.clock = input
+        .time_bank
+        .as_ref()
+        .map(|bank| GameClock::new(bank.into()));
+    state.touch_lobby(Timestamp::from(SystemTime::now()));
+
     let mut tokens = PlayerTokens::default();
     let player_token = tokens.issue(&player_id);
 
@@ -200,6 +207,16 @@ pub async fn list_games(
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::ListGamesOutput, ListGamesError> {
     let (limit, offset) = list_page(input.limit, input.offset);
+
+    if let Some(idle_since) = SystemTime::now().checked_sub(LOBBY_IDLE_LIMIT) {
+        let expired = store
+            .purge_idle_lobbies(idle_since)
+            .await
+            .map_err(server_err::<ListGamesError>)?;
+        if expired > 0 {
+            tracing::info!(expired, "idle lobbies expired");
+        }
+    }
 
     let games = store
         .list(

@@ -6,7 +6,9 @@ use crate::game::card::ObjectId;
 use crate::game::casting::CastRequest;
 use crate::game::mana::SymbolPayment;
 use crate::game::stack::SpellTarget;
-use crate::game::state::{AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer, GameState};
+use crate::game::state::{
+    AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer, GameState, Timestamp,
+};
 
 /// One player action with every argument the engine needs, so that applying
 /// the same actions to the same state gives the same game.
@@ -55,6 +57,9 @@ pub enum GameAction {
     MakeChoice {
         answer: DecisionAnswer,
     },
+    /// The server takes this action for a player whose time bank is empty.
+    /// No client can submit it.
+    LoseOnTime,
 }
 
 impl GameAction {
@@ -126,6 +131,12 @@ impl GameAction {
                 }
                 answer => actions::resolve_choice(state, player_id, answer.clone()),
             },
+            // CR 104.3a: a player who concedes loses at once. Running out of
+            // time is treated as that player conceding.
+            Self::LoseOnTime => {
+                state.record_time_out(player_id);
+                actions::concede(state, player_id)
+            }
         }
     }
 }
@@ -141,27 +152,57 @@ fn pass_unless_held(
     Ok(())
 }
 
-/// An action and the player who took it, as the action log stores it.
+/// An action and the time the server took it. Both share one JSON object,
+/// so the log keeps them in its one action column.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimedAction {
+    #[serde(flatten)]
+    pub action: GameAction,
+    /// Absent in logs written before games had clocks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<Timestamp>,
+}
+
+/// An action, the player who took it and when, as the action log stores it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoggedAction {
     pub player_id: String,
-    pub action: GameAction,
+    pub action: TimedAction,
 }
 
 impl LoggedAction {
+    /// An action with no time, which leaves the clock as it is.
+    #[cfg(test)]
     pub fn new(player_id: impl Into<String>, action: GameAction) -> Self {
         Self {
             player_id: player_id.into(),
-            action,
+            action: TimedAction { action, now: None },
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "nothing in the server reads the log yet")
-    )]
+    pub fn at(player_id: impl Into<String>, action: GameAction, now: Timestamp) -> Self {
+        Self {
+            player_id: player_id.into(),
+            action: TimedAction {
+                action,
+                now: Some(now),
+            },
+        }
+    }
+
+    /// Charges the clock up to the time of the action, then runs the action.
+    /// The request handler and the replay both apply actions through here,
+    /// so they charge the same time.
     pub fn apply(&self, state: &mut GameState) -> Result<(), ActionError> {
-        self.action.apply(state, &self.player_id)
+        let TimedAction { action, now } = &self.action;
+        if let Some(now) = *now {
+            state.charge_clock(now);
+        }
+        action.apply(state, &self.player_id)?;
+        if let Some(now) = *now {
+            state.charge_clock(now);
+        }
+        Ok(())
     }
 }

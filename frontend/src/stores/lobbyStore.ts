@@ -10,7 +10,7 @@ import {
 } from '../api/playerTokens';
 import type { Seat } from '../api/playerTokens';
 import { GameStatus } from '../types/enums';
-import type { GameFormat } from '../types/enums';
+import type { GameFormat, TimeBank } from '../types/enums';
 import type { GetGameStateResponse } from '../types/api';
 import type { DecklistEntry } from '../types/models';
 
@@ -97,6 +97,7 @@ export interface GameSetup {
   gameName: string;
   decklist: DecklistEntry[];
   sideboard: DecklistEntry[];
+  timeBank?: TimeBank;
 }
 
 export interface LobbyState {
@@ -124,6 +125,7 @@ export interface LobbyActions {
     playerName: string,
     decklist: DecklistEntry[],
     sideboard?: DecklistEntry[],
+    timeBank?: TimeBank,
   ) => Promise<void>;
   joinGame: (
     client: MtgApiClient,
@@ -191,16 +193,31 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
     }
   },
 
-  createGame: async (client, format, gameName, playerName, decklist, sideboard = []) => {
+  createGame: async (
+    client,
+    format,
+    gameName,
+    playerName,
+    decklist,
+    sideboard = [],
+    timeBank,
+  ) => {
     set({ isCreating: true, error: null });
     try {
-      const res = await client.createGame({ format, gameName, playerName, decklist, sideboard });
+      const res = await client.createGame({
+        format,
+        gameName,
+        playerName,
+        decklist,
+        sideboard,
+        timeBank,
+      });
       set({
         gameId: res.gameId,
         playerId: res.playerId,
         playerName,
         isCreating: false,
-        lastSetup: { format, gameName, decklist, sideboard },
+        lastSetup: { format, gameName, decklist, sideboard, timeBank },
       });
     } catch (e) {
       set({ isCreating: false, error: e instanceof Error ? e.message : 'Failed to create game' });
@@ -298,6 +315,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
       playerName,
       lastSetup.decklist,
       lastSetup.sideboard,
+      lastSetup.timeBank,
     );
     const { gameId, error } = get();
     return error === null && gameId !== null && gameId !== finishedGameId;

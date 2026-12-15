@@ -122,3 +122,18 @@ fn sideboard_accepts_fifteen_cards_and_rejects_sixteen() {
     assert!(sideboard_entries([entry("Forest", 16)]).is_err());
     assert!(sideboard_entries([entry("Forest", 10), entry("Mountain", 6),]).is_err());
 }
+
+#[test]
+fn time_bank_presets_convert_to_the_engine_clock() {
+    use crate::game::state::TimeBank;
+
+    let presets = [
+        (api::TimeBank::TenMinutes, 600_000),
+        (api::TimeBank::TwentyFiveMinutes, 1_500_000),
+        (api::TimeBank::FiftyMinutes, 3_000_000),
+    ];
+
+    for (preset, millis) in presets {
+        assert_eq!(TimeBank::from(&preset).millis(), millis, "{preset:?}");
+    }
+}

@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use thiserror::Error;
 
@@ -419,6 +419,24 @@ impl GameStore {
         Ok(WriteOutcome::from_rows(rows))
     }
 
+    /// Deletes every game that has not started and that nobody has changed
+    /// since `idle_since`. Returns how many games it deleted.
+    pub async fn purge_idle_lobbies(&self, idle_since: SystemTime) -> Result<u64, anyhow::Error> {
+        let not_started: Vec<&str> = ALL_STATUSES
+            .into_iter()
+            .filter(|status| !has_started(*status))
+            .map(status_name)
+            .collect();
+        let rows = self
+            .db
+            .execute(
+                "DELETE FROM games WHERE status = ANY($1) AND updated_at < $2",
+                &[&not_started, &idle_since],
+            )
+            .await?;
+        Ok(rows)
+    }
+
     /// Lists games, newest first. Without a status filter, finished games
     /// are left out. Reads the indexed columns and never the JSONB state.
     pub async fn list(
@@ -548,6 +566,8 @@ mod tests_postgres;
 mod tests_postgres_log;
 #[cfg(test)]
 mod tests_postgres_reconnect;
+#[cfg(test)]
+mod tests_purge;
 #[cfg(test)]
 mod tests_replay;
 #[cfg(test)]

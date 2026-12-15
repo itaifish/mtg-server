@@ -133,6 +133,21 @@ function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+const STARTED_STATUSES: ReadonlySet<GameStatus> = new Set([
+  GameStatus.IN_PROGRESS,
+  GameStatus.FINISHED,
+]);
+
+/**
+ * The actionCount to send with a poll, or `undefined` when the client has no
+ * state yet. Pregame states change without changing actionCount, so a
+ * conditional poll only applies after the game has started.
+ */
+function knownActionCount(state: GetGameStateResponse | null): number | undefined {
+  if (!state || !STARTED_STATUSES.has(state.status)) return undefined;
+  return state.actionCount;
+}
+
 /** Polls and refreshes can resolve out of order, so a response for an older state of the same game is dropped. */
 function isOlderThan(
   current: { gameId: string; actionCount: number | null } | null,
@@ -173,9 +188,25 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     fetchGameState: async (client, gameId, playerId?) => {
       set({ isLoading: true });
       try {
-        const gameState = await client.getGameState({ gameId, playerId });
+        const gameState = await client.getGameState({
+          gameId,
+          playerId,
+          ...(knownActionCount(get().gameState) !== undefined
+            ? { knownActionCount: knownActionCount(get().gameState) }
+            : {}),
+        });
         if (isOlderThan(get().gameState, gameState)) {
           set({ isLoading: false });
+          return;
+        }
+        if (gameState.notModified) {
+          // The server leaves the state body out and only refreshes the
+          // clock, which runs between actions.
+          const current = get().gameState;
+          const withClock = current && gameState.clock
+            ? { ...current, clock: gameState.clock }
+            : current;
+          set({ gameState: withClock, isLoading: false });
           return;
         }
         set({ gameState, isLoading: false });
@@ -186,13 +217,21 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
 
     fetchLegalActions: async (client, gameId, playerId) => {
       try {
-        const res = await client.getLegalActions({ gameId, playerId });
+        const known = get().legalActionsActionCount;
+        const res = await client.getLegalActions({
+          gameId,
+          playerId,
+          ...(known !== null ? { knownActionCount: known } : {}),
+        });
         const { gameState, legalActionsActionCount } = get();
         const newestSeen = gameState && {
           gameId: gameState.gameId,
           actionCount: Math.max(gameState.actionCount, legalActionsActionCount ?? gameState.actionCount),
         };
         if (isOlderThan(newestSeen, res)) return;
+        // The server leaves the actions and the decision out when they are
+        // still the ones this store holds.
+        if (res.notModified) return;
         set({ legalActions: res.actions, legalActionsActionCount: res.actionCount });
       } catch (e) {
         recordError(errorMessage(e, 'Failed to fetch legal actions'));

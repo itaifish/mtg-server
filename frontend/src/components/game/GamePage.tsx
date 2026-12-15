@@ -28,6 +28,7 @@ import { PendingDecisionDialog } from './decision/DecisionDialog';
 import { GameInteractionProvider } from './GameInteractionContext';
 import { useGameHotkeys } from './useGameHotkeys';
 import { useIdleAutoPass } from './useIdleAutoPass';
+import { GameClock } from './clock';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { watchPath } from '@/components/spectate/watchLink';
@@ -174,6 +175,7 @@ export function GamePage() {
               ⚙
             </button>
           </div>
+          {gameState.clock && <GameClock clock={gameState.clock} players={gameState.players} />}
           <PhaseIndicator
             currentStatus={gameState.status}
             currentPhase={gameState.phase}

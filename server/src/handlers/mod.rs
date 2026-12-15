@@ -59,3 +59,5 @@ mod tests_lobby_format;
 mod tests_lobby_seating;
 #[cfg(test)]
 mod tests_lobby_validation;
+#[cfg(test)]
+mod tests_realtime;

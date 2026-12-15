@@ -1,0 +1,77 @@
+//! The lobby purge against a real Postgres. Run it like the tests in
+//! `tests_postgres.rs`.
+
+use std::time::{Duration, SystemTime};
+
+use super::tests_postgres::{connect, remove, store};
+use super::StoredGame;
+use crate::deck::format::Format;
+use crate::game::state::{GameState, GameStatus, Player, Timestamp, LOBBY_IDLE_LIMIT};
+use crate::player_tokens::PlayerTokens;
+
+const ALICE: &str = "alice";
+const BOB: &str = "bob";
+const TEST_RNG_SEED: u64 = 23;
+const OLDER_THAN_THE_LIMIT: Duration = Duration::from_secs(3600);
+
+fn game(name: &str, status: GameStatus, changed_at: Timestamp) -> StoredGame {
+    let mut state = GameState::new(
+        uuid::Uuid::new_v4().to_string(),
+        name,
+        vec![Player::new(ALICE, "Alice"), Player::new(BOB, "Bob")],
+        TEST_RNG_SEED,
+    );
+    state.status = status;
+    state.timing.lobby_changed_at = Some(changed_at);
+    StoredGame::new(state, PlayerTokens::default(), Format::Standard)
+}
+
+/// `purge_idle_lobbies` reads the `updated_at` column, so the test ages it
+/// directly.
+async fn age(game_id: &str, age: Duration) {
+    connect()
+        .await
+        .execute(
+            "UPDATE games SET updated_at = NOW() - $2::interval WHERE game_id = $1",
+            &[&game_id, &format!("{} seconds", age.as_secs())],
+        )
+        .await
+        .expect("age the test row");
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres at MTG_TEST_DATABASE_URL"]
+async fn only_lobbies_idle_past_the_limit_are_purged() {
+    let store = store().await;
+    let now = SystemTime::now();
+    let changed_at = Timestamp::from(now - LOBBY_IDLE_LIMIT);
+    let old_lobby = game("old lobby", GameStatus::WaitingForPlayers, changed_at);
+    let old_game = game("old game", GameStatus::InProgress, changed_at);
+    let recent_lobby = game(
+        "recent lobby",
+        GameStatus::ResolvingMulligans,
+        Timestamp::from(now),
+    );
+    let game_ids: Vec<String> = [&old_lobby, &old_game, &recent_lobby]
+        .iter()
+        .map(|stored| stored.state.game_id.clone())
+        .collect();
+    for stored in [old_lobby, old_game, recent_lobby] {
+        store.create(stored).await.expect("create the game");
+    }
+    age(&game_ids[0], OLDER_THAN_THE_LIMIT).await;
+    age(&game_ids[1], OLDER_THAN_THE_LIMIT).await;
+
+    let purged = store
+        .purge_idle_lobbies(now - LOBBY_IDLE_LIMIT)
+        .await
+        .expect("purge");
+
+    assert_eq!(purged, 1);
+    assert!(store.get(&game_ids[0]).await.expect("read").is_none());
+    assert!(store.get(&game_ids[1]).await.expect("read").is_some());
+    assert!(store.get(&game_ids[2]).await.expect("read").is_some());
+    for game_id in game_ids {
+        remove(&game_id).await;
+    }
+}

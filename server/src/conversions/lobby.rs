@@ -2,7 +2,7 @@ use mtg_server_sdk::model as api;
 
 use crate::deck::format::Format;
 use crate::deck::loader::DeckEntry;
-use crate::game::state::GameStatus;
+use crate::game::state::{GameStatus, TimeBank};
 use crate::store::GameListItem;
 
 /// Guards the server against a decklist that asks for millions of card
@@ -49,6 +49,16 @@ impl From<api::GameFormat> for Format {
             api::GameFormat::Pioneer => Self::Pioneer,
             api::GameFormat::Pauper => Self::Pauper,
             api::GameFormat::Draft => Self::Draft,
+        }
+    }
+}
+
+impl From<&api::TimeBank> for TimeBank {
+    fn from(bank: &api::TimeBank) -> Self {
+        match bank {
+            api::TimeBank::TenMinutes => Self::Ten,
+            api::TimeBank::TwentyFiveMinutes => Self::TwentyFive,
+            api::TimeBank::FiftyMinutes => Self::Fifty,
         }
     }
 }

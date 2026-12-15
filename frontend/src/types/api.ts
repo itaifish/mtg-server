@@ -1,4 +1,4 @@
-import type { GameFormat, GamePhase, GameStatus } from './enums';
+import type { GameFormat, GamePhase, GameStatus, TimeBank } from './enums';
 import type { ActionInput, SpellTarget } from './actions';
 import type { DecklistEntry, LegalAction, PlayerInfo } from './models';
 
@@ -8,6 +8,8 @@ export interface CreateGameRequest {
   playerName: string;
   decklist: DecklistEntry[];
   sideboard?: DecklistEntry[];
+  /** Without it the game has no clock. */
+  timeBank?: TimeBank;
 }
 
 export interface CreateGameResponse {
@@ -46,6 +48,8 @@ export interface GetGameStateRequest {
   gameId: string;
   /** The player to view the game as. Without it the response has no hand. */
   playerId?: string;
+  /** The actionCount of the state this client already holds. */
+  knownActionCount?: number;
 }
 
 export interface CounterInfo {
@@ -96,6 +100,19 @@ export interface StackEntryInfo {
   oracleId?: string;
   abilityText?: string;
   targets?: SpellTarget[];
+}
+
+export interface PlayerClockInfo {
+  playerId: string;
+  remainingMillis: number;
+}
+
+export interface GameClockInfo {
+  players: PlayerClockInfo[];
+  /** The player whose time is running. */
+  runningPlayerId?: string;
+  /** The player who lost on time. */
+  timedOutPlayerId?: string;
 }
 
 export interface GetGameStateResponse {
@@ -214,6 +231,8 @@ export interface SubmitActionResponse {
 export interface GetLegalActionsRequest {
   gameId: string;
   playerId: string;
+  /** The actionCount of the legal actions this client already holds. */
+  knownActionCount?: number;
 }
 
 export interface GetLegalActionsResponse {
@@ -223,6 +242,8 @@ export interface GetLegalActionsResponse {
   actionCount: number;
   /** Present only for the player who must answer the pending decision. */
   pendingDecision?: PendingDecisionInfo;
+  /** True when the server omitted the actions this client already holds. */
+  notModified?: boolean;
 }
 
 export interface PingResponse {
@@ -267,4 +288,8 @@ export interface GameLogEntry {
 export interface GetGameStateResponse {
   /** The latest game events, oldest first. Every viewer gets the same list. */
   recentEvents?: GameLogEntry[];
+  /** True when the server omitted the state this client already holds. */
+  notModified?: boolean;
+  /** Present when the game has a time bank. */
+  clock?: GameClockInfo;
 }
