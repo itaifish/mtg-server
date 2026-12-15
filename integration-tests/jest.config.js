@@ -3,5 +3,5 @@ module.exports = {
 	preset: 'ts-jest',
 	testEnvironment: 'node',
 	roots: ['<rootDir>/src'],
-	testMatch: ['**/*.integ.test.ts'],
+	testMatch: ['**/*.test.ts'],
 };

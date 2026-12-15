@@ -29,6 +29,8 @@ const DECK = [
 const MAX_PRIORITY_STOPS = 5000;
 const BLACK_MANA = 'BLACK' as const;
 const DISCARD_COUNT = 2;
+/// Mind Rot's prompt, which a cleanup discard to hand size does not share.
+const MIND_ROT_PROMPT = `Choose ${DISCARD_COUNT} card(s) to discard`;
 /// CR 107.4b: a generic mana symbol such as `{2}`.
 const GENERIC_SYMBOL = /^\{(\d+)\}$/;
 const MANA_PER_COLORED_SYMBOL = 1;
@@ -136,6 +138,7 @@ describe('decisions', () => {
 		const bobView = await getState(gameId, bobId);
 		const decision = bobView.pendingDecision!;
 		expect(decision.playerId).toBe(bobId);
+		expect(decision.prompt).toBe(MIND_ROT_PROMPT);
 		const objects = decision.decision?.chooseObjects;
 		expect(objects).toBeDefined();
 		expect(objects!.min).toBe(DISCARD_COUNT);

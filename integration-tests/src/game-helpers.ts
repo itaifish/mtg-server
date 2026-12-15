@@ -15,6 +15,7 @@ import type {
 	DecklistEntry,
 } from '@mtg-server/client';
 
+import { defaultAnswer } from './decision-answers';
 import { createClient } from './test-helpers';
 
 const client = createClient();
@@ -23,6 +24,20 @@ export interface GameSetup {
 	gameId: string;
 	aliceId: string;
 	bobId: string;
+}
+
+/// The server's reason for refusing any action while a decision is open.
+const CHOICE_PENDING = 'a choice must be answered first';
+const ILLEGAL_ACTION_ERROR = 'IllegalActionError';
+/// An answer can open the next decision (one per attacker that divides its
+/// damage), so this only stops a loop that makes no progress.
+const MAX_CHAINED_DECISIONS = 50;
+
+/// The players of each game these helpers created, by game id.
+const gamePlayers = new Map<string, string[]>();
+
+export function registerGamePlayers(gameId: string, playerIds: string[]): void {
+	gamePlayers.set(gameId, playerIds);
 }
 
 /// The secret token of each player these helpers created, by player id.
@@ -66,11 +81,60 @@ export async function submitAction(
 	);
 }
 
+/// Answers the decision waiting on this player with the default answer from
+/// decision-answers.ts. Returns undefined when no decision waits on them.
+export async function answerPendingDecision(
+	gameId: string,
+	playerId: string,
+): Promise<SubmitActionCommandOutput | undefined> {
+	const decision = (await getState(gameId, playerId)).pendingDecision;
+	if (decision?.playerId !== playerId || !decision.decision) return undefined;
+	return submitAction(gameId, playerId, { makeChoice: defaultAnswer(decision.decision) });
+}
+
+/// Answers decisions for every player of the game until none is open.
+async function answerAllPendingDecisions(
+	gameId: string,
+	playerIds: string[],
+): Promise<SubmitActionCommandOutput | undefined> {
+	let last: SubmitActionCommandOutput | undefined;
+	for (let i = 0; i < MAX_CHAINED_DECISIONS; i++) {
+		let answered: SubmitActionCommandOutput | undefined;
+		for (const playerId of playerIds) {
+			answered = (await answerPendingDecision(gameId, playerId)) ?? answered;
+		}
+		if (!answered) return last;
+		last = answered;
+	}
+	throw new Error(
+		`decisions in game ${gameId} kept opening after ${MAX_CHAINED_DECISIONS} answers`,
+	);
+}
+
+function isChoicePending(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		error.name === ILLEGAL_ACTION_ERROR &&
+		error.message.includes(CHOICE_PENDING)
+	);
+}
+
+/// Passes priority. When an open decision blocks the pass (a cleanup discard
+/// or a damage division in a long game), the open decisions get the default
+/// answers instead. Answering moves the game on, so the pass is not retried.
+/// A test that checks a decision reads it before its next pass.
 export async function passPriority(
 	gameId: string,
 	playerId: string,
 ): Promise<SubmitActionCommandOutput> {
-	return submitAction(gameId, playerId, { passPriority: {} });
+	try {
+		return await submitAction(gameId, playerId, { passPriority: {} });
+	} catch (error) {
+		if (!isChoicePending(error)) throw error;
+		const answered = await answerAllPendingDecisions(gameId, gamePlayers.get(gameId) ?? [playerId]);
+		if (!answered) throw error;
+		return answered;
+	}
 }
 
 export async function setupGame(decklist: DecklistEntry[]): Promise<GameSetup> {
@@ -90,6 +154,7 @@ export async function setupGame(decklist: DecklistEntry[]): Promise<GameSetup> {
 	const bobId = join.playerId!;
 	registerPlayerToken(aliceId, create.playerToken!);
 	registerPlayerToken(bobId, join.playerToken!);
+	registerGamePlayers(gameId, [aliceId, bobId]);
 
 	for (const playerId of [aliceId, bobId]) {
 		await client.send(
