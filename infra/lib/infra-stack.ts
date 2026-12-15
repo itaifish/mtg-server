@@ -1,12 +1,16 @@
 import * as cdk from 'aws-cdk-lib';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cloudwatch_actions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as ecs_patterns from 'aws-cdk-lib/aws-ecs-patterns';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as elbv2_targets from 'aws-cdk-lib/aws-elasticloadbalancingv2-targets';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as sns from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
 import { OS_PATCH_EPOCH_BUILD_ARG } from './os-patch-epoch';
 
@@ -26,6 +30,38 @@ const FARGATE_MIN_HEALTHY_PERCENT = 100;
 
 const NLB_LISTENER_PORT = 80;
 const ALB_LISTENER_PORT = 80;
+
+/** The ECS log driver names each log stream `<prefix>/<container>/<task id>`. */
+const SERVICE_LOG_STREAM_PREFIX = 'MtgService';
+
+/**
+ * The server writes these metrics as CloudWatch Embedded Metric Format log lines.
+ * `server/src/telemetry/metrics.rs` defines the same names, and a test checks that they match.
+ */
+export const EMF_NAMESPACE = 'MtgServer';
+export const EMF_STAGE_DIMENSION = 'Stage';
+export const EMF_METRICS = {
+	requests: 'Requests',
+	faults: 'Faults',
+	latency: 'Latency',
+	versionConflictRetries: 'VersionConflictRetries',
+	unimplementedHits: 'UnimplementedHits',
+	databaseErrors: 'DatabaseErrors',
+	activeGames: 'ActiveGames',
+} as const satisfies Record<string, string>;
+
+/** Container Insights publishes the running task count of each service here. */
+const CONTAINER_INSIGHTS_NAMESPACE = 'ECS/ContainerInsights';
+const RUNNING_TASK_COUNT_METRIC = 'RunningTaskCount';
+
+const ALARM_PERIOD = cdk.Duration.minutes(1);
+/** A sustained alarm fires when 3 of the last 5 one-minute periods breach. */
+const SUSTAINED_EVALUATION_PERIODS = 5;
+const SUSTAINED_DATAPOINTS_TO_ALARM = 3;
+/** `Faults` is 1 for a 5xx response and 0 otherwise, so its average is the 5xx rate. */
+const FAULT_RATE_THRESHOLD = 0.05;
+const P99_LATENCY_THRESHOLD_MS = 1000;
+const DASHBOARD_WIDGET_WIDTH = 8;
 
 /** Gamma and prod are "prod-like" in terms of resource allocation. */
 function isProdLike(stage: StageName): boolean {
@@ -98,7 +134,18 @@ export class MtgServerStack extends cdk.Stack {
 
 		// --- ECS Fargate (internal ALB) ---
 
-		const cluster = new ecs.Cluster(this, 'MtgCluster', { vpc: this.vpc });
+		// Container Insights publishes the running task count that the task count alarm reads.
+		const cluster = new ecs.Cluster(this, 'MtgCluster', {
+			vpc: this.vpc,
+			containerInsightsV2: ecs.ContainerInsights.ENABLED,
+		});
+
+		const serviceLogs = new logs.LogGroup(this, 'ServiceLogs', {
+			retention: prodLike ? logs.RetentionDays.THREE_MONTHS : logs.RetentionDays.ONE_MONTH,
+			removalPolicy: stage === 'prod' ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
+		});
+
+		const desiredCount = prodLike ? 2 : 1;
 
 		this.fargateService = new ecs_patterns.ApplicationLoadBalancedFargateService(
 			this,
@@ -107,13 +154,17 @@ export class MtgServerStack extends cdk.Stack {
 				cluster,
 				cpu: prodLike ? 1024 : 256,
 				memoryLimitMiB: prodLike ? 2048 : 512,
-				desiredCount: prodLike ? 2 : 1,
+				desiredCount,
 				taskImageOptions: {
 					image: ecs.ContainerImage.fromAsset('..', {
 						file: 'Dockerfile',
 						buildArgs: { [OS_PATCH_EPOCH_BUILD_ARG]: props.osPatchEpoch },
 					}),
 					containerPort: 13734,
+					logDriver: ecs.LogDrivers.awsLogs({
+						streamPrefix: SERVICE_LOG_STREAM_PREFIX,
+						logGroup: serviceLogs,
+					}),
 					environment: {
 						RUST_LOG: 'info',
 						STAGE: stage,
@@ -173,7 +224,7 @@ export class MtgServerStack extends cdk.Stack {
 
 		const nlbListener = nlb.addListener('NlbListener', { port: NLB_LISTENER_PORT });
 
-		nlbListener.addTargets('AlbTarget', {
+		const nlbTargetGroup = nlbListener.addTargets('AlbTarget', {
 			port: ALB_LISTENER_PORT,
 			targets: [new elbv2_targets.AlbListenerTarget(this.fargateService.listener)],
 			healthCheck: {
@@ -252,7 +303,14 @@ export class MtgServerStack extends cdk.Stack {
 		usagePlan.addApiKey(this.apiKey);
 		usagePlan.addApiKey(this.integTestApiKey);
 
+		const alarmTopic = this.addAlarms(stage, desiredCount, cluster, nlbTargetGroup);
+
 		// Outputs
+		new cdk.CfnOutput(this, 'AlarmTopicArn', {
+			value: alarmTopic.topicArn,
+			description: 'SNS topic that every alarm notifies',
+		});
+
 		new cdk.CfnOutput(this, 'ApiUrl', {
 			value: this.api.url,
 			description: 'API Gateway URL for the MTG server',
@@ -288,5 +346,182 @@ export class MtgServerStack extends cdk.Stack {
 			value: this.cardImagesBucket.bucketName,
 			description: 'S3 bucket for card images',
 		});
+	}
+
+	private emfMetric(
+		stage: StageName,
+		metricName: string,
+		statistic: string,
+		label: string,
+	): cloudwatch.Metric {
+		return new cloudwatch.Metric({
+			namespace: EMF_NAMESPACE,
+			metricName,
+			dimensionsMap: { [EMF_STAGE_DIMENSION]: stage },
+			statistic,
+			period: ALARM_PERIOD,
+			label,
+		});
+	}
+
+	/** Creates the alarms, the topic they notify and the stage dashboard, and returns the topic. */
+	private addAlarms(
+		stage: StageName,
+		desiredCount: number,
+		cluster: ecs.Cluster,
+		nlbTargetGroup: elbv2.NetworkTargetGroup,
+	): sns.Topic {
+		const topic = new sns.Topic(this, 'AlarmTopic', {
+			topicName: `mtg-server-${stage}-alarms`,
+			enforceSSL: true,
+		});
+
+		const metric = {
+			requests: this.emfMetric(stage, EMF_METRICS.requests, cloudwatch.Stats.SUM, 'Requests'),
+			faultRate: this.emfMetric(stage, EMF_METRICS.faults, cloudwatch.Stats.AVERAGE, '5xx rate'),
+			p50Latency: this.emfMetric(stage, EMF_METRICS.latency, cloudwatch.Stats.p(50), 'p50 latency'),
+			p99Latency: this.emfMetric(stage, EMF_METRICS.latency, cloudwatch.Stats.p(99), 'p99 latency'),
+			versionConflictRetries: this.emfMetric(
+				stage,
+				EMF_METRICS.versionConflictRetries,
+				cloudwatch.Stats.SUM,
+				'Version conflict retries',
+			),
+			unimplementedHits: this.emfMetric(
+				stage,
+				EMF_METRICS.unimplementedHits,
+				cloudwatch.Stats.SUM,
+				'Unimplemented hits',
+			),
+			databaseErrors: this.emfMetric(
+				stage,
+				EMF_METRICS.databaseErrors,
+				cloudwatch.Stats.SUM,
+				'Database errors',
+			),
+			activeGames: this.emfMetric(
+				stage,
+				EMF_METRICS.activeGames,
+				cloudwatch.Stats.MAXIMUM,
+				'Active games',
+			),
+			runningTasks: new cloudwatch.Metric({
+				namespace: CONTAINER_INSIGHTS_NAMESPACE,
+				metricName: RUNNING_TASK_COUNT_METRIC,
+				dimensionsMap: {
+					ClusterName: cluster.clusterName,
+					ServiceName: this.fargateService.service.serviceName,
+				},
+				statistic: cloudwatch.Stats.MINIMUM,
+				period: ALARM_PERIOD,
+				label: 'Running tasks',
+			}),
+			albUnhealthyHosts: this.fargateService.targetGroup.metrics.unhealthyHostCount({
+				statistic: cloudwatch.Stats.MAXIMUM,
+				period: ALARM_PERIOD,
+				label: 'ALB unhealthy hosts',
+			}),
+			nlbUnhealthyHosts: nlbTargetGroup.metrics.unHealthyHostCount({
+				statistic: cloudwatch.Stats.MAXIMUM,
+				period: ALARM_PERIOD,
+				label: 'NLB unhealthy hosts',
+			}),
+		};
+
+		const sustained = {
+			evaluationPeriods: SUSTAINED_EVALUATION_PERIODS,
+			datapointsToAlarm: SUSTAINED_DATAPOINTS_TO_ALARM,
+		};
+		const immediate = { evaluationPeriods: 1, datapointsToAlarm: 1 };
+		const above = cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD;
+
+		const alarms: Record<string, Omit<cloudwatch.AlarmProps, 'alarmName'>> = {
+			FaultRate: {
+				metric: metric.faultRate,
+				threshold: FAULT_RATE_THRESHOLD,
+				comparisonOperator: above,
+				...sustained,
+				alarmDescription: `More than ${FAULT_RATE_THRESHOLD * 100}% of requests returned a 5xx status.`,
+			},
+			P99Latency: {
+				metric: metric.p99Latency,
+				threshold: P99_LATENCY_THRESHOLD_MS,
+				comparisonOperator: above,
+				...sustained,
+				alarmDescription: `p99 request latency is above ${P99_LATENCY_THRESHOLD_MS} ms.`,
+			},
+			UnimplementedHits: {
+				metric: metric.unimplementedHits,
+				threshold: 0,
+				comparisonOperator: above,
+				...immediate,
+				alarmDescription: 'A request reached a rules path the engine does not implement yet.',
+			},
+			DatabaseErrors: {
+				metric: metric.databaseErrors,
+				threshold: 0,
+				comparisonOperator: above,
+				...immediate,
+				alarmDescription: 'A Postgres query or connection failed.',
+			},
+			RunningTasks: {
+				metric: metric.runningTasks,
+				threshold: desiredCount,
+				comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+				...sustained,
+				// No data means Container Insights sees no running task.
+				treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+				alarmDescription: `Fewer than ${desiredCount} ECS tasks are running.`,
+			},
+			AlbUnhealthyHosts: {
+				metric: metric.albUnhealthyHosts,
+				threshold: 0,
+				comparisonOperator: above,
+				...sustained,
+				alarmDescription: 'The ALB reports an unhealthy ECS task.',
+			},
+			NlbUnhealthyHosts: {
+				metric: metric.nlbUnhealthyHosts,
+				threshold: 0,
+				comparisonOperator: above,
+				...sustained,
+				alarmDescription: 'The NLB reports the ALB as unhealthy.',
+			},
+		};
+
+		const notify = new cloudwatch_actions.SnsAction(topic);
+		for (const [name, props] of Object.entries(alarms)) {
+			const alarm = new cloudwatch.Alarm(this, `${name}Alarm`, {
+				treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+				...props,
+				alarmName: `mtg-server-${stage}-${name}`,
+			});
+			alarm.addAlarmAction(notify);
+		}
+
+		const graph = (title: string, left: cloudwatch.IMetric[]) =>
+			new cloudwatch.GraphWidget({ title, left, width: DASHBOARD_WIDGET_WIDTH });
+		new cloudwatch.Dashboard(this, 'MtgDashboard', {
+			dashboardName: `mtg-server-${stage}`,
+			widgets: [
+				[
+					graph('Requests', [metric.requests]),
+					graph('5xx rate', [metric.faultRate]),
+					graph('Latency (ms)', [metric.p50Latency, metric.p99Latency]),
+				],
+				[
+					graph('Unimplemented hits', [metric.unimplementedHits]),
+					graph('Database errors', [metric.databaseErrors]),
+					graph('Version conflict retries', [metric.versionConflictRetries]),
+				],
+				[
+					graph('Active games', [metric.activeGames]),
+					graph('Running tasks', [metric.runningTasks]),
+					graph('Unhealthy hosts', [metric.albUnhealthyHosts, metric.nlbUnhealthyHosts]),
+				],
+			],
+		});
+
+		return topic;
 	}
 }

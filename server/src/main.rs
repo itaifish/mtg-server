@@ -1,6 +1,8 @@
 use std::env;
 use std::net::SocketAddr;
 
+use mtg_server_sdk::server::extension::OperationExtensionExt;
+use mtg_server_sdk::server::plugin::HttpPlugins;
 use mtg_server_sdk::server::AddExtensionLayer;
 use mtg_server_sdk::{MtgService, MtgServiceConfig};
 use tower::make::Shared;
@@ -10,6 +12,7 @@ use tracing::{info, warn};
 use crate::body_limit::{BodyLimitLayer, BODY_READ_TIMEOUT, MAX_REQUEST_BODY_BYTES};
 use crate::game_seed::{GameSeed, GAME_SEED_ENV_VAR};
 use crate::store::GameStore;
+use crate::telemetry::TelemetryLayer;
 
 mod body_limit;
 mod cards;
@@ -25,6 +28,7 @@ mod player_tokens;
 #[cfg(test)]
 mod soak;
 mod store;
+mod telemetry;
 #[cfg(test)]
 mod tests_boros_game;
 
@@ -32,9 +36,7 @@ const LISTEN_PORT: u16 = 13734;
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .init();
+    let telemetry = telemetry::init();
 
     let game_seed = GameSeed::parse(env::var(GAME_SEED_ENV_VAR).ok().as_deref())
         .unwrap_or_else(|e| panic!("{GAME_SEED_ENV_VAR} must be an unsigned 64-bit integer: {e}"));
@@ -50,6 +52,7 @@ async fn main() {
     let config = MtgServiceConfig::builder()
         .layer(AddExtensionLayer::new(store))
         .layer(AddExtensionLayer::new(game_seed))
+        .http_plugin(HttpPlugins::new().insert_operation_extension())
         .build();
 
     let app = MtgService::builder(config)
@@ -70,6 +73,8 @@ async fn main() {
     info!(%addr, "starting server");
 
     let app = BodyLimitLayer::new(MAX_REQUEST_BODY_BYTES, BODY_READ_TIMEOUT).layer(app);
+    let app = TelemetryLayer::new(telemetry.clone()).layer(app);
+    tokio::spawn(telemetry.report_active_games());
     let server = hyper::Server::bind(&addr).serve(Shared::new(app));
 
     if let Err(err) = server.await {
