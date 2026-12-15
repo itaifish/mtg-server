@@ -75,7 +75,7 @@ The server reads the variable once at startup and refuses to start when the valu
 
 | Suite | Command | Notes |
 |---|---|---|
-| Server unit tests | `cargo test -p mtg-server` | About 950 tests. Includes stacked and greedy Boros vs Tron games. |
+| Server unit tests | `cargo test -p mtg-server` | More than 1000 tests. Includes stacked and greedy Boros vs Tron games. |
 | Lint and format | `cargo clippy -p mtg-server --all-targets --no-deps -- -D warnings` and `cargo fmt -p mtg-server --check` | The generated SDK is excluded from both. |
 | Integration tests | `./test-local.sh` | Starts Postgres and the server, then runs `npm test` in `integration-tests/`. |
 | Integration tests against a stage | `cd integration-tests && ./run-local.sh test` | Needs AWS credentials for the stage account. |
@@ -92,7 +92,7 @@ for seed in 1 2 3 4 5; do MTG_GAME_SEED=$seed ./test-local.sh || break; done
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request. One job runs `./gradlew assemble` and hands the generated code to the others. The other jobs run the Rust checks, the frontend checks, the infra tests, and the integration tests against a Postgres service container with `MTG_GAME_SEED=1`.
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main`. One job runs `./gradlew assemble` and hands the generated code to the others. A Docker job builds the image. The other jobs run the Rust checks, the frontend checks, the infra tests and `cdk synth`, and the integration tests against a Postgres service container with `MTG_GAME_SEED=1`.
 
 ## Project structure
 
@@ -153,13 +153,14 @@ git commit -m "Update smithy-rs to release-YYYY-MM-DD"
 - VPC with NAT gateways
 - RDS PostgreSQL 16 (T4G.micro for test and beta, R6G.large for gamma and prod)
 - ECS Fargate behind an internal Application Load Balancer
-- API Gateway REST API, reaching the ALB through a VPC Link and an NLB. `/ping` is open. Every other route needs an API key in the `x-api-key` header.
+- API Gateway REST API, reaching the ALB through a VPC Link and an NLB. `/ping` is open. Every other route needs an API key in the `x-api-key` header. The key selects the usage plan that throttles the caller; it does not authenticate a player. The player token in `x-mtg-player-token` is the only player authentication.
 - S3 bucket for card images
 - Secrets Manager secret for the database credentials
+- CloudWatch alarms and an SNS alarm topic. Set `alarmEmail` or `alarmHttpsEndpoint` in `infra/cdk.json` to give the topic a subscriber.
 
 ### Pipeline
 
-The pipeline deploys `main` to two stages: **test**, then **beta**. Gamma and prod stacks are defined for manual `cdk deploy` but are not in the pipeline.
+The pipeline deploys `main` to two stages: **test**, then **beta**, and it ends there. The app synthesizes no standalone stack unless `standalone` names one (`-c standalone=gamma` or `-c standalone=prod`), so `cdk deploy --all` cannot ship gamma or prod outside the pipeline. A standalone stack reuses the stage's fixed resource names, so do not synthesize one for test or beta in an account where the pipeline already deploys that stage.
 
 On every push to `main`, the pipeline:
 
@@ -202,10 +203,10 @@ The Dockerfile pulls base images from the ECR Public Gallery to avoid Docker Hub
 
 ```bash
 cd infra
-npm run cdk deploy MtgServer-test
+npm run cdk deploy -c standalone=test MtgServer-test
 ```
 
-This builds the container image locally, so it needs Docker. The Dockerfile sets `--platform=linux/amd64` to match Fargate on Apple Silicon Macs.
+This builds the container image locally, so it needs Docker. The CDK app sets the image asset platform to `linux/amd64` (`ecr_assets.Platform.LINUX_AMD64`), so a build on an Apple Silicon Mac still produces an x86_64 image for Fargate. The Dockerfile itself has no `--platform` flag.
 
 ## Comprehensive Rules
 

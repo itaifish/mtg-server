@@ -1,0 +1,14 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`container image asset matches the snapshot of its docker build inputs 1`] = `
+[
+  {
+    "directory": "asset.<asset-hash>",
+    "dockerBuildArgs": {
+      "PATCH_EPOCH": "2026-11-30",
+    },
+    "dockerFile": "Dockerfile",
+    "platform": "linux/amd64",
+  },
+]
+`;

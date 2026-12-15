@@ -153,6 +153,33 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
               },
               "Sid": "AllowPublishThroughSSLOnly",
             },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:",
+                        {
+                          "Ref": "AWS::Partition",
+                        },
+                        ":cloudwatch:us-east-1:123456789012:alarm:mtg-server-beta-*",
+                      ],
+                    ],
+                  },
+                },
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com",
+              },
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowStageAlarmsToPublish",
+            },
           ],
           "Version": "2012-10-17",
         },
@@ -2358,6 +2385,33 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
                 "Ref": "AlarmTopicD01E77F9",
               },
               "Sid": "AllowPublishThroughSSLOnly",
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:",
+                        {
+                          "Ref": "AWS::Partition",
+                        },
+                        ":cloudwatch:us-east-1:123456789012:alarm:mtg-server-gamma-*",
+                      ],
+                    ],
+                  },
+                },
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com",
+              },
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowStageAlarmsToPublish",
             },
           ],
           "Version": "2012-10-17",
@@ -4600,6 +4654,33 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
                 "Ref": "AlarmTopicD01E77F9",
               },
               "Sid": "AllowPublishThroughSSLOnly",
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:",
+                        {
+                          "Ref": "AWS::Partition",
+                        },
+                        ":cloudwatch:us-east-1:123456789012:alarm:mtg-server-prod-*",
+                      ],
+                    ],
+                  },
+                },
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com",
+              },
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowStageAlarmsToPublish",
             },
           ],
           "Version": "2012-10-17",
@@ -6844,6 +6925,33 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
                 "Ref": "AlarmTopicD01E77F9",
               },
               "Sid": "AllowPublishThroughSSLOnly",
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:",
+                        {
+                          "Ref": "AWS::Partition",
+                        },
+                        ":cloudwatch:us-east-1:123456789012:alarm:mtg-server-test-*",
+                      ],
+                    ],
+                  },
+                },
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com",
+              },
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowStageAlarmsToPublish",
             },
           ],
           "Version": "2012-10-17",

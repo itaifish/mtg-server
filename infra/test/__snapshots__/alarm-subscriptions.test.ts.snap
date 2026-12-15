@@ -1,0 +1,107 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`alarm topic subscriptions match the snapshot in every pipeline stage 1`] = `
+{
+  "Deploy-beta-MtgServer-beta": {
+    "AlarmTopichttpsalarmsexamplecomsnsBDD71E4C": {
+      "Properties": {
+        "Endpoint": "https://alarms.example.com/sns",
+        "Protocol": "https",
+        "TopicArn": {
+          "Ref": "AlarmTopicD01E77F9",
+        },
+      },
+      "Type": "AWS::SNS::Subscription",
+    },
+    "AlarmTopiconcallexamplecomCD7D68CB": {
+      "Properties": {
+        "Endpoint": "oncall@example.com",
+        "Protocol": "email",
+        "TopicArn": {
+          "Ref": "AlarmTopicD01E77F9",
+        },
+      },
+      "Type": "AWS::SNS::Subscription",
+    },
+  },
+  "Deploy-test-MtgServer-test": {
+    "AlarmTopichttpsalarmsexamplecomsnsBDD71E4C": {
+      "Properties": {
+        "Endpoint": "https://alarms.example.com/sns",
+        "Protocol": "https",
+        "TopicArn": {
+          "Ref": "AlarmTopicD01E77F9",
+        },
+      },
+      "Type": "AWS::SNS::Subscription",
+    },
+    "AlarmTopiconcallexamplecomCD7D68CB": {
+      "Properties": {
+        "Endpoint": "oncall@example.com",
+        "Protocol": "email",
+        "TopicArn": {
+          "Ref": "AlarmTopicD01E77F9",
+        },
+      },
+      "Type": "AWS::SNS::Subscription",
+    },
+  },
+}
+`;
+
+exports[`alarm topic subscriptions match the snapshot with an HTTPS endpoint 1`] = `
+{
+  "AlarmTopichttpsalarmsexamplecomsnsBDD71E4C": {
+    "Properties": {
+      "Endpoint": "https://alarms.example.com/sns",
+      "Protocol": "https",
+      "TopicArn": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
+    "Type": "AWS::SNS::Subscription",
+  },
+}
+`;
+
+exports[`alarm topic subscriptions match the snapshot with an email address 1`] = `
+{
+  "AlarmTopiconcallexamplecomCD7D68CB": {
+    "Properties": {
+      "Endpoint": "oncall@example.com",
+      "Protocol": "email",
+      "TopicArn": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
+    "Type": "AWS::SNS::Subscription",
+  },
+}
+`;
+
+exports[`alarm topic subscriptions match the snapshot with an email address and an HTTPS endpoint 1`] = `
+{
+  "AlarmTopichttpsalarmsexamplecomsnsBDD71E4C": {
+    "Properties": {
+      "Endpoint": "https://alarms.example.com/sns",
+      "Protocol": "https",
+      "TopicArn": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
+    "Type": "AWS::SNS::Subscription",
+  },
+  "AlarmTopiconcallexamplecomCD7D68CB": {
+    "Properties": {
+      "Endpoint": "oncall@example.com",
+      "Protocol": "email",
+      "TopicArn": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
+    "Type": "AWS::SNS::Subscription",
+  },
+}
+`;
+
+exports[`alarm topic subscriptions match the snapshot with no subscriber 1`] = `{}`;

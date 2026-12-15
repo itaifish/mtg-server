@@ -17,7 +17,7 @@ Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for
 ### D1: Game Format & Player Count
 
 - The API accepts every format (Standard, Modern, Legacy, Vintage, Commander, Pioneer, Pauper, Draft).
-- Card legality per format is not enforced yet.
+- Modern is the only format with deck rules today (`server/src/deck/format.rs`). `CreateGame` checks the creator's deck against the chosen format. A joining player's deck is checked against Standard, and `ListGames` reports Standard for every game, because the store does not save the game's format.
 - The engine is written for N players, but the lobby caps a game at 2 (`MAX_PLAYERS_PER_GAME`, `server/src/handlers/lobby.rs`).
 
 ### D2: Server Architecture: Smithy-RS
@@ -34,7 +34,8 @@ Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for
 ### D4: Card Data
 
 - Cards are hand-authored Rust definitions in `server/src/cards/`, registered by name and by Scryfall oracle id.
-- The `seed-cards` binary (`server/src/seed.rs`) imports Scryfall oracle cards into a Postgres `cards` table and card images into S3. `GetCardImage` serves image URLs from that table.
+- The `seed-cards` binary (`server/src/seed.rs`) imports Scryfall oracle cards into a Postgres `cards` table and card images into S3.
+- `GetCardImage` does not read the `cards` table. It looks the oracle id up in the in-code registry and returns a Scryfall image URL for that card's name (`server/src/handlers/cards.rs`). An oracle id the registry does not hold is used as the card name.
 
 ### D5: Persistence & Matchmaking
 
@@ -44,8 +45,7 @@ Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for
 ### D6: Spectators & Replay
 
 - Planned: spectators with a chosen perspective (one player, both players, or broadcast with no hidden information).
-- Planned: deterministic replay from the initial state, the seed and the action log.
-- Neither exists yet. Without a player token, `GetGameState` already returns public information only.
+- The action log is stored in `game_actions`, and `server/src/store/replay.rs` replays it from the starting state through the engine. Only tests call replay today; no API exposes a replay. Without a player token, `GetGameState` already returns public information only.
 
 ### D7: Database: PostgreSQL
 
@@ -59,8 +59,8 @@ Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for
 
 ### D9: Storage Model
 
-- The `games` table stores the current state and the player tokens as JSONB (`server/src/store.rs`).
-- Planned: an append-only action log for replay. It is not stored yet.
+- The `games` table stores the current state, the player tokens and the starting state as JSONB (`server/src/store.rs`).
+- Once a game has started, each save appends the action to `game_actions` in the same transaction, so the state and the log cannot drift apart. `GameStore::game_log` reads the starting state and the ordered actions.
 
 ### D10: Card Implementation Strategy: Data-Driven + Custom Handlers
 
@@ -173,7 +173,7 @@ Triggered abilities fire from game events and go on the stack the next time a pl
 
 `CreateGame` and `JoinGame` return a `playerToken`. Every later request for that player sends it in the `x-mtg-player-token` header. `SubmitAction`, `GetLegalActions`, `SetReady` and `LeaveGame` require it. `GetGameState` accepts it as optional: without a token the response holds public information only, and with one it adds that player's hand and pending decision.
 
-Tokens are 32 random bytes from the OS, stored hex-encoded in the `player_tokens` column, and compared in constant time. The frontend keeps them in `sessionStorage`, so a reload keeps the seat.
+Tokens are 32 random bytes from the OS, stored hex-encoded in the `player_tokens` column, and compared in constant time. The frontend keeps them in `localStorage` for 24 hours, so a player can close the browser and resume the seat (`frontend/src/api/playerTokens.ts`). `sessionStorage` holds only which seat each tab plays. A browser that blocks `localStorage` keeps tokens in memory.
 
 ### Sideboards
 
@@ -297,7 +297,7 @@ The registry holds 84 cards: the 60 distinct cards of the two 75s, the other bas
 - [x] Card data schema (`cards` table with indexed columns and the full Scryfall JSON)
 - [x] Scryfall bulk import (`seed-cards` binary)
 - [x] S3 bucket for card images
-- [ ] Card legality per format
+- [ ] Card legality for every format (Modern has deck rules today)
 
 ### Phase 10: Two Decks Playable End to End
 
@@ -315,9 +315,10 @@ The registry holds 84 cards: the 60 distinct cards of the two 75s, the other bas
 
 ## Known Gaps
 
-- Replay and the action log (D6, D9) are not built.
-- Spectators are not built.
-- Card legality per format is not checked.
+- The action log is stored, but replay is only exercised by tests and no API exposes it (D6, D9). Spectators are not built.
+- Only Modern has deck rules. A joining player's deck is checked against Standard, and the store reports every game as Standard, because the format is not saved.
+- Abandoned games are never deleted from `games` or `game_actions`.
+- The server holds one Postgres connection and does not reconnect. `/ping` does not touch the database, so after a dropped connection every request fails while ALB and NLB health checks stay green.
 - Games are capped at 2 players.
 - Snow mana and some costs and replacement modifications return `Unimplemented` (`server/src/engine/actions/ability_cost.rs`, `cast/cost.rs`, `etb.rs`). Effects the engine has no resolver for also return `Unimplemented`.
 - Clients poll. There is no WebSocket push.

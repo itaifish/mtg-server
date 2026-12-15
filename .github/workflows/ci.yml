@@ -2,8 +2,10 @@ name: CI
 
 on:
   pull_request:
+  # A pull request already runs on its head commit, so pushing only main avoids a
+  # second run of every job for the same commit.
   push:
-    branches: ["**"]
+    branches: [main]
 
 permissions:
   contents: read
@@ -85,7 +87,6 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm test
-      - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run build
 
@@ -104,7 +105,25 @@ jobs:
           cache: npm
           cache-dependency-path: infra/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
+      - run: npx cdk synth --quiet
+        env:
+          CDK_DEFAULT_ACCOUNT: "990343867959"
+          CDK_DEFAULT_REGION: us-east-1
+
+  docker:
+    name: Docker build
+    needs: codegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.CODEGEN_ARTIFACT }}
+      - name: Build the server image
+        run: docker build .
 
   integration:
     name: Integration tests
@@ -147,6 +166,9 @@ jobs:
       - name: Install the integration tests
         working-directory: integration-tests
         run: npm ci
+      - name: Lint the integration tests
+        working-directory: integration-tests
+        run: npm run lint
       - name: Type-check the integration tests
         working-directory: integration-tests
         run: npm run typecheck

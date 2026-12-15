@@ -5,6 +5,7 @@ import * as events_targets from 'aws-cdk-lib/aws-events-targets';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as pipelines from 'aws-cdk-lib/pipelines';
 import { Construct } from 'constructs';
+import { AlarmSubscribers } from './alarm-subscriptions';
 import { MtgServerStack, StageName } from './infra-stack';
 
 /** Monday, the day the epoch rolls over; 07:00 UTC leaves margin after the 00:00 UTC roll. */
@@ -26,7 +27,7 @@ const GENERATE_SDK_COMMANDS = [
 	'./gradlew assemble',
 ];
 
-export interface MtgPipelineStackProps extends cdk.StackProps {
+export interface MtgPipelineStackProps extends cdk.StackProps, AlarmSubscribers {
 	readonly githubOwner: string;
 	readonly githubRepo: string;
 	readonly githubBranch?: string;
@@ -70,6 +71,8 @@ export class MtgPipelineStack extends cdk.Stack {
 			const appStage = new MtgServerStage(this, `Deploy-${stage}`, {
 				stage,
 				osPatchEpoch: props.osPatchEpoch,
+				alarmEmail: props.alarmEmail,
+				alarmHttpsEndpoint: props.alarmHttpsEndpoint,
 				env: props.env,
 			});
 
@@ -118,7 +121,7 @@ export class MtgPipelineStack extends cdk.Stack {
 	}
 }
 
-interface MtgServerStageProps extends cdk.StageProps {
+interface MtgServerStageProps extends cdk.StageProps, AlarmSubscribers {
 	readonly stage: StageName;
 	readonly osPatchEpoch: string;
 }
@@ -133,6 +136,8 @@ class MtgServerStage extends cdk.Stage {
 		const stack = new MtgServerStack(this, `MtgServer-${props.stage}`, {
 			stage: props.stage,
 			osPatchEpoch: props.osPatchEpoch,
+			alarmEmail: props.alarmEmail,
+			alarmHttpsEndpoint: props.alarmHttpsEndpoint,
 		});
 
 		this.apiUrl = new cdk.CfnOutput(stack, 'IntegApiUrl', { value: stack.api.url });

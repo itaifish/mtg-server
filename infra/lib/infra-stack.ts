@@ -3,20 +3,23 @@ import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cloudwatch_actions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import * as ecr_assets from 'aws-cdk-lib/aws-ecr-assets';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as ecs_patterns from 'aws-cdk-lib/aws-ecs-patterns';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as elbv2_targets from 'aws-cdk-lib/aws-elasticloadbalancingv2-targets';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
+import { AlarmSubscribers, subscribeToAlarms } from './alarm-subscriptions';
 import { OS_PATCH_EPOCH_BUILD_ARG } from './os-patch-epoch';
 
 export type StageName = 'test' | 'beta' | 'gamma' | 'prod';
 
-export interface MtgServerStackProps extends cdk.StackProps {
+export interface MtgServerStackProps extends cdk.StackProps, AlarmSubscribers {
 	readonly stage: StageName;
 	/** `YYYY-MM-DD` build arg that moves the container asset hash weekly. See `os-patch-epoch.ts`. */
 	readonly osPatchEpoch: string;
@@ -24,7 +27,7 @@ export interface MtgServerStackProps extends cdk.StackProps {
 
 /**
  * ECS keeps every running task in service until its replacement passes the load balancer
- * health check. Test and beta run 1 task, so a lower value lets a deploy stop that task first.
+ * health check.
  */
 const FARGATE_MIN_HEALTHY_PERCENT = 100;
 
@@ -53,6 +56,9 @@ export const EMF_METRICS = {
 /** Container Insights publishes the running task count of each service here. */
 const CONTAINER_INSIGHTS_NAMESPACE = 'ECS/ContainerInsights';
 const RUNNING_TASK_COUNT_METRIC = 'RunningTaskCount';
+
+const CLOUDWATCH_SERVICE_PRINCIPAL = 'cloudwatch.amazonaws.com';
+const SNS_PUBLISH_ACTION = 'sns:Publish';
 
 const ALARM_PERIOD = cdk.Duration.minutes(1);
 /** A sustained alarm fires when 3 of the last 5 one-minute periods breach. */
@@ -158,6 +164,9 @@ export class MtgServerStack extends cdk.Stack {
 				taskImageOptions: {
 					image: ecs.ContainerImage.fromAsset('..', {
 						file: 'Dockerfile',
+						// Fargate runs these tasks on x86_64. Without this, an arm64 host such as
+						// an Apple Silicon Mac builds an arm64 image that cannot start there.
+						platform: ecr_assets.Platform.LINUX_AMD64,
 						buildArgs: { [OS_PATCH_EPOCH_BUILD_ARG]: props.osPatchEpoch },
 					}),
 					containerPort: 13734,
@@ -303,7 +312,7 @@ export class MtgServerStack extends cdk.Stack {
 		usagePlan.addApiKey(this.apiKey);
 		usagePlan.addApiKey(this.integTestApiKey);
 
-		const alarmTopic = this.addAlarms(stage, desiredCount, cluster, nlbTargetGroup);
+		const alarmTopic = this.addAlarms(stage, desiredCount, cluster, nlbTargetGroup, props);
 
 		// Outputs
 		new cdk.CfnOutput(this, 'AlarmTopicArn', {
@@ -370,11 +379,36 @@ export class MtgServerStack extends cdk.Stack {
 		desiredCount: number,
 		cluster: ecs.Cluster,
 		nlbTargetGroup: elbv2.NetworkTargetGroup,
+		subscribers: AlarmSubscribers,
 	): sns.Topic {
+		const alarmNamePrefix = `mtg-server-${stage}-`;
+
 		const topic = new sns.Topic(this, 'AlarmTopic', {
 			topicName: `mtg-server-${stage}-alarms`,
 			enforceSSL: true,
 		});
+		// `enforceSSL` gives the topic a policy, and that policy replaces the default one that
+		// lets the account publish. Without this statement every alarm action fails with
+		// "CloudWatch Alarms is not authorized to perform: SNS:Publish".
+		topic.addToResourcePolicy(
+			new iam.PolicyStatement({
+				sid: 'AllowStageAlarmsToPublish',
+				actions: [SNS_PUBLISH_ACTION],
+				principals: [new iam.ServicePrincipal(CLOUDWATCH_SERVICE_PRINCIPAL)],
+				resources: [topic.topicArn],
+				conditions: {
+					ArnLike: {
+						'aws:SourceArn': this.formatArn({
+							service: 'cloudwatch',
+							resource: 'alarm',
+							resourceName: `${alarmNamePrefix}*`,
+							arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+						}),
+					},
+				},
+			}),
+		);
+		subscribeToAlarms(topic, subscribers);
 
 		const metric = {
 			requests: this.emfMetric(stage, EMF_METRICS.requests, cloudwatch.Stats.SUM, 'Requests'),
@@ -494,7 +528,7 @@ export class MtgServerStack extends cdk.Stack {
 			const alarm = new cloudwatch.Alarm(this, `${name}Alarm`, {
 				treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
 				...props,
-				alarmName: `mtg-server-${stage}-${name}`,
+				alarmName: `${alarmNamePrefix}${name}`,
 			});
 			alarm.addAlarmAction(notify);
 		}
