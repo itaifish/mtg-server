@@ -83,7 +83,8 @@ export function DeckBuilderPage() {
 
   const parsed = parseDeckText(deckText);
   const missing = cardsMissingFromRegistry([...parsed.main, ...parsed.sideboard]);
-  const cardCount = countCards(parsed.main) + countCards(parsed.sideboard);
+  const mainCount = countCards(parsed.main);
+  const sideboardCount = countCards(parsed.sideboard);
 
   return (
     <div className="page-container" style={{ maxWidth: '600px', margin: '0 auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -117,11 +118,11 @@ export function DeckBuilderPage() {
             lineHeight: 1.45,
           }}
         >
-          <strong>Not in the card registry yet ({missing.length}):</strong> {missing.join(', ')}
+          <strong>The server cannot play these cards yet ({missing.length}):</strong> {missing.join(', ')}
         </div>
       )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span>Cards: {cardCount}</span>
+        <span>Main deck: {mainCount} · Sideboard: {sideboardCount}</span>
         <div style={{ display: 'flex', gap: '8px' }}>
           <Button variant="secondary" onClick={handleSave} disabled={loading || !deckName.trim()}>Save Deck</Button>
           <Button variant="secondary" onClick={() => setDeckText('')}>Clear</Button>

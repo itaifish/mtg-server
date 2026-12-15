@@ -9,6 +9,8 @@ import { LobbyPage } from './components/lobby';
 import { GamePage } from './components/game';
 import { DeckBuilderPage } from './components/deckbuilder';
 import { SettingsPanel } from './components/settings';
+import { browserSafeBaseUrl } from './api/devProxy';
+import { isTauri } from './services/storage';
 import './styles/global.css';
 
 const SETTINGS_KEY = 'mtg-settings';
@@ -21,7 +23,8 @@ function getConfig(): { baseUrl: string; apiKey?: string } {
   // Env vars (from .env.local / .env.test) take priority.
   // localStorage only overrides if no env var is set.
   if (ENV_API_URL) {
-    return { baseUrl: ENV_API_URL, apiKey: ENV_API_KEY };
+    const baseUrl = browserSafeBaseUrl({ envUrl: ENV_API_URL, isDevServer: import.meta.env.DEV, inTauri: isTauri() });
+    return { baseUrl, apiKey: ENV_API_KEY };
   }
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);

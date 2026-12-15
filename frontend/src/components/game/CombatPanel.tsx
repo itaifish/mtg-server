@@ -6,6 +6,7 @@ import { useGameActions } from '@/hooks/useGameActions';
 import { LegalActionType } from '@/types/enums';
 import { Button } from '@/components/shared';
 import { ConfirmDialog } from './ConfirmDialog';
+import { canAttackNow } from '@/utils/idleAutoPass';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
 
 export function CombatPanel() {
@@ -19,6 +20,7 @@ export function CombatPanel() {
   const declaredAttackerIds = useUiStore((s) => s.declaredAttackerIds);
   const setCombatSelection = useUiStore((s) => s.setCombatSelection);
   const clearDeclaredAttackers = useUiStore((s) => s.clearDeclaredAttackers);
+  const toggleDeclaredAttacker = useUiStore((s) => s.toggleDeclaredAttacker);
 
   const isAttacking = legalActions.some((a) => a.actionType === LegalActionType.DECLARE_ATTACKERS);
   const isBlocking = legalActions.some((a) => a.actionType === LegalActionType.DECLARE_BLOCKERS);
@@ -32,7 +34,7 @@ export function CombatPanel() {
       p.controller === playerId &&
       p.cardTypes.some((t) => t.toLowerCase() === 'creature') &&
       !p.tapped &&
-      !p.summoningSick
+      canAttackNow(p)
     ), [gameState?.battlefield, playerId]);
 
   // Sync combat mode + eligible attacker IDs to uiStore so Card3D can handle clicks/highlights.
@@ -113,8 +115,26 @@ export function CombatPanel() {
           <p style={{ color: 'var(--color-text-muted)', margin: '0 0 8px', fontSize: '0.85rem' }}>
             {eligibleAttackers.length === 0
               ? 'No eligible attackers.'
-              : `Click your creatures to declare them as attackers${opponents.length > 0 ? ` against ${opponents.map((o) => o.name).join(', ')}` : ''}. Attacking creatures are highlighted in red.`}
+              : `Pick the creatures that attack${opponents.length > 0 ? ` ${opponents.map((o) => o.name).join(', ')}` : ''}, here or by clicking them on the table. Confirm with none to skip combat.`}
           </p>
+          {eligibleAttackers.length > 0 && (
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
+              {eligibleAttackers.map((creature) => {
+                const attacking = declaredAttackerIds.has(creature.objectId);
+                return (
+                  <Button
+                    key={creature.objectId}
+                    variant={attacking ? 'primary' : 'secondary'}
+                    aria-pressed={attacking}
+                    onClick={() => toggleDeclaredAttacker(creature.objectId)}
+                    style={{ fontSize: '0.8rem', padding: '4px 10px' }}
+                  >
+                    {creature.name} {creature.effectivePower ?? creature.power}/{creature.effectiveToughness ?? creature.toughness}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
           <Button
             variant="primary"
             disabled={isLoading}

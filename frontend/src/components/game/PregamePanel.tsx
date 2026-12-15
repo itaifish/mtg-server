@@ -33,7 +33,7 @@ export function PregamePanel() {
                 loading={isLoading}
                 onClick={() => chooseFirstPlayer(p.playerId)}
               >
-                {p.name}
+                {p.playerId === playerId ? 'I go first' : `${p.name} goes first`}
               </Button>
             ))}
           </div>
@@ -52,6 +52,10 @@ export function PregamePanel() {
     const hasKept = me?.hasKept ?? false;
     const hand = gameState.hand ?? [];
     const needToBottom = mulliganCount;
+    const firstPlayer = gameState.players.find((p) => p.playerId === gameState.activePlayerId);
+    const firstPlayerLine = !firstPlayer
+      ? ''
+      : firstPlayer.playerId === playerId ? 'You go first. ' : `${firstPlayer.name} goes first. `;
 
     const toggleCard = (objectId: number) => {
       setSelectedCards((prev) =>
@@ -90,6 +94,9 @@ export function PregamePanel() {
         style={{ padding: '16px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}
       >
         <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Opening Hand</h3>
+        <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+          {firstPlayerLine}Keep this hand, or mulligan to shuffle it away and draw seven new cards. For each mulligan you put one card on the bottom of your library when you keep.
+        </p>
         {mulliganCount > 0 && (
           <p style={{ color: 'var(--color-gold)', margin: '0 0 8px', fontSize: '0.85rem', fontWeight: 600 }}>
             Mulliganed {mulliganCount} time{mulliganCount > 1 ? 's' : ''}: select {needToBottom} card{needToBottom > 1 ? 's' : ''} to put on bottom

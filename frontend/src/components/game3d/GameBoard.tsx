@@ -11,6 +11,7 @@ import { TableSurface } from './TableSurface';
 import { mapGameStateToZones } from '@/types/game3d';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
+import { showsSummoningSickness } from '@/utils/summoningSickness';
 
 export function GameBoard() {
   const deselectObject = useUiStore((s) => s.deselectObject);
@@ -24,7 +25,7 @@ export function GameBoard() {
     return {
       ...card,
       tapped: permanent.tapped,
-      summoningSick: permanent.summoningSick,
+      summoningSick: showsSummoningSickness(permanent),
       isToken: (permanent.oracleId ?? '').trim() === '',
     };
   });

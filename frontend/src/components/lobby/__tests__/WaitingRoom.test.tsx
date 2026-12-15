@@ -80,7 +80,7 @@ describe('WaitingRoom', () => {
     useGameStore.setState({ fetchGameState: vi.fn() });
     useLobbyStore.setState({ gameId: 'g1', playerId: 'p1', setReady });
     render(<MemoryRouter><WaitingRoom /></MemoryRouter>);
-    const btn = screen.getByText('Ready');
+    const btn = screen.getByText('I am ready');
     fireEvent.click(btn);
     expect(setReady).toHaveBeenCalledWith(expect.anything(), true);
   });

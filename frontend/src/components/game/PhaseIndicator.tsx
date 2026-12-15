@@ -152,7 +152,7 @@ export function PhaseIndicator({
         </div>
         {landsPlayedThisTurn != null && (
           <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }} title="Lands played this turn">
-            🏔 {landsPlayedThisTurn}/1
+            Lands played: {landsPlayedThisTurn} of 1
           </span>
         )}
       </div>

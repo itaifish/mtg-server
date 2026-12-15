@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import { useUiStore } from '@/stores/uiStore';
 import type { GameLogEntry } from '@/types/api';
+import { groupGameLog } from '@/utils/gameLogGroups';
 
 const EMPTY_MESSAGE = 'Nothing has happened yet.';
 
@@ -27,12 +28,11 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
     <section
       aria-label="Game log"
       style={{
-        position: 'absolute',
-        right: '8px',
-        top: '72px',
-        bottom: '88px',
-        width: visible ? '300px' : 'auto',
-        zIndex: 40,
+        width: visible ? '260px' : 'auto',
+        flexShrink: 0,
+        minHeight: 0,
+        alignSelf: visible ? 'stretch' : 'flex-start',
+        margin: '0 8px 0 0',
         display: 'flex',
         flexDirection: 'column',
         background: 'var(--color-surface)',
@@ -67,16 +67,22 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
           ref={listRef}
           style={{
             margin: 0,
-            padding: '8px 10px 8px 30px',
+            padding: '8px 10px',
+            listStyle: 'none',
             overflowY: 'auto',
             fontSize: '0.75rem',
             lineHeight: 1.45,
           }}
         >
           {shown.length === 0 && <li style={{ color: 'var(--color-text-muted)' }}>{EMPTY_MESSAGE}</li>}
-          {shown.map((entry) => (
-            <li key={entry.sequence} style={{ marginBottom: '3px' }}>
-              {entry.text}
+          {groupGameLog(shown).map((group) => (
+            <li
+              key={group.sequence}
+              style={group.isStepStart
+                ? { margin: '6px 0 2px', color: 'var(--color-text-muted)', fontSize: '0.7rem' }
+                : { marginBottom: '3px' }}
+            >
+              {group.text}{group.count > 1 ? ` (x${group.count})` : ''}
             </li>
           ))}
         </ol>

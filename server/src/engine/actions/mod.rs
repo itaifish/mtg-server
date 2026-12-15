@@ -83,6 +83,8 @@ mod tests_fizzle;
 #[cfg(test)]
 mod tests_fuse;
 #[cfg(test)]
+mod tests_imprint_prompt;
+#[cfg(test)]
 mod tests_land_abilities;
 #[cfg(test)]
 mod tests_legality;

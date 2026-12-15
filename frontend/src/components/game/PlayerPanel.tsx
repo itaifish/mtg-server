@@ -6,9 +6,11 @@ import { isTargetSelected } from './targeting';
 interface PlayerPanelProps {
   player: PlayerInfo;
   isActive: boolean;
+  graveyardSize?: number;
+  onShowGraveyard?: () => void;
 }
 
-export function PlayerPanel({ player, isActive }: PlayerPanelProps) {
+export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }: PlayerPanelProps) {
   const targetingMode = useUiStore((s) => s.targetingMode);
   const addTarget = useUiStore((s) => s.addTarget);
   const removeTarget = useUiStore((s) => s.removeTarget);
@@ -50,9 +52,19 @@ export function PlayerPanel({ player, isActive }: PlayerPanelProps) {
         </span>
       </div>
       <div style={{ display: 'flex', gap: '12px', marginTop: '6px', fontSize: '0.8rem', color: 'var(--color-text-muted)', alignItems: 'center' }}>
-        <span title="Cards in hand">🃏 {player.handSize}</span>
-        <span title="Cards in library">📚 {player.librarySize}</span>
-        <span title="Energy counters" style={{ color: '#f0c040' }}>⚡ {player.energy}</span>
+        <span title="Cards in hand">Hand {player.handSize}</span>
+        <span title="Cards in library">Library {player.librarySize}</span>
+        <span title="Energy counters" style={{ color: '#f0c040' }}>Energy {player.energy}</span>
+        {onShowGraveyard && (
+          <button
+            type="button"
+            title="Show the cards in this graveyard"
+            onClick={(event) => { event.stopPropagation(); onShowGraveyard(); }}
+            style={{ background: 'none', border: '1px solid var(--color-border)', borderRadius: 'var(--radius)', color: 'inherit', cursor: 'pointer', fontSize: 'inherit', padding: '2px 6px' }}
+          >
+            Graveyard {graveyardSize ?? 0}
+          </button>
+        )}
         {player.poisonCounters > 0 && (
           <span title="Poison counters" style={{ color: 'var(--color-danger)' }}>☠ {player.poisonCounters}</span>
         )}

@@ -28,7 +28,7 @@ describe('DeckBuilderPage presets', () => {
     const editor = screen.getByPlaceholderText(/lightning bolt/i) as HTMLTextAreaElement;
     expect(editor.value).toContain('4 Ajani, Nacatl Pariah');
     expect(screen.getByLabelText(/deck name/i)).toHaveValue('Boros Energy (caquaa)');
-    expect(screen.getByText('Cards: 75')).toBeInTheDocument();
+    expect(screen.getByText('Main deck: 60 · Sideboard: 15')).toBeInTheDocument();
   });
 
   it('loads Eldrazi Tron into the editor', async () => {
@@ -41,16 +41,24 @@ describe('DeckBuilderPage presets', () => {
     expect(editor.value).toContain("4 Urza's Tower");
   });
 
-  it('warns about cards the server registry does not have', async () => {
+  it('warns about cards the server cannot play', async () => {
     const user = userEvent.setup();
     render(<DeckBuilderPage />);
 
-    await user.selectOptions(screen.getByLabelText(/preset decks/i), 'boros-energy');
+    await user.type(screen.getByPlaceholderText(/lightning bolt/i), '4 Black Lotus');
 
     const warning = screen.getByRole('alert');
-    expect(warning).toHaveTextContent('Not in the card registry yet');
-    expect(warning).toHaveTextContent('Ajani, Nacatl Pariah');
-    expect(warning).toHaveTextContent('Sanctifier en-Vec');
+    expect(warning).toHaveTextContent('The server cannot play these cards yet');
+    expect(warning).toHaveTextContent('Black Lotus');
+  });
+
+  it.each(['boros-energy', 'eldrazi-tron'])('does not warn for the %s preset', async (presetId) => {
+    const user = userEvent.setup();
+    render(<DeckBuilderPage />);
+
+    await user.selectOptions(screen.getByLabelText(/preset decks/i), presetId);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('does not warn for a deck of registered cards', async () => {
@@ -59,6 +67,6 @@ describe('DeckBuilderPage presets', () => {
 
     await user.type(screen.getByPlaceholderText(/lightning bolt/i), '4 Lightning Bolt');
 
-    expect(screen.queryByText(/Not in the card registry yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot play these cards/)).not.toBeInTheDocument();
   });
 });

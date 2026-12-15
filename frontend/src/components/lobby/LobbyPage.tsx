@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useApiClient } from '@/api/hooks';
 import { GameStatus } from '@/types/enums';
+import { gameStatusLabel } from '@/utils/gameStatusLabels';
 import { APP_NAME } from '@/constants';
 import { ErrorBanner, Input, Select, Button } from '@/components/shared';
 import { CreateGameForm } from './CreateGameForm';
@@ -13,7 +14,7 @@ const PAGE_SIZE = 10;
 
 const statusOptions = [
   { value: '', label: 'All Statuses' },
-  ...Object.values(GameStatus).map((s) => ({ value: s, label: s.replace(/_/g, ' ') })),
+  ...Object.values(GameStatus).map((s) => ({ value: s, label: gameStatusLabel(s) })),
 ];
 
 export function LobbyPage() {

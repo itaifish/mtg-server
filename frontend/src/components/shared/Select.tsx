@@ -1,4 +1,4 @@
-import { type SelectHTMLAttributes } from 'react';
+import { useId, type SelectHTMLAttributes } from 'react';
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
@@ -15,7 +15,8 @@ const selectStyle: React.CSSProperties = {
 };
 
 export function Select({ label, options, id, style, ...rest }: SelectProps) {
-  const selectId = id || label?.toLowerCase().replace(/\s+/g, '-');
+  const generatedId = useId();
+  const selectId = id || generatedId;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
       {label && <label htmlFor={selectId} style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>{label}</label>}

@@ -23,7 +23,8 @@ import type { CastChoices } from '@/utils/manaPayment';
 import { CastChoicesPanel } from './CastChoicesPanel';
 import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
-import { targetLabel } from './targeting';
+import { isTargetSelected, targetLabel } from './targeting';
+import { targetCandidates } from './targetCandidates';
 import type { SpellTarget } from '@/types/actions';
 
 const AUTO_TAP_BLOCKED_MESSAGE =
@@ -40,16 +41,19 @@ interface AnnouncedChoices {
 export function CastingOverlay() {
   const pendingCast = useUiStore((s) => s.pendingCast);
   const cancelCasting = useUiStore((s) => s.cancelCasting);
-  const autoTapLands = useUiStore((s) => s.autoTapLands);
+  const autoTapSetting = useUiStore((s) => s.autoTapLands);
+  const [autoPayCast, setAutoPayCast] = useState<PendingCast | null>(null);
   const targetingMode = useUiStore((s) => s.targetingMode);
   const enterTargetingMode = useUiStore((s) => s.enterTargetingMode);
   const exitTargetingMode = useUiStore((s) => s.exitTargetingMode);
+  const addTarget = useUiStore((s) => s.addTarget);
   const legalActions = useGameStore((s) => s.legalActions);
   const gameState = useGameStore((s) => s.gameState);
   const playerId = useLobbyStore((s) => s.playerId);
-  const { castSpell, activateManaAbility, isLoading } = useGameActions();
+  const { castSpell, activateAbility, activateManaAbility, isLoading } = useGameActions();
   const attemptedManaAbilities = useRef(new WeakMap<PendingCast, Set<string>>());
   const [announced, setAnnounced] = useState<AnnouncedChoices | null>(null);
+  const autoTapLands = autoTapSetting || (pendingCast !== null && autoPayCast === pendingCast);
 
   const attemptedFor = useCallback((cast: PendingCast): Set<string> => {
     let attempted = attemptedManaAbilities.current.get(cast);
@@ -105,10 +109,15 @@ export function CastingOverlay() {
   const doSubmit = useCallback(async (targets?: SpellTarget[]) => {
     if (!pendingCast) return;
     const payment = pendingCast.manaCost ? buildManaPayment(pendingCast.manaCost, pool, choices) : [];
-    await castSpell(pendingCast.objectId, payment, targets);
+    useUiStore.getState().setAnnouncedX(xSymbolCount(pendingCast.manaCost ?? []) > 0 ? choices.x : null);
+    if (pendingCast.abilityIndex !== undefined) {
+      await activateAbility(pendingCast.objectId, pendingCast.abilityIndex, payment, targets);
+    } else {
+      await castSpell(pendingCast.objectId, payment, targets);
+    }
     exitTargetingMode();
     cancelCasting();
-  }, [pendingCast, pool, choices, castSpell, exitTargetingMode, cancelCasting]);
+  }, [pendingCast, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting]);
 
   const proceedAfterMana = useCallback(() => {
     if (needsTargets) {
@@ -160,6 +169,12 @@ export function CastingOverlay() {
   };
 
   if (!pendingCast) return null;
+
+  const isAbility = pendingCast.abilityIndex !== undefined;
+  const verb = isAbility ? 'Activate' : 'Cast';
+  const heading = isAbility
+    ? `Activating ${pendingCast.cardName}${pendingCast.abilityDescription ? `: ${pendingCast.abilityDescription}` : ''}`
+    : `Casting: ${pendingCast.cardName}`;
 
   if (!choicesMade) {
     const reachable = poolWithSources(pool, manaAbilities, purpose);
@@ -225,8 +240,23 @@ export function CastingOverlay() {
           Choose targets for {pendingCast.cardName}
         </div>
         <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-          Click creatures or players ({selected.length}/{targetReqs.length}). Press Esc to cancel.
+          Pick a target below or click it on the table ({selected.length}/{targetReqs.length}). Press Esc to cancel.
         </div>
+        {gameState && selected.length < targetReqs.length && (
+          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+            {targetCandidates(gameState, targetReqs[selected.length].validKinds).map((target) => (
+              <Button
+                key={'player' in target ? `p-${target.player.playerId}` : `o-${target.object.objectId}`}
+                variant="secondary"
+                onClick={() => addTarget(target)}
+                disabled={isTargetSelected(selected, target)}
+                style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+              >
+                {targetLabel(target, gameState)}
+              </Button>
+            ))}
+          </div>
+        )}
         {selected.length > 0 && (
           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
             {selected.map((target, index) => (
@@ -249,7 +279,7 @@ export function CastingOverlay() {
             onClick={() => doSubmit(selected)}
             style={{ fontSize: '0.8rem', padding: '6px 12px' }}
           >
-            Cast
+            {verb}
           </Button>
         </div>
       </div>
@@ -265,7 +295,7 @@ export function CastingOverlay() {
       boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 600 }}>
-        <span>Casting: {pendingCast.cardName}</span>
+        <span>{heading}</span>
         <ManaCost symbols={pendingCast.manaCost} size={18} />
       </div>
       {announcement && (
@@ -277,7 +307,7 @@ export function CastingOverlay() {
         </div>
       )}
       <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-        Tap lands to add mana, then confirm. Press Esc to cancel.
+        {manaCost.length > 0 ? 'Tap lands to add mana, then confirm.' : 'No mana is needed. Confirm to go ahead.'} Press Esc to cancel.
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
         <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Pool:</span>
@@ -287,6 +317,16 @@ export function CastingOverlay() {
         <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
           Cancel
         </Button>
+        {!canPay && !autoTapLands && hasUntriedManaAbility && (
+          <Button
+            variant="secondary"
+            onClick={() => setAutoPayCast(pendingCast)}
+            title="Tap your lands for this cost"
+            style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+          >
+            Pay automatically
+          </Button>
+        )}
         <Button
           variant="primary"
           disabled={!canPay}
@@ -294,7 +334,7 @@ export function CastingOverlay() {
           onClick={proceedAfterMana}
           style={{ fontSize: '0.8rem', padding: '6px 12px' }}
         >
-          {needsTargets ? 'Choose Targets' : 'Cast'}
+          {needsTargets ? 'Choose Targets' : verb}
         </Button>
       </div>
     </div>

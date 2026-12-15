@@ -4,6 +4,18 @@ import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useGameStore } from '@/stores/gameStore';
 import { Button, ErrorBanner, LoadingSpinner } from '@/components/shared';
+import { SEATS_PER_GAME } from '@/utils/gameStatusLabels';
+import type { GetGameStateResponse } from '@/types/api';
+
+export function waitingRoomHint(gameState: GetGameStateResponse | null, playerId: string | null): string {
+  if (!gameState) return 'Loading the game...';
+  if (gameState.players.length < SEATS_PER_GAME) {
+    return 'Waiting for an opponent. They can join this game from the lobby list.';
+  }
+  const me = gameState.players.find((p) => p.playerId === playerId);
+  if (me?.ready) return 'You are ready. The game starts when your opponent is ready too.';
+  return 'Both seats are taken. Press "I am ready" when you want to start.';
+}
 
 export function WaitingRoom() {
   const client = useApiClient();
@@ -25,6 +37,7 @@ export function WaitingRoom() {
   }, [gameState, gameId, navigate]);
 
   if (!gameId) return null;
+  const isReady = gameState?.players.some((p) => p.playerId === playerId && p.ready) ?? false;
 
   const handleReady = () => {
     useLobbyStore.getState().setReady(client, true);
@@ -38,7 +51,8 @@ export function WaitingRoom() {
     <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '24px', maxWidth: '500px', margin: '0 auto' }}>
       <h2>Waiting Room</h2>
       {error && <ErrorBanner message={error} onDismiss={clearError} />}
-      <p style={{ color: 'var(--color-text-muted)' }}>Game ID: {gameId}</p>
+      <p role="status" aria-live="polite">{waitingRoomHint(gameState, playerId)}</p>
+      <p style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>Game ID: {gameId}</p>
       {gameState ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {gameState.players.map((p) => (
@@ -52,7 +66,7 @@ export function WaitingRoom() {
         <LoadingSpinner />
       )}
       <div style={{ display: 'flex', gap: '12px' }}>
-        <Button onClick={handleReady}>Ready</Button>
+        <Button onClick={handleReady} disabled={isReady}>{isReady ? 'Ready' : 'I am ready'}</Button>
         <Button variant="danger" onClick={handleLeave}>Leave Game</Button>
       </div>
     </div>

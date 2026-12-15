@@ -34,7 +34,7 @@ Sideboard
 1 Prismatic Ending
 1 Rest in Peace
 2 Wrath of the Skies
-1 Wear/Tear
+1 Wear // Tear
 1 Orim's Chant`;
 
 const ELDRAZI_TRON = `1 All Is Dust

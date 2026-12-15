@@ -1,5 +1,6 @@
 import type { GameSummary } from '@/stores/lobbyStore';
 import { Button } from '@/components/shared';
+import { gameStatusLabel, seatsLabel } from '@/utils/gameStatusLabels';
 
 interface GameListProps {
   games: GameSummary[];
@@ -13,7 +14,7 @@ const rowStyle: React.CSSProperties = {
 
 export function GameList({ games, onJoin }: GameListProps) {
   if (games.length === 0) {
-    return <p style={{ color: 'var(--color-text-muted)' }}>No games available. Create one!</p>;
+    return <p style={{ color: 'var(--color-text-muted)' }}>No open games. Create one on the left, then ask your opponent to join it here.</p>;
   }
   return (
     <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -21,10 +22,10 @@ export function GameList({ games, onJoin }: GameListProps) {
         <div key={g.gameId} className="card" style={rowStyle}>
           <div>
             <span style={{ fontWeight: 600 }}>{g.name}</span>
-            <span style={{ color: 'var(--color-text-muted)', marginLeft: '12px', fontSize: '0.85rem' }}>{g.format} · {g.playerCount} player(s) · {g.status}</span>
+            <span style={{ color: 'var(--color-text-muted)', marginLeft: '12px', fontSize: '0.85rem' }}>{seatsLabel(g.playerCount)} · {gameStatusLabel(g.status)}</span>
           </div>
           {g.status === 'WAITING_FOR_PLAYERS' && (
-            <Button variant="secondary" onClick={() => onJoin(g.gameId)}>Join</Button>
+            <Button variant="secondary" onClick={() => onJoin(g.gameId)} aria-label={`Join ${g.name}`}>Join</Button>
           )}
         </div>
       ))}

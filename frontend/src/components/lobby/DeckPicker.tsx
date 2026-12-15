@@ -1,35 +1,56 @@
 import { useState, useEffect } from 'react';
 import { storage } from '@/services/storage';
 import { Select } from '@/components/shared';
-import { parseDeckText } from '@/utils/decklist';
+import { countCards, parseDeckText } from '@/utils/decklist';
+import { PRESET_DECKS } from '@/utils/presetDecks';
 import type { DecklistEntry } from '@/types/models';
 
 interface DeckPickerProps {
   onSelect: (decklist: DecklistEntry[], sideboard: DecklistEntry[], deckText: string) => void;
 }
 
+const PRESET_VALUE_PREFIX = 'preset:';
+const SAVED_VALUE_PREFIX = 'saved:';
+const PRESET_TEXT_BY_VALUE: Readonly<Record<string, string>> = Object.fromEntries(
+  PRESET_DECKS.map((deck) => [`${PRESET_VALUE_PREFIX}${deck.id}`, deck.text]),
+);
+
+async function deckTextFor(value: string): Promise<string | null> {
+  const preset = PRESET_TEXT_BY_VALUE[value];
+  if (preset !== undefined) return preset;
+  return storage.loadDeck(value.slice(SAVED_VALUE_PREFIX.length));
+}
+
 export function DeckPicker({ onSelect }: DeckPickerProps) {
   const [deckNames, setDeckNames] = useState<string[]>([]);
   const [selected, setSelected] = useState('');
+  const [summary, setSummary] = useState('');
 
   useEffect(() => {
     storage.listDecks().then(setDeckNames);
   }, []);
 
-  const handleChange = async (name: string) => {
-    setSelected(name);
-    if (!name) return;
-    const content = await storage.loadDeck(name);
+  const handleChange = async (value: string) => {
+    setSelected(value);
+    if (!value) { setSummary(''); return; }
+    const content = await deckTextFor(value);
     if (content) {
       const deck = parseDeckText(content);
+      setSummary(`${countCards(deck.main)} cards, ${countCards(deck.sideboard)} in the sideboard`);
       onSelect(deck.main, deck.sideboard, content);
     }
   };
 
   const options = [
-    { value: '', label: 'Select a saved deck' },
-    ...deckNames.map((d) => ({ value: d, label: d })),
+    { value: '', label: 'Choose a deck' },
+    ...PRESET_DECKS.map((deck) => ({ value: `${PRESET_VALUE_PREFIX}${deck.id}`, label: `Preset: ${deck.name}` })),
+    ...deckNames.map((d) => ({ value: `${SAVED_VALUE_PREFIX}${d}`, label: `Saved: ${d}` })),
   ];
 
-  return <Select label="Deck" options={options} value={selected} onChange={(e) => handleChange(e.target.value)} />;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <Select label="Deck" options={options} value={selected} onChange={(e) => handleChange(e.target.value)} />
+      {summary && <span style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }} aria-live="polite">{summary}</span>}
+    </div>
+  );
 }

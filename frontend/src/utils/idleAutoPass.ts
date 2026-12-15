@@ -1,0 +1,121 @@
+import { GamePhase, LegalActionType } from '@/types/enums';
+import type { LegalAction } from '@/types/models';
+import type { PermanentInfo } from '@/types/api';
+
+/**
+ * Actions that never change what happens next when they are all a player can
+ * do. Mana abilities count, because mana with nothing to spend it on empties
+ * at the end of the step (CR 500.4).
+ */
+const ACTIONS_THAT_CHANGE_NOTHING: ReadonlySet<LegalActionType> = new Set([
+  LegalActionType.PASS_PRIORITY,
+  LegalActionType.ACTIVATE_MANA_ABILITY,
+  LegalActionType.CONCEDE,
+]);
+
+/** Plays that cost mana, and so are out of reach when the player cannot pay. */
+const PAID_PLAYS: ReadonlySet<LegalActionType> = new Set([
+  LegalActionType.CAST_SPELL,
+  LegalActionType.ACTIVATE_ABILITY,
+]);
+
+/** Plays the player must always decide on, whatever turn it is. */
+const ALWAYS_STOP_FOR: ReadonlySet<LegalActionType> = new Set([
+  LegalActionType.DECLARE_ATTACKERS,
+  LegalActionType.DECLARE_BLOCKERS,
+  LegalActionType.MAKE_CHOICE,
+]);
+
+const canPass = (actions: readonly LegalAction[]) =>
+  actions.some((action) => action.actionType === LegalActionType.PASS_PRIORITY);
+
+/**
+ * True when the player may pass and has nothing else they can do. With
+ * `isAffordable`, a spell or ability whose mana cost the player cannot pay
+ * does not count as something to do.
+ */
+export function canOnlyPass(
+  actions: readonly LegalAction[],
+  isAffordable?: (manaCost: readonly string[]) => boolean,
+): boolean {
+  return canPass(actions) && actions.every((action) =>
+    ACTIONS_THAT_CHANGE_NOTHING.has(action.actionType)
+    || (isAffordable !== undefined && PAID_PLAYS.has(action.actionType) && action.manaCost !== undefined && !isAffordable(action.manaCost)));
+}
+
+const CREATURE_TYPE = 'Creature';
+const HASTE = 'haste';
+
+type CombatPermanent = Pick<PermanentInfo, 'controller' | 'cardTypes' | 'tapped' | 'summoningSick'> & { keywords?: string[] };
+
+/** CR 302.6, 702.10: a creature that came under its controller's control this turn attacks only with haste. */
+export function canAttackNow(permanent: Pick<CombatPermanent, 'summoningSick' | 'keywords'>): boolean {
+  return !permanent.summoningSick || (permanent.keywords ?? []).some((keyword) => keyword.toLowerCase() === HASTE);
+}
+
+function untappedCreatures(battlefield: readonly CombatPermanent[], playerId: string): CombatPermanent[] {
+  return battlefield.filter((permanent) => permanent.controller === playerId
+    && !permanent.tapped
+    && (permanent.cardTypes ?? []).includes(CREATURE_TYPE));
+}
+
+export type EmptyCombatDeclaration = 'attackers' | 'blockers';
+
+/**
+ * Which declaration the player is asked for but has no creature to make, so
+ * the only possible answer is "none". Null when there is a real choice.
+ */
+export function emptyCombatDeclaration(
+  actions: readonly LegalAction[],
+  battlefield: readonly CombatPermanent[],
+  playerId: string,
+): EmptyCombatDeclaration | null {
+  const asked = (type: LegalActionType) => actions.some((action) => action.actionType === type);
+  const creatures = untappedCreatures(battlefield, playerId);
+  if (asked(LegalActionType.DECLARE_BLOCKERS) && creatures.length === 0) return 'blockers';
+  if (asked(LegalActionType.DECLARE_ATTACKERS) && !creatures.some(canAttackNow)) return 'attackers';
+  return null;
+}
+
+export interface SkipStepInput {
+  actions: readonly LegalAction[];
+  isMyTurn: boolean;
+  stackIsEmpty: boolean;
+  phase: GamePhase | undefined;
+  /** The steps the player marked as stops in the phase bar. */
+  phaseStops: readonly GamePhase[];
+  isAffordable: (manaCost: readonly string[]) => boolean;
+  /** True after the player declared attackers this turn, when combat tricks matter. */
+  creaturesAttacking: boolean;
+}
+
+/** On the player's turn with an empty stack, the steps worth stopping in. */
+const MY_TURN_STOPS: ReadonlySet<GamePhase> = new Set([
+  GamePhase.PRECOMBAT_MAIN,
+  GamePhase.POSTCOMBAT_MAIN,
+]);
+
+/**
+ * Whether "Skip idle steps" passes for the player now:
+ *
+ * - never when they must declare attackers or blockers or answer a choice,
+ *   or in a step they marked as a stop;
+ * - with nothing on the stack, on the opponent's turn, so instants in hand
+ *   do not stop every step;
+ * - with nothing on the stack, on the player's turn, outside the main phases
+ *   and outside the declare blockers step of an attack;
+ * - otherwise only when they cannot do anything but pass.
+ */
+export function shouldSkipStep(input: SkipStepInput): boolean {
+  const { actions, isMyTurn, stackIsEmpty, phase, phaseStops, isAffordable } = input;
+  if (!canPass(actions)) return false;
+  if (actions.some((action) => ALWAYS_STOP_FOR.has(action.actionType))) return false;
+  if (phase !== undefined && phaseStops.includes(phase)) return false;
+  if (stackIsEmpty) {
+    if (!isMyTurn) return true;
+    const stopsHere = phase !== undefined
+      && (MY_TURN_STOPS.has(phase) || (phase === GamePhase.DECLARE_BLOCKERS && input.creaturesAttacking));
+    if (!stopsHere) return true;
+  }
+  return canOnlyPass(actions, isAffordable);
+}

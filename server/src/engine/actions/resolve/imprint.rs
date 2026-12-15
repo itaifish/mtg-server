@@ -20,6 +20,10 @@ pub(super) fn resolve(
 ) -> Result<(), ActionError> {
     match effect {
         Effect::Imprint { filter } => {
+            // Asking about a choice with no card to choose is a dead click.
+            if imprint_candidates(state, filter, &context.controller).is_empty() {
+                return Ok(());
+            }
             let choose = Effect::ImprintChoose {
                 filter: filter.clone(),
                 source_id: context.source_id,
@@ -56,20 +60,7 @@ fn choose_imprinted(
     context: &ResolutionContext,
 ) {
     let player_id = context.controller.clone();
-    let hand = state
-        .player_zones
-        .get(&player_id)
-        .map(|zones| zones.hand.iter().copied().collect::<Vec<_>>())
-        .unwrap_or_default();
-    let legal: Vec<ObjectId> = hand
-        .into_iter()
-        .filter(|id| {
-            state
-                .objects
-                .get(id)
-                .is_some_and(|card| filter.matches(&card.definition))
-        })
-        .collect();
+    let legal = imprint_candidates(state, filter, &player_id);
     if legal.is_empty() {
         return;
     }
@@ -84,6 +75,27 @@ fn choose_imprinted(
         options,
         effects,
     ));
+}
+
+/// The cards in the player's hand the land can exile.
+fn imprint_candidates(state: &GameState, filter: &LibraryFilter, player_id: &str) -> Vec<ObjectId> {
+    state
+        .player_zones
+        .get(player_id)
+        .map(|zones| {
+            zones
+                .hand
+                .iter()
+                .copied()
+                .filter(|id| {
+                    state
+                        .objects
+                        .get(id)
+                        .is_some_and(|card| filter.matches(&card.definition))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn return_imprinted(state: &mut GameState, source_id: ObjectId) {

@@ -26,6 +26,10 @@ export interface PendingCast {
   manaValue: number;
   manaCost?: string[];
   targetRequirements?: TargetRequirement[];
+  /** Set when the player activates an ability of the object instead of casting it. */
+  abilityIndex?: number;
+  /** What the ability does, shown in place of the card name while paying. */
+  abilityDescription?: string;
 }
 
 export interface UiState {
@@ -55,6 +59,13 @@ export interface UiState {
   /** The phases "pass to next stop" stops at, in turn order. Saved in the browser. */
   phaseStops: GamePhase[];
   showGameLog: boolean;
+  /** Pass priority automatically when passing is the only thing the player can do. */
+  autoPassWhenIdle: boolean;
+  /**
+   * The X the player picked while paying for the last spell. The server then
+   * asks for X again as a decision, and that dialog starts at this value.
+   */
+  announcedX: number | null;
 }
 
 export interface UiActions {
@@ -88,6 +99,8 @@ export interface UiActions {
   toggleHoldPriority: () => void;
   togglePhaseStop: (phase: GamePhase) => void;
   toggleGameLog: () => void;
+  toggleAutoPassWhenIdle: () => void;
+  setAnnouncedX: (x: number | null) => void;
   /** Clears the state of one game. The phase stops the player chose stay. */
   reset: () => void;
 }
@@ -117,6 +130,8 @@ const initialState: UiState = {
   holdPriority: false,
   phaseStops: loadPhaseStops(),
   showGameLog: true,
+  autoPassWhenIdle: true,
+  announcedX: null,
 };
 
 function targetsEqual(a: SpellTarget, b: SpellTarget): boolean {
@@ -196,7 +211,9 @@ export const useUiStore = create<UiState & UiActions>()((set, get) => ({
     set({ phaseStops });
   },
   toggleGameLog: () => set((s) => ({ showGameLog: !s.showGameLog })),
-  reset: () => set((s) => ({ ...initialState, phaseStops: s.phaseStops })),
+  toggleAutoPassWhenIdle: () => set((s) => ({ autoPassWhenIdle: !s.autoPassWhenIdle })),
+  setAnnouncedX: (announcedX) => set({ announcedX }),
+  reset: () => set((s) => ({ ...initialState, phaseStops: s.phaseStops, autoPassWhenIdle: s.autoPassWhenIdle })),
 }));
 
 /** Every player always has these, so they do not mean that the player has a decision to make. */
