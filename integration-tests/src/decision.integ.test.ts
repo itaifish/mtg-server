@@ -1,7 +1,6 @@
 import { GetLegalActionsCommand, type LegalAction, type SpellTarget } from '@mtg-server/client';
 
 import {
-	advanceToPrecombatMain,
 	cleanupGame,
 	findAllActions,
 	findAction,
@@ -14,23 +13,90 @@ import {
 } from './game-helpers';
 import { createClient } from './test-helpers';
 
+const MIND_ROT = 'Mind Rot';
+
 /// Mind Rot makes the target player discard two cards, which is the shortest
-/// route to a ChooseObjects decision through the public API.
+/// route to a ChooseObjects decision through the public API. Every card is a
+/// Swamp or a Mind Rot, so every draw is a land or the spell, and the cast loop
+/// runs until Alice has both.
 const DECK = [
-	{ cardName: 'Mind Rot', count: 30 },
-	{ cardName: 'Swamp', count: 30 },
+	{ cardName: 'Swamp', count: 40 },
+	{ cardName: MIND_ROT, count: 20 },
 ];
 
-const MAX_TURNS = 40;
+/// A game of two 60-card decks ends in fewer priority stops than this, so the
+/// cap only ends a loop that makes no progress.
+const MAX_PRIORITY_STOPS = 5000;
 const BLACK_MANA = 'BLACK' as const;
+const DISCARD_COUNT = 2;
+/// CR 107.4b: a generic mana symbol such as `{2}`.
+const GENERIC_SYMBOL = /^\{(\d+)\}$/;
+const MANA_PER_COLORED_SYMBOL = 1;
 
-function genericAmount(symbol: string): number {
-	const amount = Number(symbol.replace(/[{}]/g, ''));
-	return Number.isNaN(amount) ? 1 : amount;
+function manaInSymbol(symbol: string): number {
+	const generic = GENERIC_SYMBOL.exec(symbol);
+	return generic ? Number(generic[1]) : MANA_PER_COLORED_SYMBOL;
 }
 
 function objectTarget(objectId: number): SpellTarget {
 	return { object: { objectId } };
+}
+
+/// Plays a land each turn and passes until the caster can pay for a Mind Rot,
+/// then casts it at the target player. Returns false if the game ends first.
+async function castMindRot(gameId: string, casterId: string, targetId: string): Promise<boolean> {
+	for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
+		const state = await getState(gameId, casterId);
+		if (state.status === 'FINISHED' || !state.priorityPlayerId) return false;
+		if (state.priorityPlayerId !== casterId) {
+			await passPriority(gameId, state.priorityPlayerId);
+			continue;
+		}
+
+		const actions = await getLegalActions(gameId, casterId);
+		const playLand = findAction(actions, 'PLAY_LAND');
+		if (playLand) {
+			await submitAction(gameId, casterId, { playLand: { objectId: playLand.objectId! } });
+			continue;
+		}
+
+		const mindRotIds = new Set(
+			(state.hand ?? []).filter((card) => card.name === MIND_ROT).map((card) => card.objectId),
+		);
+		const cast = findAllActions(actions, 'CAST_SPELL').find((action) =>
+			mindRotIds.has(action.objectId),
+		);
+		const untappedLands = findAllActions(actions, 'ACTIVATE_MANA_ABILITY');
+		const cost = cast?.manaCost ?? [];
+		const manaNeeded = cost.reduce((sum, symbol) => sum + manaInSymbol(symbol), 0);
+
+		// CR 106.4: mana empties from the pool when a step ends, and the land
+		// that made it stays tapped for the turn. The server offers the cast
+		// before the pool can pay for it, and offers the mana abilities in
+		// every step, so the caster taps only when both the cast and the
+		// whole payment are available.
+		if (!cast || untappedLands.length < manaNeeded) {
+			await passPriority(gameId, casterId);
+			continue;
+		}
+
+		for (const land of untappedLands.slice(0, manaNeeded)) {
+			await submitAction(gameId, casterId, {
+				activateManaAbility: { objectId: land.objectId!, abilityIndex: land.abilityIndex! },
+			});
+		}
+		await submitAction(gameId, casterId, {
+			castSpell: {
+				objectId: cast.objectId!,
+				manaPayment: cost.map((symbol) => ({
+					paidWith: Array.from({ length: manaInSymbol(symbol) }, () => BLACK_MANA),
+				})),
+				targets: [{ player: { playerId: targetId } }],
+			},
+		});
+		return true;
+	}
+	return false;
 }
 
 async function passUntilDecision(
@@ -64,68 +130,7 @@ describe('decisions', () => {
 		aliceId = setup.aliceId;
 		bobId = setup.bobId;
 
-		await advanceToPrecombatMain(gameId);
-
-		let cast = false;
-		let tapped = 0;
-		for (let turn = 0; turn < MAX_TURNS && !cast; turn++) {
-			const state = await getState(gameId, aliceId);
-			if (state.status === 'FINISHED') break;
-			if (state.priorityPlayerId !== aliceId) {
-				if (state.priorityPlayerId) await passPriority(gameId, state.priorityPlayerId);
-				continue;
-			}
-
-			const actions = await getLegalActions(gameId, aliceId);
-			const mindRot = (state.hand ?? []).find((card) => card.name === 'Mind Rot');
-			const playLand = findAction(actions, 'PLAY_LAND');
-			const castMindRot = findAllActions(actions, 'CAST_SPELL').find(
-				(action) => action.objectId === mindRot?.objectId,
-			);
-
-			const totalCost = (castMindRot?.manaCost ?? []).reduce(
-				(sum, symbol) => sum + genericAmount(symbol),
-				0,
-			);
-			if (castMindRot && tapped >= totalCost) {
-				const payment = (castMindRot.manaCost ?? []).map((symbol) => ({
-					paidWith: Array.from({ length: genericAmount(symbol) }, () => BLACK_MANA),
-				}));
-				await submitAction(gameId, aliceId, {
-					castSpell: {
-						objectId: castMindRot.objectId!,
-						manaPayment: payment,
-						targets: [{ player: { playerId: bobId } }],
-					},
-				});
-				cast = true;
-				continue;
-			}
-
-			const manaAbility = findAction(actions, 'ACTIVATE_MANA_ABILITY');
-			if (mindRot && manaAbility) {
-				await submitAction(gameId, aliceId, {
-					activateManaAbility: {
-						objectId: manaAbility.objectId!,
-						abilityIndex: manaAbility.abilityIndex!,
-					},
-				});
-				tapped += 1;
-				continue;
-			}
-
-			if (playLand) {
-				await submitAction(gameId, aliceId, {
-					playLand: { objectId: playLand.objectId! },
-				});
-				continue;
-			}
-
-			tapped = 0;
-			await passPriority(gameId, aliceId);
-		}
-
-		expect(cast).toBe(true);
+		expect(await castMindRot(gameId, aliceId, bobId)).toBe(true);
 		expect(await passUntilDecision(gameId, bobId)).toBe(true);
 
 		const bobView = await getState(gameId, bobId);
@@ -133,8 +138,8 @@ describe('decisions', () => {
 		expect(decision.playerId).toBe(bobId);
 		const objects = decision.decision?.chooseObjects;
 		expect(objects).toBeDefined();
-		expect(objects!.min).toBe(2);
-		expect(objects!.max).toBe(2);
+		expect(objects!.min).toBe(DISCARD_COUNT);
+		expect(objects!.max).toBe(DISCARD_COUNT);
 
 		const aliceView = await getState(gameId, aliceId);
 		expect(aliceView.pendingDecision).toBeUndefined();
@@ -169,9 +174,9 @@ describe('decisions', () => {
 		const handSizeBefore = bobView.hand?.length ?? 0;
 		const chosen = (objects!.legalTargets ?? [])
 			.filter((target) => target.object !== undefined)
-			.slice(0, 2)
+			.slice(0, DISCARD_COUNT)
 			.map((target) => objectTarget(target.object!.objectId!));
-		expect(chosen).toHaveLength(2);
+		expect(chosen).toHaveLength(DISCARD_COUNT);
 
 		await submitAction(gameId, bobId, {
 			makeChoice: { chooseObjects: { targets: chosen } },
@@ -179,8 +184,8 @@ describe('decisions', () => {
 
 		const after = await getState(gameId, bobId);
 		expect(after.pendingDecision).toBeUndefined();
-		expect(after.hand?.length).toBe(handSizeBefore - 2);
+		expect(after.hand?.length).toBe(handSizeBefore - DISCARD_COUNT);
 		const bobGraveyard = after.graveyards?.find((entry) => entry.playerId === bobId);
-		expect(bobGraveyard?.cards?.length ?? 0).toBeGreaterThanOrEqual(2);
+		expect(bobGraveyard?.cards?.length ?? 0).toBeGreaterThanOrEqual(DISCARD_COUNT);
 	}, 120000);
 });

@@ -71,6 +71,13 @@ cargo build --bin mtg-server --manifest-path "$SCRIPT_DIR/server/Cargo.toml"
 echo "Clearing old test games..."
 $RUNTIME exec "$CONTAINER_NAME" psql -U "$PG_USER" -d "$PG_DB" -c "DELETE FROM games;" 2>/dev/null || true
 
+# The server inherits MTG_GAME_SEED from the caller. A deployed stage shuffles
+# at random and the tests have to pass there, so pin the seed only to replay
+# a run.
+if [ -n "${MTG_GAME_SEED:-}" ]; then
+    echo "Pinning every game to seed ${MTG_GAME_SEED}"
+fi
+
 echo "Starting server..."
 DATABASE_URL="host=localhost port=${PG_PORT} user=${PG_USER} password=${PG_PASS} dbname=${PG_DB}" \
   RUST_LOG=info \

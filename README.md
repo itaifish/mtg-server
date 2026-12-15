@@ -57,6 +57,8 @@ Set `MTG_GAME_SEED` to an unsigned 64-bit integer to pin the random seed of ever
 MTG_GAME_SEED=42 ./dev.sh
 ```
 
+`./test-local.sh` hands the variable to the server it starts, so `MTG_GAME_SEED=42 ./test-local.sh` replays an integration run with the same shuffles.
+
 The server reads the variable once at startup. With the same seed and the same decklists, two games shuffle the same way and pick the same player to choose who goes first. Leave it unset everywhere else: with a pinned seed every player can work out the order of every library. The server refuses to start when the value is not a number.
 
 To build without running:
