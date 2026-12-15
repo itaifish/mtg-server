@@ -1,0 +1,122 @@
+use crate::game::event::GameEvent;
+use crate::game::mana::{ManaRestriction, ManaType};
+
+use super::GameState;
+
+impl GameState {
+    /// CR 119.3
+    /// CR 119.9: gaining 0 life is not a life gain event.
+    pub fn gain_life(&mut self, player_id: &str, amount: u32) {
+        if amount == 0 {
+            return;
+        }
+        let Some(player) = self.get_player_mut(player_id) else {
+            return;
+        };
+        player.life_total += amount as i32;
+        self.emit_event(&GameEvent::LifeGained {
+            player_id: player_id.to_string(),
+            amount,
+        });
+    }
+
+    /// CR 119.3
+    pub fn lose_life(&mut self, player_id: &str, amount: u32) {
+        if amount == 0 {
+            return;
+        }
+        let Some(player) = self.get_player_mut(player_id) else {
+            return;
+        };
+        player.life_total -= amount as i32;
+        self.emit_event(&GameEvent::LifeLost {
+            player_id: player_id.to_string(),
+            amount,
+        });
+    }
+
+    /// CR 119.4: a player can pay life only if their life total is at least
+    /// the payment.
+    /// CR 119.4b: a player can always pay 0 life.
+    pub fn can_pay_life(&self, player_id: &str, amount: u32) -> bool {
+        self.get_player(player_id)
+            .is_some_and(|player| amount == 0 || player.life_total >= amount as i32)
+    }
+
+    /// CR 119.4: paying life is losing that much life. Returns false, and
+    /// changes nothing, if the player cannot pay.
+    pub fn pay_life(&mut self, player_id: &str, amount: u32) -> bool {
+        if !self.can_pay_life(player_id, amount) {
+            return false;
+        }
+        self.lose_life(player_id, amount);
+        true
+    }
+
+    /// CR 107.14
+    pub fn gain_energy(&mut self, player_id: &str, amount: u32) {
+        if let Some(player) = self.get_player_mut(player_id) {
+            player.energy += amount;
+        }
+    }
+
+    /// CR 107.14: returns false, and changes nothing, if the player has less
+    /// energy than `amount`.
+    pub fn pay_energy(&mut self, player_id: &str, amount: u32) -> bool {
+        if let Some(player) = self.get_player_mut(player_id) {
+            if player.energy >= amount {
+                player.energy -= amount;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// CR 106.4
+    pub fn empty_mana_pools(&mut self) {
+        for player in &mut self.players {
+            player.mana_pool.clear();
+        }
+    }
+
+    /// CR 106
+    /// TODO: replacement effects (e.g., Mana Reflection doubles mana)
+    /// TODO: triggered abilities on mana production
+    pub fn add_mana(&mut self, player_id: &str, mana_type: ManaType, amount: u32) {
+        if let Some(player) = self.get_player_mut(player_id) {
+            player.mana_pool.add(mana_type, amount);
+        }
+    }
+
+    pub fn add_mana_restricted(
+        &mut self,
+        player_id: &str,
+        mana_type: ManaType,
+        amount: u32,
+        restriction: ManaRestriction,
+    ) {
+        if let Some(player) = self.get_player_mut(player_id) {
+            player
+                .mana_pool
+                .add_restricted(mana_type, amount, restriction);
+        }
+    }
+
+    /// CR 121.1: returns false if the library is empty.
+    pub fn draw_card(&mut self, player_id: &str) -> bool {
+        let zones = match self.player_zones.get_mut(player_id) {
+            Some(z) => z,
+            None => return false,
+        };
+        match zones.library.pop() {
+            Some(id) => {
+                zones.hand.insert(id);
+                self.emit_event(&GameEvent::CardDrawn {
+                    player_id: player_id.to_string(),
+                });
+                true
+            }
+            None => false,
+        }
+    }
+}

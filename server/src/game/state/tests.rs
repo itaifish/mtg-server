@@ -3,7 +3,7 @@ use crate::game::card::{CardDefinition, CardInstance, CardType};
 use crate::game::mana::Color;
 use crate::game::zone::ZoneType;
 
-use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
+use crate::game::stack::{StackEntry, StackEntryKind};
 
 fn test_card(id: u64, owner: &str) -> CardInstance {
     CardInstance::new(

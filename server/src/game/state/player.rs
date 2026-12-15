@@ -1,0 +1,131 @@
+use serde::{Deserialize, Serialize};
+
+use crate::game::card::{ObjectId, PlayerId};
+use crate::game::mana::ManaPool;
+
+use super::priority::AutoPassMode;
+use super::zones::PlayerZones;
+use super::GameState;
+
+/// CR 103.4
+pub const STARTING_LIFE_TOTAL: i32 = 20;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Player {
+    pub id: PlayerId,
+    pub name: String,
+    pub life_total: i32,
+    /// CR 104.3a
+    pub has_lost: bool,
+    /// CR 704.5c
+    pub poison_counters: u32,
+    pub pregame: PregameInfo,
+    /// CR 106.4: empties at the end of each step and phase.
+    pub mana_pool: ManaPool,
+    pub auto_pass: AutoPassMode,
+    /// CR 107.14
+    pub energy: u32,
+}
+
+/// Lobby and mulligan state.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PregameInfo {
+    pub ready: bool,
+    pub mulligan_count: u32,
+    pub has_kept: bool,
+}
+
+impl Player {
+    pub fn new(id: impl Into<PlayerId>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            life_total: STARTING_LIFE_TOTAL,
+            has_lost: false,
+            poison_counters: 0,
+            pregame: PregameInfo::default(),
+            mana_pool: ManaPool::default(),
+            auto_pass: AutoPassMode::None,
+            energy: 0,
+        }
+    }
+}
+
+impl GameState {
+    /// Seats a player at the end of the turn order with empty zones.
+    pub fn add_player(&mut self, player: Player) {
+        self.starting_turn_order.push(player.id.clone());
+        self.living_turn_order.push(player.id.clone());
+        self.player_zones
+            .insert(player.id.clone(), PlayerZones::default());
+        self.players.push(player);
+    }
+
+    /// Removes a player and every object that player owns, as if the player
+    /// had never joined. For a player who loses during the game, use
+    /// `eliminate_player`.
+    pub fn remove_player(&mut self, player_id: &str) {
+        self.players.retain(|p| p.id != player_id);
+        self.starting_turn_order.retain(|id| id != player_id);
+        self.living_turn_order.retain(|id| id != player_id);
+        self.remove_objects_owned_by(player_id);
+        self.player_zones.remove(player_id);
+    }
+
+    pub fn get_player(&self, player_id: &str) -> Option<&Player> {
+        self.players.iter().find(|p| p.id == player_id)
+    }
+
+    pub fn get_player_mut(&mut self, player_id: &str) -> Option<&mut Player> {
+        self.players.iter_mut().find(|p| p.id == player_id)
+    }
+
+    pub fn has_player(&self, player_id: &str) -> bool {
+        self.get_player(player_id).is_some()
+    }
+
+    /// CR 102.1
+    pub fn active_player(&self) -> &Player {
+        let id = &self.living_turn_order[self.active_player_index];
+        self.get_player(id).expect("active player must exist")
+    }
+
+    /// CR 800.4a: when a player leaves the game, all objects owned by that
+    /// player leave the game.
+    pub fn eliminate_player(&mut self, player_id: &str) {
+        if let Some(player) = self.get_player_mut(player_id) {
+            player.has_lost = true;
+        }
+
+        self.living_turn_order.retain(|id| id != player_id);
+
+        if !self.living_turn_order.is_empty() {
+            self.active_player_index %= self.living_turn_order.len();
+            self.priority_index %= self.living_turn_order.len();
+        }
+
+        self.remove_objects_owned_by(player_id);
+
+        // TODO: handle controlled-but-not-owned permanents via SBA
+
+        self.player_zones.remove(player_id);
+    }
+
+    pub fn alive_count(&self) -> usize {
+        self.living_turn_order.len()
+    }
+
+    fn remove_objects_owned_by(&mut self, player_id: &str) {
+        let owned_ids: Vec<ObjectId> = self
+            .objects
+            .iter()
+            .filter(|(_, card)| card.owner == player_id)
+            .map(|(&id, _)| id)
+            .collect();
+
+        for id in owned_ids {
+            self.remove_from_current_zone(id);
+            self.objects.remove(&id);
+        }
+    }
+}
