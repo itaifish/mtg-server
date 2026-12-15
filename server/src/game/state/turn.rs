@@ -1,4 +1,5 @@
 use crate::game::card::ObjectId;
+use crate::game::event::GameEvent;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 
 use super::GameState;
@@ -17,8 +18,16 @@ impl GameState {
                 self.phase,
                 self.phase.next()
             );
-            self.phase = next;
-            self.on_phase_enter();
+            // CR 510.4: there is a first strike damage step only if a
+            // combatant has first strike or double strike.
+            self.phase = if next == Phase::Combat(CombatStep::FirstStrikeDamage)
+                && !self.any_combatant_has_first_strike()
+            {
+                Phase::Combat(CombatStep::CombatDamage)
+            } else {
+                next
+            };
+            self.begin_step();
         } else {
             tracing::info!("Advancing turn");
             self.advance_turn();
@@ -29,14 +38,6 @@ impl GameState {
         // unless a triggered ability waits to go on the stack.
         if matches!(self.phase, Phase::Ending(EndingStep::Cleanup))
             && self.pending_triggers.is_empty()
-        {
-            self.advance_phase();
-        }
-
-        // CR 510.4: there is a first strike damage step only if a combatant
-        // has first strike or double strike.
-        if matches!(self.phase, Phase::Combat(CombatStep::FirstStrikeDamage))
-            && !self.any_combatant_has_first_strike()
         {
             self.advance_phase();
         }
@@ -90,12 +91,28 @@ impl GameState {
                 for id in &self.battlefield {
                     if let Some(card) = self.objects.get_mut(id) {
                         card.damage_marked = 0;
+                        card.damaged_by_deathtouch = false;
                     }
                 }
-                // TODO: end "until end of turn" effects
+                // CR 514.2
+                let battlefield = self.battlefield.clone();
+                self.continuous_effects.cleanup_end_of_turn(&battlefield);
+                // CR 514.3: "this turn" facts end with the cleanup step.
+                self.turn_trackers.reset_for_new_turn();
+                self.lands_played_this_turn = 0;
             }
             _ => {}
         }
+    }
+
+    fn begin_step(&mut self) {
+        self.turn_trackers.start_step();
+        let active_player = self.active_player().id.clone();
+        self.emit_event(&GameEvent::PhaseStarted {
+            phase: self.phase,
+            active_player,
+        });
+        self.on_phase_enter();
     }
 
     pub fn advance_turn(&mut self) {
@@ -103,7 +120,9 @@ impl GameState {
         self.turn_number += 1;
         self.phase = Phase::Beginning(BeginningStep::Untap);
         self.lands_played_this_turn = 0;
-        self.on_phase_enter();
+        // CR 514.3: "this turn" facts belong to the turn that just ended.
+        self.turn_trackers.reset_for_new_turn();
+        self.begin_step();
         self.reset_priority_to_active();
     }
 }

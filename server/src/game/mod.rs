@@ -1,6 +1,7 @@
 pub mod ability;
 pub mod action;
 pub mod card;
+pub mod continuous;
 pub mod counter;
 pub mod effect;
 pub mod event;

@@ -14,6 +14,7 @@ impl GameState {
             return;
         };
         player.life_total += amount as i32;
+        self.turn_trackers.record_life_gained(player_id, amount);
         self.emit_event(&GameEvent::LifeGained {
             player_id: player_id.to_string(),
             amount,
@@ -81,10 +82,17 @@ impl GameState {
 
     /// CR 106
     /// TODO: replacement effects (e.g., Mana Reflection doubles mana)
-    /// TODO: triggered abilities on mana production
     pub fn add_mana(&mut self, player_id: &str, mana_type: ManaType, amount: u32) {
+        if amount == 0 {
+            return;
+        }
         if let Some(player) = self.get_player_mut(player_id) {
             player.mana_pool.add(mana_type, amount);
+            self.emit_event(&GameEvent::ManaAdded {
+                player_id: player_id.to_string(),
+                mana_type,
+                amount,
+            });
         }
     }
 
@@ -95,10 +103,18 @@ impl GameState {
         amount: u32,
         restriction: ManaRestriction,
     ) {
+        if amount == 0 {
+            return;
+        }
         if let Some(player) = self.get_player_mut(player_id) {
             player
                 .mana_pool
                 .add_restricted(mana_type, amount, restriction);
+            self.emit_event(&GameEvent::ManaAdded {
+                player_id: player_id.to_string(),
+                mana_type,
+                amount,
+            });
         }
     }
 
@@ -111,12 +127,19 @@ impl GameState {
         match zones.library.pop() {
             Some(id) => {
                 zones.hand.insert(id);
+                self.turn_trackers.record_card_drawn(player_id);
                 self.emit_event(&GameEvent::CardDrawn {
                     player_id: player_id.to_string(),
                 });
                 true
             }
-            None => false,
+            None => {
+                // CR 704.5b: the loss happens at the next SBA check.
+                if let Some(player) = self.get_player_mut(player_id) {
+                    player.drew_from_empty_library = true;
+                }
+                false
+            }
         }
     }
 }

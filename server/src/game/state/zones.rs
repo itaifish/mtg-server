@@ -55,6 +55,19 @@ impl GameState {
     /// CR 400.7: an object that changes zones becomes a new object.
     pub fn move_object(&mut self, object_id: ObjectId, to_zone: ZoneType) {
         let from = self.find_zone(object_id).map(|(zone, _)| zone);
+        if from == Some(ZoneType::Battlefield) && to_zone != ZoneType::Battlefield {
+            self.turn_trackers
+                .permanents_left_battlefield
+                .insert(object_id);
+            if self
+                .effective_card(object_id)
+                .is_some_and(|card| card.is_creature())
+            {
+                self.turn_trackers
+                    .creatures_left_battlefield
+                    .insert(object_id);
+            }
+        }
         self.remove_from_current_zone(object_id);
 
         match to_zone {
@@ -92,9 +105,19 @@ impl GameState {
             }
         }
 
-        let Some(card) = self.objects.get(&object_id) else {
+        // CR 613.7d
+        let timestamp = self.continuous_effects.take_timestamp();
+        let Some(card) = self.objects.get_mut(&object_id) else {
             return;
         };
+        card.zone_timestamp = timestamp;
+        card.damaged_by_deathtouch = false;
+        if to_zone == ZoneType::Battlefield {
+            // CR 306.5b, 310.4b: the new object enters with the counters
+            // printed on the card.
+            card.loyalty_counters = card.definition.loyalty.unwrap_or(0);
+            card.defense_counters = card.definition.defense.unwrap_or(0);
+        }
         let event = GameEvent::ZoneChange {
             object_id,
             from,
@@ -103,6 +126,12 @@ impl GameState {
             controller: card.controller().clone(),
         };
         self.emit_event(&event);
+    }
+
+    /// CR 704.5d: a token that is not on the battlefield ceases to exist.
+    pub fn remove_token(&mut self, object_id: ObjectId) {
+        self.remove_from_current_zone(object_id);
+        self.objects.remove(&object_id);
     }
 
     pub(super) fn remove_from_current_zone(&mut self, object_id: ObjectId) {
@@ -142,10 +171,8 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|id| {
-                self.objects
-                    .get(id)
-                    .map(|c| c.definition.card_types.contains(&card_type))
-                    .unwrap_or(false)
+                self.effective_card(**id)
+                    .is_some_and(|card| card.card_types.contains(&card_type))
             })
             .copied()
             .collect()

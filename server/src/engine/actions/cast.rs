@@ -1,4 +1,4 @@
-use crate::game::card::ObjectId;
+use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::target_requirements;
 use crate::game::event::GameEvent;
 use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
@@ -22,6 +22,7 @@ pub fn cast_spell(
     validate_player(state, player_id)?;
     let (card, mana_cost) = check_castable(state, player_id, object_id)?;
     let mana_cost = mana_cost.clone();
+    let is_creature = card.definition.card_types.contains(&CardType::Creature);
 
     // CR 601.2c
     let requirements = card
@@ -47,6 +48,7 @@ pub fn cast_spell(
     state.push_to_stack(StackEntry::spell(object_id, player_id, targets, x));
 
     // CR 601.2i
+    state.record_spell_cast(player_id, is_creature);
     state.emit_event(&GameEvent::SpellCast {
         object_id,
         controller: player_id.to_string(),
