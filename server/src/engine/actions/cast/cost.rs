@@ -9,6 +9,7 @@ use crate::game::state::GameState;
 
 pub(crate) const UNEQUAL_X: &str = "every {X} in a cost takes the same amount of mana";
 pub(crate) const NOT_ENOUGH_MANA: &str = "not enough mana in the pool to pay the cost";
+pub(crate) const X_NOT_PAID: &str = "the mana paid for {X} does not match the announced X";
 const SNOW_PAYMENT: &str = "paying {S} from the mana pool without a choice";
 
 /// CR 107.4f: the life that pays for one Phyrexian mana symbol.
@@ -35,15 +36,32 @@ const MANA_COLORS: [(ManaType, Color); 5] = [
     (ManaType::Green, Color::Green),
 ];
 
-/// CR 107.3a: X is the amount of mana paid for an {X} in the cost.
+/// CR 601.2b: the X the caster announced, or `None` when the caster must
+/// still be asked for it.
 ///
-/// `None` when the payment puts no mana on any {X}. A client that sends
-/// such a payment has not announced X, so the caster is asked for it
-/// (CR 601.2b) rather than casting with X=0.
-pub(super) fn x_value(
+/// `declared` is the X sent with the action. With a payment, the mana on
+/// each {X} must match it. Without `declared`, X is the mana paid for {X},
+/// and a payment with no mana on any {X} has not announced X, so the caster
+/// is asked rather than casting with X=0.
+pub(super) fn announced_x(
     cost: &ManaCost,
-    payment: &[SymbolPayment],
+    payment: Option<&[SymbolPayment]>,
+    declared: Option<u32>,
 ) -> Result<Option<u32>, ActionError> {
+    let Some(payment) = payment else {
+        return Ok(declared);
+    };
+    let paid = mana_on_x(cost, payment)?;
+    match declared {
+        Some(x) if paid.is_some_and(|paid| paid != x) => Err(illegal(X_NOT_PAID)),
+        Some(x) => Ok(Some(x)),
+        None => Ok(paid.filter(|&x| x > 0)),
+    }
+}
+
+/// CR 107.3a: the mana paid for each {X} in the cost, or `None` when the
+/// cost has no {X}.
+fn mana_on_x(cost: &ManaCost, payment: &[SymbolPayment]) -> Result<Option<u32>, ActionError> {
     let paid_for_x: Vec<usize> = cost
         .symbols
         .iter()
@@ -56,9 +74,6 @@ pub(super) fn x_value(
     };
     if paid_for_x.iter().any(|&other| other != x) {
         return Err(illegal(UNEQUAL_X));
-    }
-    if x == 0 {
-        return Ok(None);
     }
     Ok(Some(u32::try_from(x).unwrap_or(u32::MAX)))
 }

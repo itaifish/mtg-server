@@ -120,6 +120,7 @@ describe('CastingOverlay choices', () => {
       CHALICE_ID,
       [{ paidWith: COLORLESS_THREE }, { paidWith: COLORLESS_THREE }],
       undefined,
+      3,
     );
   });
 
@@ -167,6 +168,7 @@ describe('CastingOverlay choices', () => {
       DISMEMBER_ID,
       [{ paidWith: [ManaType.RED] }, { paidWith: [] }, { paidWith: [] }],
       undefined,
+      undefined,
     );
   });
 
@@ -200,6 +202,7 @@ describe('CastingOverlay choices', () => {
     expect(mockCastSpell).toHaveBeenCalledWith(
       SEER_ID,
       [{ paidWith: COLORLESS_THREE }, { paidWith: [ManaType.COLORLESS] }],
+      undefined,
       undefined,
     );
   });

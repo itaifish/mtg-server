@@ -26,9 +26,19 @@ import { useCardOracle } from './useCardOracle';
 import { isTargetSelected, targetLabel } from './targeting';
 import { targetCandidates } from './targetCandidates';
 import type { SpellTarget } from '@/types/actions';
+import type { PendingDecisionInfo } from '@/types/api';
+import type { LegalAction } from '@/types/models';
 
 const AUTO_TAP_BLOCKED_MESSAGE =
   'Auto-tap cannot cover this cost. Tap lands yourself or cancel.';
+
+function abilityKey(ability: LegalAction): string {
+  return `${ability.objectId}:${ability.abilityIndex ?? 0}`;
+}
+
+function asksForNumber(pending: PendingDecisionInfo | undefined, playerId: string | null): boolean {
+  return pending !== undefined && pending.playerId === playerId && 'chooseNumber' in pending.decision;
+}
 
 /** What the caster announced for one pending cast. */
 interface AnnouncedChoices {
@@ -53,6 +63,9 @@ export function CastingOverlay() {
   const { castSpell, activateAbility, activateManaAbility, isLoading } = useGameActions();
   const attemptedManaAbilities = useRef(new WeakMap<PendingCast, Set<string>>());
   const [announced, setAnnounced] = useState<AnnouncedChoices | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const lastTapActionCount = useRef<number | null>(null);
+  const actionCount = gameState?.actionCount;
   const autoTapLands = autoTapSetting || (pendingCast !== null && autoPayCast === pendingCast);
 
   const attemptedFor = useCallback((cast: PendingCast): Set<string> => {
@@ -109,15 +122,25 @@ export function CastingOverlay() {
   const doSubmit = useCallback(async (targets?: SpellTarget[]) => {
     if (!pendingCast) return;
     const payment = pendingCast.manaCost ? buildManaPayment(pendingCast.manaCost, pool, choices) : [];
-    useUiStore.getState().setAnnouncedX(xSymbolCount(pendingCast.manaCost ?? []) > 0 ? choices.x : null);
-    if (pendingCast.abilityIndex !== undefined) {
-      await activateAbility(pendingCast.objectId, pendingCast.abilityIndex, payment, targets);
-    } else {
-      await castSpell(pendingCast.objectId, payment, targets);
+    const x = xSymbolCount(pendingCast.manaCost ?? []) > 0 ? choices.x : undefined;
+    const { setAnnouncedX } = useUiStore.getState();
+    setSubmitting(true);
+    try {
+      if (pendingCast.abilityIndex !== undefined) {
+        // An ability carries no X field, so the server may still ask for X with a ChooseNumber.
+        setAnnouncedX(x ?? null);
+        await activateAbility(pendingCast.objectId, pendingCast.abilityIndex, payment, targets);
+      } else {
+        setAnnouncedX(null);
+        await castSpell(pendingCast.objectId, payment, targets, x);
+      }
+    } finally {
+      setSubmitting(false);
     }
+    if (!asksForNumber(useGameStore.getState().gameState?.pendingDecision, playerId)) setAnnouncedX(null);
     exitTargetingMode();
     cancelCasting();
-  }, [pendingCast, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting]);
+  }, [pendingCast, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId]);
 
   const proceedAfterMana = useCallback(() => {
     if (needsTargets) {
@@ -130,35 +153,49 @@ export function CastingOverlay() {
     }
   }, [needsTargets, targetReqs.length, enterTargetingMode, doSubmit]);
 
+  const tap = useCallback(async (objectId: number, abilityIndex: number, seenActionCount: number) => {
+    lastTapActionCount.current = seenActionCount;
+    setSubmitting(true);
+    try {
+      await activateManaAbility(objectId, abilityIndex);
+    } finally {
+      // A tap the server refused leaves the action count unchanged. The next source may then be tried.
+      if (useGameStore.getState().gameState?.actionCount === seenActionCount) lastTapActionCount.current = null;
+      setSubmitting(false);
+    }
+  }, [activateManaAbility]);
+
   useEffect(() => {
-    if (!pendingCast || !autoTapLands || targetingMode || !choicesMade) return;
+    if (!pendingCast || !autoTapLands || targetingMode || !choicesMade || isLoading || submitting) return;
 
     if (canPay) {
       proceedAfterMana();
       return;
     }
 
+    // A poll can rerun this effect before a tap's result arrives. Tap at most once per game action.
+    if (actionCount === undefined || lastTapActionCount.current === actionCount) return;
     const attempted = attemptedFor(pendingCast);
-    const remaining = manaAbilities.filter((ability) => {
-      const key = `${ability.objectId}:${ability.abilityIndex ?? 0}`;
-      return !attempted.has(key);
-    });
+    const remaining = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
     const next = nextManaAbilityToTap(manaCost, pool, remaining, choices);
     if (next?.objectId != null) {
-      attempted.add(`${next.objectId}:${next.abilityIndex ?? 0}`);
-      void activateManaAbility(next.objectId, next.abilityIndex ?? 0);
+      attempted.add(abilityKey(next));
+      void tap(next.objectId, next.abilityIndex ?? 0, actionCount);
     }
   }, [
     pendingCast,
     autoTapLands,
     targetingMode,
     choicesMade,
+    isLoading,
+    submitting,
     canPay,
+    actionCount,
     manaCost,
     pool,
     choices,
     manaAbilities,
-    activateManaAbility,
+    tap,
     proceedAfterMana,
     attemptedFor,
   ]);
@@ -204,11 +241,9 @@ export function CastingOverlay() {
   ].filter(Boolean).join(', ');
 
   const attempted = attemptedFor(pendingCast);
-  const hasUntriedManaAbility = manaAbilities.some((ability) => {
-    const key = `${ability.objectId}:${ability.abilityIndex ?? 0}`;
-    return !attempted.has(key);
-  });
-  const showAutoTap = autoTapLands && !targetingMode && (isLoading || canPay || hasUntriedManaAbility);
+  const untried = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
+  const autoPayFound = nextManaAbilityToTap(manaCost, pool, untried, choices) !== undefined;
+  const showAutoTap = autoTapLands && !targetingMode && (isLoading || submitting || canPay || autoPayFound);
 
   if (showAutoTap) {
     return (
@@ -317,7 +352,7 @@ export function CastingOverlay() {
         <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
           Cancel
         </Button>
-        {!canPay && !autoTapLands && hasUntriedManaAbility && (
+        {!canPay && !autoTapLands && autoPayFound && (
           <Button
             variant="secondary"
             onClick={() => setAutoPayCast(pendingCast)}

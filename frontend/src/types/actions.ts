@@ -21,6 +21,8 @@ export interface CastSpellAction {
   manaPayment: SymbolPaymentEntry[];
   targets?: SpellTarget[];
   modeChoices?: number[];
+  /** CR 107.3a: the announced X. Sent for every cost with {X}, so X=0 is not asked again. */
+  x?: number;
 }
 
 export interface ActivateManaAbilityAction {
@@ -121,8 +123,9 @@ export function createCastSpell(
   manaPayment: SymbolPaymentEntry[],
   targets?: SpellTarget[],
   modeChoices?: number[],
+  x?: number,
 ): ActionInput {
-  return { castSpell: { objectId, manaPayment, targets, modeChoices } };
+  return { castSpell: { objectId, manaPayment, targets, modeChoices, x } };
 }
 
 export function createActivateManaAbility(

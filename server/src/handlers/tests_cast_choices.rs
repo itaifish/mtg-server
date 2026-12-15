@@ -55,6 +55,7 @@ fn cast(fixture: &Fixture, mode_choices: Option<Vec<i32>>) -> ActionInput {
         mana_payment: vec![white(), white()],
         targets: mode_choices.as_ref().map(|_| vec![target]),
         mode_choices,
+        x: None,
     })
 }
 

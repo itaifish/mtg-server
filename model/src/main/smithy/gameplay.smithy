@@ -377,7 +377,16 @@ structure CastSpellAction {
 
     /// CR 601.2b: Modal choices (e.g., "choose one" / "choose two").
     modeChoices: IntegerList
+
+    /// CR 107.3a: the announced X. The mana paid for each {X} must match it.
+    /// When it is absent, X is the mana paid for {X}, and a payment with no
+    /// mana on {X} makes the server ask for X.
+    x: AnnouncedX
 }
+
+/// No game makes 1000 mana, so no X is larger.
+@range(min: 0, max: 1000)
+integer AnnouncedX
 
 list ManaPaymentList {
     member: SymbolPaymentEntry

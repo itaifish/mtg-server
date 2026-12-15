@@ -62,6 +62,10 @@ pub fn mode_index(raw: i32) -> Result<u32, ActionError> {
     non_negative(raw, "mode index")
 }
 
+pub fn announced_x(raw: i32) -> Result<u32, ActionError> {
+    non_negative(raw, "X")
+}
+
 fn non_negative(raw: i32, what: &str) -> Result<u32, ActionError> {
     u32::try_from(raw)
         .map_err(|_| ActionError::Illegal(format!("{what} {raw} must not be negative")))

@@ -26,7 +26,7 @@ interface UseGameActionsReturn {
   error: string | null;
   passPriority: () => Promise<void>;
   playLand: (objectId: number) => Promise<void>;
-  castSpell: (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[]) => Promise<void>;
+  castSpell: (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[], x?: number) => Promise<void>;
   activateManaAbility: (objectId: number, abilityIndex: number) => Promise<void>;
   activateAbility: (objectId: number, abilityIndex: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[]) => Promise<void>;
   declareAttackers: (attackers: AttackerEntry[]) => Promise<void>;
@@ -83,8 +83,8 @@ export function useGameActions(): UseGameActionsReturn {
     passPriority: useCallback(() => submit(createPassPriority), [submit]),
     playLand: useCallback((objectId: number) => submit(() => createPlayLand(objectId)), [submit]),
     castSpell: useCallback(
-      (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[]) =>
-        submit(() => createCastSpell(objectId, manaPayment, targets)),
+      (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[], x?: number) =>
+        submit(() => createCastSpell(objectId, manaPayment, targets, undefined, x)),
       [submit],
     ),
     activateManaAbility: useCallback(
