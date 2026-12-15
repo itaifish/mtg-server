@@ -18,7 +18,7 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
   const target: SpellTarget = { player: { playerId: player.playerId } };
   const selected = targetingMode ? isTargetSelected(targetingMode.selectedTargets, target) : false;
 
-  const handleClick = () => {
+  const toggleTargeted = () => {
     if (!targetingMode) return;
     if (selected) removeTarget(target);
     else addTarget(target);
@@ -26,22 +26,26 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
 
   return (
     <div
-      onClick={handleClick}
+      onClick={toggleTargeted}
       className="panel player-panel"
-      role={targetingMode ? 'button' : undefined}
-      aria-label={targetingMode ? `Target ${player.name}` : undefined}
+      role="group"
+      aria-label={`${player.name}${isActive ? ', active player' : ''}${selected ? ', targeted' : ''}`}
       style={{
         padding: '8px 12px',
         background: 'var(--color-surface)',
         borderRadius: 'var(--radius)',
         border: isActive ? '2px solid var(--color-gold)' : 'var(--border-width) var(--border-style) var(--color-border)',
-        outline: selected ? '2px solid var(--color-accent, #3388ff)' : undefined,
+        boxShadow: selected ? '0 0 0 2px var(--color-accent, #3388ff)' : undefined,
         cursor: targetingMode ? 'pointer' : 'default',
         minWidth: '150px',
       }}
     >
+      {selected && <div style={{ fontSize: '0.7rem', fontWeight: 700 }}>Targeted</div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-        <span style={{ fontWeight: 600 }}>{player.name}</span>
+        <span style={{ fontWeight: 600 }}>
+          {isActive && <span aria-hidden="true" title="Active player">▶ </span>}
+          {player.name}
+        </span>
         <span
           aria-label={`Life total: ${player.lifeTotal}`}
           title="Life total"
@@ -54,7 +58,7 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
       <div style={{ display: 'flex', gap: '12px', marginTop: '6px', fontSize: '0.8rem', color: 'var(--color-text-muted)', alignItems: 'center' }}>
         <span title="Cards in hand">Hand {player.handSize}</span>
         <span title="Cards in library">Library {player.librarySize}</span>
-        <span title="Energy counters" style={{ color: '#f0c040' }}>Energy {player.energy}</span>
+        <span title="Energy counters" style={{ color: 'var(--color-gold)' }}>Energy {player.energy}</span>
         {onShowGraveyard && (
           <button
             type="button"
@@ -66,7 +70,7 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
           </button>
         )}
         {player.poisonCounters > 0 && (
-          <span title="Poison counters" style={{ color: 'var(--color-danger)' }}>☠ {player.poisonCounters}</span>
+          <span title="Poison counters" style={{ color: 'var(--color-danger)' }}><span aria-hidden="true">☠ </span>Poison {player.poisonCounters}</span>
         )}
       </div>
     </div>

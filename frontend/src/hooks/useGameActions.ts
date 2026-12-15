@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { useApiClient } from '@/api/hooks';
-import { useGameStore } from '@/stores/gameStore';
+import { StaleStateError, useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
+import { useToastStore } from '@/stores/toastStore';
 import { useUiStore } from '@/stores/uiStore';
 import {
   createPassPriority,
@@ -19,7 +20,20 @@ import {
 } from '@/types/actions';
 import type { ActionInput, MakeChoiceAction, SpellTarget } from '@/types/actions';
 import type { AttackerEntry, BlockerEntry, SymbolPaymentEntry } from '@/types/models';
-import type { AutoPassMode, GamePhase } from '@/types/enums';
+import { AutoPassMode } from '@/types/enums';
+import type { GamePhase } from '@/types/enums';
+
+export const GAME_CHANGED_NOTICE = 'The game changed, please check again.';
+
+/**
+ * Whether an action is a decision about the state on screen. The server
+ * applies such an action only when the game is still at that state.
+ */
+const AppliesTo = {
+  SEEN_STATE: 'seenState',
+  ANY_STATE: 'anyState',
+} as const;
+type AppliesTo = (typeof AppliesTo)[keyof typeof AppliesTo];
 
 interface UseGameActionsReturn {
   isLoading: boolean;
@@ -52,19 +66,25 @@ export function useGameActions(): UseGameActionsReturn {
   const [error, setError] = useState<string | null>(null);
 
   const submit = useCallback(
-    async (actionCreator: () => ActionInput) => {
+    async (actionCreator: () => ActionInput, appliesTo: AppliesTo = AppliesTo.SEEN_STATE) => {
       if (!gameId || !playerId) return;
       setIsLoading(true);
       setError(null);
+      const seenActionCount = appliesTo === AppliesTo.SEEN_STATE
+        ? useGameStore.getState().gameState?.actionCount
+        : undefined;
       try {
-        const action = actionCreator();
-        if (holdPriority) {
-          await submitAction(client, gameId, playerId, action, true);
-        } else {
-          await submitAction(client, gameId, playerId, action);
-        }
+        await submitAction(client, gameId, playerId, actionCreator(), holdPriority || undefined, seenActionCount);
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Action failed');
+        if (e instanceof StaleStateError) {
+          // The store has refreshed. A cast planned on the old state is dropped with it.
+          const ui = useUiStore.getState();
+          ui.exitTargetingMode();
+          ui.cancelCasting();
+          useToastStore.getState().showNotice(GAME_CHANGED_NOTICE);
+        } else {
+          setError(e instanceof Error ? e.message : 'Action failed');
+        }
       } finally {
         setIsLoading(false);
       }
@@ -114,14 +134,18 @@ export function useGameActions(): UseGameActionsReturn {
       [submit],
     ),
     mulligan: useCallback(() => submit(createMulligan), [submit]),
-    concede: useCallback(() => submit(createConcede), [submit]),
+    concede: useCallback(() => submit(createConcede, AppliesTo.ANY_STATE), [submit]),
     answerDecision: answerWith,
     makeChoice: useCallback(
       (yesNo: boolean) => answerWith({ yesNo: { value: yesNo } }),
       [answerWith],
     ),
     setAutoPass: useCallback(
-      (mode: AutoPassMode, stopAtPhase?: GamePhase) => submit(() => createSetAutoPass(mode, stopAtPhase)),
+      (mode: AutoPassMode, stopAtPhase?: GamePhase) => submit(
+        () => createSetAutoPass(mode, stopAtPhase),
+        // The server passes at once when a mode is turned on. Turning it off passes nothing.
+        mode === AutoPassMode.NONE ? AppliesTo.ANY_STATE : AppliesTo.SEEN_STATE,
+      ),
       [submit],
     ),
   };

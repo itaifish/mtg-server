@@ -99,6 +99,7 @@ export function ManaCost({ symbols, size = DEFAULT_SYMBOL_SIZE }: ManaCostProps)
 
   return (
     <span
+      role="img"
       aria-label={`Mana cost: ${symbols.join(' ')}`}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}
     >

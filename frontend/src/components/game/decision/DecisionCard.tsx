@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useCardImage } from '@/hooks/useCardImage';
+import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import { ManaCost } from '../ManaCost';
 import { useCardOracle } from '../useCardOracle';
 import type { CardInfo } from '@/types/api';
@@ -12,17 +13,20 @@ interface DecisionCardProps {
   selected: boolean;
   disabled?: boolean;
   onSelect: () => void;
+  /** The zero-based place of the card among the choices, for its number key. */
+  shortcutPosition?: number;
 }
 
 /**
  * One candidate card in a decision. The pointer resting on it shows the full
  * card and its oracle text beside the dialog, and clicking it selects it.
  */
-export function DecisionCard({ card, selected, disabled, onSelect }: DecisionCardProps) {
+export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosition }: DecisionCardProps) {
   const imageUrl = useCardImage(card.oracleId);
   const { data: oracle, loading } = useCardOracle(card.oracleId);
   const [hovered, setHovered] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const shortcut = shortcutPosition === undefined ? undefined : shortcutFor(shortcutPosition);
 
   useEffect(() => {
     if (!hovered) {
@@ -41,11 +45,17 @@ export function DecisionCard({ card, selected, disabled, onSelect }: DecisionCar
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
     >
+      {shortcut && (
+        <kbd aria-hidden="true" className="shortcut-key" style={{ position: 'absolute', top: '4px', left: '4px', zIndex: 1, background: 'var(--color-bg)' }}>
+          {shortcut}
+        </kbd>
+      )}
       <button
         type="button"
         aria-pressed={selected}
         disabled={disabled}
         onClick={onSelect}
+        {...(shortcutPosition === undefined ? {} : shortcutProps(shortcutPosition))}
         style={{
           width: CARD_WIDTH,
           padding: 0,

@@ -49,7 +49,7 @@ export function WaitingRoom() {
   };
 
   return (
-    <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '24px', maxWidth: '500px', margin: '0 auto' }}>
+    <div className="panel page-container" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '24px', maxWidth: '500px', margin: '0 auto' }}>
       <h2>Waiting Room</h2>
       {error && <ErrorBanner message={error} onDismiss={clearError} />}
       <p role="status" aria-live="polite">{waitingRoomHint(gameState, playerId)}</p>
@@ -60,14 +60,14 @@ export function WaitingRoom() {
           {gameState.players.map((p) => (
             <div key={p.playerId} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}>
               <span>{p.name}</span>
-              <span style={{ color: p.ready ? 'var(--color-success)' : 'var(--color-text-muted)' }}>{p.ready ? '✓ Ready' : 'Not Ready'}</span>
+              <span style={{ color: p.ready ? 'var(--color-success)' : 'var(--color-text-muted)' }}>{p.ready ? <><span aria-hidden="true">✓ </span>Ready</> : 'Not Ready'}</span>
             </div>
           ))}
         </div>
       ) : (
         <LoadingSpinner />
       )}
-      <div style={{ display: 'flex', gap: '12px' }}>
+      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
         <Button onClick={handleReady} disabled={isReady}>{isReady ? 'Ready' : 'I am ready'}</Button>
         <Button variant="danger" onClick={handleLeave}>Leave Game</Button>
       </div>

@@ -10,7 +10,7 @@ interface GameListProps {
 }
 
 const rowStyle: React.CSSProperties = {
-  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+  display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap',
   padding: '12px', background: 'var(--color-surface)', borderRadius: 'var(--radius)',
 };
 

@@ -53,28 +53,28 @@ export function LobbyPage() {
       <h1>{APP_NAME} Lobby</h1>
       {error && <ErrorBanner message={error} onDismiss={clearError} />}
       <ResumeGames />
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+      <div className="lobby-columns" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
         <CreateGameForm />
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <h3>Available Games</h3>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <div style={{ flex: 1 }}>
-              <Input placeholder="Search games..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="lobby-filters" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 140px' }}>
+              <Input aria-label="Search games" placeholder="Search games..." value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            <div style={{ width: '180px' }}>
-              <Select options={statusOptions} value={status} onChange={(e) => setStatus(e.target.value)} />
+            <div style={{ flex: '0 1 180px' }}>
+              <Select aria-label="Game status" options={statusOptions} value={status} onChange={(e) => setStatus(e.target.value)} />
             </div>
           </div>
           <GameList games={games} onJoin={setJoiningGameId} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Button variant="secondary" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}>
-              ← Prev
+              <span aria-hidden="true">← </span>Prev
             </Button>
             <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
               Page {Math.floor(offset / PAGE_SIZE) + 1}
             </span>
             <Button variant="secondary" disabled={!hasMore} onClick={() => setOffset((o) => o + PAGE_SIZE)}>
-              Next →
+              Next<span aria-hidden="true"> →</span>
             </Button>
           </div>
         </div>

@@ -2,6 +2,7 @@ import { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useTheme } from '@/theme';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 
 interface HealParticlesProps {
   /** Whether particles are visible/animating */
@@ -19,6 +20,7 @@ interface HealParticlesProps {
 export function HealParticles({ visible, position = [0, 0, 0], count = 8 }: HealParticlesProps) {
   const groupRef = useRef<THREE.Group>(null);
   const timeRef = useRef(0);
+  const reducedMotion = usePrefersReducedMotion();
   const { theme } = useTheme();
   const healColors = useMemo(
     () => theme.particles.heal.map((c) => new THREE.Color(c)),
@@ -54,7 +56,7 @@ export function HealParticles({ visible, position = [0, 0, 0], count = 8 }: Heal
     }
   });
 
-  if (!visible) return null;
+  if (!visible || reducedMotion) return null;
 
   return (
     <group ref={groupRef} position={position}>

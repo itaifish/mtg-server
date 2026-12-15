@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useUiStore } from '@/stores/uiStore';
 import type { PendingCast } from '@/stores/uiStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -7,7 +8,9 @@ import { useGameActions } from '@/hooks/useGameActions';
 import { LegalActionType } from '@/types/enums';
 import { ManaPoolDisplay, EMPTY_POOL } from './ManaPoolDisplay';
 import { ManaCost } from './ManaCost';
-import { Button } from '@/components/shared';
+import { Button, WithShortcut } from '@/components/shared';
+import { hasOpenDialog, shortcutFor, shortcutProps, useNumberShortcuts } from '@/hooks/useNumberShortcuts';
+import { AUTOFOCUS_ATTRIBUTE, useOverlayFocus } from '@/hooks/useOverlayFocus';
 import {
   buildManaPayment,
   canPayManaCost,
@@ -40,6 +43,38 @@ function asksForNumber(pending: PendingDecisionInfo | undefined, playerId: strin
   return pending !== undefined && pending.playerId === playerId && 'chooseNumber' in pending.decision;
 }
 
+/** The steps of paying for a spell or ability. Keyboard focus follows a change of step. */
+const CastStage = {
+  CHOICES: 'choices',
+  AUTO_TAP: 'auto-tap',
+  TARGETS: 'targets',
+  PAY: 'pay',
+} as const;
+
+const AUTOFOCUS = { [AUTOFOCUS_ATTRIBUTE]: '' };
+
+interface CastingFrameProps {
+  /** Names the spell or ability for a screen reader. */
+  label: string;
+  stage: string;
+  children: ReactNode;
+}
+
+/**
+ * Holds every step of a cast in one element, so keyboard focus moves into the
+ * step on screen and goes back to the Actions list when the cast ends. The
+ * number keys press the numbered targets.
+ */
+function CastingFrame({ label, stage, children }: CastingFrameProps) {
+  const ref = useOverlayFocus<HTMLDivElement>({ active: true, stage });
+  useNumberShortcuts(ref, hasOpenDialog);
+  return (
+    <div ref={ref} role="group" aria-label={label} tabIndex={-1} className="casting-frame">
+      {children}
+    </div>
+  );
+}
+
 /** What the caster announced for one pending cast. */
 interface AnnouncedChoices {
   cast: PendingCast;
@@ -57,6 +92,7 @@ export function CastingOverlay() {
   const enterTargetingMode = useUiStore((s) => s.enterTargetingMode);
   const exitTargetingMode = useUiStore((s) => s.exitTargetingMode);
   const addTarget = useUiStore((s) => s.addTarget);
+  const removeTarget = useUiStore((s) => s.removeTarget);
   const legalActions = useGameStore((s) => s.legalActions);
   const gameState = useGameStore((s) => s.gameState);
   const playerId = useLobbyStore((s) => s.playerId);
@@ -220,6 +256,7 @@ export function CastingOverlay() {
       ? phyrexianCount
       : Math.min(phyrexianCount, Math.floor(lifeTotal / PHYREXIAN_LIFE));
     return (
+      <CastingFrame label={heading} stage={CastStage.CHOICES}>
       <CastChoicesPanel
         cardName={pendingCast.cardName}
         manaCost={pendingCast.manaCost}
@@ -232,6 +269,7 @@ export function CastingOverlay() {
         onContinue={() => updateAnnounced({ confirmed: true })}
         onCancel={handleCancel}
       />
+      </CastingFrame>
     );
   }
 
@@ -247,131 +285,156 @@ export function CastingOverlay() {
 
   if (showAutoTap) {
     return (
-      <div style={{
-        position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
-        background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
-        boxShadow: '0 4px 20px rgba(0,0,0,0.5)', fontSize: '0.85rem',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span>Auto-tapping lands for {pendingCast.cardName}</span>
-          <ManaCost symbols={pendingCast.manaCost} size={18} />
+      <CastingFrame label={heading} stage={CastStage.AUTO_TAP}>
+        <div role="status" className="casting-panel" style={{
+          position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+          background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
+          boxShadow: '0 4px 20px rgba(0,0,0,0.5)', fontSize: '0.85rem',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span>Auto-tapping lands for {pendingCast.cardName}</span>
+            <ManaCost symbols={pendingCast.manaCost} size={18} />
+          </div>
         </div>
-      </div>
+      </CastingFrame>
     );
   }
 
   if (targetingMode) {
     const selected = targetingMode.selectedTargets;
+    const allChosen = selected.length >= targetReqs.length;
+    const candidates = gameState && !allChosen
+      ? targetCandidates(gameState, targetReqs[selected.length].validKinds)
+      : [];
+    const firstOpen = candidates.findIndex((target) => !isTargetSelected(selected, target));
     return (
-      <div style={{
-        position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
-        background: 'var(--color-surface)', border: '1px solid var(--color-gold)',
-        borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
-        display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '280px',
-        boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
-      }}>
-        <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>
-          Choose targets for {pendingCast.cardName}
-        </div>
-        <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-          Pick a target below or click it on the table ({selected.length}/{targetReqs.length}). Press Esc to cancel.
-        </div>
-        {gameState && selected.length < targetReqs.length && (
-          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-            {targetCandidates(gameState, targetReqs[selected.length].validKinds).map((target) => (
-              <Button
-                key={'player' in target ? `p-${target.player.playerId}` : `o-${target.object.objectId}`}
-                variant="secondary"
-                onClick={() => addTarget(target)}
-                disabled={isTargetSelected(selected, target)}
-                style={{ fontSize: '0.75rem', padding: '4px 10px' }}
-              >
-                {targetLabel(target, gameState)}
-              </Button>
-            ))}
+      <CastingFrame label={heading} stage={`${CastStage.TARGETS}-${selected.length}`}>
+        <div className="casting-panel" style={{
+          position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+          background: 'var(--color-surface)', border: '1px solid var(--color-gold)',
+          borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
+          display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(280px, 90vw)',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
+        }}>
+          <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>
+            Choose targets for {pendingCast.cardName}
           </div>
-        )}
-        {selected.length > 0 && (
-          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-            {selected.map((target, index) => (
-              <span key={index} style={{
-                fontSize: '0.75rem', background: 'var(--color-bg-secondary)',
-                borderRadius: '4px', padding: '2px 6px', border: '1px solid var(--color-border)',
-              }}>
-                {targetLabel(target, gameState)}
-              </span>
-            ))}
+          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+            Pick a target below or click it on the table ({selected.length}/{targetReqs.length}). Press Esc to cancel.
           </div>
-        )}
-        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-          <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={selected.length < targetReqs.length}
-            onClick={() => doSubmit(selected)}
-            style={{ fontSize: '0.8rem', padding: '6px 12px' }}
-          >
-            {verb}
-          </Button>
+          {candidates.length > 0 && (
+            <div role="group" aria-label="Legal targets" style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+              {candidates.map((target, index) => (
+                <WithShortcut key={'player' in target ? `p-${target.player.playerId}` : `o-${target.object.objectId}`} shortcut={shortcutFor(index)}>
+                <Button
+                  variant="secondary"
+                  onClick={() => addTarget(target)}
+                  disabled={isTargetSelected(selected, target)}
+                  aria-label={`Target ${targetLabel(target, gameState)}`}
+                  {...shortcutProps(index)}
+                  {...(index === firstOpen ? AUTOFOCUS : {})}
+                  style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                >
+                  {targetLabel(target, gameState)}
+                </Button>
+                </WithShortcut>
+              ))}
+            </div>
+          )}
+          {selected.length > 0 && (
+            <div role="group" aria-label="Chosen targets" style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+              {selected.map((target, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => removeTarget(target)}
+                  aria-label={`Remove target ${targetLabel(target, gameState)}`}
+                  title="Remove this target"
+                  style={{
+                    fontSize: '0.75rem', background: 'var(--color-bg-secondary)', color: 'var(--color-text)',
+                    borderRadius: '4px', padding: '2px 6px', border: '1px solid var(--color-border)', cursor: 'pointer',
+                  }}
+                >
+                  {targetLabel(target, gameState)} <span aria-hidden="true">✕</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+            <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!allChosen}
+              onClick={() => doSubmit(selected)}
+              {...(allChosen ? AUTOFOCUS : {})}
+              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+            >
+              {verb}
+            </Button>
+          </div>
         </div>
-      </div>
+      </CastingFrame>
     );
   }
 
   return (
-    <div style={{
-      position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
-      background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-      borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
-      display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '260px',
-      boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 600 }}>
-        <span>{heading}</span>
-        <ManaCost symbols={pendingCast.manaCost} size={18} />
-      </div>
-      {announcement && (
-        <div style={{ fontSize: '0.8rem' }}>{announcement}</div>
-      )}
-      {autoTapLands && !canPay && (
-        <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-danger)' }}>
-          {AUTO_TAP_BLOCKED_MESSAGE}
+    <CastingFrame label={heading} stage={CastStage.PAY}>
+      <div className="casting-panel" style={{
+        position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+        background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
+        display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(260px, 90vw)',
+        boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 600 }}>
+          <span>{heading}</span>
+          <ManaCost symbols={pendingCast.manaCost} size={18} />
         </div>
-      )}
-      <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-        {manaCost.length > 0 ? 'Tap lands to add mana, then confirm.' : 'No mana is needed. Confirm to go ahead.'} Press Esc to cancel.
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-        <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Pool:</span>
-        <ManaPoolDisplay pool={pool} compact />
-      </div>
-      <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-        <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
-          Cancel
-        </Button>
-        {!canPay && !autoTapLands && autoPayFound && (
+        {announcement && (
+          <div style={{ fontSize: '0.8rem' }}>{announcement}</div>
+        )}
+        {autoTapLands && !canPay && (
+          <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-danger)' }}>
+            {AUTO_TAP_BLOCKED_MESSAGE}
+          </div>
+        )}
+        <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+          {manaCost.length > 0 ? 'Tap lands to add mana, then confirm.' : 'No mana is needed. Confirm to go ahead.'} Press Esc to cancel.
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Pool:</span>
+          <ManaPoolDisplay pool={pool} compact />
+        </div>
+        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+            Cancel
+          </Button>
+          {!canPay && !autoTapLands && autoPayFound && (
+            <Button
+              variant="secondary"
+              onClick={() => setAutoPayCast(pendingCast)}
+              title="Tap your lands for this cost"
+              {...AUTOFOCUS}
+              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+            >
+              Pay automatically
+            </Button>
+          )}
           <Button
-            variant="secondary"
-            onClick={() => setAutoPayCast(pendingCast)}
-            title="Tap your lands for this cost"
+            variant="primary"
+            disabled={!canPay}
+            title={canPay ? undefined : 'Tap lands until the pool covers the mana cost.'}
+            onClick={proceedAfterMana}
+            {...(canPay ? AUTOFOCUS : {})}
             style={{ fontSize: '0.8rem', padding: '6px 12px' }}
           >
-            Pay automatically
+            {needsTargets ? 'Choose Targets' : verb}
           </Button>
-        )}
-        <Button
-          variant="primary"
-          disabled={!canPay}
-          title={canPay ? undefined : 'Tap lands until the pool covers the mana cost.'}
-          onClick={proceedAfterMana}
-          style={{ fontSize: '0.8rem', padding: '6px 12px' }}
-        >
-          {needsTargets ? 'Choose Targets' : verb}
-        </Button>
+        </div>
       </div>
-    </div>
+    </CastingFrame>
   );
 }

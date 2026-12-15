@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { CARD_WIDTH, CARD_HEIGHT, CARD_DEPTH } from '@/types/game3d';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 
 interface LibraryZoneProps {
   cardCount: number;
@@ -57,14 +58,15 @@ function DrawAnimation({ from, to, onComplete }: { from: THREE.Vector3; to: THRE
 export function LibraryZone({ cardCount, position, drawTarget, rotation }: LibraryZoneProps) {
   const [prevCount, setPrevCount] = useState(cardCount);
   const [animating, setAnimating] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
 
   // Detect when a card is drawn (count decreases by 1)
   useEffect(() => {
-    if (cardCount < prevCount && prevCount - cardCount === 1) {
+    if (!reducedMotion && cardCount < prevCount && prevCount - cardCount === 1) {
       setAnimating(true);
     }
     setPrevCount(cardCount);
-  }, [cardCount, prevCount]);
+  }, [cardCount, prevCount, reducedMotion]);
 
   // Stack height: a few offset cards look like a pile
   const pileCards = Math.min(cardCount, 5);

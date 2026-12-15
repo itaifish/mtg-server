@@ -16,6 +16,7 @@ import {
 } from '@/types/game3d';
 import type { CardData } from '@/types/game3d';
 import { useCardImage } from '@/hooks/useCardImage';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useManaTap } from '@/components/game/GameInteractionContext';
 import { toggleTarget } from '@/components/game/targeting';
 
@@ -61,8 +62,9 @@ function CardBackTexture() {
 
 function PlayableGlow({ color, margin = 0.14 }: { color: string; margin?: number }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const reducedMotion = usePrefersReducedMotion();
   useFrame((state) => {
-    if (!meshRef.current || !state?.clock) return;
+    if (reducedMotion || !meshRef.current || !state?.clock) return;
     const t = state.clock.getElapsedTime();
     const pulse = 0.4 + Math.sin(t * 3) * 0.2;
     (meshRef.current.material as THREE.MeshBasicMaterial).opacity = pulse;
@@ -262,6 +264,7 @@ export function Card3D({
       : { tension: 200, friction: 40, clamp: true },
   });
 
+  const reducedMotion = usePrefersReducedMotion();
   const targetRotZ = useRef(rotation[2]);
   targetRotZ.current = rotation[2];
 
@@ -269,7 +272,9 @@ export function Card3D({
     if (!meshRef.current) return;
     const parent = meshRef.current.parent;
     if (parent) {
-      parent.rotation.z = THREE.MathUtils.lerp(parent.rotation.z, targetRotZ.current, TAP_ROTATION_LERP);
+      parent.rotation.z = reducedMotion
+        ? targetRotZ.current
+        : THREE.MathUtils.lerp(parent.rotation.z, targetRotZ.current, TAP_ROTATION_LERP);
     }
     if (groupRef.current?.getWorldPosition) {
       const pos = new THREE.Vector3();

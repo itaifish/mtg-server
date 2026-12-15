@@ -2,6 +2,7 @@ import { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useTheme } from '@/theme';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 
 interface DamageParticlesProps {
   /** Whether particles are visible/animating */
@@ -19,6 +20,7 @@ interface DamageParticlesProps {
 export function DamageParticles({ visible, position = [0, 0, 0], count = 8 }: DamageParticlesProps) {
   const groupRef = useRef<THREE.Group>(null);
   const timeRef = useRef(0);
+  const reducedMotion = usePrefersReducedMotion();
   const { theme } = useTheme();
   const particleColor = useMemo(() => new THREE.Color(theme.particles.damage), [theme.particles.damage]);
 
@@ -50,7 +52,7 @@ export function DamageParticles({ visible, position = [0, 0, 0], count = 8 }: Da
     }
   });
 
-  if (!visible) return null;
+  if (!visible || reducedMotion) return null;
 
   return (
     <group ref={groupRef} position={position}>

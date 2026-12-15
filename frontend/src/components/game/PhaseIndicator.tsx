@@ -140,7 +140,7 @@ export function PhaseIndicator({
                   color: active ? 'var(--color-bg)' : 'var(--color-text-muted)',
                   opacity: active ? 1 : 0.65,
                   cursor: onPassUntilPhase ? 'pointer' : 'default',
-                  outline: isStop ? '2px solid var(--color-danger)' : isSavedStop ? '2px solid var(--color-accent, #3388ff)' : 'none',
+                  boxShadow: isStop ? '0 0 0 2px var(--color-danger)' : isSavedStop ? '0 0 0 2px var(--color-accent, #3388ff)' : undefined,
                   outlineOffset: '1px',
                   border: 'none',
                 }}

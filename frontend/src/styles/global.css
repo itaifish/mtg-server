@@ -122,3 +122,77 @@ input, select, textarea {
 .text-muted { color: var(--color-text-muted); }
 .text-center { text-align: center; }
 .w-full { width: 100%; }
+
+/* Keyboard focus. Mouse clicks do not show the ring. */
+:focus-visible {
+  outline: 3px solid var(--color-focus, #ffd166);
+  outline-offset: 2px;
+}
+.casting-frame:focus { outline: none; }
+
+/* Text for screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The number key that presses a button. */
+.shortcut-key {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.3em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.7em;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0.8;
+}
+
+[hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  button:active { transform: none; }
+}
+
+/* Phones. The 3D table keeps whatever height is left after the controls. */
+@media (max-width: 640px) {
+  html { font-size: 14px; }
+  body { overflow-x: hidden; }
+
+  .app-nav { padding: 8px 12px !important; flex-wrap: wrap; gap: 8px; }
+  .page-container { padding: 12px !important; }
+  .lobby-columns { grid-template-columns: minmax(0, 1fr) !important; }
+
+  .game-page { height: auto !important; min-height: 100dvh; }
+  .game-board-area { flex-direction: column !important; flex: none !important; }
+  .game-board { height: 45dvh; flex: none !important; }
+  .game-log { width: auto !important; align-self: stretch !important; margin: 4px 8px !important; max-height: 30dvh; }
+  .game-controls > * { max-width: 100%; }
+  .game-controls .action-bar-slot { margin-left: 0 !important; width: 100%; }
+  .player-panel { min-width: 0 !important; flex: 1 1 auto; }
+  .casting-panel, .decision-dialog { width: calc(100vw - 16px) !important; min-width: 0 !important; max-width: calc(100vw - 16px); }
+  .toast-stack { left: 12px; max-width: none !important; }
+  .modal-panel { min-width: 0 !important; width: calc(100vw - 24px); padding: 16px !important; }
+}
+
+/* The key beside a button with a number shortcut. */
+.with-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

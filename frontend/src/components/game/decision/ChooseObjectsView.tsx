@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Button } from '@/components/shared';
+import { Button, WithShortcut } from '@/components/shared';
+import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import type { SpellTarget } from '@/types/actions';
 import type { CardInfo, ChooseObjectsDecision } from '@/types/api';
 import type { PlayerInfo } from '@/types/models';
@@ -110,21 +111,25 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
         Choose {countLabel}. Selected {selected.length}.
       </div>
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '260px', overflowY: 'auto' }}>
-        {decision.legalTargets.map((target) => {
+        {decision.legalTargets.map((target, position) => {
           if ('player' in target) {
             const name = playerNames.get(target.player.playerId) ?? target.player.playerId;
             const chosen = countOf(target);
             return (
               <div key={decisionTargetKey(target)} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <Button
-                  variant={chosen > 0 ? 'primary' : 'secondary'}
-                  aria-pressed={chosen > 0}
-                  disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
-                  onClick={() => choose(target)}
-                >
-                  {name}
-                  {decision.allowRepeats && chosen > 0 ? ` x${chosen}` : ''}
-                </Button>
+                <WithShortcut shortcut={shortcutFor(position)}>
+                  <Button
+                    variant={chosen > 0 ? 'primary' : 'secondary'}
+                    aria-pressed={chosen > 0}
+                    disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
+                    onClick={() => choose(target)}
+                    {...shortcutProps(position)}
+                  >
+                    {chosen > 0 && !decision.allowRepeats && <span aria-hidden="true">✓</span>}
+                    {name}
+                    {decision.allowRepeats && chosen > 0 ? ` x${chosen}` : ''}
+                  </Button>
+                </WithShortcut>
                 {decision.allowRepeats && amountInput(target, name)}
               </div>
             );
@@ -140,19 +145,24 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                   selected={chosen > 0}
                   disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
                   onSelect={() => choose(target)}
+                  shortcutPosition={position}
                 />
               ) : (
-                <Button
-                  variant={chosen > 0 ? 'primary' : 'secondary'}
-                  aria-pressed={chosen > 0}
-                  disabled={submitting}
-                  onClick={() => choose(target)}
-                >
-                  {HIDDEN_CARD_LABEL}
-                </Button>
+                <WithShortcut shortcut={shortcutFor(position)}>
+                  <Button
+                    variant={chosen > 0 ? 'primary' : 'secondary'}
+                    aria-pressed={chosen > 0}
+                    disabled={submitting}
+                    onClick={() => choose(target)}
+                    {...shortcutProps(position)}
+                  >
+                    {HIDDEN_CARD_LABEL}
+                  </Button>
+                </WithShortcut>
               )}
               {chosen > 0 && (
                 <span
+                  aria-hidden="true"
                   style={{
                     position: 'absolute',
                     top: '-6px',

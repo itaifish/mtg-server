@@ -18,6 +18,7 @@ vi.mock('@react-three/drei', () => ({
 }));
 
 vi.mock('@react-spring/three', () => ({
+  Globals: { assign: vi.fn() },
   useSpring: (props: Record<string, unknown>) => {
     const result: Record<string, unknown> = {};
     for (const key of Object.keys(props)) {

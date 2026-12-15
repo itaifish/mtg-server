@@ -53,7 +53,7 @@ describe('WaitingRoom', () => {
     });
     render(<MemoryRouter><WaitingRoom /></MemoryRouter>);
     expect(screen.getByText('Alice')).toBeInTheDocument();
-    expect(screen.getByText('✓ Ready')).toBeInTheDocument();
+    expect(screen.getByText('Ready', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('Not Ready')).toBeInTheDocument();
   });
 
