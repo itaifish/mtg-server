@@ -26,7 +26,7 @@ function MulliganCard({
   onToggle: () => void;
 }) {
   const imageUrl = useCardImage(card.oracleId);
-  const { data: oracle, loading } = useCardOracle(card.oracleId);
+  const { data: oracle, loading } = useCardOracle(card.oracleId ? card.name : undefined);
   const [hovered, setHovered] = useState(false);
   const [showText, setShowText] = useState(false);
 

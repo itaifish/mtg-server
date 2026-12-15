@@ -22,7 +22,7 @@ interface CardZoomProps {
 
 function CardZoom({ card, onClose }: CardZoomProps) {
   const imageUrl = useCardImage(card.oracleId || undefined);
-  const { data: oracle, loading } = useCardOracle(card.oracleId || undefined);
+  const { data: oracle, loading } = useCardOracle(card.oracleId ? card.name : undefined);
   const typeLine = oracle?.typeLine ?? card.cardType;
   const power = oracle?.power ?? (card.power != null ? String(card.power) : undefined);
   const toughness = oracle?.toughness ?? (card.toughness != null ? String(card.toughness) : undefined);

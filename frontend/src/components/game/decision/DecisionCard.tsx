@@ -23,7 +23,7 @@ interface DecisionCardProps {
  */
 export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosition }: DecisionCardProps) {
   const imageUrl = useCardImage(card.oracleId);
-  const { data: oracle, loading } = useCardOracle(card.oracleId);
+  const { data: oracle, loading } = useCardOracle(card.oracleId ? card.name : undefined);
   const [hovered, setHovered] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const shortcut = shortcutPosition === undefined ? undefined : shortcutFor(shortcutPosition);

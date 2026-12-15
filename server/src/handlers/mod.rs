@@ -11,7 +11,7 @@ mod cards;
 mod gameplay;
 mod lobby;
 
-pub use cards::get_card_image;
+pub use cards::{get_card, get_card_image, list_implemented_cards};
 pub use gameplay::{get_game_state, get_legal_actions, submit_action};
 pub use lobby::{create_game, join_game, leave_game, list_games, set_ready};
 
@@ -41,6 +41,8 @@ pub async fn ping(
 
 #[cfg(test)]
 mod tests_cards;
+#[cfg(test)]
+mod tests_cards_api;
 #[cfg(test)]
 mod tests_cast_choices;
 #[cfg(test)]

@@ -1,22 +1,40 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Button, Input, Select } from '@/components/shared';
+import { useApiClient } from '@/api/hooks';
 import { storage } from '@/services/storage';
 import { parseDeckText, countCards } from '@/utils/decklist';
 import { modernDeckProblems } from '@/utils/deckValidation';
 import { PRESET_DECKS } from '@/utils/presetDecks';
-import { cardsMissingFromRegistry } from '@/utils/registryCardNames';
+import { cardsMissingFromRegistry, loadImplementedCards } from '@/utils/registryCardNames';
+import type { ImplementedCard } from '@/types/api';
+import { CardSearch } from './CardSearch';
 
 const STORAGE_KEY = 'mtg-decklist';
+const ENTRY_PATTERN = /^(\d+)\s+(.+)$/;
 
 export function DeckBuilderPage() {
+  const client = useApiClient();
   const [deckText, setDeckText] = useState(() => localStorage.getItem(STORAGE_KEY) ?? '');
   const [deckName, setDeckName] = useState('');
   const [savedDecks, setSavedDecks] = useState<string[]>([]);
   const [selectedDeck, setSelectedDeck] = useState('');
   const [selectedPreset, setSelectedPreset] = useState('');
   const [loading, setLoading] = useState(false);
+  const [implementedCards, setImplementedCards] = useState<ImplementedCard[] | null>(null);
 
   useEffect(() => { localStorage.setItem(STORAGE_KEY, deckText); }, [deckText]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadImplementedCards(client)
+      .then((cards) => {
+        if (!cancelled) setImplementedCards(cards);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
 
   const refreshDecks = useCallback(async () => {
     const decks = await storage.listDecks();
@@ -72,6 +90,25 @@ export function DeckBuilderPage() {
     setDeckName(preset.name);
   };
 
+  const handleAddCard = useCallback((cardName: string) => {
+    setDeckText((text) => {
+      const lines = text.split('\n');
+      const index = lines.findIndex((line) => {
+        const match = line.match(ENTRY_PATTERN);
+        return match?.[2].trim() === cardName;
+      });
+      if (index >= 0) {
+        const match = lines[index].match(ENTRY_PATTERN);
+        if (match) {
+          lines[index] = `${Number(match[1]) + 1} ${match[2]}`;
+          return lines.join('\n');
+        }
+      }
+      const trimmed = text.trimEnd();
+      return `${trimmed}${trimmed ? '\n' : ''}1 ${cardName}`;
+    });
+  }, []);
+
   const deckOptions = [
     { value: '', label: 'Select a deck' },
     ...savedDecks.map((d) => ({ value: d, label: d })),
@@ -83,7 +120,13 @@ export function DeckBuilderPage() {
   ];
 
   const parsed = parseDeckText(deckText);
-  const missing = cardsMissingFromRegistry([...parsed.main, ...parsed.sideboard]);
+  const knownNames = useMemo(
+    () => new Set((implementedCards ?? []).map((card) => card.name)),
+    [implementedCards],
+  );
+  const missing = implementedCards
+    ? cardsMissingFromRegistry([...parsed.main, ...parsed.sideboard], knownNames)
+    : [];
   const mainCount = countCards(parsed.main);
   const sideboardCount = countCards(parsed.sideboard);
   const problems = deckText.trim() ? modernDeckProblems(parsed) : [];
@@ -94,6 +137,7 @@ export function DeckBuilderPage() {
       <p style={{ color: 'var(--color-text-muted)' }}>Enter one card per line: "4 Lightning Bolt"</p>
       <Input label="Deck Name" value={deckName} onChange={(e) => setDeckName(e.target.value)} placeholder="My Deck" />
       <Select label="Preset Decks" options={presetOptions} value={selectedPreset} onChange={(e) => handlePreset(e.currentTarget.value)} />
+      <CardSearch cards={implementedCards ?? []} onAdd={handleAddCard} />
       <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 160px' }}>
           <Select label="Saved Decks" options={deckOptions} value={selectedDeck} onChange={(e) => setSelectedDeck(e.currentTarget.value)} />

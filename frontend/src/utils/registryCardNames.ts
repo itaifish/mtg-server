@@ -1,129 +1,50 @@
+import type { MtgApiClient } from '@/api/client';
+import type { ImplementedCard } from '@/types/api';
 import type { DecklistEntry } from '@/types/models';
 
+const PAGE_SIZE = 250;
+
+type CardListClient = Pick<MtgApiClient, 'listImplementedCards'>;
+
+let cache: Promise<ImplementedCard[]> | null = null;
+
+async function fetchAllPages(client: CardListClient): Promise<ImplementedCard[]> {
+  const cards: ImplementedCard[] = [];
+  let offset: number | undefined = 0;
+  do {
+    const page = await client.listImplementedCards({ limit: PAGE_SIZE, offset });
+    cards.push(...page.cards);
+    offset = page.nextOffset;
+  } while (offset != null);
+  return cards;
+}
+
 /**
- * The cards the server can build a deck from. The API has no operation that
- * lists them, so this is a copy of REGISTERED_CARDS in
- * server/src/cards/tests_completeness.rs. Update both lists together.
+ * The cards the server can play, fetched once per session. Later callers share
+ * the same request; a failed request is retried by the next caller.
  */
-export const REGISTRY_CARD_NAMES: ReadonlySet<string> = new Set([
-  'Ajani\'s Pridemate',
-  'Ajani, Nacatl Pariah',
-  'All Is Dust',
-  'Arcbound Ravager',
-  'Arena of Glory',
-  'Arid Mesa',
-  'Blood Moon',
-  'Bloodstained Mire',
-  'Captain James T. Kirk',
-  'Celestial Purge',
-  'Centaur Courser',
-  'Chalice of the Void',
-  'Claws of Gix',
-  'Consign to Memory',
-  'Coral Merfolk',
-  'Craw Wurm',
-  'Damping Sphere',
-  'Devourer of Destiny',
-  'Dismember',
-  'Disruptor Flute',
-  'Divination',
-  'Eldrazi Temple',
-  'Elegant Parlor',
-  'Elvish Mystic',
-  'Emry, Lurker of the Loch',
-  'Engineered Explosives',
-  'Ensnaring Bridge',
-  'Expedition Map',
-  'Extinguisher Battleship',
-  'Fiery Islet',
-  'Flooded Strand',
-  'Forest',
-  'Galvanic Blast',
-  'Galvanic Discharge',
-  'Glaring Fleshraker',
-  'Goblin Bombardment',
-  'Goblin Piker',
-  'Grafdigger\'s Cage',
-  'Gray Ogre',
-  'Grizzly Bears',
-  'Guide of Souls',
-  'Healing Salve',
-  'High Noon',
-  'Hill Giant',
-  'Island',
-  'Kappa Cannoneer',
-  'Karn, the Great Creator',
-  'Kozilek\'s Command',
-  'Krang, Master Mind',
-  'Lightning Bolt',
-  'Liquimetal Coating',
-  'Llanowar Elves',
-  'Marsh Flats',
-  'Metallic Rebuke',
-  'Mind Rot',
-  'Mind Stone',
-  'Mishra\'s Bauble',
-  'Mountain',
-  'Mox Opal',
-  'Obsidian Charmaw',
-  'Ocelot Pride',
-  'Orim\'s Chant',
-  'Pinnacle Emissary',
-  'Pithing Needle',
-  'Plains',
-  'Polluted Delta',
-  'Prismatic Ending',
-  'Ragavan, Nimble Pilferer',
-  'Rest in Peace',
-  'Runeclaw Bear',
-  'Sacred Foundry',
-  'Salvage Titan',
-  'Sanctifier en-Vec',
-  'Savannah Lions',
-  'Seasoned Pyromancer',
-  'Shadowspear',
-  'Shattering Spree',
-  'Shivan Reef',
-  'Siege Mastodon',
-  'Sink into Stupor',
-  'Skateboard',
-  'Soul Warden',
-  'Spirebluff Canal',
-  'Steam Vents',
-  'Sundering Titan',
-  'Swamp',
-  'The Filigree Sylex',
-  'The Stone Brain',
-  'Thought-Knot Seer',
-  'Thraben Charm',
-  'Tormod\'s Crypt',
-  'Torpor Orb',
-  'Trinisphere',
-  'Ugin\'s Labyrinth',
-  'Ugin, Eye of the Storms',
-  'Ulamog, the Ceaseless Hunger',
-  'Urza\'s Mine',
-  'Urza\'s Power Plant',
-  'Urza\'s Saga',
-  'Urza\'s Tower',
-  'Vexing Bauble',
-  'Voice of Victory',
-  'Walking Ballista',
-  'Walking Corpse',
-  'Wastes',
-  'Weapons Manufacturing',
-  'Wear // Tear',
-  'Welding Jar',
-  'Whipflare',
-  'Windswept Heath',
-  'Wooded Foothills',
-  'Wrath of the Skies',
-]);
+export function loadImplementedCards(client: CardListClient): Promise<ImplementedCard[]> {
+  if (!cache) {
+    cache = fetchAllPages(client).catch((error: unknown) => {
+      cache = null;
+      throw error;
+    });
+  }
+  return cache;
+}
+
+/** Drops the cached list. Tests use this to keep cases independent. */
+export function resetImplementedCardsCache(): void {
+  cache = null;
+}
 
 /** The names in `entries` that the server cannot build yet, each listed once, in deck order. */
-export function cardsMissingFromRegistry(entries: DecklistEntry[]): string[] {
+export function cardsMissingFromRegistry(
+  entries: DecklistEntry[],
+  knownNames: ReadonlySet<string>,
+): string[] {
   const missing = entries
     .map((entry) => entry.cardName)
-    .filter((name) => !REGISTRY_CARD_NAMES.has(name));
+    .filter((name) => !knownNames.has(name));
   return [...new Set(missing)];
 }

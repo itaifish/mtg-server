@@ -4,6 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { DeckBuilderPage } from '../DeckBuilderPage';
 import { axe } from '@/test/axe';
 
+const api = vi.hoisted(() => ({
+  listImplementedCards: vi.fn(async () => ({ cards: [], totalCount: 0 })),
+  getCard: vi.fn(),
+}));
+
+vi.mock('@/api/hooks', () => ({ useApiClient: () => api }));
+
 const decks = new Map<string, string>([['Burn', '4 Lightning Bolt\n20 Mountain']]);
 
 vi.mock('@/services/storage', () => ({

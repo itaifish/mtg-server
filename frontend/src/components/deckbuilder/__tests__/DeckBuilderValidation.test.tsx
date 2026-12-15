@@ -3,6 +3,13 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DeckBuilderPage } from '../DeckBuilderPage';
 
+const api = vi.hoisted(() => ({
+  listImplementedCards: vi.fn(async () => ({ cards: [], totalCount: 0 })),
+  getCard: vi.fn(),
+}));
+
+vi.mock('@/api/hooks', () => ({ useApiClient: () => api }));
+
 vi.mock('@/services/storage', () => ({
   storage: {
     saveDeck: vi.fn(),

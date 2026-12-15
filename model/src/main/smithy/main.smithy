@@ -20,6 +20,8 @@ service MtgService {
         // Gameplay
         GetGameState
         GetCardImage
+        GetCard
+        ListImplementedCards
         SubmitAction
         GetLegalActions
     ]
