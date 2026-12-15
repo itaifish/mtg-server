@@ -1,6 +1,7 @@
 mod basic_land;
 mod choice;
 mod cost;
+mod keyword_triggers;
 
 use std::collections::HashMap;
 
@@ -17,6 +18,7 @@ use super::zone::ZoneType;
 pub use basic_land::{intrinsic_land_ability, FOREST, ISLAND, MOUNTAIN, PLAINS, SWAMP};
 pub use choice::Activation;
 pub use cost::{costs_text, only_payment, AbilityCost};
+pub use keyword_triggers::keyword_triggers;
 
 const ONE_MANA: u32 = 1;
 
@@ -42,7 +44,7 @@ const COLORS: [Color; 5] = [
 ];
 
 /// All abilities on a card, keyed by the zone they function in.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Abilities {
     pub activated: HashMap<ZoneType, Vec<ActivatedAbility>>,
     pub triggered: HashMap<ZoneType, Vec<TriggeredAbility>>,
@@ -68,7 +70,7 @@ fn in_zone<T>(by_zone: &HashMap<ZoneType, Vec<T>>, zone: ZoneType) -> &[T] {
 }
 
 /// CR 604
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StaticAbility {
     /// CR 614
     Replacement {
@@ -84,7 +86,7 @@ pub enum StaticAbility {
 }
 
 /// CR 602
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActivatedAbility {
     pub costs: Vec<AbilityCost>,
     pub effect: AbilityEffect,
@@ -96,6 +98,9 @@ pub struct ActivatedAbility {
     /// CR 115.1b: "up to one target" can be activated with no target.
     #[serde(default)]
     pub target_optional: bool,
+    /// CR 602.5b: "Activate only if [condition]".
+    #[serde(default)]
+    pub condition: Option<Condition>,
 }
 
 impl ActivatedAbility {
@@ -115,6 +120,7 @@ impl ActivatedAbility {
             is_mana_ability: true,
             activate_only_as_sorcery: false,
             target_optional: false,
+            condition: None,
         }
     }
 
@@ -136,6 +142,7 @@ impl ActivatedAbility {
             is_mana_ability: true,
             activate_only_as_sorcery: false,
             target_optional: false,
+            condition: None,
         }
     }
 
@@ -161,6 +168,7 @@ impl ActivatedAbility {
             is_mana_ability: false,
             activate_only_as_sorcery: false,
             target_optional: false,
+            condition: None,
         }
     }
 
@@ -181,6 +189,32 @@ impl ActivatedAbility {
         self
     }
 
+    /// CR 602.5b: the ability can be activated only while `condition` holds.
+    pub fn only_if(mut self, condition: Condition) -> Self {
+        self.condition = Some(condition);
+        self
+    }
+
+    /// CR 605.1a: a mana ability that adds `produced` and then does
+    /// `effect`.
+    pub fn mana_with_effect(
+        costs: Vec<AbilityCost>,
+        produced: Vec<ManaProduction>,
+        effect: Effect,
+    ) -> Self {
+        Self {
+            costs,
+            effect: AbilityEffect::AddManaWithEffect {
+                produced,
+                effect: Box::new(effect),
+            },
+            is_mana_ability: true,
+            activate_only_as_sorcery: false,
+            target_optional: false,
+            condition: None,
+        }
+    }
+
     /// Marks this ability's one target as optional.
     pub fn optional_target(mut self) -> Self {
         self.target_optional = true;
@@ -196,7 +230,7 @@ impl ActivatedAbility {
 }
 
 /// CR 603
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TriggeredAbility {
     pub trigger: TriggerEvent,
     pub filters: Vec<TriggerFilter>,
@@ -209,7 +243,7 @@ pub struct TriggeredAbility {
     pub description: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AbilityEffect {
     AddMana(Vec<ManaProduction>),
     /// CR 106: mana whose amount depends on the game, such as the Urza
@@ -220,6 +254,13 @@ pub enum AbilityEffect {
         condition: Option<Condition>,
     },
     Effect(Box<Effect>),
+    /// CR 605.1a: a mana ability that also does something, such as a land
+    /// that deals damage to its controller. CR 605.3b: the effect happens
+    /// as the ability resolves, without the stack.
+    AddManaWithEffect {
+        produced: Vec<ManaProduction>,
+        effect: Box<Effect>,
+    },
 }
 
 /// The printed activated abilities plus, on the battlefield, the intrinsic

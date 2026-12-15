@@ -22,6 +22,7 @@ const HAND_PROMPT: &str = "Choose a card from the revealed hand";
 const WISH_PROMPT: &str = "Reveal an artifact card from outside the game or choose one in exile";
 const DEVOURER_PROMPT: &str = "Choose a card to put back on top of your library";
 const ONE_CARD: u32 = 1;
+const LOOK_PROMPT: &str = "Look at the top card of the library";
 const DEVOURER_LOOK_COUNT: usize = 4;
 
 /// Effects that ask a player to choose modes, cards or a card name.
@@ -52,6 +53,9 @@ pub(super) fn resolve(
         }
         ExtendedEffect::Scry { count, player } => {
             scry(state, count, player, context, resume)?;
+        }
+        ExtendedEffect::LookAtTopOfLibrary { player } => {
+            look_at_top(state, player, context, resume);
         }
         ExtendedEffect::ChooseFromHand {
             player,
@@ -250,5 +254,34 @@ fn devourer_upkeep(
         kind: pick_objects(0, ONE_CARD, legal, true),
         prompt: DEVOURER_PROMPT.into(),
         continuation: resume(AnswerContinuation::Extended(answer)),
+    });
+}
+
+/// The controller sees the top card of the player's library. The decision
+/// shows the card and takes no choice.
+fn look_at_top(
+    state: &mut GameState,
+    player: &PlayerSpec,
+    context: &ResolutionContext,
+    resume: impl FnOnce(AnswerContinuation) -> Continuation,
+) {
+    let top = referenced_players(state, player, context)
+        .first()
+        .and_then(|player_id| state.player_zones.get(player_id))
+        .and_then(|zones| zones.library.last().copied());
+    let Some(top) = top else {
+        return;
+    };
+    state.pending_decision = Some(PendingDecision {
+        player_id: context.controller.clone(),
+        kind: DecisionKind::ChooseObjects {
+            min: 0,
+            max: 0,
+            legal: vec![SpellTarget::Object(top)],
+            reveal_hidden: true,
+            allow_repeats: false,
+        },
+        prompt: LOOK_PROMPT.into(),
+        continuation: resume(AnswerContinuation::Continue),
     });
 }

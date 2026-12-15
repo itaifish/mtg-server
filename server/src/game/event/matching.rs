@@ -4,6 +4,7 @@ use crate::game::ability::{AbilityEffect, ActivatedAbility};
 #[cfg(test)]
 use crate::game::card::CardDefinition;
 use crate::game::card::{CardInstance, CardType, ObjectId, Supertype};
+use crate::game::continuous::EffectiveCard;
 use crate::game::effect::extended::ExtendedFilter;
 use crate::game::effect::Filter;
 use crate::game::mana::{Color, ManaProduction, ManaType};
@@ -63,6 +64,7 @@ impl Subject<'_> {
             ExtendedFilter::AnyOf(filters) => filters.iter().any(|filter| self.matches(filter)),
             // CR 107.3: X is unknown until `bind_x` writes it in.
             ExtendedFilter::ManaValueAtMostX => false,
+            ExtendedFilter::TriggeredAbility => false,
         }
     }
 
@@ -73,6 +75,7 @@ impl Subject<'_> {
                 AbilityEffect::AddManaConditional { base, bonus, .. } => {
                     base.iter().chain(bonus).collect()
                 }
+                AbilityEffect::AddManaWithEffect { produced, .. } => produced.iter().collect(),
                 AbilityEffect::Effect(_) => vec![],
             };
             ability.is_mana_ability
@@ -121,6 +124,19 @@ pub fn object_matches_filters_from(
     let Some(effective) = state.effective_card(object_id) else {
         return false;
     };
+    effective_matches_filters(state, object_id, &effective, filters, source_id)
+}
+
+/// As `object_matches_filters_from`, for characteristics the caller has
+/// already worked out. A layer 7 effect that counts permanents reads their
+/// types without their power and toughness (CR 613.4).
+pub(crate) fn effective_matches_filters(
+    state: &GameState,
+    object_id: ObjectId,
+    effective: &EffectiveCard,
+    filters: &[Filter],
+    source_id: Option<ObjectId>,
+) -> bool {
     let on_battlefield = state.battlefield.contains(&object_id);
     let attacking = on_battlefield
         && state.combat.as_ref().is_some_and(|combat| {

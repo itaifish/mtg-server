@@ -89,6 +89,16 @@ impl GameState {
         battlefield_controller: Option<&PlayerId>,
     ) {
         let from = self.find_zone(object_id).map(|(zone, _)| zone);
+        // CR 707.10a: a copy of a spell that leaves the stack ceases to
+        // exist, so it reaches no other zone.
+        if self
+            .objects
+            .get(&object_id)
+            .is_some_and(|card| card.is_copy)
+        {
+            self.remove_token(object_id);
+            return;
+        }
         // CR 614.6
         let to_zone = self.replaced_destination(object_id, from, to_zone);
         if from == Some(ZoneType::Battlefield) && to_zone != ZoneType::Battlefield {
@@ -150,6 +160,7 @@ impl GameState {
         }
         if let Some(card) = self.objects.get_mut(&object_id) {
             card.reset_to_front_face();
+            card.attached_to = None;
         }
     }
 
@@ -219,14 +230,20 @@ impl GameState {
     /// Only a spell changes zones when it goes on the stack. An ability has
     /// no card to move.
     /// CR 110.2, 601.2a: a spell is controlled by the player who cast it.
-    pub fn push_to_stack(&mut self, entry: StackEntry) {
+    /// Returns the id of the entry.
+    pub fn push_to_stack(&mut self, mut entry: StackEntry) -> ObjectId {
+        if matches!(entry.kind, StackEntryKind::Ability { .. }) {
+            entry.id = self.new_object_id();
+        }
         if let StackEntryKind::Spell { object_id } = &entry.kind {
             self.remove_from_current_zone(*object_id);
             if let Some(card) = self.objects.get_mut(object_id) {
                 card.controller = Some(entry.controller.clone());
             }
         }
+        let id = entry.id;
         self.stack.push(entry);
+        id
     }
 
     pub fn battlefield_of_type(&self, card_type: CardType) -> Vec<ObjectId> {

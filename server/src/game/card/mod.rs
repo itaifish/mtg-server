@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::ability::Abilities;
 use super::casting::CastingRules;
 use super::counter::{CounterEntry, CounterType, PtModifier};
+use super::effect::extended::ObjectEpoch;
 use super::effect::{Effect, TokenDefinition};
 use super::keyword::Keyword;
 use super::mana::{Color, ManaCost};
@@ -113,9 +114,14 @@ pub struct CardDefinition {
     /// when the card can be cast.
     #[serde(default)]
     pub casting: CastingRules,
-    /// CR 712: the back face of a transforming double-faced card.
+    /// CR 712: the back face of a double-faced card.
     #[serde(default)]
     pub back_face: Option<Box<CardDefinition>>,
+    /// CR 712.1: the card is a modal double-faced card. Its back face is
+    /// played or cast in place of the front face, and the card does not
+    /// transform.
+    #[serde(default)]
+    pub modal: bool,
 }
 
 impl From<TokenDefinition> for CardDefinition {
@@ -176,6 +182,14 @@ pub struct CardInstance {
     /// CR 712: the face that is down while `transformed` is true.
     #[serde(default)]
     pub other_face: Option<Box<CardDefinition>>,
+    /// CR 301.5: the permanent this Equipment is attached to, at the stay on
+    /// the battlefield it had when the Equipment became attached.
+    #[serde(default)]
+    pub attached_to: Option<ObjectEpoch>,
+    /// CR 707.10: a copy of a spell. It has no card, and it ceases to exist
+    /// when it leaves the stack (CR 707.10a).
+    #[serde(default)]
+    pub is_copy: bool,
 }
 
 impl CardInstance {
@@ -201,6 +215,8 @@ impl CardInstance {
             protector: None,
             transformed: false,
             other_face: None,
+            attached_to: None,
+            is_copy: false,
         }
     }
 
@@ -221,13 +237,28 @@ impl CardInstance {
         self.keywords = self.definition.keywords.clone();
     }
 
-    /// The front face of a double-faced card, whichever face is up. CR
-    /// 712.8e: a transformed permanent takes its mana value from it.
+    /// The face whose mana value the object has. CR 712.8e: a transformed
+    /// permanent takes it from its front face. CR 712.8f: a modal
+    /// double-faced permanent has only the characteristics of the face that
+    /// is up.
     pub fn front_face(&self) -> &CardDefinition {
         match (&self.other_face, self.transformed) {
-            (Some(front), true) => front,
+            (Some(front), true) if !front.modal => front,
             _ => &self.definition,
         }
+    }
+
+    /// CR 712.12: the card is a modal double-faced card in hand
+    /// whose land face is the back face.
+    pub fn has_modal_land_back(&self) -> bool {
+        !self.transformed
+            && self.definition.modal
+            && !self.definition.card_types.contains(&CardType::Land)
+            && self
+                .definition
+                .back_face
+                .as_ref()
+                .is_some_and(|back| back.card_types.contains(&CardType::Land))
     }
 
     /// CR 712.14a: a double-faced card that leaves the battlefield has its

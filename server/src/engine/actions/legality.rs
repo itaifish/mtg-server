@@ -11,6 +11,7 @@ use super::combat::{
     NOT_DECLARE_ATTACKERS_STEP, NOT_DECLARE_BLOCKERS_STEP, NOT_DEFENDING_PLAYER, NO_COMBAT,
     NO_PRIORITY,
 };
+use super::selector::condition_holds_from;
 use super::ActionError;
 
 mod targets;
@@ -38,6 +39,8 @@ pub(crate) const SUMMONING_SICK: &str = "creature has summoning sickness";
 pub(crate) const NOT_ENOUGH_LIFE: &str = "not enough life to pay";
 pub(crate) const ILLEGAL_TARGET: &str = "illegal target";
 pub(crate) const WRONG_CAST_TIME: &str = "this spell can't be cast at this time";
+pub(crate) const ACTIVATION_CONDITION_UNMET: &str =
+    "the condition for activating this ability is not met";
 
 /// CR 305.2
 const LANDS_PER_TURN: u32 = 1;
@@ -123,7 +126,8 @@ fn check_cast_timing(
 /// The zone the player can cast the card from, if any.
 /// - CR 601.3: a player casts cards from their hand.
 /// - CR 702.138a: escape casts the card from its owner's graveyard.
-/// - CR 601.3b: an effect can let a player cast a card from exile.
+/// - CR 601.3b: an effect can let a player cast a card from exile or from
+///   a graveyard.
 fn cast_zone(state: &GameState, player_id: &str, object_id: ObjectId) -> Option<ZoneType> {
     if state.is_in_hand(player_id, object_id) {
         return Some(ZoneType::Hand);
@@ -181,7 +185,9 @@ pub(crate) fn castable_ways(
 
     let mut ways = vec![];
     let free_from_exile = state.may_cast_free_from_exile(player_id, object_id);
-    if (zone != ZoneType::Graveyard && card.definition.mana_cost.is_some()) || free_from_exile {
+    let allowed_from_zone =
+        zone != ZoneType::Graveyard || state.may_cast_from_graveyard(player_id, object_id);
+    if (allowed_from_zone && card.definition.mana_cost.is_some()) || free_from_exile {
         ways.push(CastWay::Normal);
     }
     let alternatives = &card.definition.casting.alternative_costs;
@@ -228,7 +234,11 @@ pub(crate) fn check_land_play(
     }
     let is_land = state
         .effective_card(object_id)
-        .is_some_and(|card| card.card_types.contains(&CardType::Land));
+        .is_some_and(|card| card.card_types.contains(&CardType::Land))
+        || state
+            .objects
+            .get(&object_id)
+            .is_some_and(|card| card.has_modal_land_back());
     if !is_land {
         return Err(illegal(NOT_A_LAND));
     }
@@ -269,8 +279,26 @@ pub(crate) fn check_mana_ability(
     if let Some(reason) = state.activated_ability_prohibited(player_id, object_id, true) {
         return Err(illegal(reason));
     }
+    check_activation_condition(state, player_id, object_id, &ability)?;
     can_pay_costs(state, player_id, object_id, &ability.costs)?;
     Ok(ability)
+}
+
+/// CR 602.5b: "Activate only if" is checked as the ability is activated.
+pub(crate) fn check_activation_condition(
+    state: &GameState,
+    player_id: &str,
+    source_id: ObjectId,
+    ability: &ActivatedAbility,
+) -> Result<(), ActionError> {
+    let Some(condition) = &ability.condition else {
+        return Ok(());
+    };
+    if condition_holds_from(state, condition, player_id, source_id)? {
+        Ok(())
+    } else {
+        Err(illegal(ACTIVATION_CONDITION_UNMET))
+    }
 }
 
 /// CR 508.1: whether the player can declare attackers now.

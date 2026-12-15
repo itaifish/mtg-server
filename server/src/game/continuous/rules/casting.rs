@@ -58,7 +58,9 @@ impl GameState {
                 | RuleAbility::NamedSpellsCostMore { .. }
                 | RuleAbility::CantEnterFrom { .. }
                 | RuleAbility::CantAttackIfPowerGreaterThanControllersHand
-                | RuleAbility::CreaturesEnteringDontTrigger => {}
+                | RuleAbility::CreaturesEnteringDontTrigger
+                | RuleAbility::LandManaBecomesOneColorless
+                | RuleAbility::SpellsCostMorePerSpellThisTurn { .. } => {}
             }
         }
         None
@@ -91,8 +93,12 @@ impl GameState {
                         changes.floor = Some(changes.floor.unwrap_or(0).max(minimum));
                     }
                 }
+                RuleAbility::SpellsCostMorePerSpellThisTurn { amount } => {
+                    changes.increase += amount.saturating_mul(self.spells_cast_this_turn(caster));
+                }
                 RuleAbility::CantCastSpells { .. }
                 | RuleAbility::MaxSpellsPerTurn(_)
+                | RuleAbility::LandManaBecomesOneColorless
                 | RuleAbility::CantCastFrom(_)
                 | RuleAbility::CantActivateAbilities { .. }
                 | RuleAbility::CantActivateNamedAbilities { .. }
@@ -175,13 +181,26 @@ impl GameState {
     /// exile.
     pub fn may_cast_from_exile(&self, player_id: &str, object_id: ObjectId) -> bool {
         self.exile.contains(&object_id)
-            && self.rule_effects().any(|kind| {
-                matches!(
-                    kind,
-                    RuleEffectKind::MayCast { object_id: permitted, player }
-                        | RuleEffectKind::MayCastFree { object_id: permitted, player }
-                        if *permitted == object_id && player == player_id
-                )
+            && self.rule_effects().any(|kind| match kind {
+                RuleEffectKind::MayCast {
+                    object_id: permitted,
+                    player,
+                }
+                | RuleEffectKind::MayCastFree {
+                    object_id: permitted,
+                    player,
+                } => *permitted == object_id && player == player_id,
+                RuleEffectKind::MayCastWarped {
+                    object,
+                    player,
+                    exiled_turn,
+                } => {
+                    object.object_id == object_id
+                        && player == player_id
+                        && self.turn_number > *exiled_turn
+                        && self.is_same_stay(object)
+                }
+                _ => false,
             })
     }
 

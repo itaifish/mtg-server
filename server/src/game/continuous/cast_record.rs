@@ -32,6 +32,12 @@ pub struct CastRecord {
     pub gains_haste: bool,
     /// When the spell became a permanent. `None` while it is a spell.
     pub permanent_epoch: Option<u64>,
+    /// CR 601.2h: how much mana was spent to cast the spell.
+    #[serde(default)]
+    pub mana_spent: u32,
+    /// CR 702.56a: how many times the replicate cost was paid.
+    #[serde(default)]
+    pub replicate_count: u32,
 }
 
 impl CastRecord {

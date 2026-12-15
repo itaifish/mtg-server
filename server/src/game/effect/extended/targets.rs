@@ -17,7 +17,16 @@ pub(in crate::game::effect) fn for_each_target(
     match effect {
         ExtendedEffect::Continuous { target, .. }
         | ExtendedEffect::Sacrifice { target }
+        | ExtendedEffect::Regenerate { target }
+        | ExtendedEffect::Attach { target }
+        | ExtendedEffect::MayCastFromGraveyard { target }
         | ExtendedEffect::ExileIfManaValueAtMost { target, .. } => visit_target_spec(target, visit),
+        ExtendedEffect::LookAtTopOfLibrary { player } => visit_player_spec(player, visit),
+        ExtendedEffect::CounterUnlessPays { entry, .. } => {
+            if let ObjectRef::Spec(spec) = entry {
+                visit_target_spec(spec, visit);
+            }
+        }
         ExtendedEffect::DamagePlayers { player, .. }
         | ExtendedEffect::ExileGraveyard { player }
         | ExtendedEffect::PlayerCantCastSpells { player }
@@ -66,7 +75,9 @@ pub(in crate::game::effect) fn for_each_target(
         | ExtendedEffect::SearchLibraryForFreeCast { .. }
         | ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { .. }
         | ExtendedEffect::DestroyOneBasicLandOfEachType
-        | ExtendedEffect::DevourerUpkeep => {}
+        | ExtendedEffect::DevourerUpkeep
+        | ExtendedEffect::CopySpell { .. }
+        | ExtendedEffect::PayOrCounter { .. } => {}
     }
 }
 
@@ -138,9 +149,12 @@ pub fn bind_event_subjects(effect: &mut Effect, object: Option<ObjectId>, player
             }
         }
         Effect::Extended(extended) => match extended.as_mut() {
-            ExtendedEffect::CounterSpell { spell } => {
-                if let (ObjectRef::EventObject, Some(object_id)) = (&*spell, object) {
-                    *spell = ObjectRef::Bound(object_id);
+            ExtendedEffect::CounterSpell { spell: reference }
+            | ExtendedEffect::CounterUnlessPays {
+                entry: reference, ..
+            } => {
+                if let (ObjectRef::EventObject, Some(object_id)) = (&*reference, object) {
+                    *reference = ObjectRef::Bound(object_id);
                 }
             }
             ExtendedEffect::ExileTopOfLibrary {
@@ -228,7 +242,16 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
     match effect {
         ExtendedEffect::Continuous { target, .. }
         | ExtendedEffect::Sacrifice { target }
+        | ExtendedEffect::Regenerate { target }
+        | ExtendedEffect::Attach { target }
+        | ExtendedEffect::MayCastFromGraveyard { target }
         | ExtendedEffect::ExileIfManaValueAtMost { target, .. } => target_slot(target, visit),
+        ExtendedEffect::LookAtTopOfLibrary { player } => player_slot(player, visit),
+        ExtendedEffect::CounterUnlessPays { entry, .. } => {
+            if let ObjectRef::Spec(spec) = entry {
+                target_slot(spec, visit);
+            }
+        }
         ExtendedEffect::DamagePlayers { player, .. }
         | ExtendedEffect::ExileGraveyard { player }
         | ExtendedEffect::PlayerCantCastSpells { player }
@@ -279,7 +302,9 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         | ExtendedEffect::SearchLibraryForFreeCast { .. }
         | ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { .. }
         | ExtendedEffect::DestroyOneBasicLandOfEachType
-        | ExtendedEffect::DevourerUpkeep => {}
+        | ExtendedEffect::DevourerUpkeep
+        | ExtendedEffect::CopySpell { .. }
+        | ExtendedEffect::PayOrCounter { .. } => {}
     }
 }
 

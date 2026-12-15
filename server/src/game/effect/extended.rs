@@ -9,7 +9,8 @@ use crate::game::casting::{CastChoice, CastRequest};
 use crate::game::continuous::{Duration, Layer, Modification};
 use crate::game::counter::CounterType;
 use crate::game::event::{TriggerEvent, TriggerFilter};
-use crate::game::mana::{Color, ManaType};
+use crate::game::mana::{Color, ManaCost, ManaType};
+use crate::game::stack::SpellTarget;
 use crate::game::state::Continuation;
 use crate::game::zone::ZoneType;
 
@@ -23,7 +24,7 @@ pub use targets::{bind_event_subjects, bind_x, bind_x_in_kinds, shift_target_ind
 /// `Effect::Extended` holds every value in a box, so the size of the
 /// largest variant costs the small ones nothing.
 #[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExtendedEffect {
     /// CR 611.2: a continuous effect made by a resolving spell or ability.
     /// CR 611.2c: the affected objects are fixed as it resolves.
@@ -87,7 +88,7 @@ pub enum ExtendedEffect {
         count: u32,
         may_cast: bool,
     },
-    /// CR 701.6
+    /// CR 701.6: counters a spell, or an ability on the stack.
     CounterSpell {
         spell: ObjectRef,
     },
@@ -207,9 +208,49 @@ pub enum ExtendedEffect {
     ExileNamedCards {
         player: PlayerSpec,
     },
+    /// CR 701.19a: "Regenerate target permanent."
+    Regenerate {
+        target: TargetSpec,
+    },
+    /// CR 701.3a: attaches the source to the target, such as an equip
+    /// ability (CR 702.6a).
+    Attach {
+        target: TargetSpec,
+    },
+    /// "You may cast that card this turn": the controller may cast the
+    /// target card from their graveyard until end of turn.
+    MayCastFromGraveyard {
+        target: TargetSpec,
+    },
+    /// CR 702.56a: copies the spell `spell` this many times, with the
+    /// targets and X it was cast with (CR 707.10). The controller may
+    /// choose new targets for each copy (CR 707.10c).
+    CopySpell {
+        spell: ObjectId,
+        copies: u32,
+        targets: Vec<SpellTarget>,
+        x: u32,
+    },
+    /// CR 702.21a, 118.12a: counters the spell or ability unless its
+    /// controller pays `cost`.
+    CounterUnlessPays {
+        entry: ObjectRef,
+        cost: ManaCost,
+    },
+    /// The step of `CounterUnlessPays` after the player said yes: pays
+    /// `cost`, or counters `entry` when the mana is not there.
+    PayOrCounter {
+        player: PlayerId,
+        cost: ManaCost,
+        entry: ObjectId,
+    },
+    /// "Look at the top card of target player's library."
+    LookAtTopOfLibrary {
+        player: PlayerSpec,
+    },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EffectMode {
     pub label: String,
     pub effect: Effect,
@@ -218,7 +259,7 @@ pub struct EffectMode {
 /// "Choose one. If [condition], choose one or more instead.": the most
 /// modes that can be chosen while `condition` holds as the modes are
 /// chosen.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RaisedModeMax {
     pub condition: Condition,
     pub max: u32,
@@ -244,6 +285,9 @@ pub struct ObjectEpoch {
 pub enum ObjectAction {
     Sacrifice,
     ReturnToHand,
+    /// CR 702.185a: exile the permanent. Its owner may cast it from exile
+    /// after this turn.
+    Warp,
 }
 
 /// A player that an effect names without targeting.
@@ -282,6 +326,8 @@ pub enum ExtendedValue {
     /// The power of the creature tapped to pay the most recent cost of the
     /// source's activated ability.
     PowerOfTappedCostCreature,
+    /// How many cards the controller's hand is short of this many, or 0.
+    CardsInHandBelow(u32),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,6 +353,10 @@ pub enum ExtendedFilter {
     OtherThanSource,
     /// At least one of the filters matches.
     AnyOf(Vec<Filter>),
+    /// CR 113.7, 603: a triggered ability on the stack. No card matches
+    /// it. In a `Restricted` target kind it makes the target a triggered
+    /// ability in place of the inner kind.
+    TriggeredAbility,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,6 +370,19 @@ pub enum ExtendedCondition {
     ControlPermanentOtherThanSource {
         selector: Selector,
     },
+    /// `selector` matches at least `count` permanents, such as metalcraft's
+    /// "three or more artifacts" (CR 207.2c).
+    ControlsAtLeast {
+        selector: Selector,
+        count: u32,
+    },
+    /// `selector` matches at most `count` permanents.
+    ControlsAtMost {
+        selector: Selector,
+        count: u32,
+    },
+    /// The player has fewer than this many cards in hand.
+    HandSizeLessThan(u32),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -385,6 +448,10 @@ pub enum ExtendedAnswer {
     StoneBrainExile {
         player: PlayerId,
     },
+    /// CR 707.10c: the target the copy of a spell gets.
+    CopyTargets {
+        copy_id: ObjectId,
+    },
 }
 
 /// Which ability the chosen card name belongs to.
@@ -443,6 +510,13 @@ impl ExtendedEffect {
             Self::DestroyOneBasicLandOfEachType => "DestroyOneBasicLandOfEachType",
             Self::DevourerUpkeep => "DevourerUpkeep",
             Self::ExileNamedCards { .. } => "ExileNamedCards",
+            Self::Regenerate { .. } => "Regenerate",
+            Self::Attach { .. } => "Attach",
+            Self::MayCastFromGraveyard { .. } => "MayCastFromGraveyard",
+            Self::CopySpell { .. } => "CopySpell",
+            Self::CounterUnlessPays { .. } => "CounterUnlessPays",
+            Self::PayOrCounter { .. } => "PayOrCounter",
+            Self::LookAtTopOfLibrary { .. } => "LookAtTopOfLibrary",
         }
     }
 }

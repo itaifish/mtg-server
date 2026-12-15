@@ -1,4 +1,4 @@
-//! A seeded bot plays Boros Energy and Eldrazi Tron games through the real
+//! A seeded bot plays Boros Energy, Eldrazi Tron and Pinnacle Affinity games through the real
 //! action functions and checks the game state after every action.
 
 mod bot;
@@ -22,8 +22,10 @@ mod tests_coverage;
 mod tests_extended_bot;
 mod tests_invariants;
 mod tests_regressions;
+mod tests_regressions_affinity;
 mod tests_sideboarding;
 mod tests_soak;
+mod tests_stand_ins;
 mod tests_turn_cap;
 
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -81,6 +81,25 @@ pub(crate) fn minimal_answer(decision: &PendingDecision) -> DecisionAnswer {
     }
 }
 
+/// For a choice that allows repeats, the first choice `min` times. A
+/// division of combat damage that gives every point to the first blocker
+/// needs no lethal damage on the other blockers (CR 510.1c), and the
+/// minimal answer, which spreads the points, can need it.
+pub(crate) fn repeated_first_answer(decision: &PendingDecision) -> Option<DecisionAnswer> {
+    let DecisionKind::ChooseObjects {
+        min,
+        legal,
+        allow_repeats: true,
+        ..
+    } = &decision.kind
+    else {
+        return None;
+    };
+    let first = legal.first()?;
+    let count = usize::try_from(*min).unwrap_or(usize::MAX);
+    Some(DecisionAnswer::Objects(vec![first.clone(); count]))
+}
+
 /// Sends `answer` the way the game handler does: targets for a triggered
 /// ability go through the target action.
 pub(crate) fn submit(

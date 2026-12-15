@@ -235,6 +235,13 @@ impl GameState {
                         self.player_name(active_player)
                     )
                 }),
+            GameEvent::LoreCountersAdded {
+                object_id, after, ..
+            } => Some(format!(
+                "{} has {after} lore counter(s)",
+                self.object_name(*object_id)
+            )),
+            GameEvent::BecameTarget { .. } => None,
             GameEvent::Attacking {
                 player_id,
                 attackers,

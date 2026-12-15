@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::cards::tests_decklists::{
-    entries, BOROS_MAIN, BOROS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, TRON_MAIN,
+    TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -26,11 +28,35 @@ pub(crate) const SEATS: [&str; 2] = [FIRST_SEAT, SECOND_SEAT];
 
 type DeckList = &'static [(&'static str, u32)];
 
+/// The cards of a frozen list the registry does not hold yet, each with the
+/// card the soak plays in its place. A basic land keeps the deck at 60.
+pub(crate) const STAND_INS: [(&str, &str); 1] = [("Salvage Titan", "Island")];
+
+/// The Affinity main deck with the stand-ins in place.
+static AFFINITY_SOAK_MAIN: LazyLock<Vec<(&'static str, u32)>> =
+    LazyLock::new(|| with_stand_ins(&AFFINITY_MAIN));
+
+pub(crate) fn with_stand_ins(list: DeckList) -> Vec<(&'static str, u32)> {
+    let mut playable: Vec<(&'static str, u32)> = vec![];
+    for (name, count) in list {
+        let name = STAND_INS
+            .iter()
+            .find(|(missing, _)| missing == name)
+            .map_or(*name, |(_, stand_in)| *stand_in);
+        match playable.iter_mut().find(|(listed, _)| *listed == name) {
+            Some((_, total)) => *total += count,
+            None => playable.push((name, *count)),
+        }
+    }
+    playable
+}
+
 /// The frozen Modern lists in DECKS.md.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Deck {
     BorosEnergy,
     EldraziTron,
+    PinnacleAffinity,
 }
 
 impl Deck {
@@ -38,6 +64,7 @@ impl Deck {
         match self {
             Deck::BorosEnergy => (&BOROS_MAIN, &BOROS_SIDEBOARD),
             Deck::EldraziTron => (&TRON_MAIN, &TRON_SIDEBOARD),
+            Deck::PinnacleAffinity => (AFFINITY_SOAK_MAIN.as_slice(), &AFFINITY_SIDEBOARD),
         }
     }
 }
@@ -49,8 +76,8 @@ pub(crate) struct Matchup {
     pub(crate) second: Deck,
 }
 
-/// Boros Energy against Eldrazi Tron from both seats, and both mirrors.
-pub(crate) const MATCHUPS: [Matchup; 4] = [
+/// Every pair of decks from both seats, and every mirror.
+pub(crate) const MATCHUPS: [Matchup; 9] = [
     Matchup {
         first: Deck::BorosEnergy,
         second: Deck::EldraziTron,
@@ -66,16 +93,39 @@ pub(crate) const MATCHUPS: [Matchup; 4] = [
     Matchup {
         first: Deck::EldraziTron,
         second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::PinnacleAffinity,
     },
 ];
 
-/// Every card name of the frozen lists, sideboards included.
+/// Every card name the soak plays from the frozen lists, sideboards
+/// included.
 pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
     [
         &BOROS_MAIN[..],
         &BOROS_SIDEBOARD[..],
         &TRON_MAIN[..],
         &TRON_SIDEBOARD[..],
+        AFFINITY_SOAK_MAIN.as_slice(),
+        &AFFINITY_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

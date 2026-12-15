@@ -17,6 +17,11 @@ pub struct StackEntry {
     /// before this field existed has no X on the stack.
     #[serde(default)]
     pub x: u32,
+    /// CR 109.1: the object id of the entry. A spell has the id of its card,
+    /// and an ability gets a new id as it goes on the stack, so
+    /// it can be targeted and countered.
+    #[serde(default)]
+    pub id: ObjectId,
 }
 
 impl StackEntry {
@@ -32,6 +37,7 @@ impl StackEntry {
             targets,
             mode_choices: vec![],
             x,
+            id: object_id,
         }
     }
 
@@ -42,11 +48,13 @@ impl StackEntry {
                 source_id: trigger.source_id,
                 effect: Box::new(trigger.effect),
                 description: trigger.description,
+                triggered: true,
             },
             controller: trigger.controller,
             targets,
             mode_choices: vec![],
             x: 0,
+            id: 0,
         }
     }
 
@@ -72,6 +80,9 @@ pub enum StackEntryKind {
         source_id: ObjectId,
         effect: Box<Effect>,
         description: String,
+        /// CR 603: a triggered ability, rather than an activated one.
+        #[serde(default)]
+        triggered: bool,
     },
 }
 
@@ -115,6 +126,25 @@ impl Stack {
     /// Takes the spell `object_id` off the stack. Abilities stay (CR 113.7a).
     pub fn remove(&mut self, object_id: &ObjectId) {
         self.entries.retain(|entry| !entry.is_spell(*object_id));
+    }
+
+    /// The entry with this id, spell or ability.
+    pub fn entry(&self, id: ObjectId) -> Option<&StackEntry> {
+        self.entries.iter().find(|entry| entry.id == id)
+    }
+
+    pub fn entry_mut(&mut self, id: ObjectId) -> Option<&mut StackEntry> {
+        self.entries.iter_mut().find(|entry| entry.id == id)
+    }
+
+    /// CR 701.6a: removes the ability with this id. A spell stays, since
+    /// countering a spell moves its card.
+    pub fn remove_ability(&mut self, id: ObjectId) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|entry| {
+            !(entry.id == id && matches!(entry.kind, StackEntryKind::Ability { .. }))
+        });
+        self.entries.len() != before
     }
 
     /// CR 800.4a: when a player leaves the game, the abilities that the

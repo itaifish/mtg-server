@@ -9,7 +9,7 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::deck;
-use super::refs::eval_value;
+use super::refs::{eval_value, referenced_objects};
 use super::search::search_step;
 
 mod choices;
@@ -18,6 +18,9 @@ mod mobilize;
 mod payment;
 mod players;
 mod removal;
+mod stack_objects;
+
+pub(crate) use stack_objects::set_copy_targets;
 
 pub(super) fn resolve(
     state: &mut GameState,
@@ -59,6 +62,24 @@ pub(super) fn resolve(
         | ExtendedEffect::DestroyOneBasicLandOfEachType
         | ExtendedEffect::OnObjects { .. } => {
             removal::resolve(state, effect, context, work, completion)
+        }
+        ExtendedEffect::CopySpell { .. }
+        | ExtendedEffect::CounterUnlessPays { .. }
+        | ExtendedEffect::PayOrCounter { .. } => {
+            stack_objects::resolve(state, effect, context, work, completion)
+        }
+        ExtendedEffect::Regenerate { .. } => {
+            removal::resolve(state, effect, context, work, completion)
+        }
+        ExtendedEffect::Attach { target } => {
+            for object_id in referenced_objects(state, target, context)? {
+                state.attach(context.source_id, object_id);
+            }
+            Ok(())
+        }
+        ExtendedEffect::MayCastFromGraveyard { .. } => lasting::resolve(state, effect, context),
+        ExtendedEffect::LookAtTopOfLibrary { .. } => {
+            choices::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::IfKicked { then, otherwise } => {
             let kicked = state
@@ -115,6 +136,9 @@ pub(super) fn eval(
             .objects
             .get(&context.source_id)
             .map_or(0, |card| card.counter_count(counter)),
+        ExtendedValue::CardsInHandBelow(limit) => {
+            limit.saturating_sub(count(state.hand_size(&context.controller)))
+        }
         ExtendedValue::PowerOfTappedCostCreature => state
             .turn_trackers
             .last_cost_tapped_power

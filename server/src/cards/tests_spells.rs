@@ -35,7 +35,11 @@ fn produced(state: &GameState, object_id: ObjectId) -> Vec<ManaType> {
         .activated_abilities(ZoneType::Battlefield)
         .into_iter()
         .filter_map(|ability| match ability.effect {
-            AbilityEffect::AddMana(productions) => Some(productions),
+            AbilityEffect::AddMana(productions)
+            | AbilityEffect::AddManaWithEffect {
+                produced: productions,
+                ..
+            } => Some(productions),
             AbilityEffect::AddManaConditional { base, .. } => Some(base),
             AbilityEffect::Effect(_) => None,
         })

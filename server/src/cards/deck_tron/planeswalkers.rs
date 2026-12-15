@@ -8,7 +8,8 @@ use crate::game::event::{TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::mana::ManaType;
 use crate::game::zone::ZoneType;
 
-use super::{chosen, colored, colored_permanent, noncreature_artifact, not, triggered, ONE};
+use super::super::builders::{chosen, colored, not, triggered};
+use super::{colored_permanent, noncreature_artifact, ONE};
 
 const PLANESWALKER_UGIN: &str = "Ugin";
 const PLANESWALKER_KARN: &str = "Karn";

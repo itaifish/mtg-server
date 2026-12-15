@@ -39,13 +39,15 @@ pub fn check(state: &mut GameState) -> bool {
 type StateBasedAction = fn(&mut GameState) -> bool;
 
 /// CR 704.5: the state-based actions in the order this engine checks them.
-const STATE_BASED_ACTIONS: [StateBasedAction; 8] = [
+const STATE_BASED_ACTIONS: [StateBasedAction; 10] = [
     players_lose,
     tokens_cease_to_exist,
     legend_rule,
     planeswalkers_without_loyalty_die,
     counters_cancel,
     creatures_die,
+    unattach_equipment,
+    sagas_are_sacrificed,
     city_blessing,
     game_ends,
 ];
@@ -142,6 +144,7 @@ fn counters_cancel(state: &mut GameState) -> bool {
 /// CR 704.5f, 704.5g, 704.5h
 fn creatures_die(state: &mut GameState) -> bool {
     let mut put_into_graveyard = BTreeSet::new();
+    let mut destroyed = BTreeSet::new();
     for id in state.battlefield_of_type(CardType::Creature) {
         let Some(effective) = state.effective_card(id) else {
             continue;
@@ -160,15 +163,32 @@ fn creatures_die(state: &mut GameState) -> bool {
             && card.damage_marked >= toughness as u32
             && !indestructible;
         let deathtouch = toughness > 0 && card.damaged_by_deathtouch && !indestructible;
-        if zero_toughness || lethal_damage || deathtouch {
+        if zero_toughness {
             put_into_graveyard.insert(id);
+        } else if lethal_damage || deathtouch {
+            destroyed.insert(id);
         }
     }
-    let changed = !put_into_graveyard.is_empty();
+    let changed = !put_into_graveyard.is_empty() || !destroyed.is_empty();
     for id in put_into_graveyard {
         state.send_to_graveyard(id);
     }
+    // CR 704.5g, 704.5h: lethal damage and deathtouch destroy the creature,
+    // so regeneration can replace it (CR 701.19a).
+    for id in destroyed {
+        state.destroy(id);
+    }
     changed
+}
+
+/// CR 704.5n
+fn unattach_equipment(state: &mut GameState) -> bool {
+    state.unattach_illegal_equipment()
+}
+
+/// CR 714.4
+fn sagas_are_sacrificed(state: &mut GameState) -> bool {
+    state.sacrifice_finished_sagas()
 }
 
 /// CR 702.131b: ascend on a permanent gives the city's blessing at ten

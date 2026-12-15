@@ -92,7 +92,9 @@ fn mana_dork_taps_for_one_mana_of_the_given_type() {
         AbilityEffect::AddMana(produced) => {
             assert_eq!(produced, &vec![ManaProduction::new(ManaType::Blue, 1)]);
         }
-        AbilityEffect::AddManaConditional { .. } | AbilityEffect::Effect(_) => {
+        AbilityEffect::AddManaConditional { .. }
+        | AbilityEffect::AddManaWithEffect { .. }
+        | AbilityEffect::Effect(_) => {
             panic!("a mana dork adds mana")
         }
     }

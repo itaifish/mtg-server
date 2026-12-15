@@ -3,13 +3,15 @@ use crate::game::card::ObjectId;
 use crate::game::casting::AlternativeCostKind;
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
-use crate::game::effect::extended::{ExtendedEffect, NameChoicePurpose, ObjectAction};
+use crate::game::effect::extended::{
+    ExtendedEffect, ExtendedValue, NameChoicePurpose, ObjectAction,
+};
 use crate::game::effect::Value;
 use crate::game::event::{EventModification, PendingTrigger, TriggerEvent};
 use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{EndingStep, Phase};
 use crate::game::state::{
-    AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
+    AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision, LORE_PER_STEP,
 };
 use crate::game::zone::ZoneType;
 
@@ -21,6 +23,8 @@ use super::ActionError;
 
 pub(crate) const DASH_RETURN: &str =
     "Dash: return this permanent to its owner's hand at the beginning of the next end step.";
+pub(crate) const WARP_EXILE: &str =
+    "Warp: exile this permanent at the beginning of the next end step. You may cast it from exile on a later turn.";
 pub(crate) const EVOKE_SACRIFICE: &str =
     "Evoke: when this permanent enters, its controller sacrifices it.";
 const NAME_AND_PAYMENT: &str =
@@ -170,6 +174,11 @@ pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tap
         card.add_counters(counter, count);
     }
     apply_cast_riders(state, object_id, was_spell);
+    // CR 714.3a: a Saga gets its first lore counter as it enters, which
+    // triggers chapter I.
+    if state.is_saga(object_id) {
+        state.add_lore_counters(object_id, LORE_PER_STEP);
+    }
 }
 
 /// CR 614.1c: the counters the object enters with.
@@ -200,6 +209,12 @@ fn entering_value(state: &GameState, object_id: ObjectId, value: &Value) -> u32 
             .map_or(0, |matched| {
                 u32::try_from(matched.len()).unwrap_or(u32::MAX)
             }),
+        // CR 702.44a (sunburst): the colors of mana spent to cast it.
+        Value::Extended(ExtendedValue::ColorsOfManaSpent) => {
+            state.cast_record(object_id).map_or(0, |record| {
+                u32::try_from(record.colors_spent.len()).unwrap_or(u32::MAX)
+            })
+        }
         Value::Extended(_) => 0,
     }
 }
@@ -275,6 +290,18 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
                     description: EVOKE_SACRIFICE.into(),
                 });
             }
+        }
+        Some(AlternativeCostKind::Warp) => {
+            state.continuous_effects.add_delayed_trigger(
+                object_id,
+                controller,
+                TriggerEvent::PhaseStarted {
+                    phase: Phase::Ending(EndingStep::End),
+                },
+                vec![],
+                on_this_permanent(ObjectAction::Warp),
+                WARP_EXILE,
+            );
         }
         Some(AlternativeCostKind::Escape) | None => {}
     }

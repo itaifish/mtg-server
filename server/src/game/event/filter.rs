@@ -50,6 +50,17 @@ pub(super) fn event_triggers(
             tp == ep
         }
         (TriggerEvent::Attacks, GameEvent::Attacking { .. }) => true,
+        (
+            TriggerEvent::Chapter(chapter),
+            GameEvent::LoreCountersAdded {
+                object_id,
+                before,
+                after,
+            },
+        ) => *object_id == source_id && before < chapter && after >= chapter,
+        (TriggerEvent::BecomesTarget, GameEvent::BecameTarget { object_id, .. }) => {
+            *object_id == source_id
+        }
         _ => false,
     };
 
@@ -122,6 +133,20 @@ pub(crate) fn check_filter(
             }
             _ => false,
         },
+        TriggerFilter::AnyOf(filters) => filters
+            .iter()
+            .any(|filter| check_filter(filter, event, source_id, source_controller, state)),
+        TriggerFilter::AllOf(filters) => filters
+            .iter()
+            .all(|filter| check_filter(filter, event, source_id, source_controller, state)),
+        TriggerFilter::NoManaSpent => {
+            let GameEvent::SpellCast { object_id, .. } = event else {
+                return false;
+            };
+            state
+                .cast_record(*object_id)
+                .is_some_and(|record| record.mana_spent == 0)
+        }
         TriggerFilter::SpellManaValueEqualsSourceCounters(counter) => {
             let GameEvent::SpellCast { object_id, .. } = event else {
                 return false;
@@ -151,15 +176,18 @@ pub(super) fn event_object_id(event: &GameEvent) -> Option<ObjectId> {
         GameEvent::ZoneChange { object_id, .. } => Some(*object_id),
         GameEvent::DamageDealt { source_id, .. } => Some(*source_id),
         GameEvent::SpellCast { object_id, .. } => Some(*object_id),
+        GameEvent::LoreCountersAdded { object_id, .. } => Some(*object_id),
+        // The spell or ability that targets, which a ward trigger counters.
+        GameEvent::BecameTarget { entry_id, .. } => Some(*entry_id),
         _ => None,
     }
 }
 
 fn event_controller(event: &GameEvent) -> Option<&str> {
     match event {
-        GameEvent::ZoneChange { controller, .. } | GameEvent::SpellCast { controller, .. } => {
-            Some(controller)
-        }
+        GameEvent::ZoneChange { controller, .. }
+        | GameEvent::SpellCast { controller, .. }
+        | GameEvent::BecameTarget { controller, .. } => Some(controller),
         _ => None,
     }
 }

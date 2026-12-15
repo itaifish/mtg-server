@@ -13,6 +13,7 @@ pub(crate) mod etb;
 mod land;
 pub(crate) mod legality;
 mod mana_ability;
+pub(crate) mod mana_payment;
 pub mod pregame;
 mod priority;
 mod resolve;
@@ -58,6 +59,8 @@ mod tests_ability_cost;
 #[cfg(test)]
 mod tests_activate;
 #[cfg(test)]
+mod tests_activation_payment;
+#[cfg(test)]
 mod tests_auto_pass;
 #[cfg(test)]
 mod tests_cast;
@@ -86,6 +89,8 @@ mod tests_fuse;
 #[cfg(test)]
 mod tests_imprint_prompt;
 #[cfg(test)]
+mod tests_improvise;
+#[cfg(test)]
 mod tests_land_abilities;
 #[cfg(test)]
 mod tests_legality;
@@ -98,9 +103,13 @@ mod tests_pending_choice;
 #[cfg(test)]
 mod tests_priority;
 #[cfg(test)]
+mod tests_regenerate;
+#[cfg(test)]
 mod tests_replacement;
 #[cfg(test)]
 mod tests_selector;
+#[cfg(test)]
+mod tests_spell_copies;
 #[cfg(test)]
 pub(crate) mod tests_support;
 #[cfg(test)]
@@ -109,5 +118,7 @@ mod tests_transform;
 mod tests_triggered;
 #[cfg(test)]
 mod tests_unimplemented;
+#[cfg(test)]
+mod tests_ward;
 #[cfg(test)]
 mod tests_zone_while_choosing;

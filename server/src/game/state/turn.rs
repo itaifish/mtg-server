@@ -192,6 +192,8 @@ impl GameState {
             Phase::Combat(CombatStep::EndOfCombat) => {
                 self.combat = None;
             }
+            // CR 714.3b
+            Phase::PrecombatMain => self.add_precombat_lore_counters(),
             // CR 514.1, 514.2
             Phase::Ending(EndingStep::Cleanup) => self.begin_cleanup(),
             _ => {}
