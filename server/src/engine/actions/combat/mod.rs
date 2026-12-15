@@ -5,7 +5,9 @@ use crate::game::event::GameEvent;
 use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
 use crate::game::phases_and_steps::{CombatStep, Phase};
-use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState};
+use crate::game::state::{
+    AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState, MENACE_MINIMUM_BLOCKERS,
+};
 
 use super::legality::is_defending;
 use super::{check_state_and_triggers, process_auto_passes, validate_player, ActionError};
@@ -62,8 +64,10 @@ pub(crate) const BLOCKER_ONLY_BLOCKS_FLYERS: &str =
 pub(crate) const MENACE_NEEDS_TWO_BLOCKERS: &str =
     "a creature with menace can't be blocked by only one creature";
 
-/// CR 702.111b
-const MENACE_MINIMUM_BLOCKERS: usize = 2;
+pub(crate) const TOO_FEW_BLOCKERS: &str =
+    "that creature can't be blocked except by more creatures than this";
+pub(crate) const ATTACKER_HAS_LANDWALK: &str =
+    "a creature with landwalk can't be blocked while you control a land of that type";
 
 fn illegal(message: &str) -> ActionError {
     ActionError::Illegal(message.into())
@@ -115,6 +119,9 @@ pub fn declare_attackers(
         .iter()
         .map(|a| (a.object_id, a.target.clone()))
         .collect();
+    for (attacker, _) in &attack_pairs {
+        state.turn_trackers.record_attack(*attacker);
+    }
 
     state.combat = Some(CombatState {
         attackers,
@@ -284,7 +291,7 @@ pub fn declare_blockers(
         }
         validate_blocker(state, combat, player_id, blocker)?;
     }
-    validate_menace(state, combat, &blockers)?;
+    validate_blocker_counts(state, combat, &blockers)?;
 
     let defending = defending_players(state, combat);
     let combat = state.combat.as_mut().ok_or_else(|| illegal(NO_COMBAT))?;
@@ -392,6 +399,9 @@ fn validate_blocker(
     if effective.has_keyword(&Keyword::CanBlockOnlyFlyers) && !attacker_has_flying {
         return Err(illegal(BLOCKER_ONLY_BLOCKS_FLYERS));
     }
+    if state.landwalk_evades(blocker.blocking, player_id) {
+        return Err(illegal(ATTACKER_HAS_LANDWALK));
+    }
     Ok(())
 }
 
@@ -413,9 +423,9 @@ fn attacker_has_protection_from_any_color_of(
     })
 }
 
-/// CR 702.111b: a creature with menace is blocked by no creature or by two
-/// or more creatures.
-fn validate_menace(
+/// CR 702.111b, 509.1b: an attacker that needs a minimum number of
+/// blockers is blocked by no creature or by at least that many.
+fn validate_blocker_counts(
     state: &GameState,
     combat: &CombatState,
     blockers: &[BlockerInfo],
@@ -425,9 +435,14 @@ fn validate_menace(
             .iter()
             .filter(|b| b.blocking == attacker.object_id)
             .count();
-        let too_few_blockers = blocker_count > 0 && blocker_count < MENACE_MINIMUM_BLOCKERS;
-        if too_few_blockers && attacker_has_keyword(state, attacker.object_id, &Keyword::Menace) {
-            return Err(illegal(MENACE_NEEDS_TWO_BLOCKERS));
+        let minimum = state.minimum_blockers(attacker.object_id);
+        if blocker_count > 0 && blocker_count < minimum {
+            let reason = if minimum == MENACE_MINIMUM_BLOCKERS {
+                MENACE_NEEDS_TWO_BLOCKERS
+            } else {
+                TOO_FEW_BLOCKERS
+            };
+            return Err(illegal(reason));
         }
     }
     Ok(())

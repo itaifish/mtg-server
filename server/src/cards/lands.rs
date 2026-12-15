@@ -34,6 +34,9 @@ const MINE_SUBTYPE: &str = "Mine";
 const POWER_PLANT_SUBTYPE: &str = "Power-Plant";
 const TOWER_SUBTYPE: &str = "Tower";
 
+const ELEGANT_PARLOR_TEXT: &str = "({T}: Add {R} or {W}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)";
+
+const VOWELS: &str = "aeiou";
 const FETCH_LIFE_COST: u32 = 1;
 const SURVEIL_COUNT: u32 = 1;
 const URZA_BONUS_MANA: u32 = 1;
@@ -111,10 +114,25 @@ fn fetch_land(name: &str, oracle_id: &str, land_types: [&str; 2]) -> CardDefinit
             ..Default::default()
         },
         rules_text: format!(
-            "{{T}}, Pay 1 life, Sacrifice this land: Search your library for a {} or {} card, put it onto the battlefield, then shuffle.",
-            land_types[0], land_types[1]
+            "{{T}}, Pay 1 life, Sacrifice this land: Search your library for {} {} or {} card, put it onto the battlefield, then shuffle.",
+            article(land_types[0]),
+            land_types[0],
+            land_types[1]
         ),
         ..Default::default()
+    }
+}
+
+/// "an Island", "a Swamp".
+fn article(noun: &str) -> &'static str {
+    let starts_with_vowel = noun
+        .chars()
+        .next()
+        .is_some_and(|first| VOWELS.contains(first.to_ascii_lowercase()));
+    if starts_with_vowel {
+        "an"
+    } else {
+        "a"
     }
 }
 
@@ -222,8 +240,23 @@ fn eldrazi_temple() -> CardDefinition {
     }
 }
 
-/// The Mountain and Plains subtypes supply the mana abilities (CR 305.6).
 fn elegant_parlor() -> CardDefinition {
+    surveil_land(
+        "Elegant Parlor",
+        ELEGANT_PARLOR_ORACLE_ID,
+        [MOUNTAIN, PLAINS],
+        ELEGANT_PARLOR_TEXT,
+    )
+}
+
+/// A land with two basic land types that enters tapped and surveils 1. The
+/// subtypes supply the mana abilities (CR 305.6).
+pub(super) fn surveil_land(
+    name: &str,
+    oracle_id: &str,
+    land_types: [&str; 2],
+    rules_text: &str,
+) -> CardDefinition {
     let static_abilities = on_battlefield(vec![StaticAbility::Replacement {
         applies_to: TriggerEvent::EntersZone {
             zone: ZoneType::Battlefield,
@@ -246,10 +279,11 @@ fn elegant_parlor() -> CardDefinition {
         description: "When this land enters, surveil 1.".into(),
     }]);
     CardDefinition {
-        name: "Elegant Parlor".into(),
-        oracle_id: ELEGANT_PARLOR_ORACLE_ID.into(),
+        name: name.into(),
+        oracle_id: oracle_id.into(),
         card_types: vec![CardType::Land],
-        subtypes: subtypes(&[MOUNTAIN, PLAINS]),
+        subtypes: subtypes(&land_types),
+        rules_text: rules_text.into(),
         abilities: Abilities {
             triggered,
             static_abilities,

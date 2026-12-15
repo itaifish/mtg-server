@@ -26,7 +26,11 @@ pub(super) fn resolve(
         }
         // CR 701.26b
         Effect::Untap { target } => {
-            for_each_permanent(state, target, context, |card| card.tapped = false)?;
+            for object_id in referenced_objects(state, target, context)? {
+                if state.battlefield.contains(&object_id) {
+                    state.untap_permanent(object_id);
+                }
+            }
         }
         Effect::AddCounters {
             target,

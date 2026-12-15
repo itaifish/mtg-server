@@ -40,9 +40,10 @@ type StateBasedAction = fn(&mut GameState) -> bool;
 
 /// CR 704.5: the state-based actions that need no choice, in the order this
 /// engine applies them after collecting the objects they move.
-const STATE_BASED_ACTIONS: [StateBasedAction; 6] = [
+const STATE_BASED_ACTIONS: [StateBasedAction; 7] = [
     counters_cancel,
     unattach_equipment,
+    unattach_auras,
     sagas_are_sacrificed,
     city_blessing,
     game_ends,
@@ -212,6 +213,11 @@ fn dying_creatures(state: &GameState, removals: &mut Removals) {
 /// CR 704.5n
 fn unattach_equipment(state: &mut GameState) -> bool {
     state.unattach_illegal_equipment()
+}
+
+/// CR 704.5m
+fn unattach_auras(state: &mut GameState) -> bool {
+    state.unattach_illegal_auras()
 }
 
 /// CR 714.4

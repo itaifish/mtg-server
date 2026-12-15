@@ -121,7 +121,8 @@ fn surveil_puts_the_chosen_card_in_the_graveyard() {
 
     assert!(state.pending_decision.is_none());
     assert_eq!(library_names(&state), vec!["Plains", "Swamp"]);
-    assert_eq!(graveyard_names(&state), vec!["Mountain"]);
+    // The spell that resolved goes to the graveyard too.
+    assert_eq!(graveyard_names(&state), vec!["Test Spell", "Mountain"]);
 }
 
 #[test]

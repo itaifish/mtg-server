@@ -38,6 +38,9 @@ pub struct CastRecord {
     /// CR 702.56a: how many times the replicate cost was paid.
     #[serde(default)]
     pub replicate_count: u32,
+    /// CR 702.153a: the power of the creature sacrificed for casualty.
+    #[serde(default)]
+    pub casualty_power: Option<u32>,
 }
 
 impl CastRecord {

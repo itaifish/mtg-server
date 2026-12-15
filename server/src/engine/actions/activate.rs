@@ -135,7 +135,7 @@ fn next_choice(costs: &[AbilityCost], chosen: &[Vec<ObjectId>]) -> Option<(usize
             AbilityCost::Sacrifice { count, .. }
             | AbilityCost::ExileFromGraveyard { count, .. }
             | AbilityCost::Discard(count) => *count,
-            AbilityCost::TapAnotherCreature => 1,
+            AbilityCost::TapAnotherCreature | AbilityCost::ReturnUnblockedAttacker => 1,
             _ => continue,
         };
         let done = chosen.get(choice_index).map_or(0, Vec::len) as u32;

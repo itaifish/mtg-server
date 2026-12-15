@@ -55,13 +55,20 @@ impl GameState {
             .iter()
             .copied()
             .filter(|equipment_id| {
-                self.objects
-                    .get(equipment_id)
-                    .and_then(|card| card.attached_to)
-                    .is_some_and(|attached| {
-                        !self.is_at_epoch(&attached)
-                            || !self.can_equip(*equipment_id, attached.object_id)
-                    })
+                let is_equipment = self.effective_card(*equipment_id).is_some_and(|card| {
+                    card.subtypes
+                        .iter()
+                        .any(|subtype| subtype == super::attachments::EQUIPMENT_SUBTYPE)
+                });
+                is_equipment
+                    && self
+                        .objects
+                        .get(equipment_id)
+                        .and_then(|card| card.attached_to)
+                        .is_some_and(|attached| {
+                            !self.is_at_epoch(&attached)
+                                || !self.can_equip(*equipment_id, attached.object_id)
+                        })
             })
             .collect();
         for equipment_id in &illegal {

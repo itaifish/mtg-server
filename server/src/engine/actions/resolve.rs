@@ -1,3 +1,4 @@
+use crate::game::casting::{bestow_target_requirements, AlternativeCostKind, CastWay};
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{Continuation, GameState, ResolutionCompletion, ResolutionContext};
@@ -51,6 +52,42 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
                 .get(object_id)
                 .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
             let is_permanent = card.definition.card_types.iter().any(|t| t.is_permanent());
+            let cast_record = state.cast_record(*object_id).cloned();
+            let is_bestow = cast_record.as_ref().is_some_and(|record| {
+                record.way != CastWay::Normal
+                    && record.alternative == Some(AlternativeCostKind::Bestow)
+            });
+            if is_bestow {
+                let target = entry.targets.first().cloned();
+                let legal_target = target
+                    .as_ref()
+                    .and_then(|target| {
+                        let kinds = bestow_target_requirements().remove(0);
+                        is_legal_target_from(
+                            state,
+                            &entry.controller,
+                            Some(entry.source_id()),
+                            &kinds,
+                            target,
+                        )
+                        .then(|| target.clone())
+                    })
+                    .and_then(|target| match target {
+                        SpellTarget::Object(object_id) => Some(object_id),
+                        SpellTarget::Player(_) => None,
+                    });
+                // CR 702.103e: with no legal creature to enchant, the
+                // spell resolves as an enchantment creature.
+                match legal_target {
+                    Some(target) => state.enter_bestowed(*object_id, target),
+                    None => {
+                        let resume =
+                            Continuation::effects(context, vec![], ResolutionCompletion::Nothing);
+                        enter_battlefield_resuming(state, *object_id, Some(resume))?;
+                    }
+                }
+                return Ok(());
+            }
             // CR 601.2b, 601.2c: a spell that was cast resolves with the
             // modes and the X it was cast with.
             let spell_effect = state
@@ -60,6 +97,15 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
 
             // CR 608.3
             if is_permanent {
+                // CR 707.10d: a copy of a permanent spell becomes a token
+                // as it resolves.
+                if state
+                    .objects
+                    .get(object_id)
+                    .is_some_and(|card| card.is_copy)
+                {
+                    crate::engine::actions::etb::become_token_copy(state, *object_id);
+                }
                 let resume = Continuation::effects(context, vec![], ResolutionCompletion::Nothing);
                 enter_battlefield_resuming(state, *object_id, Some(resume))?;
                 return Ok(());
@@ -217,7 +263,7 @@ fn resolve_effect(
         Effect::Scry { .. }
         | Effect::Surveil { .. }
         | Effect::LookStep(_)
-        | Effect::FinishLook(_) => look::resolve(state, effect, context),
+        | Effect::FinishLook(_) => look::resolve(state, effect, context, work, completion),
         Effect::Imprint { .. }
         | Effect::ImprintChoose { .. }
         | Effect::ImprintChosen { .. }

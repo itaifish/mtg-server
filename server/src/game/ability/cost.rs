@@ -9,6 +9,8 @@ const TAP_TEXT: &str = "{T}";
 const SACRIFICE_SELF_TEXT: &str = "Sacrifice this permanent";
 const EXILE_SELF_TEXT: &str = "Exile this card";
 const EXERT_SELF_TEXT: &str = "Exert this permanent";
+const DISCARD_SELF_TEXT: &str = "Discard this card";
+const RETURN_ATTACKER_TEXT: &str = "Return an unblocked attacker you control to hand";
 const TAP_ANOTHER_CREATURE_TEXT: &str = "Tap another creature you control";
 const ENERGY_SYMBOL: &str = "{E}";
 const COST_SEPARATOR: &str = ", ";
@@ -63,6 +65,11 @@ pub enum AbilityCost {
         counter: CounterType,
         count: u32,
     },
+    /// CR 702.29a: discard this card from your hand, as cycling does.
+    DiscardSelf,
+    /// CR 702.49a: return an unblocked attacking creature you control to
+    /// its owner's hand, chosen as the cost is paid.
+    ReturnUnblockedAttacker,
 }
 
 impl AbilityCost {
@@ -89,6 +96,8 @@ impl AbilityCost {
             Self::RemoveCountersAmong { counter, count } => {
                 format!("Remove {count} {counter:?} counter(s) from among permanents you control")
             }
+            Self::DiscardSelf => DISCARD_SELF_TEXT.into(),
+            Self::ReturnUnblockedAttacker => RETURN_ATTACKER_TEXT.into(),
         }
     }
 
@@ -100,6 +109,7 @@ impl AbilityCost {
                 | Self::ExileFromGraveyard { .. }
                 | Self::Discard(_)
                 | Self::TapAnotherCreature
+                | Self::ReturnUnblockedAttacker
         )
     }
 }

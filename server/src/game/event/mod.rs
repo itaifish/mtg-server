@@ -162,6 +162,14 @@ pub enum TriggerFilter {
     AllOf(Vec<TriggerFilter>),
     /// CR 601.2h: no mana was spent to cast the spell.
     NoManaSpent,
+    /// CR 108.3: the owner of the object of the event, such as "a card is
+    /// put into your graveyard".
+    OwnedBy(TriggerPlayerRef),
+    /// "While this permanent has a [counter] on it".
+    SourceHasCounter(CounterType),
+    /// CR 508.1: "attacks for the first time each turn". The source was
+    /// declared as an attacker once this turn.
+    SourceFirstAttackThisTurn,
 }
 
 /// A player, relative to the controller of the ability's source.

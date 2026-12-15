@@ -34,7 +34,7 @@ use std::thread;
 
 pub(crate) use bot::Bot;
 use matchup::Matchup;
-pub(crate) use matchup::{new_lobby, Lobby, MATCHUPS};
+pub(crate) use matchup::{new_lobby, Lobby, MATCHUPS, RAKDOS_MATCHUPS};
 pub(crate) use runner::TURN_CAP;
 use runner::{play, GameReport};
 pub(crate) use style::Style;
@@ -47,7 +47,18 @@ pub(crate) fn soak(
     seeds_per_matchup: u64,
     style: Style,
 ) -> (Summary, Vec<GameReport>) {
-    let games: Vec<(Matchup, u64)> = MATCHUPS
+    soak_matchups(&MATCHUPS, first_seed, seeds_per_matchup, style)
+}
+
+/// Plays `seeds_per_matchup` games of each of `matchups`, seeds starting at
+/// `first_seed`, spread over the machine's cores.
+pub(crate) fn soak_matchups(
+    matchups: &[Matchup],
+    first_seed: u64,
+    seeds_per_matchup: u64,
+    style: Style,
+) -> (Summary, Vec<GameReport>) {
+    let games: Vec<(Matchup, u64)> = matchups
         .iter()
         .flat_map(|matchup| {
             (first_seed..first_seed + seeds_per_matchup).map(move |seed| (*matchup, seed))

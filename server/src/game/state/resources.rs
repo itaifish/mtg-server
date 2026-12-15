@@ -58,6 +58,7 @@ impl GameState {
             return;
         };
         player.life_total -= amount as i32;
+        self.turn_trackers.record_life_lost(player_id, amount);
         self.emit_event(&GameEvent::LifeLost {
             player_id: player_id.to_string(),
             amount,

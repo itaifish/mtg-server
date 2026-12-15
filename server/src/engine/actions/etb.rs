@@ -6,7 +6,7 @@ use crate::game::counter::CounterType;
 use crate::game::effect::extended::{
     ExtendedEffect, ExtendedValue, NameChoicePurpose, ObjectAction,
 };
-use crate::game::effect::Value;
+use crate::game::effect::{TokenDefinition, Value};
 use crate::game::event::{EventModification, PendingTrigger, TriggerEvent};
 use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{EndingStep, Phase};
@@ -303,8 +303,38 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
                 WARP_EXILE,
             );
         }
-        Some(AlternativeCostKind::Escape | AlternativeCostKind::Sacrifice) | None => {}
+        Some(
+            AlternativeCostKind::Escape
+            | AlternativeCostKind::Bestow
+            | AlternativeCostKind::Sacrifice,
+        )
+        | None => {}
     }
+}
+
+/// CR 707.10d: a copy of a permanent spell becomes a token as it resolves.
+/// The token keeps the copy's characteristics, including the ones a
+/// casualty copy gave it.
+pub(crate) fn become_token_copy(state: &mut GameState, object_id: ObjectId) {
+    let Some(card) = state.objects.get(&object_id) else {
+        return;
+    };
+    let definition = card.definition.clone();
+    let token = TokenDefinition {
+        name: definition.name.clone(),
+        card_types: definition.card_types.clone(),
+        subtypes: definition.subtypes.clone(),
+        colors: definition.colors.clone(),
+        power: definition.power,
+        toughness: definition.toughness,
+        keywords: definition.keywords.clone(),
+        abilities: definition.abilities.clone(),
+    };
+    let mut token_card =
+        crate::game::card::CardInstance::new(object_id, card.owner.clone(), definition);
+    token_card.controller = card.controller.clone();
+    token_card.definition.token_source = Some(token);
+    state.objects.insert(object_id, token_card);
 }
 
 /// CR 614.12a: the controller may pay `costs` so that the permanent enters

@@ -36,7 +36,7 @@ impl GameState {
             // CR 514.3a: the players had priority in this cleanup step, so
             // another cleanup step begins.
             self.begin_step();
-        } else if let Some(next) = self.phase.next() {
+        } else if let Some(next) = self.next_phase() {
             tracing::info!("Advancing phase from {:#?} to {:#?}", self.phase, next);
             // CR 510.4: there is a first strike damage step only if a
             // combatant has first strike or double strike.
@@ -53,6 +53,17 @@ impl GameState {
             self.advance_turn();
         }
         self.reset_priority_to_active();
+    }
+
+    /// CR 500.8: an additional combat phase starts directly after the
+    /// combat phase in which an effect added it.
+    fn next_phase(&mut self) -> Option<Phase> {
+        let combat_ends = self.phase == Phase::Combat(CombatStep::EndOfCombat);
+        if combat_ends && self.additional_combat_phases > 0 {
+            self.additional_combat_phases -= 1;
+            return Some(Phase::Combat(CombatStep::BeginningOfCombat));
+        }
+        self.phase.next()
     }
 
     /// CR 514.3a: the cleanup step ends, and with it the turn, when its check
@@ -170,10 +181,10 @@ impl GameState {
                     .copied()
                     .collect();
                 for id in to_untap {
+                    if !exerted.contains(&id) {
+                        self.untap_permanent(id);
+                    }
                     if let Some(card) = self.objects.get_mut(&id) {
-                        if !exerted.contains(&id) {
-                            card.tapped = false;
-                        }
                         card.summoning_sick = false;
                     }
                 }
@@ -223,6 +234,7 @@ impl GameState {
         self.continuous_effects
             .expire_until_next_turn(&self.active_player().id.clone());
         self.lands_played_this_turn = 0;
+        self.additional_combat_phases = 0;
         // CR 514.3: "this turn" facts belong to the turn that just ended.
         self.turn_trackers.reset_for_new_turn();
         self.begin_step();

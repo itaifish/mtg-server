@@ -34,7 +34,9 @@ pub(crate) use cost::{UNEQUAL_X, X_NOT_PAID};
 pub(crate) use payment::cost_to_cast;
 pub(crate) use sacrifice::sacrifice_candidates;
 
-use ask::{ask_cost_objects, ask_modes, ask_optional_costs, ask_replicate, ask_way, ask_x};
+use ask::{
+    ask_casualty, ask_cost_objects, ask_modes, ask_optional_costs, ask_replicate, ask_way, ask_x,
+};
 use checks::{check_cost_objects, check_modes};
 use cost::{announced_x, colors_spent, mana_spent};
 use improvise::choose_improvise;
@@ -53,10 +55,13 @@ pub(crate) const INVALID_IMPROVISE: &str =
     "improvise taps untapped artifacts you control, at most one for each generic mana";
 pub(crate) const INVALID_SACRIFICE: &str =
     "the cost sacrifices that many different permanents you control that it allows";
+const CASUALTY_TRIGGER: &str =
+    "Casualty: copy this spell. The copy becomes a token that isn't legendary and has that much loyalty.";
 const REPLICATE_TRIGGER: &str =
     "Replicate: copy this spell for each time its replicate cost was paid.";
 const WRONG_CAST_ANSWER: &str = "the answer does not fit the choice of the spell being cast";
 pub(crate) const FUSE_ONLY_FROM_HAND: &str = "both halves can be cast together only from the hand";
+pub(crate) const INVALID_CASUALTY: &str = "that creature cannot be sacrificed for casualty";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum CastProgress {
@@ -155,6 +160,10 @@ pub(super) fn answer_cast_choice(
         (CastChoice::Sacrifice, DecisionAnswer::Objects(targets)) => {
             request.sacrificed = Some(object_ids(&targets));
         }
+        (CastChoice::Casualty, DecisionAnswer::Objects(targets)) => {
+            request.casualty = object_ids(&targets).into_iter().next();
+            request.casualty_considered = true;
+        }
         _ => return Err(illegal(WRONG_CAST_ANSWER)),
     }
     advance_cast(state, player_id, request)
@@ -171,6 +180,8 @@ struct Choices {
     optional_costs: Vec<u32>,
     /// CR 702.56a
     replicate: u32,
+    /// CR 702.153a
+    casualty: Option<ObjectId>,
 }
 
 /// CR 601.2: makes the choices of the cast in order (601.2b to 601.2d),
@@ -222,7 +233,15 @@ pub(crate) fn advance_cast(
     };
 
     let modes = &choices.modes;
-    let spell = spell_effect_and_targets(state, player_id, &mut request, &definition, modes, x)?;
+    let spell = spell_effect_and_targets(
+        state,
+        player_id,
+        &mut request,
+        &definition,
+        modes,
+        x,
+        choices.way,
+    )?;
     let ControlFlow::Continue((effect, targets)) = spell else {
         return Ok(CastProgress::AwaitsChoice);
     };
@@ -246,6 +265,12 @@ pub(crate) fn advance_cast(
     if !state.can_pay_life(player_id, life) {
         return Err(illegal(NOT_ENOUGH_LIFE));
     }
+    let casualty_power = choices
+        .casualty
+        .map(|creature| check_casualty(state, player_id, creature))
+        .transpose()?;
+    let mut sacrificed = sacrificed;
+    sacrificed.extend(choices.casualty);
     let objects = CostObjects {
         exiled: cost_objects,
         tapped: improvised,
@@ -269,6 +294,7 @@ pub(crate) fn advance_cast(
         permanent_epoch: None,
         mana_spent: mana_spent(&payments),
         replicate_count: choices.replicate,
+        casualty_power,
     };
     let is_creature = definition.card_types.contains(&CardType::Creature);
     finish_cast(state, player_id, entry, record, is_creature);
@@ -325,6 +351,16 @@ fn make_choices(
         }
     };
 
+    let casualty = if !rules.casualty || request.casualty_considered {
+        request.casualty
+    } else if let Some(casualty) = request.casualty {
+        request.casualty_considered = true;
+        Some(casualty)
+    } else {
+        ask_casualty(state, player_id, request.clone());
+        return Ok(ControlFlow::Break(()));
+    };
+
     let replicate = match (&rules.replicate, request.replicate) {
         (None, _) => 0,
         (Some(_), Some(times)) => times,
@@ -339,6 +375,7 @@ fn make_choices(
         modes,
         optional_costs,
         replicate,
+        casualty,
     }))
 }
 
@@ -348,15 +385,18 @@ fn choose_cost_objects(
     request: &CastRequest,
     costs: &ChosenCosts,
 ) -> Step<Vec<ObjectId>> {
-    let exiled_count = costs.exiled_count();
-    Ok(match &request.cost_objects {
-        Some(objects) => {
-            check_cost_objects(state, player_id, request.object_id, objects, exiled_count)?;
+    let requirement = costs.exile_requirement();
+    Ok(match (&request.cost_objects, requirement) {
+        (Some(objects), Some(requirement)) => {
+            check_cost_objects(state, player_id, request.object_id, objects, requirement)?;
             ControlFlow::Continue(objects.clone())
         }
-        None if exiled_count == 0 => ControlFlow::Continue(vec![]),
-        None => {
-            ask_cost_objects(state, player_id, request.clone(), exiled_count);
+        (Some(objects), None) if !objects.is_empty() => {
+            return Err(illegal(INVALID_COST_OBJECTS));
+        }
+        (_, None) => ControlFlow::Continue(vec![]),
+        (None, Some(requirement)) => {
+            ask_cost_objects(state, player_id, request.clone(), requirement);
             ControlFlow::Break(())
         }
     })
@@ -388,10 +428,31 @@ fn spell_effect_and_targets(
     definition: &CardDefinition,
     chosen_modes: &[u32],
     x: u32,
+    way: CastWay,
 ) -> Step<(Option<Effect>, Vec<SpellTarget>)> {
     let Some(modes) = &definition.casting.modes else {
         let effect = effect_as_cast(definition.spell_effect.as_ref(), None, &[], &[], x);
         let targets = request.targets.clone().unwrap_or_default();
+        let targets = if let CastWay::Alternative(index) = way {
+            let bestowed = definition
+                .casting
+                .alternative_costs
+                .get(index)
+                .is_some_and(|cost| cost.kind == crate::game::casting::AlternativeCostKind::Bestow);
+            if bestowed {
+                check_targets_from(
+                    state,
+                    player_id,
+                    Some(request.object_id),
+                    &crate::game::casting::bestow_target_requirements(),
+                    &targets,
+                )?;
+                return Ok(ControlFlow::Continue((effect, targets)));
+            }
+            targets
+        } else {
+            targets
+        };
         return checked_targets(state, player_id, request.object_id, effect, targets);
     };
     let Some(per_mode) = mode_targets(state, player_id, request, modes, chosen_modes, x)? else {
@@ -433,6 +494,7 @@ fn finish_cast(
     let targets = entry.targets.clone();
     let x = entry.x;
     let replicate_count = record.replicate_count;
+    let casualty_power = record.casualty_power;
     state.push_to_stack(entry);
     state.record_cast(object_id, record);
     state.record_spell_cast(player_id, is_creature);
@@ -450,7 +512,7 @@ fn finish_cast(
             effect: ExtendedEffect::CopySpell {
                 spell: object_id,
                 copies: replicate_count,
-                targets,
+                targets: targets.clone(),
                 x,
             }
             .into(),
@@ -459,7 +521,44 @@ fn finish_cast(
             description: REPLICATE_TRIGGER.into(),
         });
     }
+    if let Some(power) = casualty_power {
+        state.pending_triggers.push(PendingTrigger {
+            source_id: object_id,
+            controller: player_id.to_string(),
+            effect: crate::game::effect::supplemental::SupplementalEffect::CasualtyCopy {
+                spell: object_id,
+                targets,
+                x,
+                power,
+            }
+            .into(),
+            needs_targets: false,
+            target_optional: false,
+            description: CASUALTY_TRIGGER.into(),
+        });
+    }
     state.players_passed.clear();
+}
+
+/// CR 702.153a: the creature must be one the caster controls, and its
+/// power is the X of the copy.
+fn check_casualty(
+    state: &GameState,
+    player_id: &str,
+    creature: ObjectId,
+) -> Result<u32, ActionError> {
+    let on_battlefield = state.battlefield.contains(&creature);
+    let controlled = state
+        .objects
+        .get(&creature)
+        .is_some_and(|card| card.controller() == player_id);
+    let effective = state.effective_card(creature);
+    let is_creature = effective.as_ref().is_some_and(|card| card.is_creature());
+    if !on_battlefield || !controlled || !is_creature {
+        return Err(illegal(INVALID_CASUALTY));
+    }
+    let power = effective.and_then(|card| card.power).unwrap_or(0);
+    Ok(u32::try_from(power.max(0)).unwrap_or(u32::MAX))
 }
 
 fn object_ids(targets: &[SpellTarget]) -> Vec<ObjectId> {

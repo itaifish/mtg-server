@@ -15,6 +15,7 @@ mod salvage_titan;
 mod spells;
 mod tokens;
 
+pub(super) use lands::pay_life_or_tapped;
 #[cfg(test)]
 pub(super) use tokens::drone;
 

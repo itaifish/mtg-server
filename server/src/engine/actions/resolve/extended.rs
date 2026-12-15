@@ -19,6 +19,7 @@ mod payment;
 mod players;
 mod removal;
 mod stack_objects;
+mod supplemental;
 
 pub(crate) use stack_objects::set_copy_targets;
 
@@ -94,6 +95,9 @@ pub(super) fn resolve(
             Ok(())
         }
         ExtendedEffect::DeclareTarget { .. } => Ok(()),
+        ExtendedEffect::Supplemental(effect) => {
+            supplemental::resolve(state, effect, context, work, completion)
+        }
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,
@@ -146,6 +150,10 @@ pub(super) fn eval(
             .get(&context.source_id)
             .copied()
             .unwrap_or(0),
+        ExtendedValue::CardTypesInGraveyard => state.card_types_in_graveyard(&context.controller),
+        ExtendedValue::OpponentsWhoLostLifeThisTurn => {
+            state.opponents_who_lost_life_this_turn(&context.controller)
+        }
     })
 }
 

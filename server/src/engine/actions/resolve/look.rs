@@ -1,10 +1,12 @@
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::effect::{Effect, LookKind, LookState, PlayerSpec, Value};
-use crate::game::state::{GameState, ResolutionContext};
+use crate::game::state::{
+    AnswerContinuation, Continuation, GameState, ResolutionCompletion, ResolutionContext,
+};
 use crate::game::zone::ZoneType;
 
 use super::super::ActionError;
-use super::decision::{choose_one, object_name, object_names, yes_no};
+use super::decision::{choose_one_then, object_name, object_names};
 use super::refs::{eval_value, search_player};
 use super::unimplemented;
 
@@ -17,14 +19,30 @@ pub(super) fn resolve(
     state: &mut GameState,
     effect: &Effect,
     context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
     match effect {
-        Effect::Scry { count, player } => start_look(state, LookKind::Scry, count, player, context),
-        Effect::Surveil { count, player } => {
-            start_look(state, LookKind::Surveil, count, player, context)
-        }
+        Effect::Scry { count, player } => start_look(
+            state,
+            LookKind::Scry,
+            count,
+            player,
+            context,
+            work,
+            completion,
+        ),
+        Effect::Surveil { count, player } => start_look(
+            state,
+            LookKind::Surveil,
+            count,
+            player,
+            context,
+            work,
+            completion,
+        ),
         Effect::LookStep(look) => {
-            look_step(state, look.clone(), context);
+            look_step(state, look.clone(), context, work, completion);
             Ok(())
         }
         Effect::FinishLook(look) => {
@@ -43,6 +61,8 @@ fn start_look(
     count: &Value,
     player: &PlayerSpec,
     context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
     let count = eval_value(state, count, context)?;
     let player_id = search_player(state, player, context);
@@ -72,7 +92,7 @@ fn start_look(
         bottom_ordered: false,
         top_ordered: false,
     };
-    look_step(state, look, context);
+    look_step(state, look, context, work, completion);
     Ok(())
 }
 
@@ -117,10 +137,16 @@ impl Pile {
     }
 }
 
-fn look_step(state: &mut GameState, mut look: LookState, context: &ResolutionContext) {
+fn look_step(
+    state: &mut GameState,
+    mut look: LookState,
+    context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) {
     let player_id = search_player(state, &look.player, context);
     if look.index < look.looked_at.len() {
-        ask_pile(state, &look, player_id);
+        ask_pile(state, &look, player_id, context, work, completion);
         return;
     }
 
@@ -141,7 +167,10 @@ fn look_step(state: &mut GameState, mut look: LookState, context: &ResolutionCon
             .map(|object_id| Effect::LookStep(pile.order_next(&look, *object_id)))
             .collect();
         let prompt = pile.prompt(&look.kind);
-        state.pending_decision = Some(choose_one(player_id, prompt, options, effects));
+        let answer = AnswerContinuation::ChooseOptions { options: effects };
+        let continuation =
+            Continuation::new(context.clone(), work.to_vec(), completion.clone(), answer);
+        state.pending_decision = Some(choose_one_then(player_id, prompt, options, continuation));
         return;
     }
 
@@ -149,7 +178,14 @@ fn look_step(state: &mut GameState, mut look: LookState, context: &ResolutionCon
 }
 
 /// Asks whether the next looked-at card goes to the bottom pile.
-fn ask_pile(state: &mut GameState, look: &LookState, player_id: PlayerId) {
+fn ask_pile(
+    state: &mut GameState,
+    look: &LookState,
+    player_id: PlayerId,
+    context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) {
     let object_id = look.looked_at[look.index];
     let name = object_name(state, object_id);
     let mut yes_state = look.clone();
@@ -162,12 +198,18 @@ fn ask_pile(state: &mut GameState, look: &LookState, player_id: PlayerId) {
         LookKind::Scry => format!("Put {name} on the bottom of your library?"),
         LookKind::Surveil => format!("Put {name} into your graveyard?"),
     };
-    state.pending_decision = Some(yes_no(
+    let answer = AnswerContinuation::YesNo {
+        yes: vec![Effect::LookStep(yes_state)],
+        no: vec![Effect::LookStep(no_state)],
+    };
+    let continuation =
+        Continuation::new(context.clone(), work.to_vec(), completion.clone(), answer);
+    state.pending_decision = Some(crate::game::state::PendingDecision {
         player_id,
-        question,
-        vec![Effect::LookStep(yes_state)],
-        vec![Effect::LookStep(no_state)],
-    ));
+        kind: crate::game::state::DecisionKind::YesNo,
+        prompt: question,
+        continuation,
+    });
 }
 
 fn finish_look(state: &mut GameState, look: &LookState, context: &ResolutionContext) {

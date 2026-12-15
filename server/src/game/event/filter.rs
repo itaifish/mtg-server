@@ -6,6 +6,9 @@ use super::matching::object_matches_filters;
 use super::{DamageTarget, GameEvent, TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::ability::TriggeredAbility;
 
+/// CR 508.1: the count of a creature that attacked once this turn.
+const FIRST_ATTACK: u32 = 1;
+
 pub fn trigger_matches(
     trigger: &TriggeredAbility,
     event: &GameEvent,
@@ -146,6 +149,20 @@ pub(crate) fn check_filter(
             state
                 .cast_record(*object_id)
                 .is_some_and(|record| record.mana_spent == 0)
+        }
+        TriggerFilter::OwnedBy(player_ref) => {
+            let owner = match event {
+                GameEvent::ZoneChange { owner, .. } => Some(owner.as_str()),
+                _ => None,
+            };
+            player_ref_matches(player_ref, owner, source_controller)
+        }
+        TriggerFilter::SourceHasCounter(counter) => state
+            .objects
+            .get(&source_id)
+            .is_some_and(|source| source.counter_count(counter) > 0),
+        TriggerFilter::SourceFirstAttackThisTurn => {
+            state.turn_trackers.attacks_declared.get(&source_id) == Some(&FIRST_ATTACK)
         }
         TriggerFilter::SpellManaValueEqualsSourceCounters(counter) => {
             let GameEvent::SpellCast { object_id, .. } = event else {

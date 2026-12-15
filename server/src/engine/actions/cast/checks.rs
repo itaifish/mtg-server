@@ -1,5 +1,5 @@
 use crate::game::card::ObjectId;
-use crate::game::casting::{CastingRules, Modes};
+use crate::game::casting::{CastingRules, ExileRequirement, Modes};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -42,14 +42,14 @@ pub(super) fn check_modes(modes: &Modes, chosen: &[u32]) -> Result<(), ActionErr
     Ok(())
 }
 
-/// CR 702.138a: the right number of different cards, all in the caster's
-/// graveyard, and none of them the spell itself.
+/// CR 702.138a, 701.59a: different cards, all in the caster's graveyard,
+/// none of them the spell itself, that add up to what the cost asks for.
 pub(super) fn check_cost_objects(
     state: &GameState,
     player_id: &str,
     spell: ObjectId,
     objects: &[ObjectId],
-    count: u32,
+    requirement: ExileRequirement,
 ) -> Result<(), ActionError> {
     let graveyard = state
         .player_zones
@@ -59,7 +59,7 @@ pub(super) fn check_cost_objects(
     let all_valid = objects.iter().enumerate().all(|(position, card)| {
         *card != spell && graveyard.contains(card) && !objects[..position].contains(card)
     });
-    if objects.len() != count as usize || !all_valid {
+    if !all_valid || !state.exile_requirement_met(objects, requirement) {
         return Err(illegal(INVALID_COST_OBJECTS));
     }
     Ok(())

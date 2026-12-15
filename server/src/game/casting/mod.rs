@@ -4,13 +4,16 @@ use crate::game::ability::AbilityCost;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::extended::ExtendedFilter;
 use crate::game::effect::extended::{bind_x, shift_target_indices};
-use crate::game::effect::{target_requirements, ControllerFilter, Effect, Filter, Selector, Value};
+use crate::game::effect::{
+    target_requirements, ControllerFilter, Effect, Filter, Selector, TargetKind, Value,
+};
 use crate::game::mana::{ManaCost, SymbolPayment};
 use crate::game::stack::SpellTarget;
 use crate::game::zone::ZoneType;
 
 const TEXT_SEPARATOR: &str = " ";
 const SACRIFICE_PREFIX: &str = "Sacrifice ";
+const COLLECT_EVIDENCE: &str = "Collect evidence";
 pub const WRONG_TARGET_COUNT: &str = "the targets do not fit the chosen modes";
 pub const AMBIGUOUS_TARGETS: &str =
     "two chosen modes take a variable number of targets, so the targets must be chosen per mode";
@@ -41,6 +44,15 @@ pub struct CastingRules {
     /// CR 702.126a: the caster may tap untapped artifacts, each of which
     /// pays for {1}.
     pub improvise: bool,
+    /// CR 702.103a: the card has a bestow ability.
+    #[serde(default)]
+    pub bestow: bool,
+    /// CR 702.153a: the card has casualty X.
+    #[serde(default)]
+    pub casualty: bool,
+    /// CR 103.6a: the card may begin the game on the battlefield.
+    #[serde(default)]
+    pub opening_hand_battlefield: bool,
     /// CR 702.56a: an additional cost the caster may pay any number of
     /// times. The spell is copied once for each payment.
     pub replicate: Option<ManaCost>,
@@ -99,6 +111,28 @@ impl AlternativeCost {
         }
     }
 
+    /// CR 702.103a: bestow casts the card for `mana` and by collecting
+    /// evidence, with the zone the card is cast from.
+    pub fn bestow(mana: ManaCost, from_zone: ZoneType, evidence: u32) -> Self {
+        Self {
+            kind: AlternativeCostKind::Bestow,
+            mana,
+            from_zone,
+            components: vec![CostComponent::CollectEvidence(evidence)],
+        }
+    }
+
+    /// CR 702.138a: escape that exiles any number of other cards with at
+    /// least `card_types` card types among them.
+    pub fn escape_with_card_types(mana: ManaCost, card_types: u32) -> Self {
+        Self {
+            kind: AlternativeCostKind::Escape,
+            mana,
+            from_zone: ZoneType::Graveyard,
+            components: vec![CostComponent::ExileOtherCardsWithCardTypes(card_types)],
+        }
+    }
+
     /// CR 118.9: "You may sacrifice `count` artifacts rather than pay this
     /// spell's mana cost."
     pub fn sacrifice(count: u32, filters: Vec<Filter>) -> Self {
@@ -143,6 +177,8 @@ pub enum AlternativeCostKind {
     Warp,
     /// CR 118.9: a cost of sacrificed permanents with no keyword.
     Sacrifice,
+    /// CR 702.103
+    Bestow,
 }
 
 impl AlternativeCostKind {
@@ -153,6 +189,7 @@ impl AlternativeCostKind {
             Self::Evoke => "Evoke",
             Self::Warp => "Warp",
             Self::Sacrifice => "Sacrifice",
+            Self::Bestow => "Bestow",
         }
     }
 }
@@ -189,6 +226,12 @@ pub enum CostComponent {
     /// CR 701.21a: sacrifice `count` permanents that pass every filter,
     /// chosen as the cost is paid.
     Sacrifice { count: u32, filters: Vec<Filter> },
+    /// CR 702.138a: exile any number of other cards from your graveyard
+    /// with at least this many card types among them.
+    ExileOtherCardsWithCardTypes(u32),
+    /// CR 701.59a: collect evidence N. Exile any number of cards from your
+    /// graveyard with total mana value N or greater.
+    CollectEvidence(u32),
 }
 
 impl CostComponent {
@@ -204,9 +247,34 @@ impl CostComponent {
                 .text();
                 text.strip_prefix(SACRIFICE_PREFIX).map(str::to_string)
             }
-            Self::PayLife(_) | Self::ExileOtherCardsFromGraveyard(_) => None,
+            Self::CollectEvidence(amount) => Some(format!("{COLLECT_EVIDENCE} {amount}")),
+            Self::PayLife(_)
+            | Self::ExileOtherCardsFromGraveyard(_)
+            | Self::ExileOtherCardsWithCardTypes(_) => None,
         }
     }
+
+    /// CR 702.138a, 701.59a: what the cards a cost exiles from the
+    /// graveyard must add up to, if the cost exiles any.
+    pub fn exile_requirement(&self) -> Option<ExileRequirement> {
+        match self {
+            Self::ExileOtherCardsFromGraveyard(count) => Some(ExileRequirement::Count(*count)),
+            Self::ExileOtherCardsWithCardTypes(count) => Some(ExileRequirement::CardTypes(*count)),
+            Self::CollectEvidence(amount) => Some(ExileRequirement::TotalManaValue(*amount)),
+            Self::PayLife(_) | Self::Sacrifice { .. } => None,
+        }
+    }
+}
+
+/// What the cards exiled from a graveyard to pay a cost must add up to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExileRequirement {
+    /// Exactly this many cards.
+    Count(u32),
+    /// Any number of cards with at least this many card types among them.
+    CardTypes(u32),
+    /// Any number of cards with at least this total mana value.
+    TotalManaValue(u32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,6 +376,12 @@ impl CastingRules {
         }
         Some(cost)
     }
+}
+
+/// CR 702.103a, 303.4a: a bestowed spell is an Aura spell that targets a
+/// creature.
+pub fn bestow_target_requirements() -> Vec<Vec<TargetKind>> {
+    vec![vec![TargetKind::Creature]]
 }
 
 impl Modes {
@@ -422,6 +496,12 @@ pub struct CastRequest {
     /// CR 701.21a: the permanents that a cost sacrifices.
     #[serde(default)]
     pub sacrificed: Option<Vec<ObjectId>>,
+    /// CR 702.153a: the creature sacrificed for casualty.
+    #[serde(default)]
+    pub casualty: Option<ObjectId>,
+    /// CR 702.153a: the caster declined casualty, or chose a creature.
+    #[serde(default)]
+    pub casualty_considered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -444,6 +524,7 @@ pub enum CastChoice {
     Improvise,
     Replicate,
     Sacrifice,
+    Casualty,
 }
 
 #[cfg(test)]

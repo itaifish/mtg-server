@@ -1,5 +1,7 @@
 use crate::game::card::{CardDefinition, ObjectId};
-use crate::game::casting::{CastChoice, CastRequest, CastWay, CastingRules, Modes};
+use crate::game::casting::{
+    CastChoice, CastRequest, CastWay, CastingRules, ExileRequirement, Modes,
+};
 use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::mana::{ManaCost, ManaSymbol};
 use crate::game::stack::SpellTarget;
@@ -13,6 +15,9 @@ use super::cost::pool_total;
 
 /// CR 601.2b: a spell is cast for one cost.
 const ONE_WAY: u32 = 1;
+/// CR 702.138a, 701.59a: a cost of "any number of cards" that add up to
+/// something takes at least one card.
+const ONE_CARD: u32 = 1;
 const MANA_COST_LABEL: &str = "Mana cost";
 const WAY_PROMPT: &str = "Choose how to cast the spell";
 const MODE_PROMPT: &str = "Choose the modes of the spell";
@@ -21,6 +26,7 @@ const COST_OBJECTS_PROMPT: &str = "Choose the cards to exile for the cost";
 const X_PROMPT: &str = "Choose the value of X";
 const IMPROVISE_PROMPT: &str = "Choose artifacts to tap for improvise";
 const SACRIFICE_PROMPT: &str = "Choose the permanents to sacrifice for the cost";
+const CASUALTY_PROMPT: &str = "Sacrifice a creature for casualty?";
 const REPLICATE_PROMPT: &str = "Choose how many times to pay the replicate cost";
 /// A bound on the replicate count of a cost with no mana value.
 const MAX_FREE_REPLICATES: u32 = 0;
@@ -111,9 +117,9 @@ pub(super) fn ask_cost_objects(
     state: &mut GameState,
     player_id: &str,
     request: CastRequest,
-    count: u32,
+    requirement: ExileRequirement,
 ) {
-    let legal = state
+    let legal: Vec<SpellTarget> = state
         .player_zones
         .get(player_id)
         .map(|zones| {
@@ -126,15 +132,51 @@ pub(super) fn ask_cost_objects(
                 .collect()
         })
         .unwrap_or_default();
+    let available = u32::try_from(legal.len()).unwrap_or(u32::MAX);
+    let (min, max) = match requirement {
+        ExileRequirement::Count(count) => (count, count),
+        ExileRequirement::CardTypes(_) | ExileRequirement::TotalManaValue(_) => {
+            (ONE_CARD, available)
+        }
+    };
     let kind = DecisionKind::ChooseObjects {
-        min: count,
-        max: count,
+        min,
+        max,
         legal,
         reveal_hidden: false,
         allow_repeats: false,
     };
     let choice = CastChoice::CostObjects;
     let prompt = COST_OBJECTS_PROMPT.into();
+    ask(state, player_id, request, choice, kind, prompt)
+}
+
+/// CR 702.153a: the optional casualty sacrifice. The answer is one
+/// creature, or nothing when the caster declines.
+pub(super) fn ask_casualty(state: &mut GameState, player_id: &str, request: CastRequest) {
+    let legal = state
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|object_id| {
+            state.objects.get(object_id).is_some_and(|card| {
+                card.controller() == player_id
+                    && state
+                        .effective_card(*object_id)
+                        .is_some_and(|card| card.is_creature())
+            })
+        })
+        .map(SpellTarget::Object)
+        .collect();
+    let kind = DecisionKind::ChooseObjects {
+        min: 0,
+        max: 1,
+        legal,
+        reveal_hidden: false,
+        allow_repeats: false,
+    };
+    let choice = CastChoice::Casualty;
+    let prompt = CASUALTY_PROMPT.into();
     ask(state, player_id, request, choice, kind, prompt)
 }
 

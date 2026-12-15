@@ -248,7 +248,11 @@ pub fn revealable_opening_hand_cards(state: &GameState, player_id: &str) -> Vec<
         .into_iter()
         .filter(|id| {
             state.is_in_hand(player_id, *id)
-                && has_opening_hand_reveal(state, *id)
+                && (has_opening_hand_reveal(state, *id)
+                    || state
+                        .objects
+                        .get(id)
+                        .is_some_and(|card| card.definition.casting.opening_hand_battlefield))
                 && !state.opening_hand_revealed.contains(id)
         })
         .collect()
@@ -270,12 +274,49 @@ pub fn reveal_opening_hand_card(
     if !in_opening_hand {
         return Err(ActionError::Illegal(NOT_IN_OPENING_HAND.into()));
     }
+    let begins_on_battlefield = state
+        .objects
+        .get(&object_id)
+        .is_some_and(|card| card.definition.casting.opening_hand_battlefield);
+    if begins_on_battlefield {
+        return begin_with_opening_hand_permanent(state, player_id, object_id);
+    }
     if !has_opening_hand_reveal(state, object_id) {
         return Err(ActionError::Illegal(NO_REVEAL_ABILITY.into()));
     }
     if !state.opening_hand_revealed.insert(object_id) {
         return Err(ActionError::Illegal(ALREADY_REVEALED.into()));
     }
+    state.record_action();
+    Ok(())
+}
+
+const NOT_OPENING_HAND_PERMANENT: &str = "the card cannot begin the game on the battlefield";
+
+/// CR 103.6a: after mulligans, a player may put a card that says so from
+/// their opening hand onto the battlefield.
+pub fn begin_with_opening_hand_permanent(
+    state: &mut GameState,
+    player_id: &str,
+    object_id: ObjectId,
+) -> Result<(), ActionError> {
+    validate_player(state, player_id)?;
+    if !state.is_before_first_turn() {
+        return Err(ActionError::Illegal(REVEAL_TOO_LATE.into()));
+    }
+    let in_opening_hand = opening_hand(state, player_id).contains(&object_id)
+        && state.is_in_hand(player_id, object_id);
+    if !in_opening_hand {
+        return Err(ActionError::Illegal(NOT_IN_OPENING_HAND.into()));
+    }
+    let can_begin = state
+        .objects
+        .get(&object_id)
+        .is_some_and(|card| card.definition.casting.opening_hand_battlefield);
+    if !can_begin {
+        return Err(ActionError::Illegal(NOT_OPENING_HAND_PERMANENT.into()));
+    }
+    super::etb::enter_battlefield_under(state, object_id, player_id, None)?;
     state.record_action();
     Ok(())
 }

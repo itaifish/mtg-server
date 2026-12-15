@@ -190,6 +190,13 @@ pub struct CardInstance {
     /// when it leaves the stack (CR 707.10a).
     #[serde(default)]
     pub is_copy: bool,
+    /// CR 702.103: the permanent entered as an Aura attached to
+    /// `attached_to`. While this is true the printed creature is an Aura.
+    #[serde(default)]
+    pub is_bestowed: bool,
+    /// CR 114: an emblem in the command zone. It is not a card.
+    #[serde(default)]
+    pub is_emblem: bool,
 }
 
 impl CardInstance {
@@ -217,6 +224,8 @@ impl CardInstance {
             other_face: None,
             attached_to: None,
             is_copy: false,
+            is_bestowed: false,
+            is_emblem: false,
         }
     }
 
@@ -324,6 +333,10 @@ impl CardInstance {
         let from_counters = amount.min(self.counter_count(&CounterType::Defense));
         self.remove_counters(&CounterType::Defense, from_counters);
         self.defense_counters = self.defense_counters.saturating_sub(amount - from_counters);
+    }
+
+    pub fn is_bestowed(&self) -> bool {
+        self.is_bestowed
     }
 
     /// CR 122.1a

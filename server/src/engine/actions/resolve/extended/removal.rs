@@ -70,6 +70,7 @@ pub(super) fn resolve(
                         state.move_object(object.object_id, ZoneType::Hand);
                     }
                     ObjectAction::Warp => state.exile_warped(object.object_id),
+                    ObjectAction::Exile => state.move_object(object.object_id, ZoneType::Exile),
                 }
             }
         }

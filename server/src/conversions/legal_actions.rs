@@ -43,7 +43,8 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
 
 fn ability_cost_info(cost: &AbilityCost) -> Option<api::AbilityCostInfo> {
     let (kind, amount) = match cost {
-        AbilityCost::Mana(_) => return None,
+        AbilityCost::Mana(_) | AbilityCost::ReturnUnblockedAttacker => return None,
+        AbilityCost::DiscardSelf => (api::AbilityCostKind::Discard, None),
         AbilityCost::TapSelf => (api::AbilityCostKind::Tap, None),
         AbilityCost::SacrificeSelf => (api::AbilityCostKind::SacrificeSelf, None),
         AbilityCost::Sacrifice { count, .. } => {

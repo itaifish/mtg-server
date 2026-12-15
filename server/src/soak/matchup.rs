@@ -4,8 +4,8 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::cards::tests_decklists::{
-    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, TRON_MAIN,
-    TRON_SIDEBOARD,
+    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, RAKDOS_MAIN,
+    RAKDOS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -33,6 +33,7 @@ pub(crate) enum Deck {
     BorosEnergy,
     EldraziTron,
     PinnacleAffinity,
+    RakdosDelirium,
 }
 
 impl Deck {
@@ -41,6 +42,7 @@ impl Deck {
             Deck::BorosEnergy => (&BOROS_MAIN, &BOROS_SIDEBOARD),
             Deck::EldraziTron => (&TRON_MAIN, &TRON_SIDEBOARD),
             Deck::PinnacleAffinity => (&AFFINITY_MAIN, &AFFINITY_SIDEBOARD),
+            Deck::RakdosDelirium => (&RAKDOS_MAIN, &RAKDOS_SIDEBOARD),
         }
     }
 }
@@ -53,7 +55,7 @@ pub(crate) struct Matchup {
 }
 
 /// Every pair of decks from both seats, and every mirror.
-pub(crate) const MATCHUPS: [Matchup; 9] = [
+pub(crate) const MATCHUPS: [Matchup; 16] = [
     Matchup {
         first: Deck::BorosEnergy,
         second: Deck::EldraziTron,
@@ -89,6 +91,66 @@ pub(crate) const MATCHUPS: [Matchup; 9] = [
     Matchup {
         first: Deck::PinnacleAffinity,
         second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::RakdosDelirium,
+    },
+];
+
+/// The matchups the Rakdos deck added.
+pub(crate) const RAKDOS_MATCHUPS: [Matchup; 7] = [
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::RakdosDelirium,
     },
 ];
 
@@ -102,6 +164,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &TRON_SIDEBOARD[..],
         &AFFINITY_MAIN[..],
         &AFFINITY_SIDEBOARD[..],
+        &RAKDOS_MAIN[..],
+        &RAKDOS_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

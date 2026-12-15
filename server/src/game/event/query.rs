@@ -125,6 +125,12 @@ impl GameState {
                     self.select_from_source(selector, you, source_id)?.len() <= *count as usize
                 }
                 ExtendedCondition::HandSizeLessThan(limit) => self.hand_size(you) < *limit as usize,
+                ExtendedCondition::CardTypesInGraveyardAtLeast(count) => {
+                    self.card_types_in_graveyard(you) >= *count
+                }
+                ExtendedCondition::PermanentLeftBattlefieldThisTurn => {
+                    self.permanent_left_battlefield_this_turn(you)
+                }
             },
         })
     }

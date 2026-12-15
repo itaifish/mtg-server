@@ -35,6 +35,10 @@ pub struct CombatState {
     /// by attacker. Each entry is one point of damage.
     #[serde(default)]
     pub damage_divisions: BTreeMap<ObjectId, Vec<SpellTarget>>,
+    /// CR 702.49c: what the creature returned to pay a ninjutsu cost was
+    /// attacking, by the card whose ninjutsu ability it paid for.
+    #[serde(default)]
+    pub ninjutsu_targets: BTreeMap<ObjectId, AttackTarget>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -168,23 +168,26 @@ fn vanilla_creatures() -> Vec<CardDefinition> {
 
 fn instants() -> Vec<CardDefinition> {
     vec![
-        instant(
-            "Lightning Bolt",
-            "4457ed35-7c10-48c8-9776-456485fdf070",
-            cost(&[R]),
-            &[Color::Red],
-            Effect::DealDamage {
-                amount: Value::Constant(3),
-                target: TargetSpec::Chosen {
-                    index: FIRST_TARGET,
-                    valid_kinds: vec![
-                        TargetKind::Player,
-                        TargetKind::Creature,
-                        TargetKind::Planeswalker,
-                    ],
+        CardDefinition {
+            rules_text: "Lightning Bolt deals 3 damage to any target.".into(),
+            ..instant(
+                "Lightning Bolt",
+                "4457ed35-7c10-48c8-9776-456485fdf070",
+                cost(&[R]),
+                &[Color::Red],
+                Effect::DealDamage {
+                    amount: Value::Constant(3),
+                    target: TargetSpec::Chosen {
+                        index: FIRST_TARGET,
+                        valid_kinds: vec![
+                            TargetKind::Player,
+                            TargetKind::Creature,
+                            TargetKind::Planeswalker,
+                        ],
+                    },
                 },
-            },
-        ),
+            )
+        },
         instant(
             "Healing Salve",
             "8da8644c-75a1-4fe9-8e94-900d948d631c",

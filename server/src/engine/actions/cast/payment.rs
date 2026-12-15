@@ -1,5 +1,7 @@
 use crate::game::card::{CardDefinition, ObjectId};
-use crate::game::casting::{AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent};
+use crate::game::casting::{
+    AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent, ExileRequirement,
+};
 use crate::game::effect::Filter;
 use crate::game::mana::{ManaCost, SpendPurpose, SymbolPayment};
 use crate::game::state::GameState;
@@ -42,14 +44,12 @@ impl<'a> ChosenCosts<'a> {
         }
     }
 
-    pub(super) fn exiled_count(&self) -> u32 {
+    /// CR 702.138a, 701.59a: what the cards exiled from the graveyard must
+    /// add up to.
+    pub(super) fn exile_requirement(&self) -> Option<ExileRequirement> {
         self.components
             .iter()
-            .map(|component| match component {
-                CostComponent::ExileOtherCardsFromGraveyard(count) => *count,
-                CostComponent::PayLife(_) | CostComponent::Sacrifice { .. } => 0,
-            })
-            .sum()
+            .find_map(|component| component.exile_requirement())
     }
 
     /// CR 701.21a: how many permanents the costs sacrifice, and the filters
@@ -59,7 +59,7 @@ impl<'a> ChosenCosts<'a> {
             .iter()
             .find_map(|component| match component {
                 CostComponent::Sacrifice { count, filters } => Some((*count, filters.as_slice())),
-                CostComponent::PayLife(_) | CostComponent::ExileOtherCardsFromGraveyard(_) => None,
+                _ => None,
             })
     }
 
@@ -68,8 +68,7 @@ impl<'a> ChosenCosts<'a> {
             .iter()
             .map(|component| match component {
                 CostComponent::PayLife(amount) => *amount,
-                CostComponent::ExileOtherCardsFromGraveyard(_)
-                | CostComponent::Sacrifice { .. } => 0,
+                _ => 0,
             })
             .sum()
     }

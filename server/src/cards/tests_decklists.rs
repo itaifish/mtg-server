@@ -120,3 +120,40 @@ pub(crate) fn entries(deck: &[(&str, u32)]) -> Vec<DeckEntry> {
         })
         .collect()
 }
+
+/// Rakdos Delirium, mtgtop8 deck 923565.
+pub(crate) const RAKDOS_MAIN: [(&str, u32); 21] = [
+    ("Street Wraith", 4),
+    ("Troll of Khazad-dûm", 1),
+    ("Nethergoyf", 4),
+    ("Detective's Phoenix", 4),
+    ("Fear of Missing Out", 4),
+    ("Moonshadow", 4),
+    ("Dark Matter Manipulator", 4),
+    ("Mishra's Bauble", 4),
+    ("Nihil Spellbomb", 1),
+    ("Fatal Push", 2),
+    ("Lightning Bolt", 4),
+    ("Thoughtseize", 4),
+    ("Kaito, Bane of Nightmares", 2),
+    ("Swamp", 2),
+    ("Blood Crypt", 3),
+    ("Watery Grave", 1),
+    ("Bloodstained Mire", 4),
+    ("Polluted Delta", 4),
+    ("Marsh Flats", 2),
+    ("Raucous Theater", 1),
+    ("Undercity Sewers", 1),
+];
+
+pub(crate) const RAKDOS_SIDEBOARD: [(&str, u32); 9] = [
+    ("Fatal Push", 2),
+    ("Liliana of the Veil", 1),
+    ("Ob Nixilis, the Adversary", 1),
+    ("Glistening Deluge", 2),
+    ("Consign to Memory", 3),
+    ("Vexing Bauble", 1),
+    ("End of the Hunt", 1),
+    ("Leyline of the Void", 3),
+    ("Meltdown", 1),
+];
