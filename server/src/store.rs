@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use thiserror::Error;
 use tokio_postgres::Client;
 
 use crate::game::state::{GameState, GameStatus};
@@ -8,9 +9,11 @@ use crate::player_tokens::PlayerTokens;
 
 use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
+use self::search::contains_pattern;
 
 mod cache;
 mod locks;
+mod search;
 
 const ALL_STATUSES: [GameStatus; 5] = [
     GameStatus::WaitingForPlayers,
@@ -84,9 +87,9 @@ impl WriteOutcome {
     }
 }
 
-/// In-memory game store backed by Postgres.
-/// Games live in memory for the sticky-session host. The DB is written on
-/// every mutation so that games survive crashes and rebalances.
+/// Game store backed by Postgres, with recently used games cached in memory.
+/// Every mutation writes the DB, so that games survive crashes and several
+/// servers can share them.
 pub struct GameStore {
     cache: Mutex<GameCache>,
     locks: GameLocks,
@@ -184,12 +187,34 @@ impl GameStore {
         Ok(())
     }
 
-    /// Reads from memory, or from the DB when the game is not cached.
+    /// Reads the game. A cached copy is used only while its version matches
+    /// the row, because another server may have saved the game since.
     pub async fn get(&self, game_id: &str) -> Result<Option<StoredGame>, anyhow::Error> {
-        if let Some(game) = self.cache().get(game_id, Instant::now()) {
-            return Ok(Some(game));
+        let cached = self.cache().get(game_id, Instant::now());
+        if let Some(game) = cached {
+            match self.stored_version(game_id).await? {
+                Some(version) if version == game.version => return Ok(Some(game)),
+                Some(_) => {}
+                None => {
+                    self.forget(game_id);
+                    return Ok(None);
+                }
+            }
         }
+        self.load(game_id).await
+    }
 
+    async fn stored_version(&self, game_id: &str) -> Result<Option<i64>, anyhow::Error> {
+        let row = self
+            .db
+            .query_opt("SELECT version FROM games WHERE game_id = $1", &[&game_id])
+            .await?;
+        Ok(row.map(|row| row.get(0)))
+    }
+
+    /// Reads the game from the DB and caches it. A row this server cannot
+    /// read is left in place, so that a fixed server can still load it.
+    async fn load(&self, game_id: &str) -> Result<Option<StoredGame>, anyhow::Error> {
         let row = self
             .db
             .query_opt(
@@ -198,6 +223,7 @@ impl GameStore {
             )
             .await?;
         let Some(row) = row else {
+            self.forget(game_id);
             return Ok(None);
         };
 
@@ -219,11 +245,13 @@ impl GameStore {
                 Ok(Some(game))
             }
             Err(e) => {
-                tracing::warn!(game_id, %e, "stale game data, deleting");
-                self.db
-                    .execute("DELETE FROM games WHERE game_id = $1", &[&game_id])
-                    .await?;
-                Ok(None)
+                tracing::error!(game_id, version, %e, "stored game could not be read");
+                self.forget(game_id);
+                Err(UnreadableGame {
+                    game_id: game_id.to_string(),
+                    source: e,
+                }
+                .into())
             }
         }
     }
@@ -292,13 +320,13 @@ impl GameStore {
         let finished = status_name(GameStatus::Finished);
 
         let rows = if let Some(name_search) = search {
-            let pattern = format!("%{}%", name_search);
+            let pattern = contains_pattern(name_search);
             if let Some(status_str) = &status_filter {
                 self.db
                     .query(
                         "SELECT game_id, name, status, player_count, format, created_at
                          FROM games
-                         WHERE status = $1 AND name ILIKE $2
+                         WHERE status = $1 AND name ILIKE $2 ESCAPE '\\'
                          ORDER BY created_at DESC
                          LIMIT $3 OFFSET $4",
                         &[status_str, &pattern, &limit, &offset],
@@ -309,7 +337,7 @@ impl GameStore {
                     .query(
                         "SELECT game_id, name, status, player_count, format, created_at
                          FROM games
-                         WHERE status != $1 AND name ILIKE $2
+                         WHERE status != $1 AND name ILIKE $2 ESCAPE '\\'
                          ORDER BY created_at DESC
                          LIMIT $3 OFFSET $4",
                         &[&finished, &pattern, &limit, &offset],
@@ -355,6 +383,15 @@ impl GameStore {
     }
 }
 
+/// A stored game whose state or tokens no longer deserialize.
+#[derive(Debug, Error)]
+#[error("game {game_id} could not be read")]
+pub struct UnreadableGame {
+    game_id: String,
+    #[source]
+    source: serde_json::Error,
+}
+
 /// What the lobby list shows for one game. Built without reading the JSONB
 /// state.
 pub struct GameListItem {
@@ -370,3 +407,7 @@ mod tests;
 mod tests_cache;
 #[cfg(test)]
 mod tests_locks;
+#[cfg(test)]
+mod tests_postgres;
+#[cfg(test)]
+mod tests_search;

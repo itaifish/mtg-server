@@ -7,7 +7,7 @@ use tower::make::Shared;
 use tower::Layer;
 use tracing::{info, warn};
 
-use crate::body_limit::{BodyLimitLayer, MAX_REQUEST_BODY_BYTES};
+use crate::body_limit::{BodyLimitLayer, BODY_READ_TIMEOUT, MAX_REQUEST_BODY_BYTES};
 use crate::game_seed::{GameSeed, GAME_SEED_ENV_VAR};
 use crate::store::GameStore;
 
@@ -67,7 +67,7 @@ async fn main() {
     let addr = SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT));
     info!(%addr, "starting server");
 
-    let app = BodyLimitLayer::new(MAX_REQUEST_BODY_BYTES).layer(app);
+    let app = BodyLimitLayer::new(MAX_REQUEST_BODY_BYTES, BODY_READ_TIMEOUT).layer(app);
     let server = hyper::Server::bind(&addr).serve(Shared::new(app));
 
     if let Err(err) = server.await {

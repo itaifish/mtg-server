@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::time::Duration;
 
 use hyper::body::to_bytes;
 use hyper::header::CONTENT_LENGTH;
@@ -9,6 +10,8 @@ use tower::{service_fn, Layer, ServiceExt};
 use super::BodyLimitLayer;
 
 const LIMIT: usize = 16;
+/// Long enough that no test here times out.
+const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Answers with the number of body bytes it received.
 async fn echo_length(request: Request<Body>) -> Result<Response<BoxBody>, Infallible> {
@@ -17,7 +20,7 @@ async fn echo_length(request: Request<Body>) -> Result<Response<BoxBody>, Infall
 }
 
 async fn send(request: Request<Body>) -> (StatusCode, String) {
-    let service = BodyLimitLayer::new(LIMIT).layer(service_fn(echo_length));
+    let service = BodyLimitLayer::new(LIMIT, READ_TIMEOUT).layer(service_fn(echo_length));
     let response = service.oneshot(request).await.unwrap();
     let status = response.status();
     let body = to_bytes(response.into_body()).await.unwrap();
