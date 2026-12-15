@@ -4,14 +4,14 @@ import {
 	cleanupGame,
 	findAllActions,
 	findAction,
-	getLegalActions,
+	getPlayerOptions,
 	getState,
 	passPriority,
 	playerTokenOf,
 	setupGame,
 	submitAction,
 } from './game-helpers';
-import { createClient } from './test-helpers';
+import { createClient, timeoutForRoundTrips } from './test-helpers';
 
 const MIND_ROT = 'Mind Rot';
 
@@ -27,6 +27,8 @@ const DECK = [
 /// A game of two 60-card decks ends in fewer priority stops than this, so the
 /// cap only ends a loop that makes no progress.
 const MAX_PRIORITY_STOPS = 5000;
+/// About twice the most a run has taken.
+const TEST_TIMEOUT_MS = timeoutForRoundTrips(500);
 const BLACK_MANA = 'BLACK' as const;
 const DISCARD_COUNT = 2;
 /// Mind Rot's prompt, which a cleanup discard to hand size does not share.
@@ -48,14 +50,17 @@ function objectTarget(objectId: number): SpellTarget {
 /// then casts it at the target player. Returns false if the game ends first.
 async function castMindRot(gameId: string, casterId: string, targetId: string): Promise<boolean> {
 	for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
-		const state = await getState(gameId, casterId);
+		const [state, options] = await Promise.all([
+			getState(gameId, casterId),
+			getPlayerOptions(gameId, casterId),
+		]);
 		if (state.status === 'FINISHED' || !state.priorityPlayerId) return false;
 		if (state.priorityPlayerId !== casterId) {
 			await passPriority(gameId, state.priorityPlayerId);
 			continue;
 		}
 
-		const actions = await getLegalActions(gameId, casterId);
+		const actions = options.actions ?? [];
 		const playLand = findAction(actions, 'PLAY_LAND');
 		if (playLand) {
 			await submitAction(gameId, casterId, { playLand: { objectId: playLand.objectId! } });
@@ -110,9 +115,8 @@ async function passUntilDecision(
 		const view = await getState(gameId, deciderId);
 		if (view.pendingDecision) return true;
 
-		const state = await getState(gameId);
-		if (state.status === 'FINISHED' || !state.priorityPlayerId) return false;
-		await passPriority(gameId, state.priorityPlayerId);
+		if (view.status === 'FINISHED' || !view.priorityPlayerId) return false;
+		await passPriority(gameId, view.priorityPlayerId);
 	}
 	return false;
 }
@@ -126,69 +130,75 @@ describe('decisions', () => {
 		if (gameId) await cleanupGame(gameId, [aliceId, bobId]);
 	});
 
-	it('asks the target player to discard, exposes the decision only to them, and accepts the answer', async () => {
-		const setup = await setupGame(DECK);
-		gameId = setup.gameId;
-		aliceId = setup.aliceId;
-		bobId = setup.bobId;
+	it(
+		'asks the target player to discard, exposes the decision only to them, and accepts the answer',
+		async () => {
+			const setup = await setupGame(DECK);
+			gameId = setup.gameId;
+			aliceId = setup.aliceId;
+			bobId = setup.bobId;
 
-		expect(await castMindRot(gameId, aliceId, bobId)).toBe(true);
-		expect(await passUntilDecision(gameId, bobId)).toBe(true);
+			expect(await castMindRot(gameId, aliceId, bobId)).toBe(true);
+			expect(await passUntilDecision(gameId, bobId)).toBe(true);
 
-		const bobView = await getState(gameId, bobId);
-		const decision = bobView.pendingDecision!;
-		expect(decision.playerId).toBe(bobId);
-		expect(decision.prompt).toBe(MIND_ROT_PROMPT);
-		const objects = decision.decision?.chooseObjects;
-		expect(objects).toBeDefined();
-		expect(objects!.min).toBe(DISCARD_COUNT);
-		expect(objects!.max).toBe(DISCARD_COUNT);
+			const bobView = await getState(gameId, bobId);
+			const decision = bobView.pendingDecision!;
+			expect(decision.playerId).toBe(bobId);
+			expect(decision.prompt).toBe(MIND_ROT_PROMPT);
+			const objects = decision.decision?.chooseObjects;
+			expect(objects).toBeDefined();
+			expect(objects!.min).toBe(DISCARD_COUNT);
+			expect(objects!.max).toBe(DISCARD_COUNT);
 
-		const aliceView = await getState(gameId, aliceId);
-		expect(aliceView.pendingDecision).toBeUndefined();
-		const anonymousView = await getState(gameId);
-		expect(anonymousView.pendingDecision).toBeUndefined();
+			const aliceView = await getState(gameId, aliceId);
+			expect(aliceView.pendingDecision).toBeUndefined();
+			const anonymousView = await getState(gameId);
+			expect(anonymousView.pendingDecision).toBeUndefined();
 
-		const client = createClient();
-		const bobLegal = await client.send(
-			new GetLegalActionsCommand({
-				gameId,
-				playerId: bobId,
-				playerToken: playerTokenOf(bobId),
-			}),
-		);
-		expect(bobLegal.pendingDecision?.playerId).toBe(bobId);
-		expect(
-			(bobLegal.actions ?? []).some((action: LegalAction) => action.actionType === 'MAKE_CHOICE'),
-		).toBe(true);
+			const client = createClient();
+			const bobLegal = await client.send(
+				new GetLegalActionsCommand({
+					gameId,
+					playerId: bobId,
+					playerToken: playerTokenOf(bobId),
+				}),
+			);
+			expect(bobLegal.pendingDecision?.playerId).toBe(bobId);
+			expect(
+				(bobLegal.actions ?? []).some((action: LegalAction) => action.actionType === 'MAKE_CHOICE'),
+			).toBe(true);
 
-		const aliceLegal = await client.send(
-			new GetLegalActionsCommand({
-				gameId,
-				playerId: aliceId,
-				playerToken: playerTokenOf(aliceId),
-			}),
-		);
-		expect(aliceLegal.pendingDecision).toBeUndefined();
-		expect(
-			(aliceLegal.actions ?? []).some((action: LegalAction) => action.actionType === 'MAKE_CHOICE'),
-		).toBe(false);
+			const aliceLegal = await client.send(
+				new GetLegalActionsCommand({
+					gameId,
+					playerId: aliceId,
+					playerToken: playerTokenOf(aliceId),
+				}),
+			);
+			expect(aliceLegal.pendingDecision).toBeUndefined();
+			expect(
+				(aliceLegal.actions ?? []).some(
+					(action: LegalAction) => action.actionType === 'MAKE_CHOICE',
+				),
+			).toBe(false);
 
-		const handSizeBefore = bobView.hand?.length ?? 0;
-		const chosen = (objects!.legalTargets ?? [])
-			.filter((target) => target.object !== undefined)
-			.slice(0, DISCARD_COUNT)
-			.map((target) => objectTarget(target.object!.objectId!));
-		expect(chosen).toHaveLength(DISCARD_COUNT);
+			const handSizeBefore = bobView.hand?.length ?? 0;
+			const chosen = (objects!.legalTargets ?? [])
+				.filter((target) => target.object !== undefined)
+				.slice(0, DISCARD_COUNT)
+				.map((target) => objectTarget(target.object!.objectId!));
+			expect(chosen).toHaveLength(DISCARD_COUNT);
 
-		await submitAction(gameId, bobId, {
-			makeChoice: { chooseObjects: { targets: chosen } },
-		});
+			await submitAction(gameId, bobId, {
+				makeChoice: { chooseObjects: { targets: chosen } },
+			});
 
-		const after = await getState(gameId, bobId);
-		expect(after.pendingDecision).toBeUndefined();
-		expect(after.hand?.length).toBe(handSizeBefore - DISCARD_COUNT);
-		const bobGraveyard = after.graveyards?.find((entry) => entry.playerId === bobId);
-		expect(bobGraveyard?.cards?.length ?? 0).toBeGreaterThanOrEqual(DISCARD_COUNT);
-	}, 120000);
+			const after = await getState(gameId, bobId);
+			expect(after.pendingDecision).toBeUndefined();
+			expect(after.hand?.length).toBe(handSizeBefore - DISCARD_COUNT);
+			const bobGraveyard = after.graveyards?.find((entry) => entry.playerId === bobId);
+			expect(bobGraveyard?.cards?.length ?? 0).toBeGreaterThanOrEqual(DISCARD_COUNT);
+		},
+		TEST_TIMEOUT_MS,
+	);
 });

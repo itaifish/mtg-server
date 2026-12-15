@@ -1,9 +1,8 @@
 import { BOROS_ENERGY, ELDRAZI_TRON } from './decks';
 import { cleanupGame, setupMatch } from './game-helpers';
-import { playGreedyGame } from './greedy-player';
+import { greedyGameTimeout, playGreedyGame } from './greedy-player';
 
 const TURN_CAP = 40;
-const TEST_TIMEOUT_MS = 600_000;
 
 describe('Boros Energy versus Eldrazi Tron', () => {
 	let gameId: string | undefined;
@@ -38,6 +37,6 @@ describe('Boros Energy versus Eldrazi Tron', () => {
 			}
 			expect(spellsCast).toBeGreaterThan(0);
 		},
-		TEST_TIMEOUT_MS,
+		greedyGameTimeout(TURN_CAP),
 	);
 });

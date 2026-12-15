@@ -110,5 +110,5 @@ describe('activated abilities', () => {
 		expect(names).toContain(MOUNTAIN);
 		expect(names).not.toContain(ARID_MESA);
 		expect(alice?.lifeTotal).toBe(STARTING_LIFE - FETCH_LIFE_COST);
-	}, 120000);
+	});
 });

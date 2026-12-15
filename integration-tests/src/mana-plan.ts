@@ -1,4 +1,4 @@
-import type { ManaPoolInfo, ManaPoolSlotInfo, ManaTypeEnum } from '@mtg-server/client';
+import type { LegalAction, ManaPoolInfo, ManaPoolSlotInfo, ManaTypeEnum } from '@mtg-server/client';
 
 /// One mana ability the server offers, with the unrestricted mana it makes.
 export interface ManaSource {
@@ -38,6 +38,7 @@ const MANA_TYPES = Object.keys(POOL_SLOTS) as ManaTypeEnum[];
 /// colored symbols.
 const GENERIC_ORDER: ManaTypeEnum[] = ['COLORLESS', 'WHITE', 'BLUE', 'BLACK', 'RED', 'GREEN'];
 const GENERIC_SYMBOL = /^\{(\d+)\}$/;
+const MANA_ABILITY = 'ACTIVATE_MANA_ABILITY';
 
 type CostSymbol = { kind: 'typed'; type: ManaTypeEnum } | { kind: 'generic'; amount: number };
 
@@ -54,6 +55,24 @@ export function unrestrictedCounts(pool: ManaPoolInfo | undefined): ManaCounts {
 		counts[type] = slot?.unrestricted ?? 0;
 	}
 	return counts;
+}
+
+/// The mana abilities among a player's legal actions that make only
+/// unrestricted mana.
+export function manaSourcesIn(actions: LegalAction[]): ManaSource[] {
+	return actions
+		.filter((action) => action.actionType === MANA_ABILITY)
+		.filter((action) =>
+			Object.values(action.manaProduced ?? {}).every(
+				(slot) => (slot?.restricted ?? []).length === 0,
+			),
+		)
+		.map((action) => ({
+			objectId: action.objectId!,
+			abilityIndex: action.abilityIndex!,
+			produced: unrestrictedCounts(action.manaProduced),
+		}))
+		.filter((source) => Object.values(source.produced).some((amount) => amount > 0));
 }
 
 function parseSymbol(symbol: string): CostSymbol | undefined {

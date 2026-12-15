@@ -4,12 +4,13 @@ import {
 	cleanupGame,
 	findAction,
 	findAllActions,
-	getLegalActions,
+	getPlayerOptions,
 	getState,
 	passPriority,
 	setupGame,
 	submitAction,
 } from './game-helpers';
+import { timeoutForRoundTrips } from './test-helpers';
 
 const CHALICE = 'Chalice of the Void';
 
@@ -21,6 +22,9 @@ const DECK = [
 ];
 
 const MAX_PRIORITY_STOPS = 5000;
+/// Alice's sixth land comes on turn 11 at the earliest. About twice the most
+/// a run has taken.
+const TEST_TIMEOUT_MS = timeoutForRoundTrips(1200);
 const X = 3;
 const X_SYMBOLS = 2;
 const MANA_NEEDED = X * X_SYMBOLS;
@@ -32,14 +36,17 @@ const CHARGE_COUNTER = /charge/i;
 /// the game ends first.
 async function tapSixForChalice(gameId: string, aliceId: string): Promise<number | undefined> {
 	for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
-		const state = await getState(gameId, aliceId);
+		const [state, options] = await Promise.all([
+			getState(gameId, aliceId),
+			getPlayerOptions(gameId, aliceId),
+		]);
 		if (state.status === 'FINISHED' || !state.priorityPlayerId) return undefined;
 		if (state.priorityPlayerId !== aliceId) {
 			await passPriority(gameId, state.priorityPlayerId);
 			continue;
 		}
 
-		const actions = await getLegalActions(gameId, aliceId);
+		const actions = options.actions ?? [];
 		const playLand = findAction(actions, 'PLAY_LAND');
 		if (playLand) {
 			await submitAction(gameId, aliceId, { playLand: { objectId: playLand.objectId! } });
@@ -104,37 +111,45 @@ describe('X spells', () => {
 		for (const { gameId, players } of games) await cleanupGame(gameId, players);
 	});
 
-	it('reads X from the mana paid for {X} and puts X charge counters on Chalice', async () => {
-		const { gameId, aliceId, bobId } = await setupGame(DECK);
-		games.push({ gameId, players: [aliceId, bobId] });
+	it(
+		'reads X from the mana paid for {X} and puts X charge counters on Chalice',
+		async () => {
+			const { gameId, aliceId, bobId } = await setupGame(DECK);
+			games.push({ gameId, players: [aliceId, bobId] });
 
-		const chaliceId = await tapSixForChalice(gameId, aliceId);
-		expect(chaliceId).toBeDefined();
+			const chaliceId = await tapSixForChalice(gameId, aliceId);
+			expect(chaliceId).toBeDefined();
 
-		await submitAction(gameId, aliceId, {
-			castSpell: { objectId: chaliceId!, manaPayment: xPayment(X), targets: [] },
-		});
-		expect((await getState(gameId, aliceId)).pendingDecision).toBeUndefined();
+			await submitAction(gameId, aliceId, {
+				castSpell: { objectId: chaliceId!, manaPayment: xPayment(X), targets: [] },
+			});
+			expect((await getState(gameId, aliceId)).pendingDecision).toBeUndefined();
 
-		expect(await resolveChalice(gameId, chaliceId!)).toBe(X);
-	}, 240000);
+			expect(await resolveChalice(gameId, chaliceId!)).toBe(X);
+		},
+		TEST_TIMEOUT_MS,
+	);
 
-	it('asks for X when the payment puts no mana on {X}', async () => {
-		const { gameId, aliceId, bobId } = await setupGame(DECK);
-		games.push({ gameId, players: [aliceId, bobId] });
+	it(
+		'asks for X when the payment puts no mana on {X}',
+		async () => {
+			const { gameId, aliceId, bobId } = await setupGame(DECK);
+			games.push({ gameId, players: [aliceId, bobId] });
 
-		const chaliceId = await tapSixForChalice(gameId, aliceId);
-		expect(chaliceId).toBeDefined();
+			const chaliceId = await tapSixForChalice(gameId, aliceId);
+			expect(chaliceId).toBeDefined();
 
-		await submitAction(gameId, aliceId, {
-			castSpell: { objectId: chaliceId!, manaPayment: xPayment(0), targets: [] },
-		});
-		const decision = (await getState(gameId, aliceId)).pendingDecision;
-		expect(decision?.playerId).toBe(aliceId);
-		expect(decision?.decision?.chooseNumber).toEqual({ min: 0, max: X });
+			await submitAction(gameId, aliceId, {
+				castSpell: { objectId: chaliceId!, manaPayment: xPayment(0), targets: [] },
+			});
+			const decision = (await getState(gameId, aliceId)).pendingDecision;
+			expect(decision?.playerId).toBe(aliceId);
+			expect(decision?.decision?.chooseNumber).toEqual({ min: 0, max: X });
 
-		await submitAction(gameId, aliceId, { makeChoice: { chooseNumber: { value: X } } });
+			await submitAction(gameId, aliceId, { makeChoice: { chooseNumber: { value: X } } });
 
-		expect(await resolveChalice(gameId, chaliceId!)).toBe(X);
-	}, 240000);
+			expect(await resolveChalice(gameId, chaliceId!)).toBe(X);
+		},
+		TEST_TIMEOUT_MS,
+	);
 });
