@@ -20,9 +20,10 @@ vi.mock('@/hooks/useGameActions', () => ({
   }),
 }));
 
-vi.mock('@/api/hooks', () => ({
-  useApiClient: () => ({}),
-}));
+vi.mock('@/api/hooks', () => {
+  const client = {};
+  return { useApiClient: () => client };
+});
 
 const basePlayers = [
   { playerId: 'p1', name: 'Alice', lifeTotal: 20, ready: true, handSize: 7, librarySize: 53, poisonCounters: 0, mulliganCount: 0, hasKept: false, energy: 0 },

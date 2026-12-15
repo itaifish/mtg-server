@@ -28,7 +28,10 @@ vi.mock('@/hooks/useGameActions', () => ({
   }),
 }));
 
-vi.mock('@/api/hooks', () => ({ useApiClient: () => ({}) }));
+vi.mock('@/api/hooks', () => {
+  const client = {};
+  return { useApiClient: () => client };
+});
 
 vi.mock('@/theme', async () => {
   const { defaultTheme } = await import('@/theme/defaultTheme');

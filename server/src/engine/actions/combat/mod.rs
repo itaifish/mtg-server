@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use crate::game::card::{CardType, ObjectId};
 use crate::game::event::GameEvent;
@@ -77,7 +77,7 @@ pub fn declare_attackers(
         attackers,
         blockers: vec![],
         blockers_declared: false,
-        dealt_first_strike: HashSet::new(),
+        dealt_first_strike: BTreeSet::new(),
     });
 
     state.emit_event(&GameEvent::Attacking {

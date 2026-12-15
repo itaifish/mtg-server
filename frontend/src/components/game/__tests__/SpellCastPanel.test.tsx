@@ -15,7 +15,10 @@ vi.mock('@/hooks/useGameActions', () => ({
   }),
 }));
 
-vi.mock('@/api/hooks', () => ({ useApiClient: () => ({}) }));
+vi.mock('@/api/hooks', () => {
+  const client = {};
+  return { useApiClient: () => client };
+});
 
 describe('SpellCastPanel', () => {
   beforeEach(() => {

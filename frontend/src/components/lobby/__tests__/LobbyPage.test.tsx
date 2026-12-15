@@ -7,7 +7,10 @@ import { useLobbyStore } from '@/stores/lobbyStore';
 import { useGameStore } from '@/stores/gameStore';
 import { GameStatus } from '@/types/enums';
 
-vi.mock('@/api/hooks', () => ({ useApiClient: () => ({}) }));
+vi.mock('@/api/hooks', () => {
+  const client = {};
+  return { useApiClient: () => client };
+});
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');

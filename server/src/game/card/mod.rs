@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -88,7 +88,7 @@ pub struct CardDefinition {
     /// land mana abilities) are added at runtime via `ability::all_activated()`.
     pub abilities: Abilities,
     /// CR 702 — Keyword abilities printed on the card.
-    pub keywords: HashMap<Keyword, u32>,
+    pub keywords: BTreeMap<Keyword, u32>,
     /// Effect when this spell resolves (instants/sorceries only).
     pub spell_effect: Option<Effect>,
     /// If this card is a token, the definition it was created from.
@@ -137,7 +137,7 @@ pub struct CardInstance {
     pub counters: Vec<CounterEntry>,
     /// CR 702 — Current keyword abilities. Starts as a copy of the
     /// definition's keywords but can be modified by effects.
-    pub keywords: HashMap<Keyword, u32>,
+    pub keywords: BTreeMap<Keyword, u32>,
     /// CR 310.8 — Protector of this battle, if it is a battle.
     pub protector: Option<PlayerId>,
 }

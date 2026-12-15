@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 /// CR 702 — Keyword abilities. Keywords that can have multiple instances
 /// (e.g., protection, landwalk) include a parameter.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Keyword {
     // --- Evergreen keywords ---
     Deathtouch,

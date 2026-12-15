@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use mtg_server_sdk::error::{
@@ -82,7 +82,7 @@ pub async fn join_game(
         player_id.clone(),
         PlayerZones {
             library: vec![],
-            hand: HashSet::new(),
+            hand: BTreeSet::new(),
             graveyard: vec![],
         },
     );

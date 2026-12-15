@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -157,7 +157,7 @@ pub fn trigger_matches(
     event: &GameEvent,
     source_id: ObjectId,
     source_controller: &str,
-    objects: &HashMap<ObjectId, CardInstance>,
+    objects: &BTreeMap<ObjectId, CardInstance>,
 ) -> bool {
     // Check event type matches
     let event_matches = match (&trigger.trigger, event) {
@@ -198,7 +198,7 @@ fn check_filter(
     event: &GameEvent,
     source_id: ObjectId,
     source_controller: &str,
-    objects: &HashMap<ObjectId, CardInstance>,
+    objects: &BTreeMap<ObjectId, CardInstance>,
 ) -> bool {
     match filter {
         TriggerFilter::IsSelf => event_object_id(event) == Some(source_id),

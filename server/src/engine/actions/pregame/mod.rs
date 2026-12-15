@@ -74,7 +74,7 @@ pub fn mulligan(state: &mut GameState, player_id: &str) -> Result<(), ActionErro
 
     // Move hand back to library
     let zones = state.player_zones.get_mut(player_id).unwrap();
-    let hand_cards: Vec<ObjectId> = zones.hand.drain().collect();
+    let hand_cards = std::mem::take(&mut zones.hand);
     zones.library.extend(hand_cards);
 
     // Shuffle library

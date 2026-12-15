@@ -34,6 +34,19 @@ pub enum LegalAction {
 pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     let mut actions = vec![LegalAction::Concede];
 
+    // CR 509.1: declaring blockers is a turn-based action, so the defending
+    // player does not need priority.
+    if matches!(state.phase, Phase::Combat(CombatStep::DeclareBlockers)) {
+        if let Some(combat) = &state.combat {
+            let is_defending = combat.attackers.iter().any(|a| {
+                matches!(&a.target, crate::game::state::AttackTarget::Player(pid) if pid == player_id)
+            });
+            if is_defending && !combat.blockers_declared {
+                actions.push(LegalAction::DeclareBlockers);
+            }
+        }
+    }
+
     if !state.has_priority(player_id) {
         return actions;
     }
@@ -132,19 +145,6 @@ pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
         && state.combat.is_none()
     {
         actions.push(LegalAction::DeclareAttackers);
-    }
-
-    // Declare blockers — defending player during declare blockers step,
-    // only once per combat (CR 509.1).
-    if matches!(state.phase, Phase::Combat(CombatStep::DeclareBlockers)) {
-        if let Some(combat) = &state.combat {
-            let is_defending = combat.attackers.iter().any(|a| {
-                matches!(&a.target, crate::game::state::AttackTarget::Player(pid) if pid == player_id)
-            });
-            if is_defending && !combat.blockers_declared {
-                actions.push(LegalAction::DeclareBlockers);
-            }
-        }
     }
 
     actions

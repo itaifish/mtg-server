@@ -21,7 +21,7 @@ fn active_player_can_pass_and_concede() {
 #[test]
 fn declare_attackers_offered_only_before_attackers_declared() {
     use crate::game::state::{AttackTarget, AttackerInfo, CombatState};
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
 
     let mut state = two_player_game();
     let active = state.active_player().id.clone();
@@ -42,7 +42,7 @@ fn declare_attackers_offered_only_before_attackers_declared() {
         }],
         blockers: vec![],
         blockers_declared: false,
-        dealt_first_strike: HashSet::new(),
+        dealt_first_strike: BTreeSet::new(),
     });
     let actions = for_player(&state, &active);
     assert!(
@@ -54,7 +54,7 @@ fn declare_attackers_offered_only_before_attackers_declared() {
 #[test]
 fn declare_blockers_offered_only_before_blockers_declared() {
     use crate::game::state::{AttackTarget, AttackerInfo, CombatState};
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
 
     let mut state = two_player_game();
     state.phase = Phase::Combat(CombatStep::DeclareBlockers);
@@ -65,7 +65,7 @@ fn declare_blockers_offered_only_before_blockers_declared() {
         }],
         blockers: vec![],
         blockers_declared: false,
-        dealt_first_strike: HashSet::new(),
+        dealt_first_strike: BTreeSet::new(),
     });
 
     // Bob is the defending player and hasn't declared blockers yet.

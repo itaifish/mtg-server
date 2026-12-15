@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -33,24 +33,24 @@ pub struct GameState {
     /// Players who have passed priority in succession since the last action
     /// or stack change. When all living players pass, the top of the stack
     /// resolves (or the phase advances if stack is empty).
-    pub players_passed: HashSet<PlayerId>,
+    pub players_passed: BTreeSet<PlayerId>,
     /// Triggered abilities waiting to be put on the stack.
     /// Grouped by controller — each player orders their own triggers.
     pub pending_triggers: Vec<PendingTrigger>,
     pub turn_number: u32,
     pub phase: Phase,
     /// CR 400.1 — Per-player zones (library, hand, graveyard) keyed by player id.
-    pub player_zones: HashMap<PlayerId, PlayerZones>,
+    pub player_zones: BTreeMap<PlayerId, PlayerZones>,
     /// CR 400.5 — Battlefield is unordered. Shared by all players.
-    pub battlefield: HashSet<ObjectId>,
+    pub battlefield: BTreeSet<ObjectId>,
     /// CR 405 — The stack.
     pub stack: Stack,
     /// CR 400.5 — Exile is unordered. Shared by all players.
-    pub exile: HashSet<ObjectId>,
+    pub exile: BTreeSet<ObjectId>,
     /// CR 400.5 — Command zone is unordered. Shared by all players.
-    pub command: HashSet<ObjectId>,
+    pub command: BTreeSet<ObjectId>,
     /// All card instances in the game, keyed by ObjectId.
-    pub objects: HashMap<ObjectId, CardInstance>,
+    pub objects: BTreeMap<ObjectId, CardInstance>,
     /// Monotonically increasing counter for generating unique ObjectIds.
     pub next_object_id: ObjectId,
     /// The RNG for deterministic replay
@@ -119,7 +119,7 @@ pub struct CombatState {
     /// doesn't indicate whether the step has been completed.
     pub blockers_declared: bool,
     /// CR 510.4 — Creatures that dealt damage in the first strike step.
-    pub dealt_first_strike: HashSet<ObjectId>,
+    pub dealt_first_strike: BTreeSet<ObjectId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -208,7 +208,7 @@ pub struct PlayerZones {
     /// CR 401 — Library is ordered (top = last element). CR 400.5
     pub library: Vec<ObjectId>,
     /// CR 402 — Hand is unordered per rules.
-    pub hand: HashSet<ObjectId>,
+    pub hand: BTreeSet<ObjectId>,
     /// CR 404 — Graveyard is ordered (top = last element). CR 400.5, 404.2
     pub graveyard: Vec<ObjectId>,
 }
@@ -232,13 +232,13 @@ impl GameState {
         rng_seed: u64,
     ) -> Self {
         let player_ids: Vec<PlayerId> = players.iter().map(|p| p.id.clone()).collect();
-        let mut player_zones = HashMap::new();
+        let mut player_zones = BTreeMap::new();
         for player in &players {
             player_zones.insert(
                 player.id.clone(),
                 PlayerZones {
                     library: vec![],
-                    hand: HashSet::new(),
+                    hand: BTreeSet::new(),
                     graveyard: vec![],
                 },
             );
@@ -252,16 +252,16 @@ impl GameState {
             living_turn_order: player_ids,
             active_player_index: 0,
             priority_index: 0,
-            players_passed: HashSet::new(),
+            players_passed: BTreeSet::new(),
             pending_triggers: vec![],
             turn_number: 0,
             phase: Phase::Beginning(BeginningStep::Untap),
             player_zones,
-            battlefield: HashSet::new(),
+            battlefield: BTreeSet::new(),
             stack: Stack::default(),
-            exile: HashSet::new(),
-            command: HashSet::new(),
-            objects: HashMap::new(),
+            exile: BTreeSet::new(),
+            command: BTreeSet::new(),
+            objects: BTreeMap::new(),
             next_object_id: 1,
             rng: ChaCha8Rng::seed_from_u64(rng_seed),
             action_count: 0,

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -232,7 +232,7 @@ pub struct TokenDefinition {
     pub colors: Vec<Color>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
-    pub keywords: HashMap<Keyword, u32>,
+    pub keywords: BTreeMap<Keyword, u32>,
     pub abilities: Abilities,
 }
 

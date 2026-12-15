@@ -1,23 +1,14 @@
 use crate::cards::card_by_name;
 use crate::engine::actions::{play_land, resolve_choice};
-use crate::game::card::{CardInstance, ObjectId};
+use crate::game::card::CardInstance;
 use crate::game::phases_and_steps::Phase;
-use crate::game::state::tests_helper::two_player_game;
+use crate::game::state::tests_helper::{add_to_hand, two_player_game};
 use crate::game::zone::ZoneType;
 
 fn game_ready_for_land() -> crate::game::state::GameState {
     let mut state = two_player_game();
     state.phase = Phase::PrecombatMain;
     state
-}
-
-fn add_to_hand(state: &mut crate::game::state::GameState, name: &str, owner: &str) -> ObjectId {
-    let def = card_by_name(name).unwrap().clone();
-    let id = state.new_object_id();
-    let instance = CardInstance::new(id, owner, def);
-    state.objects.insert(id, instance);
-    state.player_zones.get_mut(owner).unwrap().hand.insert(id);
-    id
 }
 
 #[test]

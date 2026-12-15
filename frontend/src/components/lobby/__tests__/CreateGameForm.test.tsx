@@ -5,9 +5,10 @@ import { CreateGameForm } from '../CreateGameForm';
 import { useLobbyStore } from '@/stores/lobbyStore';
 
 // Mock the API client hook
-vi.mock('@/api/hooks', () => ({
-  useApiClient: () => ({}),
-}));
+vi.mock('@/api/hooks', () => {
+  const client = {};
+  return { useApiClient: () => client };
+});
 
 describe('CreateGameForm', () => {
   beforeEach(() => {

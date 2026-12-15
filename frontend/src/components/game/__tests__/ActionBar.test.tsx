@@ -6,9 +6,10 @@ import { LegalActionType, GameStatus } from '@/types/enums';
 import { useUiStore } from '@/stores/uiStore';
 import type { LegalAction } from '@/types/models';
 
-vi.mock('@/api/hooks', () => ({
-  useApiClient: () => ({}),
-}));
+vi.mock('@/api/hooks', () => {
+  const client = {};
+  return { useApiClient: () => client };
+});
 
 vi.mock('@/hooks/useGameActions', () => ({
   useGameActions: () => ({

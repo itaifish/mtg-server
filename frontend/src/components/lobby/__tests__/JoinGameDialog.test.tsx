@@ -4,7 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { JoinGameDialog } from '../JoinGameDialog';
 import { useLobbyStore } from '@/stores/lobbyStore';
 
-vi.mock('@/api/hooks', () => ({ useApiClient: () => ({}) }));
+vi.mock('@/api/hooks', () => {
+  const client = {};
+  return { useApiClient: () => client };
+});
 
 describe('JoinGameDialog', () => {
   const onClose = vi.fn();

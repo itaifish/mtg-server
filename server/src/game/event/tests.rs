@@ -2,12 +2,12 @@ use super::*;
 use crate::game::card::CardDefinition;
 use crate::game::effect::{Effect, PlayerSpec, TargetSpec, Value};
 
-fn empty_objects() -> HashMap<ObjectId, CardInstance> {
-    HashMap::new()
+fn empty_objects() -> BTreeMap<ObjectId, CardInstance> {
+    BTreeMap::new()
 }
 
-fn objects_with_creature(id: ObjectId) -> HashMap<ObjectId, CardInstance> {
-    let mut map = HashMap::new();
+fn objects_with_creature(id: ObjectId) -> BTreeMap<ObjectId, CardInstance> {
+    let mut map = BTreeMap::new();
     map.insert(
         id,
         CardInstance::new(
