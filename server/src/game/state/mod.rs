@@ -13,13 +13,18 @@ use super::phases_and_steps::{BeginningStep, Phase};
 use super::stack::Stack;
 
 mod attachments;
+mod auras;
+mod blocking;
 mod choice;
 mod combat;
 mod damage;
 mod damage_division;
 mod destroy;
+mod emblems;
 mod event_log;
 mod events;
+mod graveyard;
+mod ninjutsu;
 mod player;
 mod priority;
 mod resources;
@@ -30,6 +35,7 @@ mod turn;
 mod zones;
 
 pub use attachments::EQUIPMENT_SUBTYPE;
+pub use blocking::MENACE_MINIMUM_BLOCKERS;
 pub use choice::{
     AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, PendingDecision,
     ResolutionCompletion, ResolutionContext,
@@ -114,6 +120,10 @@ pub struct GameState {
     /// Players whose first upkeep has started.
     #[serde(default)]
     pub first_upkeeps_started: BTreeSet<PlayerId>,
+    /// CR 500.8: the combat phases that effects added after the current
+    /// combat phase of this turn.
+    #[serde(default)]
+    pub additional_combat_phases: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +175,7 @@ impl GameState {
             batch_triggers: BTreeMap::new(),
             opening_hand_revealed: BTreeSet::new(),
             first_upkeeps_started: BTreeSet::new(),
+            additional_combat_phases: 0,
         };
         for player in players {
             state.add_player(player);

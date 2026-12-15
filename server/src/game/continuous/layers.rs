@@ -337,6 +337,33 @@ fn apply(
             effective.power = Some(mana_value);
             effective.toughness = Some(mana_value);
         }
+        (Layer::PowerToughnessA, Modification::SetPTToCardTypesInGraveyard { toughness_bonus }) => {
+            let controller = state.objects.get(&object_id).map(|card| card.controller());
+            let types = controller.map_or(0, |player| state.card_types_in_graveyard(player));
+            let types = i32::try_from(types).unwrap_or(i32::MAX);
+            effective.power = Some(types);
+            effective.toughness = Some(types.saturating_add(*toughness_bonus));
+        }
+        (
+            Layer::PowerToughnessC,
+            Modification::ModifyPTPerCardsInGraveyard {
+                power,
+                toughness,
+                per,
+            },
+        ) => {
+            let controller = state
+                .objects
+                .get(&effect.source)
+                .map(|card| card.controller());
+            let cards = controller.map_or(0, |player| state.graveyard_size(player));
+            let times = i32::try_from(cards.checked_div(*per).unwrap_or(0)).unwrap_or(i32::MAX);
+            modify_pt(
+                effective,
+                power.saturating_mul(times),
+                toughness.saturating_mul(times),
+            );
+        }
         (Layer::PowerToughnessC, Modification::ModifyPT { power, toughness }) => {
             modify_pt(effective, *power, *toughness);
         }

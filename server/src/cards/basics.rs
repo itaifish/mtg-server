@@ -13,6 +13,21 @@ const BASIC_LANDS: [(&str, &str); 5] = [
 pub(super) fn cards() -> Vec<CardDefinition> {
     BASIC_LANDS
         .iter()
-        .map(|(name, oracle_id)| basic_land(name, oracle_id))
+        .map(|(name, oracle_id)| {
+            let mut card = basic_land(name, oracle_id);
+            card.rules_text = format!("({{T}}: Add {{{}}}.)", mana_letter(name));
+            card
+        })
         .collect()
+}
+
+fn mana_letter(land: &str) -> &'static str {
+    match land {
+        PLAINS => "W",
+        ISLAND => "U",
+        SWAMP => "B",
+        MOUNTAIN => "R",
+        FOREST => "G",
+        _ => "",
+    }
 }

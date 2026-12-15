@@ -203,6 +203,36 @@ fn put_copy_on_stack(
     Some(copy_id)
 }
 
+/// CR 702.153a: casualty's copy. It is not legendary and has the
+/// starting loyalty the casualty text gives it. It becomes a token as it
+/// resolves (CR 707.10d).
+pub(super) fn casualty_copy_on_stack(
+    state: &mut GameState,
+    spell: ObjectId,
+    controller: &PlayerId,
+    targets: &[SpellTarget],
+    x: u32,
+    power: u32,
+) -> Option<ObjectId> {
+    let mut definition = state.objects.get(&spell)?.definition.clone();
+    definition
+        .supertypes
+        .retain(|supertype| *supertype != crate::game::card::Supertype::Legendary);
+    definition.loyalty = Some(power);
+    let copy_id = state.new_object_id();
+    let mut copy = CardInstance::new(copy_id, controller.clone(), definition);
+    copy.is_copy = true;
+    copy.zone_timestamp = state.continuous_effects.take_timestamp();
+    state.objects.insert(copy_id, copy);
+    state.push_to_stack(StackEntry::spell(
+        copy_id,
+        controller.clone(),
+        targets.to_vec(),
+        x,
+    ));
+    Some(copy_id)
+}
+
 /// The targets the copy gets in place of the original ones.
 pub(crate) fn set_copy_targets(
     state: &mut GameState,

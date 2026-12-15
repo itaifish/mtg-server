@@ -188,15 +188,24 @@ fn can_pay_components(
 ) -> bool {
     cost.components.iter().all(|component| match component {
         CostComponent::PayLife(amount) => state.can_pay_life(player_id, *amount),
-        CostComponent::ExileOtherCardsFromGraveyard(count) => {
-            let others = state.player_zones.get(player_id).map_or(0, |zones| {
-                zones
-                    .graveyard
-                    .iter()
-                    .filter(|card| **card != object_id)
-                    .count()
-            });
-            others >= *count as usize
+        CostComponent::ExileOtherCardsFromGraveyard(_)
+        | CostComponent::ExileOtherCardsWithCardTypes(_)
+        | CostComponent::CollectEvidence(_) => {
+            let others: Vec<ObjectId> = state
+                .player_zones
+                .get(player_id)
+                .map(|zones| {
+                    zones
+                        .graveyard
+                        .iter()
+                        .copied()
+                        .filter(|card| *card != object_id)
+                        .collect()
+                })
+                .unwrap_or_default();
+            component.exile_requirement().is_some_and(|requirement| {
+                state.exile_requirement_met_by_some(&others, requirement)
+            })
         }
         CostComponent::Sacrifice { count, filters } => {
             sacrifice_candidates(state, player_id, filters).len() >= *count as usize

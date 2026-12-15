@@ -10,8 +10,8 @@ use crate::engine::actions::pregame::revealable_opening_hand_cards;
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::{for_player, LegalAction};
 use crate::game::ability::AbilityCost;
-use crate::game::card::ObjectId;
-use crate::game::casting::{CastChoice, CastRequest};
+use crate::game::card::{CardType, ObjectId};
+use crate::game::casting::{CastChoice, CastRequest, ModeEffect};
 use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, SymbolPayment};
 use crate::game::phases_and_steps::Phase;
@@ -137,7 +137,14 @@ fn is_main_phase(state: &GameState) -> bool {
 type Attempt<'a> = dyn Fn(&GameState) -> GameAction + 'a;
 
 /// A legal activated ability and whether it is a loyalty ability.
-type AbilityOption = (ObjectId, usize, Vec<Vec<TargetKind>>, ManaCost, bool);
+type AbilityOption = (
+    ObjectId,
+    usize,
+    Vec<Vec<TargetKind>>,
+    ManaCost,
+    Vec<AbilityCost>,
+    bool,
+);
 
 impl Bot {
     pub(crate) fn new(seed: u64, style: Style) -> Self {
@@ -527,6 +534,7 @@ impl Bot {
                 continue;
             };
             let sources = sources_apart_from(&sources, object_id, &targets);
+            let sources = protect_modal_targets(state, object_id, sources);
             let cost = if self.style == Style::Extended {
                 cost_with_optional_costs(state, object_id, &cost)
             } else {
@@ -587,20 +595,36 @@ impl Bot {
                     *ability_index,
                     target_requirements.clone(),
                     mana_cost_of(costs),
+                    costs.clone(),
                     costs
                         .iter()
                         .any(|cost| matches!(cost, AbilityCost::Loyalty(_))),
                 )),
                 _ => None,
             })
-            .filter(|(object_id, index, _, _, _)| {
+            .filter(|(object_id, index, _, _, _, _)| {
                 self.activations
                     .get(&(turn, *object_id, *index))
                     .is_none_or(|count| *count < MAX_ACTIVATIONS_PER_TURN)
             })
             .collect();
         abilities.shuffle(&mut self.rng);
-        for (object_id, ability_index, requirements, cost, is_loyalty) in abilities {
+        for (object_id, ability_index, requirements, cost, raw_costs, is_loyalty) in abilities {
+            // An earlier activation in this loop may have changed the
+            // board. Do not use the copy of the action list from before it.
+            let still_listed = for_player(state, player).iter().any(|action| {
+                matches!(
+                    action,
+                    LegalAction::ActivateAbility {
+                        object_id: listed,
+                        ability_index: listed_index,
+                        ..
+                    } if *listed == object_id && *listed_index == ability_index
+                )
+            });
+            if !still_listed {
+                continue;
+            }
             let card = card_name(state, object_id);
             let Some(targets) = self.choose_targets(state, player, object_id, &requirements) else {
                 self.anomalies.push(format!(
@@ -608,11 +632,20 @@ impl Bot {
                 ));
                 continue;
             };
-            let sources = sources_apart_from(
+            let mut sources = sources_apart_from(
                 &survivable_sources(state, player, mana_sources(actions)),
                 object_id,
                 &targets,
             );
+            // CR 702.49a: the cost returns one of the unblocked attackers,
+            // so none of them can pay the mana of the same ability.
+            if raw_costs
+                .iter()
+                .any(|cost| matches!(cost, AbilityCost::ReturnUnblockedAttacker))
+            {
+                let unblocked = state.unblocked_attackers_of(player);
+                sources.retain(|source| !unblocked.contains(&source.object_id));
+            }
             let activate = |trial: &GameState| {
                 let pool = trial
                     .get_player(player)
@@ -793,6 +826,74 @@ fn sources_apart_from(
         })
         .cloned()
         .collect()
+}
+
+/// A modal spell's targets are chosen after its modes, so the bot does not
+/// know them when it picks mana sources. Keep those sources off permanents
+/// the modes can target.
+fn protect_modal_targets(
+    state: &GameState,
+    object_id: ObjectId,
+    sources: Vec<ManaSource>,
+) -> Vec<ManaSource> {
+    let protected = modal_target_types(state, object_id);
+    if protected.is_empty() {
+        return sources;
+    }
+    sources
+        .into_iter()
+        .filter(|source| {
+            state.effective_card(source.object_id).is_none_or(|card| {
+                !protected
+                    .iter()
+                    .any(|card_type| card.card_types.contains(card_type))
+            })
+        })
+        .collect()
+}
+
+fn modal_target_types(state: &GameState, object_id: ObjectId) -> Vec<CardType> {
+    let Some(modes) = state
+        .objects
+        .get(&object_id)
+        .and_then(|card| card.definition.casting.modes.as_ref())
+    else {
+        return vec![];
+    };
+    modes
+        .options
+        .iter()
+        .flat_map(|mode| {
+            let effect = match &mode.effect {
+                ModeEffect::Fixed(effect) => effect,
+                ModeEffect::PerTarget { effect, .. } => effect,
+            };
+            target_requirements(effect)
+                .into_iter()
+                .flatten()
+                .flat_map(|kind| target_card_types(&kind))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn target_card_types(kind: &TargetKind) -> Vec<CardType> {
+    match kind {
+        TargetKind::Artifact => vec![CardType::Artifact],
+        TargetKind::Creature => vec![CardType::Creature],
+        TargetKind::Enchantment => vec![CardType::Enchantment],
+        TargetKind::Land => vec![CardType::Land],
+        TargetKind::Planeswalker => vec![CardType::Planeswalker],
+        TargetKind::Permanent => vec![
+            CardType::Artifact,
+            CardType::Battle,
+            CardType::Creature,
+            CardType::Enchantment,
+            CardType::Land,
+            CardType::Planeswalker,
+        ],
+        TargetKind::Player | TargetKind::Spell | TargetKind::Extended(_) => vec![],
+    }
 }
 
 /// The bot pays every optional cost, so it taps for the base cost and

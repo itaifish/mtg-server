@@ -147,6 +147,10 @@ impl GameState {
     }
 
     fn record_leaving_battlefield(&mut self, object_id: ObjectId) {
+        if let Some(controller) = self.objects.get(&object_id).map(|card| card.controller()) {
+            let controller = controller.clone();
+            self.turn_trackers.record_permanent_left(&controller);
+        }
         self.turn_trackers
             .permanents_left_battlefield
             .insert(object_id);
@@ -161,6 +165,7 @@ impl GameState {
         if let Some(card) = self.objects.get_mut(&object_id) {
             card.reset_to_front_face();
             card.attached_to = None;
+            card.is_bestowed = false;
         }
     }
 

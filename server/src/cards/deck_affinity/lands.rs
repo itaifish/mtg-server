@@ -50,7 +50,7 @@ pub(super) fn enters(modification: EventModification) -> StaticAbility {
 
 /// CR 614.12a: "As this land enters, you may pay N life. If you don't, it
 /// enters tapped."
-pub(super) fn pay_life_or_tapped(life: u32) -> StaticAbility {
+pub(in crate::cards) fn pay_life_or_tapped(life: u32) -> StaticAbility {
     enters(EventModification::ChooseOrElse {
         cost: vec![AbilityCost::PayLife(life)],
         fallback: Box::new(EventModification::EntersTapped),

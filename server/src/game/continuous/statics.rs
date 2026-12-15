@@ -24,7 +24,18 @@ pub struct StaticContinuous {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StaticCondition {
-    SourceCounterAtLeast { counter: CounterType, count: u32 },
+    SourceCounterAtLeast {
+        counter: CounterType,
+        count: u32,
+    },
+    /// CR 301.5, 303.4: the source is attached to a permanent.
+    SourceIsAttached,
+    /// Every condition holds.
+    All(Vec<StaticCondition>),
+    /// CR 122: the source has at least one of these counters.
+    SourceHasCounter(CounterType),
+    /// CR 102.1: the controller of the source is the active player.
+    DuringYourTurn,
 }
 
 impl From<StaticContinuous> for StaticAbility {
@@ -48,6 +59,7 @@ impl GameState {
     pub(super) fn static_effects(&self) -> Vec<ContinuousEffect> {
         self.battlefield
             .iter()
+            .chain(self.command.iter())
             .filter_map(|source_id| self.objects.get(source_id))
             .flat_map(|source| {
                 source
@@ -88,5 +100,25 @@ fn condition_holds(
             .objects
             .get(&source_id)
             .is_some_and(|source| source.counter_count(counter) >= *count),
+        Some(StaticCondition::SourceIsAttached) => state
+            .objects
+            .get(&source_id)
+            .is_some_and(|source| source.attached_to.is_some()),
+        Some(StaticCondition::All(conditions)) => conditions
+            .iter()
+            .all(|condition| condition_holds(state, source_id, &Some(condition.clone()))),
+        Some(StaticCondition::SourceHasCounter(counter)) => {
+            state.objects.get(&source_id).is_some_and(|source| {
+                if *counter == CounterType::Loyalty {
+                    source.total_loyalty() > 0
+                } else {
+                    source.counter_count(counter) > 0
+                }
+            })
+        }
+        Some(StaticCondition::DuringYourTurn) => state
+            .objects
+            .get(&source_id)
+            .is_some_and(|source| source.controller() == &state.active_player().id),
     }
 }

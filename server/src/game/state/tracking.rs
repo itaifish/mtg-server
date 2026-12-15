@@ -38,6 +38,17 @@ pub struct TurnTrackers {
     /// ability cost, by the source of that ability.
     #[serde(default)]
     pub last_cost_tapped_power: BTreeMap<ObjectId, u32>,
+    /// Revolt (CR 207.2c): how many permanents left the battlefield under
+    /// each player's control this turn.
+    #[serde(default)]
+    pub permanents_left_under: BTreeMap<PlayerId, u32>,
+    /// CR 119.3: the life each player lost this turn.
+    #[serde(default)]
+    pub life_lost: BTreeMap<PlayerId, u32>,
+    /// CR 508.1: how many times each creature was declared as an attacker
+    /// this turn.
+    #[serde(default)]
+    pub attacks_declared: BTreeMap<ObjectId, u32>,
 }
 
 impl TurnTrackers {
@@ -52,6 +63,9 @@ impl TurnTrackers {
         self.loyalty_activated_at.clear();
         self.permanents_entered_battlefield.clear();
         self.last_cost_tapped_power.clear();
+        self.permanents_left_under.clear();
+        self.life_lost.clear();
+        self.attacks_declared.clear();
     }
 
     pub fn start_step(&mut self) {
@@ -71,6 +85,21 @@ impl TurnTrackers {
 
     pub fn record_life_gained(&mut self, player_id: &str, amount: u32) {
         *self.life_gained.entry(player_id.to_string()).or_insert(0) += amount;
+    }
+
+    pub fn record_life_lost(&mut self, player_id: &str, amount: u32) {
+        *self.life_lost.entry(player_id.to_string()).or_insert(0) += amount;
+    }
+
+    pub fn record_permanent_left(&mut self, controller: &str) {
+        Self::increment(&mut self.permanents_left_under, controller);
+    }
+
+    /// Returns how many times the creature has now attacked this turn.
+    pub fn record_attack(&mut self, attacker: ObjectId) -> u32 {
+        let count = self.attacks_declared.entry(attacker).or_insert(0);
+        *count += 1;
+        *count
     }
 
     pub fn record_card_drawn(&mut self, player_id: &str) {

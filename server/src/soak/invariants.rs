@@ -71,7 +71,13 @@ fn zone_contents(state: &GameState) -> Vec<(&'static str, ObjectId)> {
     }
     contents.extend(state.battlefield.iter().map(|id| ("battlefield", *id)));
     contents.extend(state.exile.iter().map(|id| ("exile", *id)));
-    contents.extend(state.command.iter().map(|id| ("command", *id)));
+    contents.extend(
+        state
+            .command
+            .iter()
+            .filter(|id| !state.objects.get(id).is_some_and(|card| card.is_emblem))
+            .map(|id| ("command", *id)),
+    );
     contents.extend(
         state
             .stack
@@ -104,7 +110,9 @@ fn zone_membership(state: &GameState) -> Result<(), Failure> {
             ));
         }
     }
-    match state.objects.keys().find(|id| !zones_of.contains_key(id)) {
+    match state.objects.keys().find(|id| {
+        !zones_of.contains_key(id) && !state.objects.get(id).is_some_and(|card| card.is_emblem)
+    }) {
         Some(id) => Err(violation(
             Invariant::ZoneMembership,
             format!("{} is in no zone", name(state, *id)),
@@ -226,7 +234,7 @@ fn cards_per_owner(state: &GameState) -> BTreeMap<PlayerId, usize> {
     for card in state
         .objects
         .values()
-        .filter(|card| !card.is_token() && !card.is_copy)
+        .filter(|card| !card.is_token() && !card.is_copy && !card.is_emblem)
     {
         *counts.entry(card.owner.clone()).or_default() += 1;
     }

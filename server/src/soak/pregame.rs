@@ -3,7 +3,9 @@ use std::ops::RangeInclusive;
 use rand::seq::{IteratorRandom, SliceRandom};
 use rand::Rng;
 
-use crate::engine::actions::pregame::{choose_first_player, keep_hand, mulligan, set_ready};
+use crate::engine::actions::pregame::{
+    begin_with_opening_hand_permanent, choose_first_player, keep_hand, mulligan, set_ready,
+};
 use crate::engine::actions::ActionError;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::state::{GameState, GameStatus};
@@ -49,8 +51,38 @@ pub(crate) fn step(rng: &mut impl Rng, state: &mut GameState) -> Result<Option<S
             Ok(Some(format!("{chooser} chose {first} to go first")))
         }
         GameStatus::ResolvingMulligans => mulligan_or_keep(rng, state),
-        GameStatus::InProgress | GameStatus::Finished => Ok(None),
+        GameStatus::InProgress => opening_hand_permanents(state),
+        GameStatus::Finished => Ok(None),
     }
+}
+
+/// CR 103.6a: once the mulligans are done, put a card that says so from
+/// the opening hand onto the battlefield.
+fn opening_hand_permanents(state: &mut GameState) -> Result<Option<String>, Failure> {
+    if !state.is_before_first_turn() || state.pending_decision.is_some() {
+        return Ok(None);
+    }
+    let candidate = state.living_turn_order.iter().find_map(|player_id| {
+        state
+            .player_zones
+            .get(player_id)
+            .and_then(|zones| {
+                zones.hand.iter().copied().find(|object_id| {
+                    state
+                        .objects
+                        .get(object_id)
+                        .is_some_and(|card| card.definition.casting.opening_hand_battlefield)
+                })
+            })
+            .map(|object_id| (player_id.clone(), object_id))
+    });
+    let Some((player_id, object_id)) = candidate else {
+        return Ok(None);
+    };
+    let name = state.objects[&object_id].definition.name.clone();
+    begin_with_opening_hand_permanent(state, &player_id, object_id)
+        .map_err(|error| rejected("beginning with a permanent", error))?;
+    Ok(Some(format!("{player_id} begins the game with {name}")))
 }
 
 fn mulligan_or_keep(rng: &mut impl Rng, state: &mut GameState) -> Result<Option<String>, Failure> {

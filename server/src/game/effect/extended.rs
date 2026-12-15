@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::supplemental::SupplementalEffect;
 use super::{
     Condition, ControllerFilter, Effect, Filter, LibraryFilter, PlayerSpec, Selector, TargetKind,
     TargetSpec, TokenDefinition, Value,
@@ -253,6 +254,7 @@ pub enum ExtendedEffect {
     LookAtTopOfLibrary {
         player: PlayerSpec,
     },
+    Supplemental(SupplementalEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,6 +295,7 @@ pub enum ObjectAction {
     /// CR 702.185a: exile the permanent. Its owner may cast it from exile
     /// after this turn.
     Warp,
+    Exile,
 }
 
 /// A player that an effect names without targeting.
@@ -333,6 +336,10 @@ pub enum ExtendedValue {
     PowerOfTappedCostCreature,
     /// How many cards the controller's hand is short of this many, or 0.
     CardsInHandBelow(u32),
+    /// The number of card types among cards in the controller's graveyard.
+    CardTypesInGraveyard,
+    /// The number of opponents of the controller who lost life this turn.
+    OpponentsWhoLostLifeThisTurn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -388,6 +395,12 @@ pub enum ExtendedCondition {
     },
     /// The player has fewer than this many cards in hand.
     HandSizeLessThan(u32),
+    /// At least this many card types among cards in the player's
+    /// graveyard, such as delirium's four (CR 207.2c).
+    CardTypesInGraveyardAtLeast(u32),
+    /// Revolt (CR 207.2c): a permanent left the battlefield under the
+    /// player's control this turn.
+    PermanentLeftBattlefieldThisTurn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -457,6 +470,33 @@ pub enum ExtendedAnswer {
     CopyTargets {
         copy_id: ObjectId,
     },
+    /// CR 701.21a: the permanents that go into the first pile.
+    LilianaPiles {
+        target: PlayerId,
+    },
+    /// CR 701.21a: the pile the target player sacrifices.
+    LilianaPile {
+        target: PlayerId,
+        pile_a: Vec<ObjectEpoch>,
+        pile_b: Vec<ObjectEpoch>,
+    },
+    /// "Lose N life unless you discard a card": the mode the opponent
+    /// chose.
+    LoseLifeUnlessDiscard {
+        player: PlayerId,
+        amount: u32,
+        gain: u32,
+        controller: PlayerId,
+        remaining: Vec<PlayerId>,
+    },
+    /// The card the opponent discards.
+    DiscardPlayerCard {
+        player: PlayerId,
+        amount: u32,
+        gain: u32,
+        controller: PlayerId,
+        remaining: Vec<PlayerId>,
+    },
 }
 
 /// Which ability the chosen card name belongs to.
@@ -523,6 +563,7 @@ impl ExtendedEffect {
             Self::CounterUnlessPays { .. } => "CounterUnlessPays",
             Self::PayOrCounter { .. } => "PayOrCounter",
             Self::LookAtTopOfLibrary { .. } => "LookAtTopOfLibrary",
+            Self::Supplemental(effect) => effect.name(),
         }
     }
 }

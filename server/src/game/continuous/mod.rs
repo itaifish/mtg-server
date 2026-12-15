@@ -196,6 +196,19 @@ pub enum Modification {
         toughness: i32,
         count: Selector,
     },
+    /// CR 604.3, 613.4a: a characteristic-defining ability. Power is the
+    /// number of card types among cards in the graveyard of the object's
+    /// controller, and toughness is that number plus `toughness_bonus`.
+    SetPTToCardTypesInGraveyard {
+        toughness_bonus: i32,
+    },
+    /// CR 613.4c: +`power`/+`toughness` for every `per` cards in the
+    /// graveyard of the controller of the effect's source.
+    ModifyPTPerCardsInGraveyard {
+        power: i32,
+        toughness: i32,
+        per: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

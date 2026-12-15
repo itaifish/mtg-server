@@ -8,7 +8,8 @@ use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 use super::legality::{
-    illegal, ALREADY_TAPPED, NOT_ENOUGH_LIFE, NOT_ON_BATTLEFIELD, OBJECT_NOT_FOUND, SUMMONING_SICK,
+    illegal, ALREADY_TAPPED, NOT_ENOUGH_LIFE, NOT_IN_HAND, NOT_ON_BATTLEFIELD, OBJECT_NOT_FOUND,
+    SUMMONING_SICK,
 };
 use super::ActionError;
 
@@ -67,10 +68,11 @@ fn check_cost(
             source.is_some_and(|card| card.counter_count(counter) >= *count),
             NOT_ENOUGH_COUNTERS,
         ),
-        AbilityCost::TapAnotherCreature => (
+        AbilityCost::TapAnotherCreature | AbilityCost::ReturnUnblockedAttacker => (
             !cost_choices(state, player_id, source_id, cost, &[]).is_empty(),
             NOT_ENOUGH_OBJECTS,
         ),
+        AbilityCost::DiscardSelf => (state.is_in_hand(player_id, source_id), NOT_IN_HAND),
         AbilityCost::RemoveCountersAmong { counter, count } => (
             counters_among(state, player_id, counter) >= *count,
             NOT_ENOUGH_COUNTERS,
@@ -180,6 +182,7 @@ pub(crate) fn cost_choices(
             })
             .copied()
             .collect(),
+        AbilityCost::ReturnUnblockedAttacker => state.unblocked_attackers_of(player_id),
         _ => vec![],
     };
     candidates
@@ -283,6 +286,13 @@ pub(crate) fn pay_costs(
                 }
             }
             AbilityCost::ExertSelf => state.exert(source_id),
+            AbilityCost::DiscardSelf => state.move_object(source_id, ZoneType::Graveyard),
+            AbilityCost::ReturnUnblockedAttacker => {
+                let chosen_id = choices.next().and_then(|chosen| chosen.first()).copied();
+                if let Some(chosen_id) = chosen_id {
+                    state.return_attacker_for(source_id, chosen_id);
+                }
+            }
         }
     }
     Ok(())

@@ -42,4 +42,6 @@ pub enum Keyword {
     Unblockable,
     /// CR 509.1b: "can block only creatures with flying".
     CanBlockOnlyFlyers,
+    /// CR 509.1b: "can't be blocked except by N or more creatures".
+    BlockedOnlyByAtLeast(u32),
 }

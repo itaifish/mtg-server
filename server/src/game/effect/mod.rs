@@ -13,6 +13,7 @@ use super::zone::ZoneType;
 
 pub mod extended;
 mod names;
+pub mod supplemental;
 mod targets;
 
 pub use targets::target_requirements;

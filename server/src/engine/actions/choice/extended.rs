@@ -10,6 +10,7 @@ use crate::engine::actions::resolve::set_copy_targets;
 use crate::engine::actions::ActionError;
 use crate::game::ability::chosen_name_counter;
 use crate::game::card::{ObjectId, PlayerId};
+use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
 use crate::game::effect::Effect;
 use crate::game::stack::SpellTarget;
@@ -69,6 +70,117 @@ pub(super) fn apply(
             set_copy_targets(state, copy_id, targets);
             resume_continuation(state, continuation, decision)
         }
+        (ExtendedAnswer::LilianaPiles { target }, DecisionAnswer::Objects(targets)) => {
+            liliana_split(state, &target, &targets, continuation, decision)
+        }
+        (ExtendedAnswer::LilianaPile { pile_a, pile_b, .. }, DecisionAnswer::Modes(indices)) => {
+            let pile = if indices.first().copied().unwrap_or(0) == 0 {
+                pile_a
+            } else {
+                pile_b
+            };
+            for object in pile {
+                if state.is_at_epoch(&object) {
+                    state.send_to_graveyard(object.object_id);
+                }
+            }
+            state.pending_decision = None;
+            finish_decision(state)
+        }
+        (
+            ExtendedAnswer::LoseLifeUnlessDiscard {
+                player,
+                amount,
+                gain,
+                controller,
+                remaining,
+            },
+            DecisionAnswer::Modes(indices),
+        ) => {
+            let discards = indices.first().copied().unwrap_or(1) == 0;
+            if !discards {
+                state.pending_decision = None;
+                state.lose_life(&player, amount);
+                if state.controls_subtype(&controller, &["Demon", "Devil"]) {
+                    state.gain_life(&controller, gain);
+                }
+                let effect: Effect = crate::game::effect::supplemental::SupplementalEffect::LoseLifeUnlessDiscardForEach {
+                    players: remaining,
+                    amount,
+                    gain,
+                    controller,
+                }
+                .into();
+                return resume_with_effects(state, continuation, decision, vec![effect]);
+            }
+            let legal = state
+                .player_zones
+                .get(&player)
+                .map(|zones| {
+                    zones
+                        .hand
+                        .iter()
+                        .copied()
+                        .map(SpellTarget::Object)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let answer = AnswerContinuation::Extended(ExtendedAnswer::DiscardPlayerCard {
+                player: player.clone(),
+                amount,
+                gain,
+                controller,
+                remaining,
+            });
+            state.pending_decision = Some(PendingDecision {
+                player_id: player,
+                kind: DecisionKind::ChooseObjects {
+                    min: 1,
+                    max: 1,
+                    legal,
+                    reveal_hidden: false,
+                    allow_repeats: false,
+                },
+                prompt: "Discard a card.".into(),
+                continuation: Continuation::new(
+                    continuation.context.clone(),
+                    continuation.remaining.clone(),
+                    continuation.completion.clone(),
+                    answer,
+                ),
+            });
+            Ok(())
+        }
+        (
+            ExtendedAnswer::DiscardPlayerCard {
+                player,
+                amount,
+                gain,
+                controller,
+                remaining,
+            },
+            DecisionAnswer::Objects(targets),
+        ) => {
+            state.pending_decision = None;
+            for target in targets {
+                if let SpellTarget::Object(object_id) = target {
+                    if state.is_in_hand(&player, object_id) {
+                        state.move_object(object_id, ZoneType::Graveyard);
+                    }
+                }
+            }
+            if state.controls_subtype(&controller, &["Demon", "Devil"]) {
+                state.gain_life(&controller, gain);
+            }
+            let effect: Effect = crate::game::effect::supplemental::SupplementalEffect::LoseLifeUnlessDiscardForEach {
+                players: remaining,
+                amount,
+                gain,
+                controller,
+            }
+            .into();
+            resume_with_effects(state, continuation, decision, vec![effect])
+        }
         (ExtendedAnswer::StoneBrainExile { player }, DecisionAnswer::Objects(targets)) => {
             let act = |state: &mut GameState, objects: Vec<ObjectId>| {
                 exile_named_and_draw(state, &objects, &player);
@@ -111,6 +223,58 @@ pub(super) fn apply(
 /// CR 205.3i: the answer is a land of the type asked about. A land with
 /// several basic land types can be the answer for each of them. Once every
 /// type is answered, the chosen lands are destroyed.
+fn liliana_split(
+    state: &mut GameState,
+    target: &PlayerId,
+    chosen: &[SpellTarget],
+    _continuation: Continuation,
+    decision: PendingDecision,
+) -> Result<(), ActionError> {
+    let pile_a: Vec<ObjectEpoch> = chosen
+        .iter()
+        .filter_map(|target| match target {
+            SpellTarget::Object(object_id) => state.object_epoch(*object_id),
+            SpellTarget::Player(_) => None,
+        })
+        .filter(|object| state.is_at_epoch(object))
+        .collect();
+    let chosen_ids: Vec<ObjectId> = pile_a.iter().map(|object| object.object_id).collect();
+    let pile_b: Vec<ObjectEpoch> = state
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|object_id| {
+            state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.controller() == target)
+                && !chosen_ids.contains(object_id)
+        })
+        .filter_map(|object_id| state.object_epoch(object_id))
+        .collect();
+    let options = vec![
+        format!("Sacrifice pile A ({} permanents)", pile_a.len()),
+        format!("Sacrifice pile B ({} permanents)", pile_b.len()),
+    ];
+    let answer = AnswerContinuation::Extended(ExtendedAnswer::LilianaPile {
+        target: target.clone(),
+        pile_a,
+        pile_b,
+    });
+    state.pending_decision = Some(PendingDecision {
+        player_id: target.clone(),
+        kind: DecisionKind::ChooseMode {
+            min: 1,
+            max: 1,
+            options,
+        },
+        prompt: "Choose the pile to sacrifice.".into(),
+        continuation: Continuation::after(answer),
+    });
+    let _ = decision;
+    Ok(())
+}
+
 fn choose_basic_land(
     state: &mut GameState,
     types: &[String],

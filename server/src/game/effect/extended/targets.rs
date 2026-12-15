@@ -1,5 +1,6 @@
 use crate::game::card::ObjectId;
 
+use super::super::supplemental::SupplementalSlot;
 use super::super::targets::for_each_target as for_each_effect_target;
 use super::super::{
     visit_player_spec, visit_target_spec, Effect, Filter, PlayerSpec, TargetKind, TargetSpec,
@@ -79,6 +80,7 @@ pub(in crate::game::effect) fn for_each_target(
         | ExtendedEffect::DevourerUpkeep
         | ExtendedEffect::CopySpell { .. }
         | ExtendedEffect::PayOrCounter { .. } => {}
+        ExtendedEffect::Supplemental(effect) => effect.for_each_target(visit),
     }
 }
 
@@ -307,6 +309,11 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         | ExtendedEffect::DevourerUpkeep
         | ExtendedEffect::CopySpell { .. }
         | ExtendedEffect::PayOrCounter { .. } => {}
+        ExtendedEffect::Supplemental(effect) => match effect.target_slot() {
+            Some(SupplementalSlot::Object(target)) => target_slot(target, visit),
+            Some(SupplementalSlot::Player(player)) => player_slot(player, visit),
+            None => {}
+        },
     }
 }
 

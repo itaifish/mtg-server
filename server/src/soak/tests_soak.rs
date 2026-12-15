@@ -1,7 +1,7 @@
 use std::env;
 
-use super::soak;
 use super::style::Style;
+use super::{soak, soak_matchups, RAKDOS_MATCHUPS};
 
 /// Seeds per matchup in the test that runs on every build: 45 games in all.
 const SAMPLE_SEEDS_PER_MATCHUP: u64 = 5;
@@ -34,6 +34,26 @@ fn style_from_env() -> Style {
 fn soak_sample_plays_every_matchup_cleanly() {
     let (summary, _) = soak(FIRST_SEED, SAMPLE_SEEDS_PER_MATCHUP, Style::Extended);
     println!("{summary}");
+    assert_eq!(summary.failure_count(), 0, "{summary}");
+}
+
+/// Run with `cargo test --release -- --ignored soak_rakdos --nocapture`.
+#[test]
+#[ignore = "plays 3500 games; run in release"]
+fn soak_rakdos_matchups_play_cleanly() {
+    let seeds = env_or(SEEDS_ENV_VAR, 500);
+    let first = env_or(FIRST_SEED_ENV_VAR, FIRST_SEED);
+    let (summary, reports) = soak_matchups(&RAKDOS_MATCHUPS, first, seeds, style_from_env());
+    println!("{summary}");
+    for report in reports.iter().filter(|report| !report.anomalies.is_empty()) {
+        println!(
+            "ANOMALY SEED {:?} seed {} step {} turn {}: {:?}",
+            report.matchup, report.seed, report.steps, report.turns, report.anomalies
+        );
+        for action in &report.trail {
+            println!("  {action:?}");
+        }
+    }
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }
 
