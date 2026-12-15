@@ -1,7 +1,9 @@
 use super::*;
+use crate::game::ability::TriggeredAbility;
 use crate::game::card::{CardDefinition, CardInstance, CardType};
 use crate::game::effect::{Effect, PlayerSpec, Selector, TargetSpec, Value};
 use crate::game::state::tests_helper::two_player_game;
+use crate::game::state::GameState;
 
 fn empty_objects() -> GameState {
     two_player_game()

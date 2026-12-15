@@ -14,8 +14,10 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::super::etb::{enter_battlefield_under, put_on_battlefield};
+use super::super::selector::{condition_holds_from, select};
 use super::super::ActionError;
-use super::{condition_holds_from, referenced_objects, select, token_definition_of_object};
+use super::refs::{eval_value, referenced_objects};
+use super::tokens::token_definition_of_object;
 
 const CULL_TYPES: [CardType; 4] = [
     CardType::Artifact,
@@ -62,16 +64,8 @@ pub(super) fn resolve(
                 .cloned()
                 .collect();
             if let Some((first, rest)) = opponents.split_first() {
-                start_type_cull(
-                    state,
-                    context,
-                    first.clone(),
-                    rest.to_vec(),
-                    vec![],
-                    0,
-                    work,
-                    completion,
-                )?;
+                let cull = TypeCull::for_opponent(first, rest);
+                start_type_cull(state, context, cull, work, completion)?;
             }
         }
         ExtendedEffect::DiscardThenDraw {
@@ -231,7 +225,7 @@ fn destroy_each(
     card_types: &[CardType],
     max_mana_value: &Value,
 ) -> Result<(), ActionError> {
-    let limit = super::eval_value(state, max_mana_value, context)?;
+    let limit = eval_value(state, max_mana_value, context)?;
     let doomed: Vec<ObjectId> = state
         .battlefield
         .iter()
@@ -251,27 +245,35 @@ fn destroy_each(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
+/// One opponent's progress through the choices of one permanent of each
+/// type to keep.
+pub(crate) struct TypeCull {
+    pub(crate) opponent: PlayerId,
+    pub(crate) remaining_opponents: Vec<PlayerId>,
+    pub(crate) kept: Vec<ObjectId>,
+    pub(crate) stage: usize,
+}
+
+impl TypeCull {
+    fn for_opponent(opponent: &PlayerId, remaining_opponents: &[PlayerId]) -> Self {
+        Self {
+            opponent: opponent.clone(),
+            remaining_opponents: remaining_opponents.to_vec(),
+            kept: vec![],
+            stage: 0,
+        }
+    }
+}
+
 fn start_type_cull(
     state: &mut GameState,
     context: &ResolutionContext,
-    opponent: PlayerId,
-    remaining_opponents: Vec<PlayerId>,
-    kept: Vec<ObjectId>,
-    stage: usize,
+    mut cull: TypeCull,
     work: &[Effect],
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
-    let Some(card_type) = CULL_TYPES.get(stage).copied() else {
-        finish_type_cull(
-            state,
-            context,
-            opponent,
-            remaining_opponents,
-            kept,
-            work,
-            completion,
-        )?;
+    let Some(card_type) = CULL_TYPES.get(cull.stage).copied() else {
+        finish_type_cull(state, context, cull, work, completion)?;
         return Ok(());
     };
     let legal: Vec<SpellTarget> = state
@@ -280,7 +282,7 @@ fn start_type_cull(
         .copied()
         .filter(|object_id| {
             state.objects.get(object_id).is_some_and(|card| {
-                card.controller() == &opponent
+                card.controller() == &cull.opponent
                     && state.effective_card(*object_id).is_some_and(|effective| {
                         !effective.card_types.contains(&CardType::Land)
                             && effective.card_types.contains(&card_type)
@@ -290,17 +292,15 @@ fn start_type_cull(
         .map(SpellTarget::Object)
         .collect();
     if legal.is_empty() {
-        return start_type_cull(
-            state,
-            context,
-            opponent,
-            remaining_opponents,
-            kept,
-            stage + 1,
-            work,
-            completion,
-        );
+        cull.stage += 1;
+        return start_type_cull(state, context, cull, work, completion);
     }
+    let TypeCull {
+        opponent,
+        remaining_opponents,
+        kept,
+        stage,
+    } = cull;
     state.pending_decision = Some(PendingDecision {
         player_id: opponent.clone(),
         kind: DecisionKind::ChooseObjects {
@@ -326,13 +326,10 @@ fn start_type_cull(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn finish_type_cull(
     state: &mut GameState,
     context: &ResolutionContext,
-    opponent: PlayerId,
-    remaining_opponents: Vec<PlayerId>,
-    kept: Vec<ObjectId>,
+    cull: TypeCull,
     work: &[Effect],
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
@@ -341,9 +338,9 @@ fn finish_type_cull(
         .iter()
         .copied()
         .filter(|object_id| {
-            !kept.contains(object_id)
+            !cull.kept.contains(object_id)
                 && state.objects.get(object_id).is_some_and(|card| {
-                    card.controller() == &opponent
+                    card.controller() == &cull.opponent
                         && state.effective_card(*object_id).is_some_and(|effective| {
                             !effective.card_types.contains(&CardType::Land)
                         })
@@ -353,45 +350,25 @@ fn finish_type_cull(
     for object_id in sacrificed {
         state.send_to_graveyard(object_id);
     }
-    if let Some((next, rest)) = remaining_opponents.split_first() {
-        start_type_cull(
-            state,
-            context,
-            next.clone(),
-            rest.to_vec(),
-            vec![],
-            0,
-            work,
-            completion,
-        )?;
+    if let Some((next, rest)) = cull.remaining_opponents.split_first() {
+        let cull = TypeCull::for_opponent(next, rest);
+        start_type_cull(state, context, cull, work, completion)?;
     }
     Ok(())
 }
 
-/// Resumes one opponent's type choices from `choice/extended.rs`.
-#[allow(clippy::too_many_arguments)]
+/// Resumes one opponent's type choices after they choose `chosen`.
 pub(crate) fn continue_type_cull(
     state: &mut GameState,
     context: &ResolutionContext,
-    opponent: PlayerId,
-    remaining_opponents: Vec<PlayerId>,
-    mut kept: Vec<ObjectId>,
-    stage: usize,
+    mut cull: TypeCull,
     chosen: ObjectId,
     work: &[Effect],
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
-    kept.push(chosen);
-    start_type_cull(
-        state,
-        context,
-        opponent,
-        remaining_opponents,
-        kept,
-        stage + 1,
-        work,
-        completion,
-    )
+    cull.kept.push(chosen);
+    cull.stage += 1;
+    start_type_cull(state, context, cull, work, completion)
 }
 
 fn discard_then_draw(

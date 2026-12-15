@@ -2,7 +2,8 @@ use super::tests_support::{
     attack_and_move_to_blocks, attack_bob, declare_attackers_step, give_keyword, illegal_message,
     ALICE, BOB,
 };
-use super::{declare_attackers, CANNOT_ATTACK_SELF};
+use super::{declare_attackers, declare_blockers, CANNOT_ATTACK_SELF};
+use crate::engine::actions::priority::BLOCKERS_NOT_DECLARED;
 use crate::engine::actions::tests_support::assert_illegal;
 use crate::engine::actions::{pass_priority, resolve_choice};
 use crate::game::card::{CardDefinition, CardType};
@@ -97,16 +98,13 @@ fn priority_cannot_skip_blockers_before_the_defender_declares() {
 
     let result = pass_priority(&mut state, BOB);
 
-    assert_eq!(
-        illegal_message(result),
-        crate::engine::actions::priority::BLOCKERS_NOT_DECLARED
-    );
+    assert_eq!(illegal_message(result), BLOCKERS_NOT_DECLARED);
     assert_eq!(state.phase, Phase::Combat(CombatStep::DeclareBlockers));
 
-    super::declare_blockers(
+    declare_blockers(
         &mut state,
         BOB,
-        vec![super::BlockerInfo {
+        vec![BlockerInfo {
             object_id: blocker,
             blocking: attacker,
         }],

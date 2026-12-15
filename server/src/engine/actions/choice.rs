@@ -1,7 +1,8 @@
 use crate::engine::state_based::{answer_cleanup_discard, answer_legend_rule};
 use crate::engine::triggers::{is_target_decision, put_trigger_on_stack};
-use crate::game::card::CardType;
-use crate::game::effect::target_requirements;
+use crate::game::ability::AbilityCost;
+use crate::game::card::{CardType, ObjectId};
+use crate::game::effect::{target_requirements, Effect};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
@@ -165,50 +166,18 @@ fn apply_answer(
             },
             DecisionAnswer::YesNo(yes),
         ) => {
-            if yes {
-                pay_fixed_costs(state, &decision.player_id, *object_id, costs)?;
-            }
-            // CR 305.2: a land that waited in its controller's hand for this
-            // decision is a land play. A permanent spell and a token wait in
-            // no zone.
-            let is_land_play = state.is_in_hand(&decision.player_id, *object_id)
-                && state
-                    .effective_card(*object_id)
-                    .is_some_and(|card| card.card_types.contains(&CardType::Land));
-            let enters_tapped = if yes { *tapped } else { true };
-            state.pending_decision = None;
-            put_on_battlefield(state, *object_id, enters_tapped);
-            if is_land_play {
-                state.lands_played_this_turn += 1;
-            }
-            match then {
-                Some(then) => resume_continuation(state, (**then).clone(), decision),
-                None => finish_decision(state),
-            }
+            let entry = PendingEntry {
+                object_id: *object_id,
+                tapped: *tapped,
+                costs,
+                then: then.as_deref(),
+            };
+            answer_enter_battlefield(state, &entry, yes, decision)
         }
         (
             AnswerContinuation::TriggerTargets { trigger_index },
             DecisionAnswer::Objects(targets),
-        ) => {
-            let trigger = state
-                .pending_triggers
-                .get(*trigger_index)
-                .ok_or_else(|| illegal(NOT_A_TARGET_CHOICE))?;
-            let requirements = target_requirements(&trigger.effect);
-            if !targets.is_empty() || !trigger.target_optional {
-                check_targets_from(
-                    state,
-                    &decision.player_id,
-                    Some(trigger.source_id),
-                    &requirements,
-                    &targets,
-                )?;
-            }
-
-            state.pending_decision = None;
-            put_trigger_on_stack(state, *trigger_index, targets);
-            finish_decision(state)
-        }
+        ) => answer_trigger_targets(state, &decision, *trigger_index, targets),
         (
             AnswerContinuation::Discard {
                 player_id,
@@ -217,24 +186,9 @@ fn apply_answer(
             },
             DecisionAnswer::Objects(targets),
         ) => {
-            let objects = object_targets(&targets)?;
-            for object_id in &objects {
-                if !state.is_in_hand(player_id, *object_id) {
-                    return Err(illegal(NOT_IN_HAND));
-                }
-            }
-            state.pending_decision = None;
-            for object_id in objects {
-                state.move_object(object_id, ZoneType::Graveyard);
-            }
-
-            advance_discards(
-                state,
-                *count,
-                remaining_players.clone(),
-                continuation,
-                decision,
-            )
+            discard_chosen(state, player_id, &targets)?;
+            let remaining_players = remaining_players.clone();
+            advance_discards(state, *count, remaining_players, continuation, decision)
         }
         (AnswerContinuation::ChooseOptions { options }, DecisionAnswer::Modes(indices)) => {
             let chosen = indices
@@ -264,6 +218,88 @@ fn apply_answer(
         }
         _ => Err(illegal(WRONG_CONTINUATION)),
     }
+}
+
+/// A permanent that waits on a decision to pay its costs as it enters.
+struct PendingEntry<'a> {
+    object_id: ObjectId,
+    tapped: bool,
+    costs: &'a [AbilityCost],
+    then: Option<&'a Continuation>,
+}
+
+fn answer_enter_battlefield(
+    state: &mut GameState,
+    entry: &PendingEntry,
+    yes: bool,
+    decision: PendingDecision,
+) -> Result<(), ActionError> {
+    let object_id = entry.object_id;
+    if yes {
+        pay_fixed_costs(state, &decision.player_id, object_id, entry.costs)?;
+    }
+    // CR 305.2: a land that waited in its controller's hand for this
+    // decision is a land play. A permanent spell and a token wait in
+    // no zone.
+    let is_land_play = state.is_in_hand(&decision.player_id, object_id)
+        && state
+            .effective_card(object_id)
+            .is_some_and(|card| card.card_types.contains(&CardType::Land));
+    let enters_tapped = if yes { entry.tapped } else { true };
+    state.pending_decision = None;
+    put_on_battlefield(state, object_id, enters_tapped);
+    if is_land_play {
+        state.lands_played_this_turn += 1;
+    }
+    match entry.then {
+        Some(then) => resume_continuation(state, then.clone(), decision),
+        None => finish_decision(state),
+    }
+}
+
+fn answer_trigger_targets(
+    state: &mut GameState,
+    decision: &PendingDecision,
+    trigger_index: usize,
+    targets: Vec<SpellTarget>,
+) -> Result<(), ActionError> {
+    let trigger = state
+        .pending_triggers
+        .get(trigger_index)
+        .ok_or_else(|| illegal(NOT_A_TARGET_CHOICE))?;
+    let requirements = target_requirements(&trigger.effect);
+    if !targets.is_empty() || !trigger.target_optional {
+        check_targets_from(
+            state,
+            &decision.player_id,
+            Some(trigger.source_id),
+            &requirements,
+            &targets,
+        )?;
+    }
+
+    state.pending_decision = None;
+    put_trigger_on_stack(state, trigger_index, targets);
+    finish_decision(state)
+}
+
+/// CR 701.8a: the chosen cards must be in the discarding player's hand.
+fn discard_chosen(
+    state: &mut GameState,
+    player_id: &str,
+    targets: &[SpellTarget],
+) -> Result<(), ActionError> {
+    let objects = object_targets(targets)?;
+    for object_id in &objects {
+        if !state.is_in_hand(player_id, *object_id) {
+            return Err(illegal(NOT_IN_HAND));
+        }
+    }
+    state.pending_decision = None;
+    for object_id in objects {
+        state.move_object(object_id, ZoneType::Graveyard);
+    }
+    Ok(())
 }
 
 /// Finishes a chain of discards. Players who have no more cards than the
@@ -311,9 +347,7 @@ fn advance_discards(
     resume_continuation(state, continuation, decision)
 }
 
-fn object_targets(
-    targets: &[SpellTarget],
-) -> Result<Vec<crate::game::card::ObjectId>, ActionError> {
+fn object_targets(targets: &[SpellTarget]) -> Result<Vec<ObjectId>, ActionError> {
     targets
         .iter()
         .map(|target| match target {
@@ -327,7 +361,7 @@ fn resume_with_effects(
     state: &mut GameState,
     mut continuation: Continuation,
     decision: PendingDecision,
-    effects: Vec<crate::game::effect::Effect>,
+    effects: Vec<Effect>,
 ) -> Result<(), ActionError> {
     for effect in effects.into_iter().rev() {
         continuation.remaining.push(effect);

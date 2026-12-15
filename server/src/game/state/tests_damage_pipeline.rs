@@ -3,8 +3,10 @@ use std::collections::BTreeMap;
 use super::player::STARTING_LIFE_TOTAL;
 use super::tests_helper::{add_creature, add_object, add_watcher, triggers_from, two_player_game};
 use crate::game::card::{CardDefinition, CardType};
+use crate::game::counter::CounterType;
 use crate::game::event::{DamageTarget, TriggerEvent};
 use crate::game::keyword::Keyword;
+use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 const ALICE: &str = "alice";
@@ -15,11 +17,7 @@ fn with_keyword(mut definition: CardDefinition, keyword: Keyword) -> CardDefinit
     definition
 }
 
-fn on_battlefield(
-    state: &mut crate::game::state::GameState,
-    owner: &str,
-    definition: CardDefinition,
-) -> u64 {
+fn on_battlefield(state: &mut GameState, owner: &str, definition: CardDefinition) -> u64 {
     let id = add_object(state, owner, definition);
     state.move_object(id, ZoneType::Battlefield);
     id
@@ -157,7 +155,7 @@ fn lifelink_from_a_keyword_counter_uses_the_counter() {
         .objects
         .get_mut(&source)
         .unwrap()
-        .add_counters(crate::game::counter::CounterType::Lifelink, 1);
+        .add_counters(CounterType::Lifelink, 1);
 
     state.deal_damage(source, DamageTarget::Player(BOB.into()), 2, false);
 

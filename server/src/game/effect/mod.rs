@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::ability::{Abilities, Activation};
-use super::card::{CardDefinition, CardType};
+use super::card::{CardDefinition, CardType, ObjectId};
 use super::counter::CounterType;
 use super::keyword::Keyword;
 use super::mana::{Color, ManaType};
@@ -12,12 +12,15 @@ use super::state::AttackTarget;
 use super::zone::ZoneType;
 
 pub mod extended;
+mod names;
+mod targets;
+
+pub use targets::target_requirements;
+pub(crate) use targets::{visit_player_spec, visit_target_spec};
 
 use extended::{
     ExtendedCondition, ExtendedEffect, ExtendedFilter, ExtendedTargetKind, ExtendedValue,
 };
-
-const PLAYER_TARGET: [TargetKind; 1] = [TargetKind::Player];
 
 /// One node of the tree that says what a spell or ability does.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -165,7 +168,7 @@ pub enum Effect {
     /// Internal: the chosen object pays the next cost of the activation.
     ActivateChosen {
         activation: Activation,
-        object_id: super::card::ObjectId,
+        object_id: ObjectId,
     },
     /// Internal: put one card found by a search in its destination.
     SearchPlace {
@@ -176,7 +179,7 @@ pub enum Effect {
     FinishLook(LookState),
     /// Internal: set the tapped status of an object that just entered.
     SetTapped {
-        object_id: super::card::ObjectId,
+        object_id: ObjectId,
         tapped: bool,
     },
     /// Internal: create one token that enters tapped and attacking
@@ -191,7 +194,7 @@ pub enum Effect {
     /// replacement decision.
     AddAttacker {
         token: TokenSource,
-        token_id: super::card::ObjectId,
+        token_id: ObjectId,
         remaining: u32,
         player: PlayerSpec,
         target: AttackTarget,
@@ -204,19 +207,19 @@ pub enum Effect {
     /// Internal: the card to exile for imprint.
     ImprintChoose {
         filter: LibraryFilter,
-        source_id: super::card::ObjectId,
+        source_id: ObjectId,
     },
     /// Internal: exile the chosen card and link it to the source.
     ImprintChosen {
-        card_id: super::card::ObjectId,
-        source_id: super::card::ObjectId,
+        card_id: ObjectId,
+        source_id: ObjectId,
     },
     /// CR 702.61: return the card exiled with the source to its owner's
     /// hand.
     ReturnImprinted,
     /// Internal: amass onto the chosen Army.
     AmassChosen {
-        army_id: super::card::ObjectId,
+        army_id: ObjectId,
         subtype: String,
         count: Value,
     },
@@ -397,7 +400,7 @@ pub struct SearchState {
     pub reveal: bool,
     pub tapped: bool,
     pub shuffle: bool,
-    pub found: Vec<super::card::ObjectId>,
+    pub found: Vec<ObjectId>,
     /// Ugin's -11: each card placed in exile may be cast without paying
     /// its mana cost this turn.
     #[serde(default)]
@@ -414,17 +417,17 @@ pub enum LookKind {
 pub struct LookState {
     pub kind: LookKind,
     pub player: PlayerSpec,
-    pub looked_at: Vec<super::card::ObjectId>,
+    pub looked_at: Vec<ObjectId>,
     pub index: usize,
     /// Cards chosen for the bottom of the library, or the graveyard when
     /// the kind is surveil.
-    pub bottom: Vec<super::card::ObjectId>,
+    pub bottom: Vec<ObjectId>,
     /// Cards that stay on top, still to be ordered.
-    pub top: Vec<super::card::ObjectId>,
+    pub top: Vec<ObjectId>,
     /// The top cards in the order the player chose, top card first.
-    pub ordered_top: Vec<super::card::ObjectId>,
+    pub ordered_top: Vec<ObjectId>,
     /// The bottom cards in the order the player chose, top card first.
-    pub ordered_bottom: Vec<super::card::ObjectId>,
+    pub ordered_bottom: Vec<ObjectId>,
     pub bottom_ordered: bool,
     pub top_ordered: bool,
 }
@@ -450,155 +453,6 @@ pub struct TokenDefinition {
     #[serde(with = "map_as_pairs")]
     pub keywords: BTreeMap<Keyword, u32>,
     pub abilities: Abilities,
-}
-
-impl Effect {
-    /// The name of the variant, for a message about this effect.
-    pub fn name(&self) -> &'static str {
-        match self {
-            Self::DealDamage { .. } => "DealDamage",
-            Self::GainLife { .. } => "GainLife",
-            Self::LoseLife { .. } => "LoseLife",
-            Self::DrawCards { .. } => "DrawCards",
-            Self::Discard { .. } => "Discard",
-            Self::Mill { .. } => "Mill",
-            Self::AddMana { .. } => "AddMana",
-            Self::Destroy { .. } => "Destroy",
-            Self::Exile { .. } => "Exile",
-            Self::Bounce { .. } => "Bounce",
-            Self::Tap { .. } => "Tap",
-            Self::Untap { .. } => "Untap",
-            Self::AddCounters { .. } => "AddCounters",
-            Self::RemoveCounters { .. } => "RemoveCounters",
-            Self::ModifyPowerToughness { .. } => "ModifyPowerToughness",
-            Self::Counter { .. } => "Counter",
-            Self::Sequence(_) => "Sequence",
-            Self::ForEach { .. } => "ForEach",
-            Self::Conditional { .. } => "Conditional",
-            Self::Choose { .. } => "Choose",
-            Self::GainEnergy { .. } => "GainEnergy",
-            Self::CreateToken { .. } => "CreateToken",
-            Self::SearchLibrary { .. } => "SearchLibrary",
-            Self::Scry { .. } => "Scry",
-            Self::Surveil { .. } => "Surveil",
-            Self::CreateTokenAttacking { .. } => "CreateTokenAttacking",
-            Self::Amass { .. } => "Amass",
-            Self::SearchStep(_) => "SearchStep",
-            Self::LookStep(_) => "LookStep",
-            Self::ActivateStep(_) => "ActivateStep",
-            Self::ActivateChosen { .. } => "ActivateChosen",
-            Self::SearchPlace { .. } => "SearchPlace",
-            Self::FinishLook(_) => "FinishLook",
-            Self::SetTapped { .. } => "SetTapped",
-            Self::SetAttacking { .. } => "SetAttacking",
-            Self::AddAttacker { .. } => "AddAttacker",
-            Self::Imprint { .. } => "Imprint",
-            Self::ImprintChoose { .. } => "ImprintChoose",
-            Self::ImprintChosen { .. } => "ImprintChosen",
-            Self::ReturnImprinted => "ReturnImprinted",
-            Self::AmassChosen { .. } => "AmassChosen",
-            Self::Custom { .. } => "Custom",
-            Self::Extended(effect) => effect.name(),
-        }
-    }
-}
-
-/// CR 115.1: the kinds that are legal for each target of `effect`, by target
-/// index. Empty if the effect has no targets. An index that no node names
-/// has no legal kind.
-pub fn target_requirements(effect: &Effect) -> Vec<Vec<TargetKind>> {
-    let mut by_index: BTreeMap<usize, Vec<TargetKind>> = BTreeMap::new();
-    for_each_target(effect, &mut |index, kinds| {
-        by_index.entry(index).or_insert_with(|| kinds.to_vec());
-    });
-    let count = by_index.keys().next_back().map_or(0, |last| last + 1);
-    (0..count)
-        .map(|index| by_index.remove(&index).unwrap_or_default())
-        .collect()
-}
-
-/// Calls `visit` with the index and the legal kinds of each target that a
-/// node of `effect` names. Two nodes can name the same index.
-fn for_each_target(effect: &Effect, visit: &mut impl FnMut(usize, &[TargetKind])) {
-    match effect {
-        Effect::DealDamage { target, .. }
-        | Effect::Destroy { target }
-        | Effect::Exile { target }
-        | Effect::Bounce { target }
-        | Effect::Tap { target }
-        | Effect::Untap { target }
-        | Effect::Counter { target }
-        | Effect::AddCounters { target, .. }
-        | Effect::RemoveCounters { target, .. }
-        | Effect::ModifyPowerToughness { target, .. } => visit_target_spec(target, visit),
-        Effect::GainLife { player, .. }
-        | Effect::LoseLife { player, .. }
-        | Effect::DrawCards { player, .. }
-        | Effect::Discard { player, .. }
-        | Effect::Mill { player, .. }
-        | Effect::AddMana { player, .. }
-        | Effect::GainEnergy { player, .. }
-        | Effect::Scry { player, .. }
-        | Effect::Surveil { player, .. }
-        | Effect::CreateTokenAttacking { player, .. }
-        | Effect::Amass { player, .. } => visit_player_spec(player, visit),
-        Effect::CreateToken { token, player, .. } => {
-            if let TokenSource::CopyOf(target) = token {
-                visit_target_spec(target, visit);
-            }
-            visit_player_spec(player, visit);
-        }
-        Effect::Sequence(effects)
-        | Effect::Choose {
-            options: effects, ..
-        } => {
-            for child in effects {
-                for_each_target(child, visit);
-            }
-        }
-        Effect::ForEach { effect, .. } => for_each_target(effect, visit),
-        Effect::Conditional {
-            then_effect,
-            else_effect,
-            ..
-        } => {
-            for_each_target(then_effect, visit);
-            if let Some(child) = else_effect {
-                for_each_target(child, visit);
-            }
-        }
-        Effect::SearchLibrary { .. }
-        | Effect::SearchStep(_)
-        | Effect::LookStep(_)
-        | Effect::ActivateStep(_)
-        | Effect::ActivateChosen { .. }
-        | Effect::SearchPlace { .. }
-        | Effect::FinishLook(_)
-        | Effect::SetTapped { .. }
-        | Effect::SetAttacking { .. }
-        | Effect::AddAttacker { .. }
-        | Effect::Imprint { .. }
-        | Effect::ImprintChoose { .. }
-        | Effect::ImprintChosen { .. }
-        | Effect::ReturnImprinted
-        | Effect::AmassChosen { .. }
-        | Effect::Custom { .. } => {}
-        Effect::Extended(effect) => extended::for_each_target(effect, visit),
-    }
-}
-
-fn visit_target_spec(spec: &TargetSpec, visit: &mut impl FnMut(usize, &[TargetKind])) {
-    match spec {
-        TargetSpec::Chosen { index, valid_kinds } => visit(*index, valid_kinds),
-        TargetSpec::Each(_) | TargetSpec::Source => {}
-    }
-}
-
-fn visit_player_spec(spec: &PlayerSpec, visit: &mut impl FnMut(usize, &[TargetKind])) {
-    match spec {
-        PlayerSpec::TargetPlayer(index) => visit(*index, &PLAYER_TARGET),
-        PlayerSpec::Controller | PlayerSpec::Opponent | PlayerSpec::Each => {}
-    }
 }
 
 #[cfg(test)]

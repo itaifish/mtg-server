@@ -15,6 +15,12 @@ pub(super) const M1: ManaSymbol = ManaSymbol::Generic(1);
 pub(super) const M2: ManaSymbol = ManaSymbol::Generic(2);
 pub(super) const M3: ManaSymbol = ManaSymbol::Generic(3);
 pub(super) const M4: ManaSymbol = ManaSymbol::Generic(4);
+pub(super) const M5: ManaSymbol = ManaSymbol::Generic(5);
+pub(super) const M7: ManaSymbol = ManaSymbol::Generic(7);
+pub(super) const M8: ManaSymbol = ManaSymbol::Generic(8);
+pub(super) const M10: ManaSymbol = ManaSymbol::Generic(10);
+pub(super) const X: ManaSymbol = ManaSymbol::X;
+pub(super) const C: ManaSymbol = ManaSymbol::Colorless;
 
 pub(super) const FIRST_TARGET: usize = 0;
 

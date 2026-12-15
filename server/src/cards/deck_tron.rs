@@ -1,35 +1,41 @@
-use super::builders::{cost, on_battlefield, subtypes, FIRST_TARGET, M1, M2, M3, M4};
+use super::builders::{cost, on_battlefield, subtypes, FIRST_TARGET, M1, M2, M8, X};
 use crate::game::ability::{
     Abilities, AbilityCost, ActivatedAbility, StaticAbility, TriggeredAbility,
 };
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::continuous::{
-    AffectedSelector, Duration, Layer, Modification, RuleAbility, StaticCondition, StaticContinuous,
+    AffectedSelector, Layer, Modification, StaticCondition, StaticContinuous,
 };
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{
-    ExtendedEffect, ExtendedFilter, ExtendedTargetKind, ExtendedValue, NameChoicePurpose,
+    ExtendedEffect, ExtendedFilter, ExtendedTargetKind, ExtendedValue,
 };
 use crate::game::effect::{
     target_requirements, ControllerFilter, Effect, Filter, LibraryFilter, PlayerSpec, Selector,
     TargetKind, TargetSpec, Value,
 };
-use crate::game::event::{EventModification, TriggerEvent, TriggerFilter, TriggerPlayerRef};
+use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
 use crate::game::keyword::Keyword;
 use crate::game::mana::{ManaCost, ManaSymbol, ManaType};
 use crate::game::zone::ZoneType;
 
-const X: ManaSymbol = ManaSymbol::X;
-const M7: ManaSymbol = ManaSymbol::Generic(7);
-const M8: ManaSymbol = ManaSymbol::Generic(8);
+mod hate;
+
+use hate::{
+    disruptor_flute, ensnaring_bridge, grafdiggers_cage, liquimetal_coating, the_stone_brain,
+    tormods_crypt,
+};
+
+mod planeswalkers;
+
+use planeswalkers::{karn_the_great_creator, ugin_eye_of_the_storms};
+
 const ONE: Value = Value::Constant(1);
 const CHARGE: &str = "charge";
 const OIL: &str = "oil";
 const STATION_CHARGE: u32 = 5;
 const SYLEX_DAMAGE: u32 = 10;
 const SYLEX_OIL_COST: u32 = 10;
-const PLANESWALKER_UGIN: &str = "Ugin";
-const PLANESWALKER_KARN: &str = "Karn";
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -239,113 +245,6 @@ fn mind_stone() -> CardDefinition {
     }
 }
 
-fn karn_the_great_creator() -> CardDefinition {
-    let no_artifact_abilities = RuleAbility::CantActivateAbilities {
-        controller: ControllerFilter::Opponent,
-        card_types: vec![CardType::Artifact],
-        except_mana_abilities: false,
-    };
-    let animate = ActivatedAbility::loyalty(
-        1,
-        ExtendedEffect::AnimateArtifact {
-            target: chosen(FIRST_TARGET, vec![noncreature_artifact()]),
-        }
-        .into(),
-    )
-    .optional_target();
-    let wish = ActivatedAbility::loyalty(-2, ExtendedEffect::WishForArtifact.into());
-    CardDefinition {
-        name: "Karn, the Great Creator".into(),
-        oracle_id: "a20dd48d-d344-4db1-b0e9-a2b71c3cc9d1".into(),
-        mana_cost: Some(cost(&[M4])),
-        card_types: vec![CardType::Planeswalker],
-        subtypes: subtypes(&[PLANESWALKER_KARN]),
-        supertypes: vec![Supertype::Legendary],
-        loyalty: Some(5),
-        rules_text: "Activated abilities of artifacts your opponents control can't be activated.\n+1: Until your next turn, up to one target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value.\n-2: You may reveal an artifact card you own from outside the game or choose a face-up artifact card you own in exile. Put that card into your hand.".into(),
-        abilities: Abilities {
-            activated: on_battlefield(vec![animate, wish]),
-            static_abilities: on_battlefield(vec![no_artifact_abilities.into()]),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
-fn ugin_eye_of_the_storms() -> CardDefinition {
-    let mut cast_trigger = triggered(
-        TriggerEvent::SpellCast,
-        vec![TriggerFilter::IsSelf],
-        Effect::Exile {
-            target: chosen(FIRST_TARGET, vec![colored_permanent()]),
-        },
-        "When you cast this spell, exile up to one target permanent that's one or more colors.",
-    );
-    cast_trigger.target_optional = true;
-    let mut colorless_spell_trigger = triggered(
-        TriggerEvent::SpellCast,
-        vec![
-            TriggerFilter::ControlledBy(TriggerPlayerRef::You),
-            TriggerFilter::ObjectMatches(vec![not(colored())]),
-        ],
-        Effect::Exile {
-            target: chosen(FIRST_TARGET, vec![colored_permanent()]),
-        },
-        "Whenever you cast a colorless spell, exile up to one target permanent that's one or more colors.",
-    );
-    colorless_spell_trigger.target_optional = true;
-    let plus_two = ActivatedAbility::loyalty(
-        2,
-        Effect::Sequence(vec![
-            Effect::GainLife {
-                amount: Value::Constant(3),
-                player: PlayerSpec::Controller,
-            },
-            Effect::DrawCards {
-                count: ONE,
-                player: PlayerSpec::Controller,
-            },
-        ]),
-    );
-    let zero = ActivatedAbility::loyalty(
-        0,
-        Effect::AddMana {
-            mana_type: ManaType::Colorless,
-            amount: Value::Constant(3),
-            player: PlayerSpec::Controller,
-        },
-    );
-    let minus_eleven = ActivatedAbility::loyalty(
-        -11,
-        ExtendedEffect::SearchLibraryForFreeCast {
-            filter: LibraryFilter {
-                not_card_types: vec![CardType::Land],
-                colorless: true,
-                ..Default::default()
-            },
-        }
-        .into(),
-    );
-    let mut triggered_abilities = on_battlefield(vec![colorless_spell_trigger]);
-    triggered_abilities.insert(ZoneType::Stack, vec![cast_trigger]);
-    CardDefinition {
-        name: "Ugin, Eye of the Storms".into(),
-        oracle_id: "5c58353a-fd60-4528-bf0d-669626cda0b2".into(),
-        mana_cost: Some(cost(&[M7])),
-        card_types: vec![CardType::Planeswalker],
-        subtypes: subtypes(&[PLANESWALKER_UGIN]),
-        supertypes: vec![Supertype::Legendary],
-        loyalty: Some(7),
-        rules_text: "When you cast this spell, exile up to one target permanent that's one or more colors.\nWhenever you cast a colorless spell, exile up to one target permanent that's one or more colors.\n+2: You gain 3 life and draw a card.\n0: Add {C}{C}{C}.\n-11: Search your library for any number of colorless nonland cards, exile them, then shuffle. Until end of turn, you may cast those cards without paying their mana costs.".into(),
-        abilities: Abilities {
-            activated: on_battlefield(vec![plus_two, zero, minus_eleven]),
-            triggered: triggered_abilities,
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
 fn walking_ballista() -> CardDefinition {
     let add_counter = ActivatedAbility::on_stack(
         vec![AbilityCost::Mana(cost(&[ManaSymbol::Generic(4)]))],
@@ -385,34 +284,6 @@ fn walking_ballista() -> CardDefinition {
             toughness: Some(0),
             ..Default::default()
         }
-    }
-}
-
-fn disruptor_flute() -> CardDefinition {
-    let choose_name = enters(
-        ExtendedEffect::ChooseCardName {
-            purpose: NameChoicePurpose::DisruptorFlute,
-        }
-        .into(),
-        "As this artifact enters, choose a card name.",
-    );
-    let cost_more = RuleAbility::NamedSpellsCostMore { amount: 3 };
-    let silence = RuleAbility::CantActivateNamedAbilities {
-        except_mana_abilities: true,
-    };
-    CardDefinition {
-        rules_text: "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.".into(),
-        keywords: [(Keyword::Flash, 1)].into_iter().collect(),
-        abilities: Abilities {
-            triggered: on_battlefield(vec![choose_name]),
-            static_abilities: on_battlefield(vec![cost_more.into(), silence.into()]),
-            ..Default::default()
-        },
-        ..artifact(
-            "Disruptor Flute",
-            "d6c46906-1339-4440-8cd0-2bb9890d4975",
-            cost(&[M2]),
-        )
     }
 }
 
@@ -525,23 +396,6 @@ fn extinguisher_battleship() -> CardDefinition {
     }
 }
 
-fn grafdiggers_cage() -> CardDefinition {
-    let no_entry = RuleAbility::CantEnterFrom {
-        card_types: vec![CardType::Creature],
-        zones: vec![ZoneType::Graveyard, ZoneType::Library],
-    };
-    let no_cast = RuleAbility::CantCastFrom(vec![ZoneType::Graveyard, ZoneType::Library]);
-    CardDefinition {
-        rules_text: "Creature cards in graveyards and libraries can't enter the battlefield.\nPlayers can't cast spells from graveyards or libraries.".into(),
-        abilities: statics(vec![no_entry.into(), no_cast.into()]),
-        ..artifact(
-            "Grafdigger's Cage",
-            "753cb2b2-24ce-484f-a2d0-be6fd2c67ebd",
-            cost(&[M1]),
-        )
-    }
-}
-
 fn sundering_titan() -> CardDefinition {
     let enters = enters(
         ExtendedEffect::DestroyOneBasicLandOfEachType.into(),
@@ -573,107 +427,5 @@ fn sundering_titan() -> CardDefinition {
             toughness: Some(10),
             ..Default::default()
         }
-    }
-}
-
-fn liquimetal_coating() -> CardDefinition {
-    let ability = ActivatedAbility::on_stack(
-        vec![AbilityCost::TapSelf],
-        ExtendedEffect::Continuous {
-            target: chosen(FIRST_TARGET, vec![TargetKind::Permanent]),
-            layer: Layer::Type,
-            modification: Modification::AddTypes {
-                card_types: vec![CardType::Artifact],
-                subtypes: vec![],
-                supertypes: vec![],
-            },
-            duration: Duration::UntilEndOfTurn,
-        }
-        .into(),
-    );
-    CardDefinition {
-        rules_text: "{T}: Target permanent becomes an artifact in addition to its other types until end of turn.".into(),
-        abilities: Abilities {
-            activated: on_battlefield(vec![ability]),
-            ..Default::default()
-        },
-        ..artifact(
-            "Liquimetal Coating",
-            "f4bdc551-c2eb-4a34-a3e3-b4a017c925af",
-            cost(&[M2]),
-        )
-    }
-}
-
-fn ensnaring_bridge() -> CardDefinition {
-    let rule: StaticAbility = RuleAbility::CantAttackIfPowerGreaterThanControllersHand.into();
-    CardDefinition {
-        rules_text:
-            "Creatures with power greater than the number of cards in your hand can't attack."
-                .into(),
-        abilities: statics(vec![rule]),
-        ..artifact(
-            "Ensnaring Bridge",
-            "dade5835-ccaf-45e3-b9a3-46017e0384b3",
-            cost(&[M3]),
-        )
-    }
-}
-
-fn the_stone_brain() -> CardDefinition {
-    let effect: Effect = Effect::Sequence(vec![
-        ExtendedEffect::DeclareTarget {
-            index: FIRST_TARGET,
-            kinds: vec![TargetKind::Extended(ExtendedTargetKind::Opponent)],
-        }
-        .into(),
-        ExtendedEffect::ExileNamedCards {
-            player: PlayerSpec::TargetPlayer(FIRST_TARGET),
-        }
-        .into(),
-    ]);
-    let ability = ActivatedAbility::on_stack(
-        vec![
-            AbilityCost::Mana(cost(&[M2])),
-            AbilityCost::TapSelf,
-            AbilityCost::ExileSelf,
-        ],
-        effect,
-    )
-    .only_as_sorcery();
-    CardDefinition {
-        rules_text: "{2}, {T}, Exile The Stone Brain: Choose a card name. Search target opponent's graveyard, hand, and library for up to four cards with that name and exile them. That player shuffles, then draws a card for each card exiled from their hand this way. Activate only as a sorcery.".into(),
-        supertypes: vec![Supertype::Legendary],
-        abilities: Abilities {
-            activated: on_battlefield(vec![ability]),
-            ..Default::default()
-        },
-        ..artifact(
-            "The Stone Brain",
-            "b28dcb41-5e47-4719-892f-da009a5d50b4",
-            cost(&[M2]),
-        )
-    }
-}
-
-fn tormods_crypt() -> CardDefinition {
-    let ability = ActivatedAbility::on_stack(
-        vec![AbilityCost::TapSelf, AbilityCost::SacrificeSelf],
-        ExtendedEffect::ExileGraveyard {
-            player: PlayerSpec::TargetPlayer(FIRST_TARGET),
-        }
-        .into(),
-    );
-    CardDefinition {
-        rules_text: "{T}, Sacrifice this artifact: Exile target player's graveyard.".into(),
-        abilities: Abilities {
-            activated: on_battlefield(vec![ability]),
-            ..Default::default()
-        },
-        ..artifact(
-            "Tormod's Crypt",
-            "1573f7f9-672c-421a-b1ac-3d0d8aea59ca",
-            cost(&[]),
-        )
     }
 }

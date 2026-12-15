@@ -1,9 +1,9 @@
 use crate::engine::actions::{pass_priority, set_auto_pass};
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, Phase};
 use crate::game::state::tests_helper::two_player_game;
-use crate::game::state::{AutoPassMode, GameStatus};
+use crate::game::state::{AutoPassMode, GameState, GameStatus};
 
-fn in_progress_game() -> crate::game::state::GameState {
+fn in_progress_game() -> GameState {
     let mut state = two_player_game();
     state.status = GameStatus::InProgress;
     state.turn_number = 1;
@@ -120,7 +120,7 @@ fn auto_pass_one_player_waits_for_other() {
     // Alice auto-passed, priority should be on bob
     assert_eq!(state.priority_player().id, "bob");
 
-    // Bob manually passes — alice auto-passes again, phases advance
+    // Bob manually passes, alice auto-passes again, phases advance
     for _ in 0..20 {
         if state.phase == Phase::PrecombatMain {
             break;
@@ -153,7 +153,7 @@ fn set_auto_pass_immediately_passes_if_has_priority() {
 
 #[test]
 fn auto_pass_stops_exactly_at_target_phase() {
-    // Both players auto-pass to postcombat main — should stop exactly there
+    // Both players auto-pass to postcombat main, should stop exactly there
     let mut state = in_progress_game();
     state.phase = Phase::PrecombatMain;
 
@@ -190,7 +190,7 @@ fn auto_pass_does_not_skip_target_phase_when_set_during_target() {
     )
     .unwrap();
 
-    // Alice is already in precombat main — should_auto_pass returns false, so no pass
+    // Alice is already in precombat main, should_auto_pass returns false, so no pass
     assert_eq!(state.phase, Phase::PrecombatMain);
     assert_eq!(
         state.priority_player().id,
@@ -258,7 +258,7 @@ fn auto_pass_both_to_different_phases() {
     )
     .unwrap();
 
-    // Should reach precombat main (alice's target) — alice stops, bob keeps going
+    // Should reach precombat main (alice's target), alice stops, bob keeps going
     assert_eq!(state.phase, Phase::PrecombatMain);
 
     // Alice's auto-pass should be cleared
@@ -274,7 +274,7 @@ fn auto_pass_both_to_different_phases() {
         AutoPassMode::UntilPhase(Phase::PostcombatMain)
     ));
 
-    // Now alice manually passes — bob auto-passes, should advance
+    // Now alice manually passes, bob auto-passes, should advance
     pass_priority(&mut state, "alice").unwrap();
 
     // Keep going until postcombat main
@@ -351,7 +351,7 @@ fn auto_pass_one_until_end_of_turn_other_until_phase() {
         alice_ap
     );
 
-    // Now bob manually passes each priority — alice auto-passes — should advance to next turn
+    // Now bob manually passes each priority, alice auto-passes, should advance to next turn
     for _ in 0..30 {
         if state.turn_number > turn {
             break;
@@ -437,7 +437,7 @@ fn auto_pass_phase_click_advances_exactly_one_phase() {
 
     // Alice auto-passed, bob has priority
     assert_eq!(state.priority_player().id, "bob");
-    // Still in precombat main — bob hasn't passed yet
+    // Still in precombat main, bob hasn't passed yet
     assert_eq!(state.phase, Phase::PrecombatMain);
 
     // Bob also clicks combat

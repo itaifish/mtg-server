@@ -1,24 +1,26 @@
 use super::activate::activate_ability;
 use super::activate::LOYALTY_ALREADY_ACTIVATED;
-use super::tests_support::{assert_illegal, main_phase_game, on_battlefield, pass_all, ALICE, BOB};
-use crate::cards::{card_by_name, tokens};
-use crate::game::ability::{AbilityCost, ActivatedAbility};
+use super::combat::declare_attackers;
+use super::legality::is_defending;
+use super::tests_support::{
+    assert_illegal, cast_and_resolve, creature, main_phase_game, on_battlefield, pass_all,
+    registered, ALICE, BOB,
+};
+use super::{activate_mana_ability, resolve_choice};
+use crate::cards::tokens;
+use crate::engine::legal_actions::{attack_targets, for_player, LegalAction};
+use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility};
 use crate::game::card::{CardDefinition, CardType};
 use crate::game::counter::CounterType;
-use crate::game::effect::{Effect, PlayerSpec, TargetSpec, TokenSource, Value};
+use crate::game::effect::{Effect, Filter, PlayerSpec, TargetKind, TargetSpec, TokenSource, Value};
 use crate::game::mana::ManaType;
+use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::stack::{SpellTarget, StackEntryKind};
 use crate::game::state::tests_helper::{stack_library, two_player_game};
-use crate::game::state::{AttackTarget, DecisionAnswer};
+use crate::game::state::{AttackTarget, AttackerInfo, CombatState, DecisionAnswer, DecisionKind};
 use crate::game::zone::ZoneType;
 
 const ARID_MESA: &str = "Arid Mesa";
-
-fn registered(name: &str) -> CardDefinition {
-    card_by_name(name)
-        .unwrap_or_else(|| panic!("{name} is not registered"))
-        .clone()
-}
 
 #[test]
 fn a_fetch_land_searches_the_library_and_puts_the_land_onto_the_battlefield() {
@@ -42,13 +44,13 @@ fn a_fetch_land_searches_the_library_and_puts_the_land_onto_the_battlefield() {
         .expect("the search decision");
     assert_eq!(decision.player_id, ALICE);
     let options = match &decision.kind {
-        crate::game::state::DecisionKind::ChooseMode { options, .. } => options.clone(),
+        DecisionKind::ChooseMode { options, .. } => options.clone(),
         other => panic!("expected a mode choice, got {other:?}"),
     };
     assert_eq!(options.len(), 3);
 
     // The top card is first in the list. Take the Mountain.
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![0])).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![0])).unwrap();
 
     assert!(state.pending_decision.is_none());
     assert!(state.battlefield.contains(&library[0]));
@@ -65,10 +67,10 @@ fn a_search_can_fail_to_find_and_still_shuffles() {
     pass_all(&mut state).unwrap();
     // The last mode is the explicit "find nothing" choice.
     let last = match &state.pending_decision.as_ref().unwrap().kind {
-        crate::game::state::DecisionKind::ChooseMode { options, .. } => options.len() - 1,
+        DecisionKind::ChooseMode { options, .. } => options.len() - 1,
         other => panic!("expected a mode choice, got {other:?}"),
     };
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![last as u32])).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![last as u32])).unwrap();
 
     assert!(state.pending_decision.is_none());
     assert_eq!(state.player_zones[ALICE].library.len(), 3);
@@ -78,20 +80,20 @@ fn a_search_can_fail_to_find_and_still_shuffles() {
 #[test]
 fn a_sacrifice_cost_asks_for_a_matching_permanent_and_puts_it_in_the_graveyard() {
     let mut state = main_phase_game();
-    let fodder = on_battlefield(&mut state, ALICE, super::tests_support::creature(1, 1));
+    let fodder = on_battlefield(&mut state, ALICE, creature(1, 1));
     let source = on_battlefield(
         &mut state,
         ALICE,
         CardDefinition {
             name: "Test Altar".into(),
             card_types: vec![CardType::Artifact],
-            abilities: crate::game::ability::Abilities {
+            abilities: Abilities {
                 activated: std::collections::HashMap::from([(
                     ZoneType::Battlefield,
                     vec![ActivatedAbility::on_stack(
                         vec![AbilityCost::Sacrifice {
                             count: 1,
-                            filters: vec![crate::game::effect::Filter::HasType("Creature".into())],
+                            filters: vec![Filter::HasType("Creature".into())],
                         }],
                         Effect::GainLife {
                             amount: Value::Constant(1),
@@ -108,11 +110,8 @@ fn a_sacrifice_cost_asks_for_a_matching_permanent_and_puts_it_in_the_graveyard()
     activate_ability(&mut state, ALICE, source, 0, vec![], &[]).unwrap();
 
     let decision = state.pending_decision.as_ref().expect("the cost decision");
-    assert!(matches!(
-        decision.kind,
-        crate::game::state::DecisionKind::ChooseMode { .. }
-    ));
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![0])).unwrap();
+    assert!(matches!(decision.kind, DecisionKind::ChooseMode { .. }));
+    resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![0])).unwrap();
 
     assert!(state.pending_decision.is_none());
     assert!(state.player_zones[ALICE].graveyard.contains(&fodder));
@@ -129,7 +128,7 @@ fn a_loyalty_ability_is_sorcery_speed_and_once_per_turn() {
             name: "Test Walker".into(),
             card_types: vec![CardType::Planeswalker],
             loyalty: Some(3),
-            abilities: crate::game::ability::Abilities {
+            abilities: Abilities {
                 activated: std::collections::HashMap::from([(
                     ZoneType::Battlefield,
                     vec![
@@ -179,7 +178,7 @@ fn a_loyalty_ability_cannot_be_activated_on_the_opponents_turn() {
             name: "Test Walker".into(),
             card_types: vec![CardType::Planeswalker],
             loyalty: Some(3),
-            abilities: crate::game::ability::Abilities {
+            abilities: Abilities {
                 activated: std::collections::HashMap::from([(
                     ZoneType::Battlefield,
                     vec![ActivatedAbility::loyalty(
@@ -204,20 +203,20 @@ fn a_treasure_token_sacrifices_itself_for_one_mana_of_any_color() {
     let mut state = main_phase_game();
     let token = on_battlefield(&mut state, ALICE, tokens::treasure().into());
 
-    let actions = crate::engine::legal_actions::for_player(&state, ALICE);
+    let actions = for_player(&state, ALICE);
     let mana_actions: Vec<_> = actions
         .iter()
         .filter(|action| {
             matches!(
                 action,
-                crate::engine::legal_actions::LegalAction::ActivateManaAbility { object_id, .. }
+                LegalAction::ActivateManaAbility { object_id, .. }
                     if *object_id == token
             )
         })
         .collect();
     assert_eq!(mana_actions.len(), 5);
 
-    super::activate_mana_ability(&mut state, ALICE, token, 0).unwrap();
+    activate_mana_ability(&mut state, ALICE, token, 0).unwrap();
     assert!(!state.battlefield.contains(&token));
     assert!(!state.objects.contains_key(&token));
     assert_eq!(
@@ -238,7 +237,7 @@ fn amass_creates_an_army_and_adds_counters_and_the_subtype() {
         count: Value::Constant(2),
         player: PlayerSpec::Controller,
     };
-    super::tests_support::cast_and_resolve(&mut state, effect, vec![]).unwrap();
+    cast_and_resolve(&mut state, effect, vec![]).unwrap();
 
     let army = state
         .battlefield
@@ -260,9 +259,7 @@ fn amass_creates_an_army_and_adds_counters_and_the_subtype() {
 #[test]
 fn a_planeswalker_is_a_legal_attack_target_for_an_opponent() {
     let mut state = two_player_game();
-    state.phase = crate::game::phases_and_steps::Phase::Combat(
-        crate::game::phases_and_steps::CombatStep::DeclareAttackers,
-    );
+    state.phase = Phase::Combat(CombatStep::DeclareAttackers);
     let walker = on_battlefield(
         &mut state,
         BOB,
@@ -273,32 +270,28 @@ fn a_planeswalker_is_a_legal_attack_target_for_an_opponent() {
             ..Default::default()
         },
     );
-    let attacker = on_battlefield(&mut state, ALICE, super::tests_support::creature(2, 2));
+    let attacker = on_battlefield(&mut state, ALICE, creature(2, 2));
 
-    let targets = crate::engine::legal_actions::attack_targets(&state, ALICE);
+    let targets = attack_targets(&state, ALICE);
     assert!(targets.contains(&AttackTarget::Planeswalker(walker)));
 
-    super::combat::declare_attackers(
+    declare_attackers(
         &mut state,
         ALICE,
-        vec![crate::game::state::AttackerInfo {
+        vec![AttackerInfo {
             object_id: attacker,
             target: AttackTarget::Planeswalker(walker),
         }],
     )
     .unwrap();
 
-    assert!(super::legality::is_defending(
-        &state,
-        state.combat.as_ref().unwrap(),
-        BOB
-    ));
+    assert!(is_defending(&state, state.combat.as_ref().unwrap(), BOB));
 }
 
 #[test]
 fn an_attacking_token_enters_tapped_and_attacking_the_chosen_player() {
     let mut state = main_phase_game();
-    state.combat = Some(crate::game::state::CombatState {
+    state.combat = Some(CombatState {
         attackers: vec![],
         blockers: vec![],
         blockers_declared: false,
@@ -309,18 +302,17 @@ fn an_attacking_token_enters_tapped_and_attacking_the_chosen_player() {
         count: Value::Constant(1),
         player: PlayerSpec::Controller,
     };
-    super::tests_support::cast_and_resolve(&mut state, effect, vec![]).unwrap();
+    cast_and_resolve(&mut state, effect, vec![]).unwrap();
 
     let decision = state.pending_decision.as_ref().expect("the attack target");
     let index = match &decision.kind {
-        crate::game::state::DecisionKind::ChooseMode { options, .. } => options
+        DecisionKind::ChooseMode { options, .. } => options
             .iter()
             .position(|option| option == "Attack bob")
-            .unwrap()
-            as u32,
+            .unwrap() as u32,
         other => panic!("expected a mode choice, got {other:?}"),
     };
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![index])).unwrap();
+    resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![index])).unwrap();
 
     let combat = state.combat.as_ref().unwrap();
     assert_eq!(combat.attackers.len(), 1);
@@ -340,7 +332,7 @@ fn a_target_that_does_not_match_the_ability_is_rejected() {
             card_types: vec![CardType::Creature],
             power: Some(1),
             toughness: Some(1),
-            abilities: crate::game::ability::Abilities {
+            abilities: Abilities {
                 activated: std::collections::HashMap::from([(
                     ZoneType::Battlefield,
                     vec![ActivatedAbility::on_stack(
@@ -349,7 +341,7 @@ fn a_target_that_does_not_match_the_ability_is_rejected() {
                             amount: Value::Constant(1),
                             target: TargetSpec::Chosen {
                                 index: 0,
-                                valid_kinds: vec![crate::game::effect::TargetKind::Creature],
+                                valid_kinds: vec![TargetKind::Creature],
                             },
                         },
                     )],
@@ -369,158 +361,4 @@ fn a_target_that_does_not_match_the_ability_is_rejected() {
         &[]
     )
     .is_err());
-}
-
-#[test]
-fn red_and_white_are_two_of_the_treasure_colors() {
-    let mut state = main_phase_game();
-    let token = on_battlefield(&mut state, ALICE, tokens::treasure().into());
-    super::activate_mana_ability(&mut state, ALICE, token, 0).unwrap();
-    let pool = &state.get_player(ALICE).unwrap().mana_pool;
-    assert_eq!(pool.available(ManaType::White), 1);
-    assert_eq!(pool.available(ManaType::Red), 0);
-}
-
-#[test]
-fn urza_lands_add_bonus_mana_with_the_whole_set() {
-    let mut state = main_phase_game();
-    let mine = on_battlefield(&mut state, ALICE, registered("Urza's Mine"));
-    on_battlefield(&mut state, ALICE, registered("Urza's Power Plant"));
-    on_battlefield(&mut state, ALICE, registered("Urza's Tower"));
-
-    super::activate_mana_ability(&mut state, ALICE, mine, 0).unwrap();
-
-    assert_eq!(
-        state
-            .get_player(ALICE)
-            .unwrap()
-            .mana_pool
-            .available(ManaType::Colorless),
-        2
-    );
-}
-
-#[test]
-fn eldrazi_temple_makes_restricted_colorless_mana() {
-    let mut state = main_phase_game();
-    let temple = on_battlefield(&mut state, ALICE, registered("Eldrazi Temple"));
-
-    super::activate_mana_ability(&mut state, ALICE, temple, 1).unwrap();
-
-    let slot = &state.get_player(ALICE).unwrap().mana_pool.colorless;
-    assert_eq!(slot.unrestricted, 0);
-    assert_eq!(slot.restricted.len(), 1);
-    assert_eq!(slot.restricted[0].amount, 2);
-    assert!(matches!(
-        slot.restricted[0].restriction,
-        crate::game::mana::ManaRestriction::EldraziSpellOrAbility
-    ));
-}
-
-#[test]
-fn ugins_labyrinth_imprints_a_card_and_returns_it() {
-    let mut state = main_phase_game();
-    let land = on_battlefield(&mut state, ALICE, registered("Ugin's Labyrinth"));
-    let big_card = crate::game::state::tests_helper::add_object(
-        &mut state,
-        ALICE,
-        CardDefinition {
-            name: "Colorless Seven".into(),
-            mana_cost: Some(crate::game::mana::ManaCost {
-                symbols: vec![crate::game::mana::ManaSymbol::Generic(7)],
-            }),
-            card_types: vec![CardType::Artifact],
-            ..Default::default()
-        },
-    );
-    state
-        .player_zones
-        .get_mut(ALICE)
-        .unwrap()
-        .hand
-        .insert(big_card);
-    super::tests_support::push_ability(
-        &mut state,
-        ALICE,
-        land,
-        Effect::Imprint {
-            filter: crate::game::effect::LibraryFilter {
-                colorless: true,
-                mana_value_at_least: Some(7),
-                ..Default::default()
-            },
-        },
-        vec![],
-    );
-
-    pass_all(&mut state).unwrap();
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::YesNo(true)).unwrap();
-    super::resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![0])).unwrap();
-
-    assert!(state.exile.contains(&big_card));
-    assert!(state.objects[&land].counters.iter().any(|entry| matches!(
-        &entry.counter_type,
-        CounterType::Named(name) if name.starts_with("Imprint:")
-    )));
-
-    super::activate_mana_ability(&mut state, ALICE, land, 0).unwrap();
-    assert_eq!(
-        state
-            .get_player(ALICE)
-            .unwrap()
-            .mana_pool
-            .available(ManaType::Colorless),
-        2
-    );
-
-    state.objects.get_mut(&land).unwrap().tapped = false;
-    activate_ability(&mut state, ALICE, land, 1, vec![], &[]).unwrap();
-    pass_all(&mut state).unwrap();
-
-    assert!(!state.exile.contains(&big_card));
-    assert!(state.player_zones[ALICE].hand.contains(&big_card));
-}
-
-#[test]
-fn elegant_parlor_enters_tapped_and_triggers_surveil() {
-    let mut state = main_phase_game();
-    let parlor = crate::game::state::tests_helper::add_to_hand(&mut state, "Elegant Parlor", ALICE);
-    stack_library(&mut state, ALICE, &["Mountain", "Plains", "Swamp"]);
-
-    super::land::play_land(&mut state, ALICE, parlor).unwrap();
-    assert!(state.objects[&parlor].tapped);
-
-    pass_all(&mut state).unwrap();
-    assert!(matches!(
-        state
-            .pending_decision
-            .as_ref()
-            .map(|decision| &decision.kind),
-        Some(crate::game::state::DecisionKind::YesNo)
-    ));
-}
-
-#[test]
-fn arena_of_glory_exerts_for_two_red_mana() {
-    let mut state = main_phase_game();
-    let arena = on_battlefield(&mut state, ALICE, registered("Arena of Glory"));
-    on_battlefield(&mut state, ALICE, registered("Mountain"));
-    state.add_mana(ALICE, ManaType::Red, 1);
-
-    let abilities = state
-        .effective_card(arena)
-        .unwrap()
-        .activated_abilities(ZoneType::Battlefield);
-    assert_eq!(abilities.len(), 2);
-
-    super::activate_mana_ability(&mut state, ALICE, arena, 1).unwrap();
-    assert_eq!(
-        state
-            .get_player(ALICE)
-            .unwrap()
-            .mana_pool
-            .available(ManaType::Red),
-        2
-    );
-    assert!(state.is_exerted(arena));
 }

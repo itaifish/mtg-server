@@ -1,0 +1,201 @@
+use crate::game::card::ObjectId;
+use crate::game::phases_and_steps::{BeginningStep, Phase};
+use crate::game::state::GameState;
+
+use super::matching::object_matches_filters;
+use super::{DamageTarget, GameEvent, TriggerEvent, TriggerFilter, TriggerPlayerRef};
+use crate::game::ability::TriggeredAbility;
+
+pub fn trigger_matches(
+    trigger: &TriggeredAbility,
+    event: &GameEvent,
+    source_id: ObjectId,
+    source_controller: &str,
+    state: &GameState,
+) -> bool {
+    event_triggers(
+        &trigger.trigger,
+        &trigger.filters,
+        event,
+        source_id,
+        source_controller,
+        state,
+    )
+}
+
+pub(super) fn event_triggers(
+    trigger: &TriggerEvent,
+    filters: &[TriggerFilter],
+    event: &GameEvent,
+    source_id: ObjectId,
+    source_controller: &str,
+    state: &GameState,
+) -> bool {
+    let event_matches = match (trigger, event) {
+        (TriggerEvent::EntersZone { zone }, GameEvent::ZoneChange { to, .. }) => zone == to,
+        (TriggerEvent::LeavesZone { zone }, GameEvent::ZoneChange { from, .. }) => {
+            Some(zone) == from.as_ref()
+        }
+        (
+            TriggerEvent::ZoneTransition { from: tf, to: tt },
+            GameEvent::ZoneChange { from, to, .. },
+        ) => Some(tf) == from.as_ref() && tt == to,
+        (TriggerEvent::DamageDealt, GameEvent::DamageDealt { .. }) => true,
+        (TriggerEvent::LifeGained, GameEvent::LifeGained { .. }) => true,
+        (TriggerEvent::LifeLost, GameEvent::LifeLost { .. }) => true,
+        (TriggerEvent::CardDrawn, GameEvent::CardDrawn { .. }) => true,
+        (TriggerEvent::ManaAdded, GameEvent::ManaAdded { .. }) => true,
+        (TriggerEvent::SpellCast, GameEvent::SpellCast { .. }) => true,
+        (TriggerEvent::PhaseStarted { phase: tp }, GameEvent::PhaseStarted { phase: ep, .. }) => {
+            tp == ep
+        }
+        (TriggerEvent::Attacks, GameEvent::Attacking { .. }) => true,
+        _ => false,
+    };
+
+    event_matches
+        && filters
+            .iter()
+            .all(|filter| check_filter(filter, event, source_id, source_controller, state))
+}
+
+pub(crate) fn check_filter(
+    filter: &TriggerFilter,
+    event: &GameEvent,
+    source_id: ObjectId,
+    source_controller: &str,
+    state: &GameState,
+) -> bool {
+    match filter {
+        TriggerFilter::IsSelf => event_object_id(event) == Some(source_id),
+        TriggerFilter::ControlledBy(player_ref) => {
+            let controller =
+                event_controller(event).or_else(|| damage_source_controller(event, state));
+            player_ref_matches(player_ref, controller, source_controller)
+        }
+        TriggerFilter::PlayerIs(player_ref) => {
+            player_ref_matches(player_ref, event_player(event), source_controller)
+        }
+        TriggerFilter::IsCombatDamage => {
+            matches!(
+                event,
+                GameEvent::DamageDealt {
+                    is_combat: true,
+                    ..
+                }
+            )
+        }
+        TriggerFilter::DamageTargetIsPlayer => {
+            matches!(
+                event,
+                GameEvent::DamageDealt {
+                    target: DamageTarget::Player(_),
+                    ..
+                }
+            )
+        }
+        TriggerFilter::ObjectMatches(filters) => event_object_id(event)
+            .is_some_and(|object_id| object_matches_filters(state, object_id, filters)),
+        TriggerFilter::Not(inner) => {
+            !check_filter(inner, event, source_id, source_controller, state)
+        }
+        TriggerFilter::InterveningIf(condition) => state
+            .condition_holds(condition, source_controller)
+            .unwrap_or(false),
+        TriggerFilter::SourceAttacks => matches!(
+            event,
+            GameEvent::Attacking { attackers, .. }
+                if attackers.iter().any(|(attacker, _)| *attacker == source_id)
+        ),
+        TriggerFilter::OncePerStep => true,
+        TriggerFilter::OncePerBatch => true,
+        TriggerFilter::SourceRevealedFromOpeningHand => {
+            state.opening_hand_revealed.contains(&source_id)
+        }
+        TriggerFilter::FirstUpkeep => match event {
+            GameEvent::PhaseStarted {
+                phase,
+                active_player,
+            } => {
+                *phase == Phase::Beginning(BeginningStep::Upkeep)
+                    && !state.first_upkeeps_started.contains(active_player)
+            }
+            _ => false,
+        },
+        TriggerFilter::SpellManaValueEqualsSourceCounters(counter) => {
+            let GameEvent::SpellCast { object_id, .. } = event else {
+                return false;
+            };
+            state
+                .objects
+                .get(&source_id)
+                .is_some_and(|source| source.counter_count(counter) == state.mana_value(*object_id))
+        }
+    }
+}
+
+fn player_ref_matches(
+    player_ref: &TriggerPlayerRef,
+    player: Option<&str>,
+    source_controller: &str,
+) -> bool {
+    match player_ref {
+        TriggerPlayerRef::You => player == Some(source_controller),
+        TriggerPlayerRef::Opponent => player.is_some_and(|id| id != source_controller),
+        TriggerPlayerRef::Any => true,
+    }
+}
+
+pub(super) fn event_object_id(event: &GameEvent) -> Option<ObjectId> {
+    match event {
+        GameEvent::ZoneChange { object_id, .. } => Some(*object_id),
+        GameEvent::DamageDealt { source_id, .. } => Some(*source_id),
+        GameEvent::SpellCast { object_id, .. } => Some(*object_id),
+        _ => None,
+    }
+}
+
+fn event_controller(event: &GameEvent) -> Option<&str> {
+    match event {
+        GameEvent::ZoneChange { controller, .. } | GameEvent::SpellCast { controller, .. } => {
+            Some(controller)
+        }
+        _ => None,
+    }
+}
+
+/// "Whenever a creature you control deals damage": the controller of the
+/// source of the damage.
+fn damage_source_controller<'a>(event: &GameEvent, state: &'a GameState) -> Option<&'a str> {
+    let GameEvent::DamageDealt { source_id, .. } = event else {
+        return None;
+    };
+    state
+        .objects
+        .get(source_id)
+        .map(|source| source.controller().as_str())
+}
+
+fn event_player(event: &GameEvent) -> Option<&str> {
+    match event {
+        GameEvent::LifeGained { player_id, .. }
+        | GameEvent::LifeLost { player_id, .. }
+        | GameEvent::CardDrawn { player_id }
+        | GameEvent::ManaAdded { player_id, .. }
+        | GameEvent::Attacking { player_id, .. } => Some(player_id),
+        GameEvent::PhaseStarted { active_player, .. } => Some(active_player),
+        _ => None,
+    }
+}
+
+/// The player that the effect of a triggered ability calls "that player":
+/// the player who was dealt damage, or the player of the event.
+pub(super) fn event_subject(event: &GameEvent) -> Option<&str> {
+    match event {
+        GameEvent::DamageDealt {
+            target: DamageTarget::Player(player_id),
+            ..
+        } => Some(player_id),
+        other => event_player(other),
+    }
+}

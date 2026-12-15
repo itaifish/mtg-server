@@ -83,7 +83,7 @@ fn an_ability_with_several_legal_targets_waits_for_its_controller() {
     assert!(matches!(
         &choice.kind,
         DecisionKind::ChooseObjects { min: 1, max: 1, legal, .. }
-            if legal == &creatures.iter().copied().map(crate::game::stack::SpellTarget::Object).collect::<Vec<_>>()
+            if legal == &creatures.iter().copied().map(SpellTarget::Object).collect::<Vec<_>>()
     ));
     assert_eq!(state.pending_triggers.len(), 1);
     assert!(state.stack.is_empty());

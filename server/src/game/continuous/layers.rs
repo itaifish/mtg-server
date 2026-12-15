@@ -1,0 +1,264 @@
+use crate::game::ability::Abilities;
+use crate::game::card::{CardInstance, CardType, ObjectId};
+use crate::game::keyword::Keyword;
+use crate::game::state::GameState;
+
+use super::statics::has_static_continuous;
+use super::{AffectedSelector, ContinuousEffect, EffectiveCard, Layer, Modification};
+
+/// CR 205.3i: the land types. A land that gets a new basic land type keeps
+/// every subtype that is not on this list.
+const LAND_TYPES: [&str; 16] = [
+    "Cave",
+    "Desert",
+    "Forest",
+    "Gate",
+    "Island",
+    "Lair",
+    "Locus",
+    "Mine",
+    "Mountain",
+    "Plains",
+    "Power-Plant",
+    "Sphere",
+    "Swamp",
+    "Tower",
+    "Town",
+    "Urza's",
+];
+
+impl GameState {
+    /// CR 613: the computed characteristics of `object_id`, or `None` if the
+    /// object is not in the game. An object that is not on the battlefield
+    /// has its printed characteristics.
+    pub fn effective_card(&self, object_id: ObjectId) -> Option<EffectiveCard> {
+        self.characteristics(object_id, &self.layered_effects(), false)
+    }
+
+    /// CR 614.12: the characteristics that `object_id` would have on the
+    /// battlefield. Replacement effects that change how it enters read
+    /// these.
+    pub fn effective_card_as_entering(&self, object_id: ObjectId) -> Option<EffectiveCard> {
+        self.characteristics(object_id, &self.layered_effects(), true)
+    }
+
+    pub fn has_effective_keyword(&self, object_id: ObjectId, keyword: &Keyword) -> bool {
+        self.effective_card(object_id)
+            .is_some_and(|card| card.has_keyword(keyword))
+    }
+
+    /// CR 611.2c: adds the effect of a resolving spell or ability. The
+    /// objects it names are affected only while they stay the permanents
+    /// they are now.
+    pub fn add_continuous_effect(&mut self, mut effect: ContinuousEffect) {
+        effect.affected_epochs = effect
+            .affected_objects()
+            .iter()
+            .filter_map(|object_id| {
+                let card = self.objects.get(object_id)?;
+                Some((*object_id, card.zone_timestamp))
+            })
+            .collect();
+        self.continuous_effects.add(effect);
+    }
+
+    /// Every continuous effect that applies now: the stored effects of
+    /// resolved spells and abilities, and the effects of the static
+    /// abilities of permanents (CR 611.3).
+    fn layered_effects(&self) -> Vec<ContinuousEffect> {
+        let mut effects: Vec<ContinuousEffect> = self
+            .continuous_effects
+            .active(&self.battlefield)
+            .cloned()
+            .collect();
+        let statics = self.static_effects();
+        if statics.is_empty() {
+            return effects;
+        }
+
+        // CR 613.6: a static ability that another effect removed has no
+        // effect. One pass with every static ability shows which sources
+        // keep theirs.
+        let mut with_statics = effects.clone();
+        with_statics.extend(statics.iter().cloned());
+        effects.extend(statics.into_iter().filter(|effect| {
+            self.characteristics(effect.source, &with_statics, false)
+                .is_some_and(|source| has_static_continuous(&source.abilities))
+        }));
+        effects
+    }
+
+    fn characteristics(
+        &self,
+        object_id: ObjectId,
+        effects: &[ContinuousEffect],
+        as_entering: bool,
+    ) -> Option<EffectiveCard> {
+        let card = self.objects.get(&object_id)?;
+        let mut effective = EffectiveCard::from_printed(card);
+
+        if as_entering || self.battlefield.contains(&object_id) {
+            for layer in Layer::ORDER {
+                let mut in_layer: Vec<&ContinuousEffect> = effects
+                    .iter()
+                    .filter(|effect| effect.layer == layer)
+                    .collect();
+                in_layer.sort_by_key(|effect| (effect.timestamp, effect.source));
+                for effect in in_layer {
+                    if self.effect_affects(effect, card, &effective) {
+                        apply(self, card.id, effect, layer, &mut effective);
+                    }
+                }
+            }
+        }
+
+        // CR 613.4c: +1/+1 and -1/-1 counters apply in layer 7c.
+        if let Some(power) = effective.power {
+            let modifier = card.pt_counter_modifier();
+            effective.power = Some(power + modifier.power);
+            effective.toughness = effective
+                .toughness
+                .map(|toughness| toughness + modifier.toughness);
+        }
+        Some(effective)
+    }
+
+    fn effect_affects(
+        &self,
+        effect: &ContinuousEffect,
+        card: &CardInstance,
+        effective: &EffectiveCard,
+    ) -> bool {
+        let same_object = effect
+            .affected_epochs
+            .get(&card.id)
+            .is_none_or(|epoch| *epoch == card.zone_timestamp);
+        match &effect.affected {
+            AffectedSelector::Source => effect.source == card.id,
+            AffectedSelector::Object(affected) => *affected == card.id && same_object,
+            AffectedSelector::Objects(objects) => objects.contains(&card.id) && same_object,
+            AffectedSelector::Filter(filter) => {
+                let Some(source) = self.objects.get(&effect.source) else {
+                    return false;
+                };
+                filter.matches(card, effective, effect.source, source.controller())
+            }
+        }
+    }
+}
+
+impl EffectiveCard {
+    fn from_printed(card: &CardInstance) -> Self {
+        let definition = &card.definition;
+        let mut keywords = card.keywords.clone();
+        // CR 613.1f: keyword counters apply in layer 6.
+        for keyword in card.keyword_counter_grants() {
+            *keywords.entry(keyword).or_insert(0) += 1;
+        }
+        Self {
+            power: definition.power,
+            toughness: definition.toughness,
+            card_types: definition.card_types.clone(),
+            subtypes: definition.subtypes.clone(),
+            supertypes: definition.supertypes.clone(),
+            colors: definition.colors.clone(),
+            keywords,
+            abilities: definition.abilities.clone(),
+        }
+    }
+}
+
+fn apply(
+    state: &GameState,
+    object_id: ObjectId,
+    effect: &ContinuousEffect,
+    layer: Layer,
+    effective: &mut EffectiveCard,
+) {
+    match (layer, &effect.modification) {
+        (
+            Layer::Type,
+            Modification::SetTypes {
+                card_types,
+                subtypes,
+                supertypes,
+            },
+        ) => {
+            if let Some(card_types) = card_types {
+                effective.card_types = card_types.clone();
+            }
+            if let Some(subtypes) = subtypes {
+                effective.subtypes = subtypes.clone();
+            }
+            if let Some(supertypes) = supertypes {
+                effective.supertypes = supertypes.clone();
+            }
+        }
+        (
+            Layer::Type,
+            Modification::AddTypes {
+                card_types,
+                subtypes,
+                supertypes,
+            },
+        ) => {
+            add_missing(&mut effective.card_types, card_types);
+            add_missing(&mut effective.subtypes, subtypes);
+            add_missing(&mut effective.supertypes, supertypes);
+        }
+        (Layer::Type, Modification::SetLandTypes(land_types)) => {
+            set_land_types(effective, land_types);
+        }
+        (Layer::Color, Modification::SetColors(colors)) => {
+            effective.colors = colors.clone();
+        }
+        (Layer::Ability, Modification::AddKeyword(keyword)) => {
+            *effective.keywords.entry(keyword.clone()).or_insert(0) += 1;
+        }
+        (Layer::Ability, Modification::RemoveAbilities) => {
+            effective.keywords.clear();
+            effective.abilities = Abilities::default();
+        }
+        (
+            Layer::PowerToughnessA | Layer::PowerToughnessB,
+            Modification::SetPT { power, toughness },
+        ) => {
+            effective.power = Some(*power);
+            effective.toughness = Some(*toughness);
+        }
+        (Layer::PowerToughnessB, Modification::SetPTToManaValue) => {
+            let mana_value = i32::try_from(state.mana_value(object_id)).unwrap_or(i32::MAX);
+            effective.power = Some(mana_value);
+            effective.toughness = Some(mana_value);
+        }
+        (Layer::PowerToughnessC, Modification::ModifyPT { power, toughness }) => {
+            if let Some(current) = effective.power {
+                effective.power = Some(current + *power);
+            }
+            if let Some(current) = effective.toughness {
+                effective.toughness = Some(current + *toughness);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn add_missing<T: Clone + PartialEq>(current: &mut Vec<T>, added: &[T]) {
+    for item in added {
+        if !current.contains(item) {
+            current.push(item.clone());
+        }
+    }
+}
+
+fn set_land_types(effective: &mut EffectiveCard, land_types: &[String]) {
+    if !effective.card_types.contains(&CardType::Land) {
+        return;
+    }
+    effective
+        .subtypes
+        .retain(|subtype| !LAND_TYPES.contains(&subtype.as_str()));
+    effective.subtypes.extend(land_types.iter().cloned());
+    effective.keywords.clear();
+    effective.abilities = Abilities::default();
+}

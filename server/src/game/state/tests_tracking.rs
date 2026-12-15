@@ -2,7 +2,7 @@ use super::tests_helper::{
     add_creature, add_watcher, stack_library, triggers_from, two_player_game,
 };
 use crate::game::event::{TriggerEvent, TriggerFilter, TriggerPlayerRef};
-use crate::game::mana::ManaType;
+use crate::game::mana::{ManaRestriction, ManaType};
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, Phase};
 
 const ALICE: &str = "alice";
@@ -88,12 +88,7 @@ fn restricted_mana_also_emits_an_event() {
     let mut state = two_player_game();
     let watcher = add_watcher(&mut state, ALICE, TriggerEvent::ManaAdded, vec![]);
 
-    state.add_mana_restricted(
-        ALICE,
-        ManaType::Green,
-        2,
-        crate::game::mana::ManaRestriction::CreatureSpell,
-    );
+    state.add_mana_restricted(ALICE, ManaType::Green, 2, ManaRestriction::CreatureSpell);
 
     assert_eq!(triggers_from(&state, watcher), 1);
 }

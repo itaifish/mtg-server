@@ -1,0 +1,188 @@
+use crate::game::card::{CardDefinition, ObjectId};
+use crate::game::casting::{AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent};
+use crate::game::mana::{ManaCost, SpendPurpose, SymbolPayment};
+use crate::game::state::GameState;
+use crate::game::zone::ZoneType;
+
+use super::super::legality::{illegal, NO_MANA_COST};
+use super::super::ActionError;
+use super::checks::mode_cost;
+use super::cost::{
+    automatic_payment, life_paid_symbols, total_cost, without_life_paid_symbols, PHYREXIAN_LIFE,
+};
+
+/// The costs that the chosen way and optional costs commit the caster to.
+pub(super) struct ChosenCosts<'a> {
+    pub(super) alternative: Option<&'a AlternativeCost>,
+    pub(super) paid: Vec<&'a AdditionalCost>,
+    pub(super) components: Vec<&'a CostComponent>,
+}
+
+impl<'a> ChosenCosts<'a> {
+    pub(super) fn new(rules: &'a CastingRules, way: CastWay, optional_costs: &[u32]) -> Self {
+        let paid: Vec<&AdditionalCost> = (0..)
+            .zip(&rules.additional_costs)
+            .filter(|(index, cost)| !cost.optional || optional_costs.contains(index))
+            .map(|(_, cost)| cost)
+            .collect();
+        let alternative = match way {
+            CastWay::Normal => None,
+            CastWay::Alternative(index) => rules.alternative_costs.get(index),
+        };
+        let components = alternative
+            .iter()
+            .flat_map(|cost| &cost.components)
+            .chain(paid.iter().copied().flat_map(|cost| &cost.components))
+            .collect();
+        Self {
+            alternative,
+            paid,
+            components,
+        }
+    }
+
+    pub(super) fn exiled_count(&self) -> u32 {
+        self.components
+            .iter()
+            .map(|component| match component {
+                CostComponent::ExileOtherCardsFromGraveyard(count) => *count,
+                CostComponent::PayLife(_) => 0,
+            })
+            .sum()
+    }
+
+    fn life(&self) -> u32 {
+        self.components
+            .iter()
+            .map(|component| match component {
+                CostComponent::PayLife(amount) => *amount,
+                CostComponent::ExileOtherCardsFromGraveyard(_) => 0,
+            })
+            .sum()
+    }
+
+    /// The life the caster pays: the Phyrexian symbols paid with life and
+    /// the life components of the costs.
+    pub(super) fn life_to_pay(&self, total: &ManaCost, payments: &[SymbolPayment]) -> u32 {
+        life_paid_symbols(total, payments) * PHYREXIAN_LIFE + self.life()
+    }
+}
+
+/// The mana cost before CR 601.2f adds or removes mana: the alternative
+/// cost, the cost of the chosen modes, or the mana cost, plus the mana of
+/// the additional costs.
+pub(super) fn base_cost(
+    state: &GameState,
+    player_id: &str,
+    definition: &CardDefinition,
+    object_id: ObjectId,
+    costs: &ChosenCosts,
+    chosen_modes: &[u32],
+) -> Result<ManaCost, ActionError> {
+    let mut base = if state.may_cast_free_from_exile(player_id, object_id) {
+        ManaCost { symbols: vec![] }
+    } else {
+        match costs.alternative {
+            Some(cost) => cost.mana.clone(),
+            None => mode_cost(&definition.casting, chosen_modes)
+                .or_else(|| definition.mana_cost.clone())
+                .ok_or_else(|| illegal(NO_MANA_COST))?,
+        }
+    };
+    for cost in &costs.paid {
+        if let Some(mana) = &cost.mana {
+            base.symbols.extend(mana.symbols.iter().copied());
+        }
+    }
+    Ok(base)
+}
+
+/// CR 601.2f, 601.2g: the total cost and the payment of each symbol.
+/// Without an explicit payment, the engine pays from the pool and pays
+/// Phyrexian symbols with life when the pool has no mana for them.
+pub(super) fn plan_payment(
+    state: &GameState,
+    player_id: &str,
+    definition: &CardDefinition,
+    base: &ManaCost,
+    x: u32,
+    explicit: Option<Vec<SymbolPayment>>,
+    purpose: &SpendPurpose,
+) -> Result<(ManaCost, Vec<SymbolPayment>), ActionError> {
+    let pool = state
+        .get_player(player_id)
+        .ok_or_else(|| ActionError::PlayerNotFound(player_id.to_string()))?
+        .mana_pool
+        .clone();
+    if let Some(payments) = explicit {
+        let life_symbols = life_paid_symbols(base, &payments);
+        let total = total_cost(state, player_id, definition, base, x, life_symbols);
+        return Ok((total, payments));
+    }
+    let total = total_cost(state, player_id, definition, base, x, 0);
+    let payments = automatic_payment(&pool, &total, x, purpose)?;
+    let life_symbols = life_paid_symbols(&total, &payments);
+    if life_symbols == 0 {
+        return Ok((total, payments));
+    }
+    let total = total_cost(state, player_id, definition, base, x, life_symbols);
+    let payments = automatic_payment(&pool, &total, x, purpose)?;
+    Ok((total, payments))
+}
+
+/// CR 601.2h: pays the mana, the life and the cards of the cost. Returns
+/// whether the mana spent gives the spell haste.
+pub(super) fn pay_cost(
+    state: &mut GameState,
+    player_id: &str,
+    total: &ManaCost,
+    payments: &[SymbolPayment],
+    purpose: &SpendPurpose,
+    life: u32,
+    cost_objects: Vec<ObjectId>,
+) -> Result<bool, ActionError> {
+    let (mana_cost, mana_payments) = without_life_paid_symbols(total, payments);
+    let spent_restrictions = state
+        .get_player_mut(player_id)
+        .ok_or_else(|| ActionError::PlayerNotFound(player_id.to_string()))?
+        .mana_pool
+        .try_pay_for(&mana_cost, &mana_payments, purpose)
+        .map_err(|error| ActionError::Illegal(error.to_string()))?;
+    state.pay_life(player_id, life);
+    for card in cost_objects {
+        state.move_object(card, ZoneType::Exile);
+    }
+    Ok(spent_restrictions
+        .iter()
+        .any(|restriction| restriction.grants_haste(purpose)))
+}
+
+/// The total cost to cast the card that way with X as zero, for a list of
+/// legal actions. `None` if the card cannot be cast that way.
+pub(crate) fn cost_to_cast(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+    way: CastWay,
+) -> Option<ManaCost> {
+    let definition = &state.objects.get(&object_id)?.definition;
+    let mut base = if state.may_cast_free_from_exile(player_id, object_id) {
+        ManaCost { symbols: vec![] }
+    } else {
+        match way {
+            CastWay::Normal => definition.mana_cost.clone()?,
+            CastWay::Alternative(index) => definition
+                .casting
+                .alternative_costs
+                .get(index)?
+                .mana
+                .clone(),
+        }
+    };
+    for cost in &definition.casting.additional_costs {
+        if let (false, Some(mana)) = (cost.optional, &cost.mana) {
+            base.symbols.extend(mana.symbols.iter().copied());
+        }
+    }
+    Some(total_cost(state, player_id, definition, &base, 0, 0))
+}
