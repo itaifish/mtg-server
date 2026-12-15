@@ -6,10 +6,8 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::engine::actions::legality::legal_targets_from;
-use crate::engine::actions::pregame::{reveal_opening_hand_card, revealable_opening_hand_cards};
-use crate::engine::actions::{
-    activate_ability, activate_mana_ability, cast_spell_with, pass_priority, play_land, ActionError,
-};
+use crate::engine::actions::pregame::revealable_opening_hand_cards;
+use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::{for_player, LegalAction};
 use crate::game::ability::AbilityCost;
 use crate::game::card::ObjectId;
@@ -22,6 +20,7 @@ use crate::game::state::{
     AnswerContinuation, AttackTarget, DecisionAnswer, DecisionKind, GameState, GameStatus,
     PendingDecision,
 };
+use crate::store::action::{GameAction, LoggedAction};
 
 use super::combat::{attack, block};
 use super::coverage::{Coverage, Line};
@@ -104,6 +103,9 @@ pub(crate) struct Bot {
     asked: BTreeSet<(u32, ObjectId)>,
     pub(crate) anomalies: Vec<Anomaly>,
     pub(crate) coverage: Coverage,
+    /// Every action the bot applied to the game, in order, as the server
+    /// logs them.
+    pub(crate) log: Vec<LoggedAction>,
 }
 
 fn rejected(action: &str, error: &ActionError) -> Failure {
@@ -125,8 +127,8 @@ fn is_main_phase(state: &GameState) -> bool {
     matches!(state.phase, Phase::PrecombatMain | Phase::PostcombatMain)
 }
 
-/// What `attempt_with_mana` runs after tapping.
-type Attempt<'a> = dyn Fn(&mut GameState) -> Result<(), ActionError> + 'a;
+/// Builds the action that `attempt_with_mana` runs after tapping.
+type Attempt<'a> = dyn Fn(&GameState) -> GameAction + 'a;
 
 /// A legal activated ability and whether it is a loyalty ability.
 type AbilityOption = (ObjectId, usize, Vec<Vec<TargetKind>>, ManaCost, bool);
@@ -140,7 +142,19 @@ impl Bot {
             asked: BTreeSet::new(),
             anomalies: vec![],
             coverage: Coverage::default(),
+            log: vec![],
         }
+    }
+
+    fn commit(
+        &mut self,
+        state: &mut GameState,
+        player: &str,
+        action: GameAction,
+    ) -> Result<(), ActionError> {
+        action.apply(state, player)?;
+        self.log.push(LoggedAction::new(player, action));
+        Ok(())
     }
 
     /// Takes one engine action. `Ok(None)` means nobody could act.
@@ -169,8 +183,9 @@ impl Bot {
         }
         for player in state.living_turn_order.clone() {
             if for_player(state, &player).contains(&LegalAction::DeclareBlockers) {
-                let blockers = block(&mut self.rng, state, &player)
+                let (blockers, action) = block(&mut self.rng, state, &player)
                     .map_err(|error| rejected("declaring no blockers", &error))?;
+                self.log.push(LoggedAction::new(player.as_str(), action));
                 return Ok(Some(BotAction::Block { player, blockers }));
             }
         }
@@ -193,7 +208,7 @@ impl Bot {
                 continue;
             };
             let card = card_name(state, object_id);
-            reveal_opening_hand_card(state, &player, object_id)
+            self.commit(state, &player, GameAction::RevealOpeningHand { object_id })
                 .map_err(|error| rejected(&format!("revealing {card}"), &error))?;
             self.coverage.count(Line::OpeningHandReveal);
             return Ok(Some(BotAction::Reveal { player, card }));
@@ -343,6 +358,12 @@ impl Bot {
                         self.coverage.observe_wish(state, &answer);
                     }
                     *state = trial;
+                    self.log.push(LoggedAction::new(
+                        player.as_str(),
+                        GameAction::MakeChoice {
+                            answer: answer.clone(),
+                        },
+                    ));
                     if let Some(refusal) = refusals.first() {
                         self.anomalies.push(format!(
                             "{:?} refused an in-bounds answer: {refusal}",
@@ -395,7 +416,8 @@ impl Bot {
         if let Some(targets) = attack_targets {
             return self.declare_attack(state, player, &targets);
         }
-        pass_priority(state, player).map_err(|error| rejected("passing priority", &error))?;
+        self.commit(state, player, GameAction::PassPriority)
+            .map_err(|error| rejected("passing priority", &error))?;
         Ok(BotAction::Pass {
             player: player.to_string(),
         })
@@ -407,8 +429,9 @@ impl Bot {
         player: &str,
         targets: &[AttackTarget],
     ) -> Result<BotAction, Failure> {
-        let attackers = attack(&mut self.rng, state, player, targets)
+        let (attackers, action) = attack(&mut self.rng, state, player, targets)
             .map_err(|error| rejected("declaring no attackers", &error))?;
+        self.log.push(LoggedAction::new(player, action));
         Ok(BotAction::Attack {
             player: player.to_string(),
             attackers,
@@ -432,7 +455,7 @@ impl Bot {
             return Ok(None);
         };
         let card = card_name(state, land);
-        play_land(state, player, land)
+        self.commit(state, player, GameAction::PlayLand { object_id: land })
             .map_err(|error| rejected(&format!("playing {card}"), &error))?;
         self.coverage.played.insert(card.clone());
         Ok(Some(BotAction::PlayLand {
@@ -487,7 +510,10 @@ impl Bot {
                 targets: Some(targets),
                 ..Default::default()
             };
-            let cast = |trial: &mut GameState| cast_spell_with(trial, player, request.clone());
+            let cast = |_: &GameState| GameAction::CastSpell {
+                request: request.clone(),
+                hold_priority: true,
+            };
             let taps = self.attempt_with_mana(
                 state,
                 player,
@@ -556,7 +582,7 @@ impl Bot {
                 continue;
             };
             let sources = sources_apart_from(&mana_sources(actions), object_id, &targets);
-            let activate = |trial: &mut GameState| {
+            let activate = |trial: &GameState| {
                 let pool = trial
                     .get_player(player)
                     .map(|player| player.mana_pool.clone())
@@ -565,14 +591,13 @@ impl Bot {
                     .into_iter()
                     .map(|paid_with| SymbolPayment { paid_with })
                     .collect();
-                activate_ability(
-                    trial,
-                    player,
+                GameAction::ActivateAbility {
                     object_id,
                     ability_index,
-                    targets.clone(),
-                    &payment,
-                )
+                    targets: targets.clone(),
+                    payment,
+                    hold_priority: true,
+                }
             };
             let taps = self.attempt_with_mana(
                 state,
@@ -626,16 +651,22 @@ impl Bot {
         let needs_mana = !cost.symbols.is_empty();
         for count in 0..=taps.len() {
             let mut trial = state.clone();
+            let mut trial_log = vec![];
             for source in &taps[..count] {
-                activate_mana_ability(&mut trial, player, source.object_id, source.ability_index)
-                    .map_err(|error| {
+                let tap = GameAction::ActivateManaAbility {
+                    object_id: source.object_id,
+                    ability_index: source.ability_index,
+                };
+                tap.apply(&mut trial, player).map_err(|error| {
                     rejected(
                         &format!("tapping {} for {label}", card_name(state, source.object_id)),
                         &error,
                     )
                 })?;
+                trial_log.push(LoggedAction::new(player, tap));
             }
-            match attempt(&mut trial) {
+            let action = attempt(&trial);
+            match action.apply(&mut trial, player) {
                 Ok(())
                     if trial.pending_decision.is_none() || !needs_mana || count == taps.len() =>
                 {
@@ -643,6 +674,8 @@ impl Bot {
                         self.coverage.activated(state, source.object_id);
                     }
                     *state = trial;
+                    self.log.extend(trial_log);
+                    self.log.push(LoggedAction::new(player, action));
                     return Ok(Some(count));
                 }
                 Ok(()) => {}

@@ -29,9 +29,12 @@ mod tests_turn_cap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use matchup::{Matchup, MATCHUPS};
+pub(crate) use bot::Bot;
+use matchup::Matchup;
+pub(crate) use matchup::{new_lobby, Lobby, MATCHUPS};
+pub(crate) use runner::TURN_CAP;
 use runner::{play, GameReport};
-use style::Style;
+pub(crate) use style::Style;
 use summary::Summary;
 
 /// Plays `seeds_per_matchup` games of every matchup, seeds starting at

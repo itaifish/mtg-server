@@ -5,6 +5,7 @@ use crate::engine::actions::combat::{declare_attackers, declare_blockers};
 use crate::engine::actions::ActionError;
 use crate::game::card::ObjectId;
 use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, GameState};
+use crate::store::action::GameAction;
 
 /// The chance that the bot attacks with every creature that can attack
 /// rather than a random subset.
@@ -35,14 +36,15 @@ fn succeeds(
     action(&mut trial).is_ok()
 }
 
-/// Declares attackers and returns how many attack. The engine listed the
-/// declaration, so declaring no attackers must succeed.
+/// Declares attackers and returns how many attack, with the declaration
+/// that was applied. The engine listed the declaration, so declaring no
+/// attackers must succeed.
 pub(crate) fn attack(
     rng: &mut impl Rng,
     state: &mut GameState,
     player: &str,
     targets: &[AttackTarget],
-) -> Result<usize, ActionError> {
+) -> Result<(usize, GameAction), ActionError> {
     let everything = rng.gen_bool(ATTACK_WITH_EVERYTHING);
     let mut attackers: Vec<AttackerInfo> = vec![];
     for object_id in untapped_creatures(state, player) {
@@ -57,22 +59,39 @@ pub(crate) fn attack(
             attackers.push(attacker);
         }
     }
-    let count = attackers.len();
-    let mut trial = state.clone();
-    if declare_attackers(&mut trial, player, attackers).is_ok() {
-        *state = trial;
-        return Ok(count);
-    }
-    declare_attackers(state, player, vec![]).map(|()| 0)
+    commit_first(
+        state,
+        player,
+        attackers.len(),
+        GameAction::DeclareAttackers { attackers },
+        GameAction::DeclareAttackers { attackers: vec![] },
+    )
 }
 
-/// Declares random blocks and returns how many creatures block. Declaring
-/// no blockers must succeed.
+/// Applies `chosen` when the engine accepts it, and `fallback` otherwise.
+fn commit_first(
+    state: &mut GameState,
+    player: &str,
+    count: usize,
+    chosen: GameAction,
+    fallback: GameAction,
+) -> Result<(usize, GameAction), ActionError> {
+    let mut trial = state.clone();
+    if chosen.apply(&mut trial, player).is_ok() {
+        *state = trial;
+        return Ok((count, chosen));
+    }
+    fallback.apply(state, player)?;
+    Ok((0, fallback))
+}
+
+/// Declares random blocks and returns how many creatures block, with the
+/// declaration that was applied. Declaring no blockers must succeed.
 pub(crate) fn block(
     rng: &mut impl Rng,
     state: &mut GameState,
     player: &str,
-) -> Result<usize, ActionError> {
+) -> Result<(usize, GameAction), ActionError> {
     let attackers: Vec<ObjectId> = state
         .combat
         .as_ref()
@@ -94,11 +113,11 @@ pub(crate) fn block(
             blockers.push(blocker);
         }
     }
-    let count = blockers.len();
-    let mut trial = state.clone();
-    if declare_blockers(&mut trial, player, blockers).is_ok() {
-        *state = trial;
-        return Ok(count);
-    }
-    declare_blockers(state, player, vec![]).map(|()| 0)
+    commit_first(
+        state,
+        player,
+        blockers.len(),
+        GameAction::DeclareBlockers { blockers },
+        GameAction::DeclareBlockers { blockers: vec![] },
+    )
 }

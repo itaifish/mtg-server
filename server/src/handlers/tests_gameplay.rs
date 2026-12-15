@@ -48,7 +48,7 @@ fn bob_target() -> SpellTarget {
     })
 }
 
-fn is_illegal(result: Result<(), ActionError>) -> bool {
+fn is_illegal<T>(result: Result<T, ActionError>) -> bool {
     matches!(result, Err(ActionError::Illegal(_)))
 }
 

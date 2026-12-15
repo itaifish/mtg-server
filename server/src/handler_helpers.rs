@@ -7,6 +7,7 @@ use mtg_server_sdk::error::{
 use crate::engine::actions::ActionError;
 use crate::game::card::PlayerId;
 use crate::player_tokens::PlayerTokens;
+use crate::store::action::LoggedAction;
 use crate::store::{GameStore, StoredGame, WriteOutcome};
 
 pub const INTERNAL_ERROR_MESSAGE: &str = "internal error";
@@ -45,9 +46,11 @@ pub fn server_err<E: From<ServerErr>>(e: anyhow::Error) -> E {
 }
 
 /// What to do with a game once a change to it succeeds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum Commit {
     Save,
+    /// Saves the game and appends the action to its log in the same write.
+    SaveAction(Box<LoggedAction>),
     Delete,
 }
 
@@ -64,8 +67,9 @@ where
     for _ in 0..MAX_WRITE_ATTEMPTS {
         let mut game = get_game::<E>(store, game_id).await?;
         let (value, commit) = change(&mut game)?;
-        let outcome = match commit {
+        let outcome = match &commit {
             Commit::Save => store.save(&game).await,
+            Commit::SaveAction(action) => store.save_action(&game, action).await,
             Commit::Delete => store.delete(game_id, game.version).await,
         }
         .map_err(server_err::<E>)?;

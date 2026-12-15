@@ -1,0 +1,167 @@
+use serde::{Deserialize, Serialize};
+
+use crate::engine::actions::{self, combat, pregame, ActionError};
+use crate::engine::triggers::is_target_decision;
+use crate::game::card::ObjectId;
+use crate::game::casting::CastRequest;
+use crate::game::mana::SymbolPayment;
+use crate::game::stack::SpellTarget;
+use crate::game::state::{AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer, GameState};
+
+/// One player action with every argument the engine needs, so that applying
+/// the same actions to the same state gives the same game.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum GameAction {
+    PassPriority,
+    PlayLand {
+        object_id: ObjectId,
+    },
+    CastSpell {
+        request: CastRequest,
+        hold_priority: bool,
+    },
+    ActivateManaAbility {
+        object_id: ObjectId,
+        ability_index: usize,
+    },
+    ActivateAbility {
+        object_id: ObjectId,
+        ability_index: usize,
+        targets: Vec<SpellTarget>,
+        payment: Vec<SymbolPayment>,
+        hold_priority: bool,
+    },
+    DeclareAttackers {
+        attackers: Vec<AttackerInfo>,
+    },
+    DeclareBlockers {
+        blockers: Vec<BlockerInfo>,
+    },
+    ChooseFirstPlayer {
+        first_player_id: String,
+    },
+    Mulligan,
+    RevealOpeningHand {
+        object_id: ObjectId,
+    },
+    KeepHand {
+        cards_to_bottom: Vec<ObjectId>,
+    },
+    Concede,
+    SetAutoPass {
+        mode: AutoPassMode,
+    },
+    MakeChoice {
+        answer: DecisionAnswer,
+    },
+}
+
+impl GameAction {
+    /// Runs the action for `player_id` through the engine.
+    pub fn apply(&self, state: &mut GameState, player_id: &str) -> Result<(), ActionError> {
+        match self {
+            Self::PassPriority => actions::pass_priority(state, player_id),
+            Self::PlayLand { object_id } => actions::play_land(state, player_id, *object_id),
+            Self::CastSpell {
+                request,
+                hold_priority,
+            } => {
+                actions::cast_spell_with(state, player_id, request.clone())?;
+                // CR 117.3c: the caster gets priority back. Most players pass
+                // it at once, so the server does that unless the client asks to
+                // hold. A cast that waits on a choice of the caster is not
+                // finished.
+                pass_unless_held(state, player_id, *hold_priority)
+            }
+            Self::ActivateManaAbility {
+                object_id,
+                ability_index,
+            } => actions::activate_mana_ability(state, player_id, *object_id, *ability_index),
+            Self::ActivateAbility {
+                object_id,
+                ability_index,
+                targets,
+                payment,
+                hold_priority,
+            } => {
+                actions::activate_ability(
+                    state,
+                    player_id,
+                    *object_id,
+                    *ability_index,
+                    targets.clone(),
+                    payment,
+                )?;
+                // CR 117.3c: the activator gets priority back unless the client
+                // asked to hold it or a cost still needs a decision.
+                pass_unless_held(state, player_id, *hold_priority)
+            }
+            Self::DeclareAttackers { attackers } => {
+                combat::declare_attackers(state, player_id, attackers.clone())
+            }
+            Self::DeclareBlockers { blockers } => {
+                combat::declare_blockers(state, player_id, blockers.clone())
+            }
+            Self::ChooseFirstPlayer { first_player_id } => {
+                pregame::choose_first_player(state, player_id, first_player_id)
+            }
+            Self::Mulligan => pregame::mulligan(state, player_id),
+            Self::RevealOpeningHand { object_id } => {
+                pregame::reveal_opening_hand_card(state, player_id, *object_id)
+            }
+            Self::KeepHand { cards_to_bottom } => {
+                pregame::keep_hand(state, player_id, cards_to_bottom)
+            }
+            Self::Concede => actions::concede(state, player_id),
+            Self::SetAutoPass { mode } => actions::set_auto_pass(state, player_id, mode.clone()),
+            Self::MakeChoice { answer } => match answer {
+                DecisionAnswer::Objects(targets)
+                    if state
+                        .pending_decision
+                        .as_ref()
+                        .is_some_and(is_target_decision) =>
+                {
+                    actions::choose_trigger_targets(state, player_id, targets.clone())
+                }
+                answer => actions::resolve_choice(state, player_id, answer.clone()),
+            },
+        }
+    }
+}
+
+fn pass_unless_held(
+    state: &mut GameState,
+    player_id: &str,
+    hold_priority: bool,
+) -> Result<(), ActionError> {
+    if !hold_priority && state.pending_decision.is_none() && state.has_priority(player_id) {
+        actions::pass_priority(state, player_id)?;
+    }
+    Ok(())
+}
+
+/// An action and the player who took it, as the action log stores it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoggedAction {
+    pub player_id: String,
+    pub action: GameAction,
+}
+
+impl LoggedAction {
+    pub fn new(player_id: impl Into<String>, action: GameAction) -> Self {
+        Self {
+            player_id: player_id.into(),
+            action,
+        }
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "nothing in the server reads the log yet")
+    )]
+    pub fn apply(&self, state: &mut GameState) -> Result<(), ActionError> {
+        self.action.apply(state, &self.player_id)
+    }
+}

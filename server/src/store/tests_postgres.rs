@@ -20,7 +20,7 @@ const UNREADABLE_STATE: &str = r#"{"not": "a game"}"#;
 
 static SCHEMA: OnceCell<()> = OnceCell::const_new();
 
-async fn connect() -> Client {
+pub(super) async fn connect() -> Client {
     let url = env::var(DATABASE_URL_ENV_VAR)
         .unwrap_or_else(|_| panic!("{DATABASE_URL_ENV_VAR} must be set"));
     let (client, connection) = tokio_postgres::connect(&url, NoTls)
@@ -31,7 +31,7 @@ async fn connect() -> Client {
 }
 
 /// A store with an empty cache, like a second server task on the same DB.
-async fn store() -> Arc<GameStore> {
+pub(super) async fn store() -> Arc<GameStore> {
     // Two tests creating the table at once can collide in the catalog.
     SCHEMA
         .get_or_init(|| async {
@@ -55,7 +55,7 @@ fn new_game(name: &str) -> StoredGame {
     StoredGame::new(state, PlayerTokens::default())
 }
 
-async fn remove(game_id: &str) {
+pub(super) async fn remove(game_id: &str) {
     connect()
         .await
         .execute("DELETE FROM games WHERE game_id = $1", &[&game_id])
