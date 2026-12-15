@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::builders::{cost, on_battlefield, subtypes, vanilla, FIRST_TARGET, M1, M2, M3, R, W};
+use super::tokens;
 use crate::game::ability::{
     Abilities, AbilityCost, AbilityEffect, ActivatedAbility, StaticAbility, TriggeredAbility,
 };
@@ -333,12 +334,15 @@ fn ragavan_nimble_pilferer() -> CardDefinition {
             TriggerFilter::IsCombatDamage,
             TriggerFilter::DamageTargetIsPlayer,
         ],
-        ExtendedEffect::ExileTopOfLibrary {
-            player: PlayerRef::EventPlayer,
-            count: 1,
-            may_cast: true,
-        }
-        .into(),
+        Effect::Sequence(vec![
+            create_token(tokens::treasure(), ONE, PlayerSpec::Controller),
+            ExtendedEffect::ExileTopOfLibrary {
+                player: PlayerRef::EventPlayer,
+                count: 1,
+                may_cast: true,
+            }
+            .into(),
+        ]),
         "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the \
          top card of that player's library. Until end of turn, you may cast that card.",
     );
@@ -455,9 +459,7 @@ fn captain_james_t_kirk() -> CardDefinition {
     }
 }
 
-// TODO: "Then if you have the city's blessing, for each token you control
-// that entered this turn, create a token that's a copy of it." It needs
-// token copies and the city's blessing designation of ascend.
+// CR 702.131c: the city's blessing is a permanent designation.
 fn ocelot_pride() -> CardDefinition {
     let end_step = triggered(
         TriggerEvent::PhaseStarted {
@@ -469,13 +471,32 @@ fn ocelot_pride() -> CardDefinition {
                 ExtendedCondition::GainedLifeThisTurn,
             )),
         ],
-        create_token(
-            creature_token("Cat", Some(Color::White), 1, 1),
-            ONE,
-            PlayerSpec::Controller,
-        ),
+        Effect::Sequence(vec![
+            create_token(
+                creature_token("Cat", Some(Color::White), 1, 1),
+                ONE,
+                PlayerSpec::Controller,
+            ),
+            Effect::Conditional {
+                condition: Condition::Extended(ExtendedCondition::HasCityBlessing),
+                then_effect: Box::new(
+                    ExtendedEffect::CreateTokenCopies {
+                        selector: Selector::Permanents {
+                            controller: ControllerFilter::You,
+                            filters: vec![
+                                Filter::Extended(ExtendedFilter::Token),
+                                Filter::Extended(ExtendedFilter::EnteredThisTurn),
+                            ],
+                        },
+                    }
+                    .into(),
+                ),
+                else_effect: None,
+            },
+        ]),
         "At the beginning of your end step, if you gained life this turn, create a 1/1 white Cat \
-         creature token.",
+         creature token. Then if you have the city's blessing, for each token you control that \
+         entered this turn, create a token that's a copy of it.",
     );
     CardDefinition {
         rules_text: "First strike, lifelink\nAscend\nAt the beginning of your end step, if you \

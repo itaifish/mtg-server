@@ -1,5 +1,6 @@
 use crate::engine::actions::cast::answer_cast_choice;
 use crate::engine::actions::legality::illegal;
+use crate::engine::actions::resolve::deck::{continue_type_cull, finish_discard_then_draw};
 use crate::engine::actions::ActionError;
 use crate::game::card::ObjectId;
 use crate::game::effect::extended::ExtendedAnswer;
@@ -58,6 +59,45 @@ pub(super) fn apply(
                     Err(error)
                 }
             }
+        }
+        (ExtendedAnswer::DiscardThenDraw { draw, token, .. }, DecisionAnswer::Objects(targets)) => {
+            let discarded = object_targets(&targets)?;
+            state.pending_decision = None;
+            finish_discard_then_draw(
+                state,
+                &continuation.context,
+                &discarded,
+                draw,
+                token.map(|token| *token),
+            );
+            finish_decision(state)
+        }
+        (
+            ExtendedAnswer::TypeCull {
+                opponent,
+                remaining_opponents,
+                kept,
+                stage,
+            },
+            DecisionAnswer::Objects(targets),
+        ) => {
+            let chosen = object_targets(&targets)?
+                .first()
+                .copied()
+                .ok_or_else(|| illegal(WRONG_CONTINUATION))?;
+            state.pending_decision = None;
+            continue_type_cull(
+                state,
+                &continuation.context,
+                opponent,
+                remaining_opponents,
+                kept,
+                stage,
+                chosen,
+                &continuation.remaining,
+                &continuation.completion,
+            )?;
+            finish_decision(state)
         }
         _ => Err(illegal(WRONG_CONTINUATION)),
     }

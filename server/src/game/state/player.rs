@@ -39,6 +39,9 @@ pub struct Player {
     /// size.
     #[serde(default = "default_maximum_hand_size")]
     pub maximum_hand_size: Option<u32>,
+    /// CR 702.131c: the city's blessing lasts for the rest of the game.
+    #[serde(default)]
+    pub city_blessing: bool,
 }
 
 /// Lobby and mulligan state.
@@ -63,6 +66,7 @@ impl Player {
             energy: 0,
             drew_from_empty_library: false,
             maximum_hand_size: default_maximum_hand_size(),
+            city_blessing: false,
         }
     }
 }

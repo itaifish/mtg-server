@@ -11,6 +11,8 @@ pub enum Keyword {
     DoubleStrike,
     Exert,
     FirstStrike,
+    /// CR 702.102
+    Fuse,
     Flash,
     Flying,
     Haste,

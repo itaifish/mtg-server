@@ -14,7 +14,7 @@ use crate::game::zone::ZoneType;
 
 use super::ability_cost::{can_pay_costs, cost_choices, pay_costs, NOT_ENOUGH_OBJECTS};
 use super::legality::{
-    check_priority, check_sorcery_speed, check_targets, illegal, validate_player,
+    check_priority, check_sorcery_speed, check_targets_from, illegal, validate_player,
     NOT_YOUR_PERMANENT,
 };
 use super::selector::condition_holds;
@@ -48,7 +48,7 @@ pub fn activate_ability(
     };
     let (_, ability) = ability_at(state, source_id, ability_index)?;
     check_activation(state, player_id, source_id, &ability)?;
-    check_ability_targets(state, player_id, &ability, &activation.targets)?;
+    check_ability_targets(state, player_id, source_id, &ability, &activation.targets)?;
     can_pay_costs(state, player_id, source_id, &ability.costs)?;
     continue_activation(state, activation)
 }
@@ -273,11 +273,12 @@ pub(crate) fn check_activation(
 pub(crate) fn check_ability_targets(
     state: &GameState,
     player_id: &str,
+    source_id: ObjectId,
     ability: &ActivatedAbility,
     targets: &[SpellTarget],
 ) -> Result<(), ActionError> {
     let requirements = target_kinds(&ability.effect);
-    check_targets(state, player_id, &requirements, targets)
+    check_targets_from(state, player_id, Some(source_id), &requirements, targets)
 }
 
 pub(crate) fn ability_description(ability: &ActivatedAbility) -> String {

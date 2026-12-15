@@ -2,13 +2,14 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     for_each_target as for_each_effect_target, visit_player_spec, visit_target_spec, Condition,
-    ControllerFilter, Effect, Filter, PlayerSpec, TargetKind, TargetSpec, TokenSource, Value,
+    ControllerFilter, Effect, Filter, PlayerSpec, Selector, TargetKind, TargetSpec,
+    TokenDefinition, TokenSource, Value,
 };
 use crate::game::card::{CardType, ObjectId, PlayerId, Supertype};
 use crate::game::casting::{CastChoice, CastRequest};
 use crate::game::continuous::{Duration, Layer, Modification};
 use crate::game::event::{TriggerEvent, TriggerFilter};
-use crate::game::mana::ManaType;
+use crate::game::mana::{Color, ManaType};
 use crate::game::zone::ZoneType;
 
 /// Effects that last, wait, or ask: continuous effects, delayed and
@@ -125,6 +126,48 @@ pub enum ExtendedEffect {
         index: usize,
         kinds: Vec<TargetKind>,
     },
+    /// CR 608.2d: "you may" asks the controller before the effect happens.
+    May {
+        effect: Effect,
+        description: String,
+    },
+    /// CR 707.2: create a token that is a copy of each permanent `selector`
+    /// matches.
+    CreateTokenCopies {
+        selector: Selector,
+    },
+    /// CR 701.27a, 712.14a: exile the permanent and return it to the
+    /// battlefield with its back face up.
+    ExileAndReturnTransformed {
+        target: TargetSpec,
+    },
+    /// CR 603.12: "When you do" makes a reflexive trigger. An intervening
+    /// "if" checks its condition as the trigger resolves too.
+    Reflexive {
+        effect: Effect,
+        condition: Option<Condition>,
+        description: String,
+    },
+    /// Exile every card in every graveyard that has one of `colors`.
+    ExileCardsFromGraveyards {
+        colors: Vec<Color>,
+    },
+    /// Destroy every permanent with one of `card_types` whose mana value is
+    /// at most `max_mana_value`.
+    DestroyEach {
+        card_types: Vec<CardType>,
+        max_mana_value: Value,
+    },
+    /// Each opponent keeps one permanent of each named type and sacrifices
+    /// the rest of their nonland permanents.
+    EachOpponentChoosesAndSacrificesRest,
+    /// CR 701.9a, 121.1: discard cards, then draw cards, and optionally
+    /// create a token for each nonland card discarded this way.
+    DiscardThenDraw {
+        discard: u32,
+        draw: u32,
+        token: Option<TokenDefinition>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,6 +245,15 @@ pub enum ExtendedFilter {
     /// A mana value no greater than the X of the spell. `bind_x` replaces
     /// it as the spell is cast.
     ManaValueAtMostX,
+    /// CR 111.1: a token.
+    Token,
+    /// A permanent that entered the battlefield this turn and has stayed
+    /// there since.
+    EnteredThisTurn,
+    /// CR 109.5: an object other than the source of the effect.
+    OtherThanSource,
+    /// At least one of the filters matches.
+    AnyOf(Vec<Filter>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +261,12 @@ pub enum ExtendedCondition {
     Not(Box<Condition>),
     GainedLifeThisTurn,
     HandEmpty,
+    /// CR 702.131c: the player has the city's blessing.
+    HasCityBlessing,
+    /// CR 109.5: `selector` matches a permanent other than the source.
+    ControlPermanentOtherThanSource {
+        selector: super::Selector,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -240,6 +298,21 @@ pub enum ExtendedAnswer {
         request: Box<CastRequest>,
         choice: CastChoice,
     },
+    /// Resolve a discard-then-draw effect after the chosen cards leave the
+    /// hand.
+    DiscardThenDraw {
+        discard: u32,
+        draw: u32,
+        token: Option<Box<TokenDefinition>>,
+    },
+    /// One opponent's sequence of "choose one of each type, sacrifice the
+    /// rest" choices.
+    TypeCull {
+        opponent: PlayerId,
+        remaining_opponents: Vec<PlayerId>,
+        kept: Vec<ObjectId>,
+        stage: usize,
+    },
 }
 
 impl ExtendedEffect {
@@ -265,6 +338,14 @@ impl ExtendedEffect {
             Self::ExileIfManaValueAtMost { .. } => "ExileIfManaValueAtMost",
             Self::OnObjects { .. } => "OnObjects",
             Self::DeclareTarget { .. } => "DeclareTarget",
+            Self::May { .. } => "May",
+            Self::CreateTokenCopies { .. } => "CreateTokenCopies",
+            Self::ExileAndReturnTransformed { .. } => "ExileAndReturnTransformed",
+            Self::Reflexive { .. } => "Reflexive",
+            Self::ExileCardsFromGraveyards { .. } => "ExileCardsFromGraveyards",
+            Self::DestroyEach { .. } => "DestroyEach",
+            Self::EachOpponentChoosesAndSacrificesRest => "EachOpponentChoosesAndSacrificesRest",
+            Self::DiscardThenDraw { .. } => "DiscardThenDraw",
         }
     }
 }
@@ -302,6 +383,8 @@ pub(super) fn for_each_target(
             }
         }
         ExtendedEffect::DeclareTarget { index, kinds } => visit(*index, kinds),
+        ExtendedEffect::May { effect, .. } => for_each_effect_target(effect, visit),
+        ExtendedEffect::ExileAndReturnTransformed { target } => visit_target_spec(target, visit),
         ExtendedEffect::PayAnyAmountOfEnergy { then } => for_each_effect_target(then, visit),
         ExtendedEffect::ChooseModes { modes, .. } => {
             for mode in modes {
@@ -319,6 +402,12 @@ pub(super) fn for_each_target(
         | ExtendedEffect::PayAndTrigger { .. }
         | ExtendedEffect::CreaturesCantAttack
         | ExtendedEffect::Mobilize { .. }
+        | ExtendedEffect::CreateTokenCopies { .. }
+        | ExtendedEffect::Reflexive { .. }
+        | ExtendedEffect::ExileCardsFromGraveyards { .. }
+        | ExtendedEffect::DestroyEach { .. }
+        | ExtendedEffect::EachOpponentChoosesAndSacrificesRest
+        | ExtendedEffect::DiscardThenDraw { .. }
         | ExtendedEffect::OnObjects { .. } => {}
     }
 }
@@ -500,6 +589,8 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         ExtendedEffect::DeclareTarget { index, kinds } => {
             visit(TargetSlot::Object { index, kinds });
         }
+        ExtendedEffect::May { effect, .. } => for_each_target_slot(effect, visit),
+        ExtendedEffect::ExileAndReturnTransformed { target } => target_slot(target, visit),
         ExtendedEffect::PayAnyAmountOfEnergy { then } => for_each_target_slot(then, visit),
         ExtendedEffect::ChooseModes { modes, .. } => {
             for mode in modes {
@@ -517,6 +608,12 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         | ExtendedEffect::PayAndTrigger { .. }
         | ExtendedEffect::CreaturesCantAttack
         | ExtendedEffect::Mobilize { .. }
+        | ExtendedEffect::CreateTokenCopies { .. }
+        | ExtendedEffect::Reflexive { .. }
+        | ExtendedEffect::ExileCardsFromGraveyards { .. }
+        | ExtendedEffect::DestroyEach { .. }
+        | ExtendedEffect::EachOpponentChoosesAndSacrificesRest
+        | ExtendedEffect::DiscardThenDraw { .. }
         | ExtendedEffect::OnObjects { .. } => {}
     }
 }

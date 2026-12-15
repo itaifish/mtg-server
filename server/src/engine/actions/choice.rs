@@ -11,7 +11,7 @@ use crate::game::zone::ZoneType;
 use super::ability_cost::pay_fixed_costs;
 use super::combat::answer_damage_division;
 use super::etb::put_on_battlefield;
-use super::legality::{check_targets, illegal, validate_player, ILLEGAL_TARGET};
+use super::legality::{check_targets_from, illegal, validate_player, ILLEGAL_TARGET};
 use super::priority::process_auto_passes;
 use super::resolve::resume_resolution;
 use super::{check_state_and_triggers, ActionError};
@@ -195,7 +195,13 @@ fn apply_answer(
                 .get(*trigger_index)
                 .ok_or_else(|| illegal(NOT_A_TARGET_CHOICE))?;
             let requirements = target_requirements(&trigger.effect);
-            check_targets(state, &decision.player_id, &requirements, &targets)?;
+            check_targets_from(
+                state,
+                &decision.player_id,
+                Some(trigger.source_id),
+                &requirements,
+                &targets,
+            )?;
 
             state.pending_decision = None;
             put_trigger_on_stack(state, *trigger_index, targets);

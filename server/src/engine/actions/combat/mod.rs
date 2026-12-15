@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::event::GameEvent;
 use crate::game::keyword::Keyword;
+use crate::game::mana::Color;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState};
 
@@ -50,6 +51,8 @@ pub(crate) const ATTACKER_NOT_ATTACKING_YOU: &str =
      battle you protect";
 pub(crate) const BLOCKER_CANNOT_BLOCK_FLYING: &str =
     "a creature with flying can only be blocked by creatures with flying or reach";
+pub(crate) const BLOCKER_PROTECTED: &str =
+    "this creature can't block a creature with protection from its color";
 pub(crate) const MENACE_NEEDS_TWO_BLOCKERS: &str =
     "a creature with menace can't be blocked by only one creature";
 
@@ -370,7 +373,28 @@ fn validate_blocker(
     if attacker_has_flying && !can_block_flying {
         return Err(illegal(BLOCKER_CANNOT_BLOCK_FLYING));
     }
+    if attacker_has_protection_from_any_color_of(state, blocker.blocking, &effective.colors) {
+        return Err(illegal(BLOCKER_PROTECTED));
+    }
     Ok(())
+}
+
+/// CR 702.16d: a creature with protection from a color can't be blocked by
+/// creatures of that color.
+fn attacker_has_protection_from_any_color_of(
+    state: &GameState,
+    attacker_id: ObjectId,
+    colors: &[Color],
+) -> bool {
+    let Some(attacker) = state.effective_card(attacker_id) else {
+        return false;
+    };
+    attacker.keywords.keys().any(|keyword| {
+        let Keyword::Protection(quality) = keyword else {
+            return false;
+        };
+        colors.iter().any(|color| color.name() == quality.as_str())
+    })
 }
 
 /// CR 702.111b: a creature with menace is blocked by no creature or by two
