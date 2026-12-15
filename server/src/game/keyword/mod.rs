@@ -1,10 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-/// CR 702 — Keyword abilities. Keywords that can have multiple instances
-/// (e.g., protection, landwalk) include a parameter.
+/// CR 702: keyword abilities. A keyword that a permanent can have several
+/// different instances of (protection, landwalk) carries a parameter.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Keyword {
-    // --- Evergreen keywords ---
     Deathtouch,
     Defender,
     DoubleStrike,
@@ -20,12 +19,10 @@ pub enum Keyword {
     Trample,
     Vigilance,
 
-    // --- Keywords with parameters ---
-    /// CR 702.16 — Protection from a quality (e.g., "protection from red").
+    /// CR 702.16: protection from a quality, such as "protection from red".
     Protection(String),
-    /// CR 702.14 — Landwalk (e.g., "forestwalk").
+    /// CR 702.14: landwalk, such as "forestwalk".
     Landwalk(String),
-    /// CR 702.20 — Ward (pay a cost or counter the spell/ability).
+    /// CR 702.21
     Ward(u32),
-    // TODO: add more as needed
 }
