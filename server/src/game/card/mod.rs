@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::mem;
 
 use serde::{Deserialize, Serialize};
 
@@ -110,6 +111,9 @@ pub struct CardDefinition {
     /// when the card can be cast.
     #[serde(default)]
     pub casting: CastingRules,
+    /// CR 712: the back face of a transforming double-faced card.
+    #[serde(default)]
+    pub back_face: Option<Box<CardDefinition>>,
 }
 
 impl From<TokenDefinition> for CardDefinition {
@@ -163,6 +167,12 @@ pub struct CardInstance {
     pub zone_timestamp: u64,
     /// CR 310.8
     pub protector: Option<PlayerId>,
+    /// CR 712: true while the back face is up on the battlefield.
+    #[serde(default)]
+    pub transformed: bool,
+    /// CR 712: the face that is down while `transformed` is true.
+    #[serde(default)]
+    pub other_face: Option<Box<CardDefinition>>,
 }
 
 impl CardInstance {
@@ -186,7 +196,45 @@ impl CardInstance {
             damaged_by_deathtouch: false,
             zone_timestamp: 0,
             protector: None,
+            transformed: false,
+            other_face: None,
         }
+    }
+
+    /// CR 701.27a: turn the card over so its other face is up.
+    pub fn transform(&mut self) {
+        if self.transformed {
+            if let Some(front) = self.other_face.take() {
+                self.definition = *front;
+                self.transformed = false;
+            }
+            self.keywords = self.definition.keywords.clone();
+            return;
+        }
+        if let Some(back) = self.definition.back_face.clone() {
+            self.other_face = Some(Box::new(mem::replace(&mut self.definition, *back)));
+            self.transformed = true;
+        }
+        self.keywords = self.definition.keywords.clone();
+    }
+
+    /// The front face of a double-faced card, whichever face is up. CR
+    /// 712.8e: a transformed permanent takes its mana value from it.
+    pub fn front_face(&self) -> &CardDefinition {
+        match (&self.other_face, self.transformed) {
+            (Some(front), true) => front,
+            _ => &self.definition,
+        }
+    }
+
+    /// CR 712.14a: a double-faced card that leaves the battlefield has its
+    /// front face up in the next zone.
+    pub fn reset_to_front_face(&mut self) {
+        if let Some(front) = self.other_face.take() {
+            self.definition = *front;
+        }
+        self.transformed = false;
+        self.keywords = self.definition.keywords.clone();
     }
 
     /// CR 108.4, 110.2

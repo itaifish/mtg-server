@@ -86,6 +86,9 @@ impl GameState {
                     .creatures_left_battlefield
                     .insert(object_id);
             }
+            if let Some(card) = self.objects.get_mut(&object_id) {
+                card.reset_to_front_face();
+            }
         }
         self.remove_from_current_zone(object_id);
 
@@ -144,6 +147,9 @@ impl GameState {
             // printed on the card.
             card.loyalty_counters = card.definition.loyalty.unwrap_or(0);
             card.defense_counters = card.definition.defense.unwrap_or(0);
+            self.turn_trackers
+                .permanents_entered_battlefield
+                .insert(object_id, timestamp);
         }
         let event_controller = if to_zone == ZoneType::Battlefield {
             new_controller

@@ -83,6 +83,10 @@ pub struct GameState {
     #[serde(default)]
     pub turn_trackers: TurnTrackers,
     pub combat: Option<CombatState>,
+    /// CR 603.2: abilities that already triggered during the current
+    /// action, keyed by source and ability index.
+    #[serde(default)]
+    pub batch_triggers: BTreeMap<(ObjectId, usize), u64>,
     /// CR 103.1: the player randomly chosen to decide who goes first.
     pub play_order_chooser: Option<PlayerId>,
     /// Games saved before the decision system have no pending decision.
@@ -138,6 +142,7 @@ impl GameState {
             play_order_chooser: None,
             pending_decision: None,
             event_log: EventLog::default(),
+            batch_triggers: BTreeMap::new(),
         };
         for player in players {
             state.add_player(player);

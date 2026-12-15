@@ -17,6 +17,11 @@ impl GameState {
             self.phase,
             collected.once_per_step,
         );
+        self.batch_triggers
+            .retain(|_, action| *action == self.action_count);
+        for key in collected.batch {
+            self.batch_triggers.insert(key, self.action_count);
+        }
         self.pending_triggers.extend(collected.triggers);
     }
 }

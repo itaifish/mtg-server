@@ -96,7 +96,7 @@ impl GameState {
         let Some(cost) = self
             .objects
             .get(&object_id)
-            .and_then(|card| card.definition.mana_cost.as_ref())
+            .and_then(|card| card.front_face().mana_cost.as_ref())
         else {
             return 0;
         };

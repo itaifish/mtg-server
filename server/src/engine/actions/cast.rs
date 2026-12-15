@@ -17,7 +17,7 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::legality::{
-    castable_ways, check_targets, illegal, legal_targets, validate_player, ILLEGAL_TARGET,
+    castable_ways, check_targets_from, illegal, legal_targets, validate_player, ILLEGAL_TARGET,
     NOT_ENOUGH_LIFE, NO_MANA_COST,
 };
 use super::{check_state_and_triggers, ActionError};
@@ -40,6 +40,20 @@ pub(crate) const INVALID_OPTIONAL_COST: &str = "the card has no such optional co
 pub(crate) const INVALID_COST_OBJECTS: &str = "the cards chosen for the cost can't pay it";
 pub(crate) const TOO_MANY_TARGETS: &str = "a mode has more targets than it allows";
 const WRONG_CAST_ANSWER: &str = "the answer does not fit the choice of the spell being cast";
+pub(crate) const FUSE_ONLY_FROM_HAND: &str = "both halves can be cast together only from the hand";
+
+/// CR 709.3: the cost of a split card cast with the chosen modes.
+fn mode_cost(rules: &CastingRules, chosen: &[u32]) -> Option<ManaCost> {
+    if rules.mode_costs.is_empty() {
+        return None;
+    }
+    let mut cost = ManaCost { symbols: vec![] };
+    for index in chosen {
+        let part = rules.mode_costs.get(*index as usize)?;
+        cost.symbols.extend(part.symbols.iter().copied());
+    }
+    Some(cost)
+}
 
 /// CR 601.2b: a spell is cast for one cost.
 const ONE_WAY: u32 = 1;
@@ -167,6 +181,7 @@ pub(crate) fn advance_cast(
         (None, _) => vec![],
         (Some(modes), Some(chosen)) => {
             check_modes(modes, chosen)?;
+            check_fuse_zone(state, rules, object_id, chosen)?;
             Modes::in_printed_order(chosen)
         }
         (Some(modes), None) => return ask_modes(state, player_id, request, modes),
@@ -217,9 +232,8 @@ pub(crate) fn advance_cast(
 
     let mut base = match alternative {
         Some(cost) => cost.mana.clone(),
-        None => definition
-            .mana_cost
-            .clone()
+        None => mode_cost(rules, &chosen_modes)
+            .or_else(|| definition.mana_cost.clone())
             .ok_or_else(|| illegal(NO_MANA_COST))?,
     };
     for cost in &paid_costs {
@@ -262,7 +276,7 @@ pub(crate) fn advance_cast(
         }
     };
     let requirements = effect.as_ref().map(target_requirements).unwrap_or_default();
-    check_targets(state, player_id, &requirements, &targets)?;
+    check_targets_from(state, player_id, Some(object_id), &requirements, &targets)?;
 
     // CR 601.2f, 601.2g
     let purpose = state.spell_purpose(object_id);
@@ -379,6 +393,24 @@ pub(crate) fn cost_to_cast(
 
 /// CR 700.2: the count of modes is in range, each exists, and none is
 /// chosen twice.
+pub(super) fn check_fuse_zone(
+    state: &GameState,
+    rules: &CastingRules,
+    object_id: ObjectId,
+    chosen: &[u32],
+) -> Result<(), ActionError> {
+    let fused = rules
+        .fused_mode
+        .is_some_and(|fused| chosen.contains(&fused));
+    let from_hand = state
+        .find_zone(object_id)
+        .is_some_and(|(zone, _)| zone == ZoneType::Hand);
+    if fused && !from_hand {
+        return Err(illegal(FUSE_ONLY_FROM_HAND));
+    }
+    Ok(())
+}
+
 fn check_modes(modes: &Modes, chosen: &[u32]) -> Result<(), ActionError> {
     let count = u32::try_from(chosen.len()).unwrap_or(u32::MAX);
     let ordered = Modes::in_printed_order(chosen);

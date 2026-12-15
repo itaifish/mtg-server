@@ -77,6 +77,8 @@ mod tests_extended_effects;
 #[cfg(test)]
 mod tests_fizzle;
 #[cfg(test)]
+mod tests_fuse;
+#[cfg(test)]
 mod tests_legality;
 #[cfg(test)]
 mod tests_look;
@@ -92,6 +94,8 @@ mod tests_replacement;
 mod tests_selector;
 #[cfg(test)]
 pub(crate) mod tests_support;
+#[cfg(test)]
+mod tests_transform;
 #[cfg(test)]
 mod tests_triggered;
 #[cfg(test)]

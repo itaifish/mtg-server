@@ -19,6 +19,8 @@ mod handler_helpers;
 mod handlers;
 mod player_tokens;
 mod store;
+#[cfg(test)]
+mod tests_boros_game;
 
 const LISTEN_PORT: u16 = 13734;
 

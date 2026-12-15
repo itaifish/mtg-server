@@ -277,6 +277,16 @@ pub(super) fn resolve(
             }
         }
         ExtendedEffect::DeclareTarget { .. } => {}
+        ExtendedEffect::May { .. }
+        | ExtendedEffect::CreateTokenCopies { .. }
+        | ExtendedEffect::ExileAndReturnTransformed { .. }
+        | ExtendedEffect::Reflexive { .. }
+        | ExtendedEffect::ExileCardsFromGraveyards { .. }
+        | ExtendedEffect::DestroyEach { .. }
+        | ExtendedEffect::EachOpponentChoosesAndSacrificesRest
+        | ExtendedEffect::DiscardThenDraw { .. } => {
+            super::deck::resolve(state, effect, context, work, completion)?;
+        }
         ExtendedEffect::OnObjects { objects, action } => {
             for object in objects {
                 if !state.is_at_epoch(object) {

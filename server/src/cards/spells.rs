@@ -1,8 +1,10 @@
 use super::builders::{
-    cost, instant, on_battlefield, sorcery, subtypes, FIRST_TARGET, M1, M2, M3, R, W,
+    cost, instant, on_battlefield, sorcery, subtypes, FIRST_TARGET, M1, M2, M3, M4, R, W,
 };
 use super::creatures::{eldrazi_spawn, filter, not, C};
-use crate::game::ability::{Abilities, StaticAbility, TriggeredAbility, MOUNTAIN};
+use crate::game::ability::{
+    Abilities, AbilityCost, ActivatedAbility, StaticAbility, TriggeredAbility, MOUNTAIN,
+};
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::casting::{AdditionalCost, CastingRules, Mode, ModeEffect, Modes, TargetLimit};
 use crate::game::continuous::{
@@ -31,6 +33,7 @@ const THRABEN_DAMAGE_PER_CREATURE: u32 = 2;
 const DISMEMBER_CHANGE: i32 = -5;
 const TRINISPHERE_MINIMUM: u32 = 3;
 const HIGH_NOON_SPELLS_PER_TURN: u32 = 1;
+const HIGH_NOON_DAMAGE: u32 = 5;
 const KOZILEKS_COMMAND_MODES: u32 = 2;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -519,16 +522,35 @@ fn orims_chant() -> CardDefinition {
     }
 }
 
-// TODO: "{4}{R}, Sacrifice this enchantment: It deals 5 damage to any
-// target." It needs activated abilities that are not mana abilities.
 fn high_noon() -> CardDefinition {
     let one_spell_each_turn: StaticAbility =
         RuleAbility::MaxSpellsPerTurn(HIGH_NOON_SPELLS_PER_TURN).into();
+    let ping = ActivatedAbility::on_stack(
+        vec![
+            AbilityCost::Mana(cost(&[M4, R])),
+            AbilityCost::SacrificeSelf,
+        ],
+        Effect::DealDamage {
+            amount: Value::Constant(HIGH_NOON_DAMAGE),
+            target: TargetSpec::Chosen {
+                index: FIRST_TARGET,
+                valid_kinds: vec![
+                    TargetKind::Player,
+                    TargetKind::Creature,
+                    TargetKind::Planeswalker,
+                ],
+            },
+        },
+    );
     CardDefinition {
         rules_text: "Each player can't cast more than one spell each turn.\n{4}{R}, Sacrifice \
                      this enchantment: It deals 5 damage to any target."
             .into(),
-        abilities: statics(vec![one_spell_each_turn]),
+        abilities: Abilities {
+            activated: on_battlefield(vec![ping]),
+            static_abilities: on_battlefield(vec![one_spell_each_turn]),
+            ..Default::default()
+        },
         ..card(
             CardType::Enchantment,
             "High Noon",
