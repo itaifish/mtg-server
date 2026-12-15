@@ -16,8 +16,18 @@ export function GameBoard() {
   const deselectObject = useUiStore((s) => s.deselectObject);
   const gameState = useGameStore((s) => s.gameState);
   const playerId = useLobbyStore((s) => s.playerId);
-  // TODO: use useLobbyStore playerId for perspective-based zone filtering once mapGameStateToZones supports it
   const zones = gameState ? mapGameStateToZones(gameState, playerId ?? undefined) : { hand: [], battlefield: [], graveyard: [], myGraveyard: [], opponentGraveyard: [], stack: [], exile: [] };
+  const permanentById = new Map((gameState?.battlefield ?? []).map((permanent) => [permanent.objectId, permanent]));
+  const battlefield = zones.battlefield.map((card) => {
+    const permanent = permanentById.get(card.objectId);
+    if (!permanent) return card;
+    return {
+      ...card,
+      tapped: permanent.tapped,
+      summoningSick: permanent.summoningSick,
+      isToken: (permanent.oracleId ?? '').trim() === '',
+    };
+  });
   const opponentHandSize = gameState?.players.find((p) => p.playerId !== playerId)?.handSize ?? 0;
   const myLibrarySize = gameState?.players.find((p) => p.playerId === playerId)?.librarySize ?? 0;
   const opponentLibrarySize = gameState?.players.find((p) => p.playerId !== playerId)?.librarySize ?? 0;
@@ -34,7 +44,7 @@ export function GameBoard() {
 
       <OpponentHandZone cardCount={opponentHandSize} />
       <HandZone cards={zones.hand} />
-      <BattlefieldZone cards={zones.battlefield} playerId={playerId ?? ''} />
+      <BattlefieldZone cards={battlefield} playerId={playerId ?? ''} />
       <GraveyardZone cards={zones.myGraveyard} position={[9, -3.5, 0.1]} owner="mine" />
       <GraveyardZone cards={zones.opponentGraveyard} position={[-9, 3.5, 0.1]} owner="opponent" />
       <ExileZone cards={zones.exile} />

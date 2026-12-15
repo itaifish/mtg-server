@@ -1,5 +1,7 @@
 import type { PlayerInfo } from '@/types/models';
 import { useUiStore } from '@/stores/uiStore';
+import type { SpellTarget } from '@/types/actions';
+import { isTargetSelected } from './targeting';
 
 interface PlayerPanelProps {
   player: PlayerInfo;
@@ -7,26 +9,52 @@ interface PlayerPanelProps {
 }
 
 export function PlayerPanel({ player, isActive }: PlayerPanelProps) {
+  const targetingMode = useUiStore((s) => s.targetingMode);
+  const addTarget = useUiStore((s) => s.addTarget);
+  const removeTarget = useUiStore((s) => s.removeTarget);
+
+  const target: SpellTarget = { player: { playerId: player.playerId } };
+  const selected = targetingMode ? isTargetSelected(targetingMode.selectedTargets, target) : false;
+
   const handleClick = () => {
-    if (useUiStore.getState().targetingMode) {
-      window.dispatchEvent(new CustomEvent('target-selected', { detail: { player: { playerId: player.playerId } } }));
-    }
+    if (!targetingMode) return;
+    if (selected) removeTarget(target);
+    else addTarget(target);
   };
 
   return (
-    <div onClick={handleClick} className="panel player-panel" style={{ padding: '6px 10px', background: 'var(--color-surface)', borderRadius: 'var(--radius)', border: isActive ? '2px solid var(--color-gold)' : 'var(--border-width) var(--border-style) var(--color-border)', cursor: useUiStore.getState().targetingMode ? 'pointer' : 'default' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div
+      onClick={handleClick}
+      className="panel player-panel"
+      role={targetingMode ? 'button' : undefined}
+      aria-label={targetingMode ? `Target ${player.name}` : undefined}
+      style={{
+        padding: '8px 12px',
+        background: 'var(--color-surface)',
+        borderRadius: 'var(--radius)',
+        border: isActive ? '2px solid var(--color-gold)' : 'var(--border-width) var(--border-style) var(--color-border)',
+        outline: selected ? '2px solid var(--color-accent, #3388ff)' : undefined,
+        cursor: targetingMode ? 'pointer' : 'default',
+        minWidth: '150px',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
         <span style={{ fontWeight: 600 }}>{player.name}</span>
-        <span style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--color-gold)' }} aria-label={`Life total: ${player.lifeTotal}`}>{player.lifeTotal}</span>
+        <span
+          aria-label={`Life total: ${player.lifeTotal}`}
+          title="Life total"
+          style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--color-gold)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+        >
+          <span aria-hidden="true" style={{ fontSize: '1rem' }}>♥</span>
+          {player.lifeTotal}
+        </span>
       </div>
-      <div style={{ display: 'flex', gap: '12px', marginTop: '6px', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+      <div style={{ display: 'flex', gap: '12px', marginTop: '6px', fontSize: '0.8rem', color: 'var(--color-text-muted)', alignItems: 'center' }}>
         <span title="Cards in hand">🃏 {player.handSize}</span>
         <span title="Cards in library">📚 {player.librarySize}</span>
+        <span title="Energy counters" style={{ color: '#f0c040' }}>⚡ {player.energy}</span>
         {player.poisonCounters > 0 && (
-          <span title="Poison counters" style={{ color: 'var(--color-danger)' }}>☠️ {player.poisonCounters}</span>
-        )}
-        {player.energy > 0 && (
-          <span title="Energy counters" style={{ color: '#f0c040' }}>⚡ {player.energy}</span>
+          <span title="Poison counters" style={{ color: 'var(--color-danger)' }}>☠ {player.poisonCounters}</span>
         )}
       </div>
     </div>

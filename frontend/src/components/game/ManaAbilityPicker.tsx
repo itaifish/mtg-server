@@ -2,19 +2,15 @@ import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { useGameStore } from '@/stores/gameStore';
 import { Button } from '@/components/shared';
-import type { LegalAction, ManaPoolInfo } from '@/types/models';
+import { ManaCost, manaSymbolsForPool } from './ManaCost';
+import type { LegalAction } from '@/types/models';
 
-const MANA_SYMBOLS: [keyof ManaPoolInfo, string][] = [
-  ['white', '{W}'], ['blue', '{U}'], ['black', '{B}'],
-  ['red', '{R}'], ['green', '{G}'], ['colorless', '{C}'],
-];
-
-function manaLabel(a: LegalAction, nameMap: Map<number, string>): string {
+function abilityLabel(a: LegalAction, nameMap: Map<number, string>) {
   if (a.manaProduced) {
-    const colors = MANA_SYMBOLS
-      .filter(([k]) => a.manaProduced![k].unrestricted > 0)
-      .map(([, sym]) => sym);
-    if (colors.length > 0) return colors.join('');
+    const symbols = manaSymbolsForPool(a.manaProduced);
+    if (symbols.length > 0) {
+      return <ManaCost symbols={symbols} size={16} />;
+    }
   }
   if (a.description) return a.description;
   const name = a.objectId != null ? nameMap.get(a.objectId) : undefined;
@@ -41,15 +37,15 @@ export function ManaAbilityPicker() {
       display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '180px',
       boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
     }}>
-      <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>Tap {permName} for:</span>
-      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+      <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Tap {permName} for:</span>
+      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'center' }}>
         {picker.abilities.map((a, i) => (
-          <Button key={i} variant="secondary" style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+          <Button key={i} variant="secondary" style={{ fontSize: '0.8rem', padding: '6px 12px' }}
             onClick={() => { activateManaAbility(picker.objectId, a.abilityIndex ?? i); setManaAbilityPicker(null); }}>
-            {manaLabel(a, nameMap)}
+            {abilityLabel(a, nameMap)}
           </Button>
         ))}
-        <Button variant="secondary" style={{ fontSize: '0.75rem', padding: '2px 8px' }} onClick={() => setManaAbilityPicker(null)}>
+        <Button variant="secondary" style={{ fontSize: '0.8rem', padding: '6px 12px' }} onClick={() => setManaAbilityPicker(null)}>
           Cancel
         </Button>
       </div>

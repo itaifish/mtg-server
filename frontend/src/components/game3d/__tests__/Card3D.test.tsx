@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, screen } from '@testing-library/react';
 import type { CardData } from '@/types/game3d';
 
 let frameCallback: (() => void) | null = null;
@@ -14,6 +14,7 @@ vi.mock('@react-three/fiber', () => ({
 
 vi.mock('@react-three/drei', () => ({
   Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  Html: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useTexture: () => null,
 }));
 
@@ -41,6 +42,8 @@ vi.mock('@/theme', async () => {
 
 import { useUiStore } from '@/stores/uiStore';
 import { Card3D } from '../Card3D';
+import { GameInteractionProvider } from '@/components/game/GameInteractionContext';
+import { LegalActionType } from '@/types/enums';
 
 const creature: CardData = { objectId: 1, name: 'Bear', cardType: 'creature', color: 'green', power: 2, toughness: 2 };
 const blackCard: CardData = { objectId: 2, name: 'Doom', cardType: 'instant', color: 'black' };
@@ -120,6 +123,44 @@ describe('Card3D', () => {
       fireEvent.pointerOut(mesh);
     }
     expect(useUiStore.getState().hoveredObjectId).toBeNull();
+  });
+
+  it('sends a mana tap through the interaction context', () => {
+    useUiStore.setState({ manaAbilityIds: new Set([3]) });
+    const tapMana = vi.fn();
+    const { container } = render(
+      <GameInteractionProvider tapMana={tapMana}>
+        <Card3D card={landCard} position={[0, 0, 0]} />
+      </GameInteractionProvider>,
+    );
+    const mesh = container.querySelector('mesh');
+    if (mesh) fireEvent.click(mesh, { stopPropagation: vi.fn() });
+    expect(tapMana).toHaveBeenCalledWith(3);
+  });
+
+  it('adds a target directly to the targeting state', () => {
+    useUiStore.setState({
+      targetingMode: { actionType: LegalActionType.CAST_SPELL, requiredTargets: 1, selectedTargets: [] },
+    });
+    const { container } = render(<Card3D card={creature} position={[0, 0, 0]} />);
+    const mesh = container.querySelector('mesh');
+    if (mesh) fireEvent.click(mesh, { stopPropagation: vi.fn() });
+    expect(useUiStore.getState().targetingMode?.selectedTargets).toEqual([
+      { object: { objectId: 1 } },
+    ]);
+  });
+
+  it('shows token, tapped, summoning-sick and counter badges', () => {
+    render(
+      <Card3D
+        card={{ ...creature, isToken: true, tapped: true, summoningSick: true, counters: [{ counterType: 'PlusOnePlusOne', count: 2 }] }}
+        position={[0, 0, 0]}
+      />,
+    );
+    expect(screen.getByText('Token')).toBeInTheDocument();
+    expect(screen.getByText('Tapped')).toBeInTheDocument();
+    expect(screen.getByText('Summoning sick')).toBeInTheDocument();
+    expect(screen.getByText('PlusOnePlusOne x2')).toBeInTheDocument();
   });
 
   it('useFrame callback runs without error', () => {

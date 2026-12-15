@@ -16,9 +16,16 @@ import {
 } from '@/types/game3d';
 import type { CardData } from '@/types/game3d';
 import { useCardImage } from '@/hooks/useCardImage';
+import { useManaTap } from '@/components/game/GameInteractionContext';
+import { toggleTarget } from '@/components/game/targeting';
+
+export interface Card3DCard extends CardData {
+  isToken?: boolean;
+  summoningSick?: boolean;
+}
 
 interface Card3DProps {
-  card: CardData;
+  card: Card3DCard;
   position: [number, number, number];
   rotation?: [number, number, number];
   highlighted?: boolean;
@@ -27,7 +34,11 @@ interface Card3DProps {
   onDrag?: (card: CardData, worldY: number, worldX: number) => void;
 }
 
-/** Renders a card image texture on the top face. Must be wrapped in Suspense. */
+const DRAG_THRESHOLD_PX = 5;
+const TAP_ROTATION_LERP = 0.12;
+const ATTACK_SCOOT = 0.7;
+const BADGE_BOTTOM_OFFSET = 0.28;
+
 function CardFaceTexture({ url }: { url: string }) {
   const texture = useTexture(url);
   return (
@@ -38,7 +49,6 @@ function CardFaceTexture({ url }: { url: string }) {
   );
 }
 
-/** Card back texture for the underside. */
 function CardBackTexture() {
   const texture = useTexture('/card_back.png');
   return (
@@ -49,7 +59,6 @@ function CardBackTexture() {
   );
 }
 
-/** Animated pulsing glow ring around playable cards */
 function PlayableGlow({ color, margin = 0.14 }: { color: string; margin?: number }) {
   const meshRef = useRef<THREE.Mesh>(null);
   useFrame((state) => {
@@ -67,7 +76,53 @@ function PlayableGlow({ color, margin = 0.14 }: { color: string; margin?: number
   );
 }
 
-export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = false, draggable = false, onDrop, onDrag }: Card3DProps) {
+interface Badge {
+  label: string;
+  color: string;
+}
+
+function CardBadges({ badges }: { badges: Badge[] }) {
+  if (badges.length === 0) return null;
+
+  return (
+    <Html
+      position={[0, -CARD_HEIGHT / 2 + BADGE_BOTTOM_OFFSET, CARD_DEPTH / 2 + 0.02]}
+      center
+      style={{ pointerEvents: 'none' }}
+      zIndexRange={[2, 0]}
+    >
+      <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', justifyContent: 'center', maxWidth: 120 }}>
+        {badges.map((badge) => (
+          <span
+            key={badge.label}
+            style={{
+              background: 'var(--color-surface)',
+              color: badge.color,
+              borderRadius: '8px',
+              padding: '1px 5px',
+              fontSize: '10px',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              border: `1px solid ${badge.color}`,
+            }}
+          >
+            {badge.label}
+          </span>
+        ))}
+      </div>
+    </Html>
+  );
+}
+
+export function Card3D({
+  card,
+  position,
+  rotation = [0, 0, 0],
+  highlighted = false,
+  draggable = false,
+  onDrop,
+  onDrag,
+}: Card3DProps) {
   const groupRef = useRef<THREE.Group>(null);
   const meshRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
@@ -75,6 +130,9 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
   const isDragging = dragOffset !== null;
   const selectedObjectId = useUiStore((s) => s.selectedObjectId);
   const selectObject = useUiStore((s) => s.selectObject);
+  const targetingMode = useUiStore((s) => s.targetingMode);
+  const addTarget = useUiStore((s) => s.addTarget);
+  const removeTarget = useUiStore((s) => s.removeTarget);
   const isDeclaredAttacker = useUiStore((s) => s.declaredAttackerIds.has(card.objectId));
   const isCombatAttacker = useGameStore(
     (s) => s.gameState?.combat?.attackers?.some((a) => a.objectId === card.objectId) ?? false,
@@ -84,7 +142,6 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
   const isEligibleAttacker = useUiStore((s) => s.eligibleAttackerIds.has(card.objectId));
   const myPlayerId = useLobbyStore((s) => s.playerId);
   const isMine = card.controller != null && card.controller === myPlayerId;
-  // A creature I control that can't currently attack (e.g. summoning sick / tapped)
   const isIneligibleAttacker =
     combatSelectionMode === 'attackers' && isMine && card.cardType === 'creature' && !isEligibleAttacker;
   const deselectObject = useUiStore((s) => s.deselectObject);
@@ -92,13 +149,13 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
   const unhoverObject = useUiStore((s) => s.unhoverObject);
   const startDrag = useUiStore((s) => s.startDrag);
   const endDrag = useUiStore((s) => s.endDrag);
+  const tapMana = useManaTap();
   const { theme } = useTheme();
   const { scene } = theme;
   const { camera, gl } = useThree();
 
-  const imageUrl = useCardImage((card as CardData & { oracleId?: string }).oracleId);
+  const imageUrl = useCardImage(card.oracleId || undefined);
 
-  // Drag tracking refs to avoid stale closures
   const dragStartPointer = useRef<{ x: number; y: number } | null>(null);
   const dragGrabOffset = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const didDrag = useRef(false);
@@ -121,17 +178,15 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
     if (!draggable) return;
     const evt = e as unknown as { stopPropagation: () => void; nativeEvent: PointerEvent; target: Element };
     evt.stopPropagation();
-    // Capture pointer so we get move/up events even when pointer leaves the mesh
     (evt.target as Element).setPointerCapture(evt.nativeEvent.pointerId);
     dragStartPointer.current = { x: evt.nativeEvent.clientX, y: evt.nativeEvent.clientY };
     didDrag.current = false;
-    // Set drag plane perpendicular to camera view through the card's position
     const groupWorld = new THREE.Vector3();
     if (groupRef.current) groupRef.current.getWorldPosition(groupWorld);
     const camDir = new THREE.Vector3();
     camera.getWorldDirection(camDir);
     dragPlane.current.setFromNormalAndCoplanarPoint(camDir.negate(), groupWorld);
-  }, [draggable]);
+  }, [draggable, camera]);
 
   const handlePointerMove = useCallback((e: THREE.Event) => {
     if (!dragStartPointer.current) return;
@@ -139,8 +194,7 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
     evt.stopPropagation();
     const dx = evt.nativeEvent.clientX - dragStartPointer.current.x;
     const dy = evt.nativeEvent.clientY - dragStartPointer.current.y;
-    // Start drag after 5px threshold
-    if (!didDrag.current && Math.sqrt(dx * dx + dy * dy) < 5) return;
+    if (!didDrag.current && Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD_PX) return;
     if (!didDrag.current) {
       didDrag.current = true;
       startDrag(card.objectId);
@@ -150,14 +204,13 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
       dragGrabOffset.current = { x: startWorld.x - groupWorld.x, y: startWorld.y - groupWorld.y };
     }
     const world = pointerToWorld(evt.nativeEvent.clientX, evt.nativeEvent.clientY);
-    // Convert world hit to group's local space
     const localHit = groupRef.current
       ? groupRef.current.worldToLocal(world.clone())
       : world;
     const localGrab = groupRef.current
       ? groupRef.current.worldToLocal(
           new THREE.Vector3(dragGrabOffset.current.x, dragGrabOffset.current.y, 0)
-            .add(new THREE.Vector3().copy(groupRef.current.getWorldPosition(new THREE.Vector3())))
+            .add(new THREE.Vector3().copy(groupRef.current.getWorldPosition(new THREE.Vector3()))),
         )
       : new THREE.Vector3();
     setDragOffset([
@@ -169,7 +222,7 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
       const worldHit = pointerToWorld(evt.nativeEvent.clientX, evt.nativeEvent.clientY);
       onDrag(card, worldHit.y, worldHit.x);
     }
-  }, [card.objectId, pointerToWorld, startDrag]);
+  }, [card, pointerToWorld, startDrag, onDrag]);
 
   const handlePointerUp = useCallback((e: THREE.Event) => {
     if (!dragStartPointer.current) return;
@@ -177,7 +230,6 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
     evt.stopPropagation();
     (evt.target as Element).releasePointerCapture(evt.nativeEvent.pointerId);
     if (didDrag.current && onDrop) {
-      // Raycast onto table plane (z=0) for drop position
       const rect = gl.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
         ((evt.nativeEvent.clientX - rect.left) / rect.width) * 2 - 1,
@@ -194,13 +246,10 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
     didDrag.current = false;
     setDragOffset(null);
     endDrag();
-  }, [card, endDrag, onDrop, pointerToWorld]);
+  }, [card, endDrag, onDrop, camera, gl]);
 
   const selected = selectedObjectId === card.objectId;
   const faceColor = getCardColor(card.color, scene);
-
-  // Attacking creatures scoot forward (toward the opponent). My creatures move +Y, opponents -Y.
-  const ATTACK_SCOOT = 0.7;
   const scootY = showAttackerGlow ? (isMine ? ATTACK_SCOOT : -ATTACK_SCOOT) : 0;
 
   const spring = useSpring({
@@ -213,18 +262,15 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
       : { tension: 200, friction: 40, clamp: true },
   });
 
-  // Smooth tap/untap rotation via useFrame
   const targetRotZ = useRef(rotation[2]);
   targetRotZ.current = rotation[2];
 
   useFrame(() => {
     if (!meshRef.current) return;
-    // Smooth rotation interpolation for tap/untap
     const parent = meshRef.current.parent;
     if (parent) {
-      parent.rotation.z = THREE.MathUtils.lerp(parent.rotation.z, targetRotZ.current, 0.12);
+      parent.rotation.z = THREE.MathUtils.lerp(parent.rotation.z, targetRotZ.current, TAP_ROTATION_LERP);
     }
-    // Register world position for target arrows
     if (groupRef.current?.getWorldPosition) {
       const pos = new THREE.Vector3();
       groupRef.current.getWorldPosition(pos);
@@ -235,17 +281,14 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
   const handleClick = (e: THREE.Event) => {
     (e as unknown as { stopPropagation: () => void }).stopPropagation();
     if (didDrag.current) return;
-    // If in targeting mode, dispatch target event instead of selecting
-    if (useUiStore.getState().targetingMode) {
-      window.dispatchEvent(new CustomEvent('target-selected', { detail: { object: { objectId: card.objectId } } }));
+    if (targetingMode) {
+      toggleTarget(targetingMode, { object: { objectId: card.objectId } }, addTarget, removeTarget);
       return;
     }
-    // If this card has a mana ability during casting, tap it
     if (useUiStore.getState().manaAbilityIds.has(card.objectId)) {
-      window.dispatchEvent(new CustomEvent('mana-tap', { detail: { objectId: card.objectId } }));
+      tapMana(card.objectId);
       return;
     }
-    // If declaring attackers and this creature is eligible, toggle it as an attacker
     const ui = useUiStore.getState();
     if (ui.combatSelectionMode === 'attackers' && ui.eligibleAttackerIds.has(card.objectId)) {
       ui.toggleDeclaredAttacker(card.objectId);
@@ -262,7 +305,6 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
     (e as unknown as { stopPropagation: () => void }).stopPropagation();
     setHovered(true);
     hoverObject(card.objectId);
-    // Show a not-allowed cursor on creatures I control that can't attack right now
     if (isIneligibleAttacker) {
       document.body.style.cursor = 'not-allowed';
     } else if (combatSelectionMode === 'attackers' && isEligibleAttacker) {
@@ -275,6 +317,18 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
     unhoverObject();
     document.body.style.cursor = 'auto';
   };
+
+  const badges: Badge[] = [];
+  if (card.isToken) badges.push({ label: 'Token', color: 'var(--color-text-muted)' });
+  if (card.tapped) badges.push({ label: 'Tapped', color: '#f0c040' });
+  if (card.summoningSick) badges.push({ label: 'Summoning sick', color: '#f09040' });
+  if (showAttackerGlow) badges.push({ label: 'Attacking', color: 'var(--color-danger)' });
+  for (const counter of card.counters ?? []) {
+    const label = counter.counterType.startsWith('PowerToughness')
+      ? `+${counter.count}/+${counter.count}`
+      : `${counter.counterType} x${counter.count}`;
+    badges.push({ label, color: 'var(--color-gold)' });
+  }
 
   return (
     <group ref={groupRef} position={position} rotation={[rotation[0], rotation[1], 0]}>
@@ -297,47 +351,21 @@ export function Card3D({ card, position, rotation = [0, 0, 0], highlighted = fal
           <meshBasicMaterial color={faceColor} attach="material-5" />
         </mesh>
 
-        {/* Declared attacker glow — red, persists through all of combat */}
-        {showAttackerGlow && (
-          <PlayableGlow color="#ff2d2d" margin={0.4} />
-        )}
+        {showAttackerGlow && <PlayableGlow color="#ff2d2d" margin={0.4} />}
+        {highlighted && !selected && !showAttackerGlow && <PlayableGlow color={scene.cardHighlight} />}
+        {selected && !showAttackerGlow && <PlayableGlow color={scene.cardGlowSelected} />}
 
-        {/* Playable card glow — animated pulsing ring */}
-        {highlighted && !selected && !showAttackerGlow && (
-          <PlayableGlow color={scene.cardHighlight} />
-        )}
-
-        {/* Selection glow */}
-        {selected && !showAttackerGlow && (
-          <PlayableGlow color={scene.cardGlowSelected} />
-        )}
-
-        {/* Card image texture overlay */}
         {imageUrl && (
           <Suspense fallback={null}>
             <CardFaceTexture url={imageUrl} />
           </Suspense>
         )}
 
-        {/* Card back texture */}
         <Suspense fallback={null}>
           <CardBackTexture />
         </Suspense>
 
-        {/* Counter badges */}
-        {card.counters && card.counters.length > 0 && (
-          <Html position={[0, 0, CARD_DEPTH / 2 + 0.01]} center style={{ pointerEvents: 'none' }} zIndexRange={[1, 0]}>
-            <div style={{
-              background: 'var(--color-surface)', color: 'var(--color-gold)', borderRadius: '8px',
-              padding: '1px 5px', fontSize: '10px', fontWeight: 700,
-              whiteSpace: 'nowrap', border: '1px solid var(--color-gold-dim)',
-            }}>
-              {card.counters.map((c) =>
-                c.counterType.startsWith('PowerToughness') ? `+${c.count}/+${c.count}` : `${c.counterType} ×${c.count}`
-              ).join(', ')}
-            </div>
-          </Html>
-        )}
+        <CardBadges badges={badges} />
       </animated.group>
     </group>
   );

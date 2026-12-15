@@ -9,33 +9,46 @@ export function StackOverlay() {
   if (!stack || stack.length === 0) return null;
 
   return (
-    <div data-stack-panel style={{
-      position: 'absolute', right: '8px', top: '64px',
-      background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-      borderRadius: 'var(--radius)', padding: '8px', zIndex: 30,
-      maxWidth: '240px', width: 'max-content',
-      boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
-    }}>
-      <div
+    <div
+      data-stack-panel
+      role="region"
+      aria-label="Stack"
+      style={{
+        position: 'absolute', right: '8px', top: '64px',
+        background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius)', padding: '8px', zIndex: 30,
+        maxWidth: '270px', width: 'max-content',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+      }}
+    >
+      <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
-        style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--color-text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.05em', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        aria-expanded={expanded}
+        style={{
+          width: '100%',
+          fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-text-muted)',
+          marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.05em',
+          cursor: 'pointer', display: 'flex', justifyContent: 'space-between',
+          alignItems: 'center', gap: '16px', background: 'none', border: 'none', padding: 0,
+        }}
       >
         <span>Stack ({stack.length})</span>
-        <span style={{ fontSize: '0.65rem' }}>{expanded ? '▾' : '▸'}</span>
-      </div>
+        <span style={{ fontSize: '0.7rem' }}>{expanded ? '▾' : '▸'}</span>
+      </button>
       {[...stack].reverse().map((entry, i) => (
         <div key={entry.objectId ?? i} data-stack-entry>
-        {expanded ? (
-          <StackCard entry={entry} index={i} total={stack.length} />
-        ) : (
-          <div style={{
-            background: 'var(--color-bg-secondary)', borderRadius: '4px', padding: '4px 8px',
-            marginBottom: i < stack.length - 1 ? '4px' : 0,
-            fontSize: '0.75rem', borderLeft: '3px solid var(--color-gold)',
-          }}>
-            {entry.name}
-          </div>
-        )}
+          {expanded ? (
+            <StackCard entry={entry} index={i} total={stack.length} />
+          ) : (
+            <div style={{
+              background: 'var(--color-bg-secondary)', borderRadius: '4px', padding: '4px 8px',
+              marginBottom: i < stack.length - 1 ? '4px' : 0,
+              fontSize: '0.75rem', borderLeft: '3px solid var(--color-gold)',
+            }}>
+              {entry.name}
+            </div>
+          )}
         </div>
       ))}
     </div>

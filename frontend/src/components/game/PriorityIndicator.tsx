@@ -9,6 +9,14 @@ const pulseKeyframes = `
 }
 `;
 
+const statusLabels: Record<GameStatus, string> = {
+  [GameStatus.WAITING_FOR_PLAYERS]: 'Waiting for players',
+  [GameStatus.CHOOSING_PLAY_ORDER]: 'Choosing play order',
+  [GameStatus.MULLIGAN]: 'Mulligan',
+  [GameStatus.IN_PROGRESS]: 'In progress',
+  [GameStatus.FINISHED]: 'Finished',
+};
+
 export function PriorityIndicator() {
   const gameState = useGameStore((s) => s.gameState);
   const playerId = useLobbyStore((s) => s.playerId);
@@ -80,7 +88,7 @@ export function PriorityIndicator() {
       >
         {label}
         <span style={{ display: 'block', fontSize: '0.7rem', marginTop: '2px', opacity: 0.8 }}>
-          {gameState.status}
+          {statusLabels[gameState.status] ?? gameState.status}
         </span>
       </div>
     </>

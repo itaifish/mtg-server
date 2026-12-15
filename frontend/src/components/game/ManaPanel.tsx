@@ -2,26 +2,23 @@ import { useGameStore } from '@/stores/gameStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { LegalActionType } from '@/types/enums';
 import { Button } from '@/components/shared';
-import type { LegalAction, ManaPoolInfo } from '@/types/models';
+import { ManaCost, manaSymbolsForPool } from './ManaCost';
+import type { LegalAction } from '@/types/models';
 
-const MANA_SYMBOLS: [keyof ManaPoolInfo, string][] = [
-  ['white', '{W}'], ['blue', '{U}'], ['black', '{B}'],
-  ['red', '{R}'], ['green', '{G}'], ['colorless', '{C}'],
-];
-
-function abilityLabel(a: LegalAction, nameMap: Map<number, string>): string {
-  if (a.manaProduced) {
-    const colors = MANA_SYMBOLS
-      .filter(([k]) => a.manaProduced![k].unrestricted > 0)
-      .map(([, sym]) => sym);
-    if (colors.length > 0) {
-      const name = a.objectId != null ? nameMap.get(a.objectId) : undefined;
-      return name ? `${name} ${colors.join('')}` : colors.join('');
+function AbilityLabel({ action, name }: { action: LegalAction; name?: string }) {
+  if (action.manaProduced) {
+    const symbols = manaSymbolsForPool(action.manaProduced);
+    if (symbols.length > 0) {
+      return (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          {name && <span>{name}</span>}
+          <ManaCost symbols={symbols} size={16} />
+        </span>
+      );
     }
   }
-  if (a.description) return a.description;
-  const name = a.objectId != null ? nameMap.get(a.objectId) : undefined;
-  return name ? `Tap ${name}` : `Tap #${a.objectId}`;
+  if (action.description) return <>{action.description}</>;
+  return <>{name ? `Tap ${name}` : `Tap #${action.objectId}`}</>;
 }
 
 export function ManaPanel() {
@@ -54,9 +51,9 @@ export function ManaPanel() {
             variant="secondary"
             disabled={isLoading}
             onClick={() => activateManaAbility(a.objectId!, a.abilityIndex ?? 0)}
-            style={{ fontSize: '0.8rem', padding: '4px 10px' }}
+            style={{ fontSize: '0.8rem', padding: '6px 12px' }}
           >
-            {abilityLabel(a, nameMap)}
+            <AbilityLabel action={a} name={a.objectId != null ? nameMap.get(a.objectId) : undefined} />
           </Button>
         ))}
       </div>

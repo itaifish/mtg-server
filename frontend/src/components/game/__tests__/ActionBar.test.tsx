@@ -11,10 +11,12 @@ vi.mock('@/api/hooks', () => {
   return { useApiClient: () => client };
 });
 
+const mockConcede = vi.fn();
+
 vi.mock('@/hooks/useGameActions', () => ({
   useGameActions: () => ({
     passPriority: vi.fn(),
-    concede: vi.fn(),
+    concede: mockConcede,
     isLoading: false,
   }),
 }));
@@ -49,13 +51,25 @@ describe('ActionBar', () => {
     expect(screen.getByRole('button', { name: /pass turn/i })).toBeInTheDocument();
   });
 
-  it('hides concede in menu', async () => {
+  it('does not offer a direct concede button during pregame', () => {
+    const actions: LegalAction[] = [{ actionType: LegalActionType.CONCEDE }];
+    render(<ActionBar {...baseProps} legalActions={actions} gameStatus={GameStatus.MULLIGAN} />);
+    expect(screen.queryByRole('button', { name: /concede/i })).not.toBeInTheDocument();
+  });
+
+  it('hides concede in menu and asks for confirmation before conceding', async () => {
     const user = userEvent.setup();
     render(<ActionBar {...baseProps} legalActions={[]} gameStatus={GameStatus.IN_PROGRESS} />);
-    // Concede should not be visible initially
     expect(screen.queryByText(/concede/i)).not.toBeInTheDocument();
-    // Click menu button
+
     await user.click(screen.getByRole('button', { name: '⋯' }));
-    expect(screen.getByText(/concede/i)).toBeInTheDocument();
+    await user.click(screen.getByText(/concede/i));
+
+    const dialog = screen.getByRole('dialog', { name: /concede game/i });
+    expect(dialog).toHaveTextContent('This cannot be undone.');
+    expect(mockConcede).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Concede' }));
+    expect(mockConcede).toHaveBeenCalled();
   });
 });

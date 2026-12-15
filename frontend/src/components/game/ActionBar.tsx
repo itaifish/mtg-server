@@ -6,6 +6,9 @@ import type { ActionInput } from '@/types/actions';
 import { useGameActions } from '@/hooks/useGameActions';
 import { useUiStore } from '@/stores/uiStore';
 import { Button } from '@/components/shared';
+import { ConfirmDialog } from './ConfirmDialog';
+
+const CONCEDE_CONFIRM_MESSAGE = 'You will leave this game and your opponent will win. This cannot be undone.';
 
 interface ActionBarProps {
   legalActions: LegalAction[];
@@ -57,6 +60,7 @@ export function ActionBar({ legalActions, isMyTurn, isSubmitting, onAction, game
   const { passPriority, concede, setAutoPass, isLoading } = useGameActions();
   const autoPassMode = useUiStore((s) => s.autoPassMode);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmConcede, setConfirmConcede] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
 
@@ -72,7 +76,7 @@ export function ActionBar({ legalActions, isMyTurn, isSubmitting, onAction, game
 
   // During pregame, show all actions as buttons
   const visibleActions = isPregame
-    ? legalActions
+    ? legalActions.filter((la) => la.actionType !== LegalActionType.CONCEDE)
     : legalActions.filter((la) => !hiddenActions.has(la.actionType));
 
   return (
@@ -82,6 +86,9 @@ export function ActionBar({ legalActions, isMyTurn, isSubmitting, onAction, game
       {/* Pregame / other visible actions */}
       {visibleActions.map((la, i) => {
         const actionInput = buildSimpleAction(la);
+        const disabledReason = !actionInput
+          ? (la.description ?? 'Use the game board or the matching panel for this action.')
+          : undefined;
         return (
           <Button
             key={`${la.actionType}-${la.objectId ?? i}`}
@@ -89,6 +96,7 @@ export function ActionBar({ legalActions, isMyTurn, isSubmitting, onAction, game
             disabled={!actionInput || isSubmitting}
             loading={isSubmitting}
             onClick={() => actionInput && onAction(actionInput)}
+            title={disabledReason}
             style={{ fontSize: '0.8rem', padding: '4px 10px' }}
           >
             {actionLabels[la.actionType] ?? la.actionType}
@@ -140,7 +148,7 @@ export function ActionBar({ legalActions, isMyTurn, isSubmitting, onAction, game
               boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
             }}>
               <button
-                onClick={() => { concede(); setMenuOpen(false); }}
+                onClick={() => { setConfirmConcede(true); setMenuOpen(false); }}
                 disabled={isLoading}
                 style={{
                   width: '100%', padding: '6px 12px', background: 'none', border: 'none',
@@ -156,6 +164,18 @@ export function ActionBar({ legalActions, isMyTurn, isSubmitting, onAction, game
             document.body,
           )}
         </>
+      )}
+      {confirmConcede && (
+        <ConfirmDialog
+          title="Concede game?"
+          message={CONCEDE_CONFIRM_MESSAGE}
+          confirmLabel="Concede"
+          onConfirm={() => {
+            void concede();
+            setConfirmConcede(false);
+          }}
+          onCancel={() => setConfirmConcede(false)}
+        />
       )}
     </div>
   );

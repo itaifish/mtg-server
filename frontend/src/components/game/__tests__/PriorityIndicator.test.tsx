@@ -50,7 +50,7 @@ describe('PriorityIndicator', () => {
   it('shows game status', () => {
     setGameState({ priorityPlayerId: 'p1', status: GameStatus.IN_PROGRESS });
     render(<PriorityIndicator />);
-    expect(screen.getByRole('status')).toHaveTextContent('IN_PROGRESS');
+    expect(screen.getByRole('status')).toHaveTextContent('In progress');
   });
 
   it('shows "Waiting for opponent" when priority player not found', () => {
