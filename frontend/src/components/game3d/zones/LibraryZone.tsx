@@ -66,14 +66,14 @@ export function LibraryZone({ cardCount, position, drawTarget, rotation }: Libra
     setPrevCount(cardCount);
   }, [cardCount, prevCount]);
 
-  // Stack height — show a few offset cards to look like a pile
+  // Stack height: a few offset cards look like a pile
   const pileCards = Math.min(cardCount, 5);
   const from = new THREE.Vector3(position[0], position[1], position[2] + pileCards * 0.02);
   const to = new THREE.Vector3(drawTarget[0], drawTarget[1], drawTarget[2]);
 
   return (
     <group position={position} rotation={rotation}>
-      {/* Card pile — slight offsets for realism */}
+      {/* Card pile with slight offsets */}
       {Array.from({ length: pileCards }, (_, i) => {
         // Deterministic pseudo-random offsets per card
         const seed = i * 7 + 3;

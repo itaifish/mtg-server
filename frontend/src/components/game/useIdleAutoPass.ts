@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
+import { useApiClient } from '@/api/hooks';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useUiStore } from '@/stores/uiStore';
+import { createDeclareAttackers, createDeclareBlockers, createPassPriority } from '@/types/actions';
+import type { ActionInput } from '@/types/actions';
 import { makeAffordabilityCheck } from '@/utils/affordability';
 import { emptyCombatDeclaration, shouldSkipStep } from '@/utils/idleAutoPass';
 import type { EmptyCombatDeclaration } from '@/utils/idleAutoPass';
@@ -9,34 +12,49 @@ import { EMPTY_POOL } from './ManaPoolDisplay';
 
 interface IdleAutoPassOptions {
   hasPriority: boolean;
-  onPassPriority: () => void;
-  /** Declares no attackers or no blockers, when the player has no creature for it. */
-  onDeclareNone: (declaration: EmptyCombatDeclaration) => void;
 }
+
+const EMPTY_DECLARATION_ACTIONS = {
+  attackers: () => createDeclareAttackers([]),
+  blockers: () => createDeclareBlockers([]),
+} as const satisfies Record<EmptyCombatDeclaration, () => ActionInput>;
 
 /**
  * Passes priority for the player in steps where "Skip idle steps" says there
- * is nothing for them to do. It passes at most once per game state, and only
- * when the legal actions were fetched for that state.
+ * is nothing for them to do, and declares no attackers or no blockers when the
+ * player has no creature for it. It acts at most once per game state, only
+ * when the legal actions were computed on that state, and sends the state's
+ * action count so the server refuses the action if the game has moved on.
  */
-export function useIdleAutoPass({ hasPriority, onPassPriority, onDeclareNone }: IdleAutoPassOptions) {
+export function useIdleAutoPass({ hasPriority }: IdleAutoPassOptions) {
+  const client = useApiClient();
   const enabled = useUiStore((s) => s.autoPassWhenIdle);
   const phaseStops = useUiStore((s) => s.phaseStops);
+  const gameId = useLobbyStore((s) => s.gameId);
   const playerId = useLobbyStore((s) => s.playerId);
   const gameState = useGameStore((s) => s.gameState);
   const legalActions = useGameStore((s) => s.legalActions);
   const actionsActionCount = useGameStore((s) => s.legalActionsActionCount);
   const isSubmitting = useGameStore((s) => s.isSubmitting);
-  const lastPassedAt = useRef<number | null>(null);
+  const submitAction = useGameStore((s) => s.submitAction);
+  const lastActedAt = useRef<number | null>(null);
 
   useEffect(() => {
     if (!enabled || !hasPriority || isSubmitting || !gameState || gameState.pendingDecision) return;
+    if (!gameId || !playerId) return;
     const { actionCount } = gameState;
-    if (actionsActionCount !== actionCount || lastPassedAt.current === actionCount) return;
-    const emptyDeclaration = playerId ? emptyCombatDeclaration(legalActions, gameState.battlefield ?? [], playerId) : null;
+    if (actionsActionCount !== actionCount || lastActedAt.current === actionCount) return;
+
+    const submit = (action: ActionInput) => {
+      lastActedAt.current = actionCount;
+      // The store reports real failures itself, and a stale state only means
+      // the next refresh decides again.
+      submitAction(client, gameId, playerId, action, undefined, actionCount).catch(() => {});
+    };
+
+    const emptyDeclaration = emptyCombatDeclaration(legalActions, gameState.battlefield ?? [], playerId);
     if (emptyDeclaration) {
-      lastPassedAt.current = actionCount;
-      onDeclareNone(emptyDeclaration);
+      submit(EMPTY_DECLARATION_ACTIONS[emptyDeclaration]());
       return;
     }
     const me = gameState.players.find((player) => player.playerId === playerId);
@@ -49,8 +67,6 @@ export function useIdleAutoPass({ hasPriority, onPassPriority, onDeclareNone }: 
       creaturesAttacking: (gameState.combat?.attackers ?? []).length > 0,
       isAffordable: makeAffordabilityCheck(me?.manaPool ?? EMPTY_POOL, legalActions, me?.lifeTotal),
     });
-    if (!skip) return;
-    lastPassedAt.current = actionCount;
-    onPassPriority();
-  }, [enabled, hasPriority, isSubmitting, gameState, actionsActionCount, legalActions, phaseStops, playerId, onPassPriority, onDeclareNone]);
+    if (skip) submit(createPassPriority());
+  }, [client, enabled, hasPriority, isSubmitting, gameState, gameId, actionsActionCount, legalActions, phaseStops, playerId, submitAction]);
 }

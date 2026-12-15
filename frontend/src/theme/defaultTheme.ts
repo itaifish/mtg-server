@@ -1,6 +1,6 @@
 import type { Theme } from './types';
 
-/** Default theme — preserves the existing dark look from global.css. */
+/** Default theme: the dark look from global.css. */
 export const defaultTheme: Theme = {
   id: 'default',
   name: 'Classic Dark',

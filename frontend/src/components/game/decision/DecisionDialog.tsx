@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useGameActions } from '@/hooks/useGameActions';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
@@ -19,6 +19,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
   const { answerDecision } = useGameActions();
   const players = useGameStore((state) => state.gameState?.players ?? []);
   const storePending = useGameStore((state) => state.gameState?.pendingDecision);
+  const actionCount = useGameStore((state) => state.gameState?.actionCount);
   const storePlayerId = useLobbyStore((state) => state.playerId);
   const [submitting, setSubmitting] = useState(false);
 
@@ -37,6 +38,10 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
   };
 
   const decision = pending.decision;
+  // The server sets the next decision in the same action that answers this
+  // one, so the dialog never unmounts in between. A new key per decision
+  // stops a view from keeping the previous decision's picks.
+  const viewKey = `${actionCount}-${Object.keys(decision)[0]}`;
 
   return (
     <div
@@ -60,36 +65,38 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
       }}
     >
       <p style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{pending.prompt}</p>
-      {'yesNo' in decision && <YesNoView submitting={submitting} onAnswer={(value) => answer({ yesNo: { value } })} />}
-      {'chooseObjects' in decision && (
-        <ChooseObjectsView
-          decision={decision.chooseObjects}
-          players={players}
-          submitting={submitting}
-          onAnswer={(targets) => answer({ chooseObjects: { targets } })}
-        />
-      )}
-      {'chooseNumber' in decision && (
-        <ChooseNumberView
-          decision={decision.chooseNumber}
-          submitting={submitting}
-          onAnswer={(value) => answer({ chooseNumber: { value } })}
-        />
-      )}
-      {'chooseMode' in decision && (
-        <ChooseModeView
-          decision={decision.chooseMode}
-          submitting={submitting}
-          onAnswer={(indices) => answer({ chooseMode: { indices } })}
-        />
-      )}
-      {'orderObjects' in decision && (
-        <OrderObjectsView
-          decision={decision.orderObjects}
-          submitting={submitting}
-          onAnswer={(objectIds) => answer({ orderObjects: { objectIds } })}
-        />
-      )}
+      <Fragment key={viewKey}>
+        {'yesNo' in decision && <YesNoView submitting={submitting} onAnswer={(value) => answer({ yesNo: { value } })} />}
+        {'chooseObjects' in decision && (
+          <ChooseObjectsView
+            decision={decision.chooseObjects}
+            players={players}
+            submitting={submitting}
+            onAnswer={(targets) => answer({ chooseObjects: { targets } })}
+          />
+        )}
+        {'chooseNumber' in decision && (
+          <ChooseNumberView
+            decision={decision.chooseNumber}
+            submitting={submitting}
+            onAnswer={(value) => answer({ chooseNumber: { value } })}
+          />
+        )}
+        {'chooseMode' in decision && (
+          <ChooseModeView
+            decision={decision.chooseMode}
+            submitting={submitting}
+            onAnswer={(indices) => answer({ chooseMode: { indices } })}
+          />
+        )}
+        {'orderObjects' in decision && (
+          <OrderObjectsView
+            decision={decision.orderObjects}
+            submitting={submitting}
+            onAnswer={(objectIds) => answer({ orderObjects: { objectIds } })}
+          />
+        )}
+      </Fragment>
     </div>
   );
 }

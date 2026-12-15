@@ -21,7 +21,11 @@ mod tests_cards;
 #[cfg(test)]
 mod tests_cast_choices;
 #[cfg(test)]
+mod tests_expected_action_count;
+#[cfg(test)]
 mod tests_gameplay;
+#[cfg(test)]
+mod tests_list_games_search;
 #[cfg(test)]
 mod tests_lobby;
 #[cfg(test)]

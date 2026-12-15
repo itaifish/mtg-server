@@ -165,6 +165,28 @@ pub(super) fn apply_action(
     }
 }
 
+/// Starts every rejection caused by a stale `expectedActionCount`. Clients
+/// match on it to refresh instead of showing an error.
+pub(super) const STALE_STATE_MESSAGE_PREFIX: &str = "stale state";
+
+/// Rejects the request when the client acted on a state older or newer than
+/// the stored one.
+pub(super) fn check_expected_action_count(
+    state: &GameState,
+    expected: Option<i32>,
+) -> Result<(), ActionError> {
+    match expected {
+        Some(expected) if u64::try_from(expected).ok() != Some(state.action_count) => {
+            Err(ActionError::Illegal(format!(
+                "{STALE_STATE_MESSAGE_PREFIX}: the request expected action count {expected}, \
+                 and the game is at {}; refresh and try again",
+                state.action_count
+            )))
+        }
+        _ => Ok(()),
+    }
+}
+
 pub async fn submit_action(
     input: input::SubmitActionInput,
     Extension(store): Extension<Arc<GameStore>>,
@@ -177,6 +199,7 @@ pub async fn submit_action(
                 &input.player_id,
                 &input.player_token,
             )?;
+            check_expected_action_count(&game.state, input.expected_action_count)?;
             apply_action(
                 &mut game.state,
                 &input.player_id,
@@ -210,6 +233,7 @@ pub async fn get_legal_actions(
     Ok(output::GetLegalActionsOutput {
         game_id: input.game_id,
         actions,
+        action_count: state.action_count as i32,
         pending_decision: state
             .pending_decision
             .as_ref()

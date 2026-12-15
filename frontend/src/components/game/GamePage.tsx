@@ -32,7 +32,6 @@ import { useIdleAutoPass } from './useIdleAutoPass';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { nextStopPhase } from '@/utils/phaseStops';
-import type { EmptyCombatDeclaration } from '@/utils/idleAutoPass';
 import type { ActionInput } from '@/types/actions';
 import type { GamePhase } from '@/types/enums';
 
@@ -126,10 +125,7 @@ export function GamePage() {
     (action) => action.actionType === LegalActionType.PASS_PRIORITY,
   );
   useGameHotkeys({ canPassPriority, hasPriority, onPassPriority: handlePassPriority });
-  const handleDeclareNone = useCallback((declaration: EmptyCombatDeclaration) => {
-    void (declaration === 'attackers' ? gameActions.declareAttackers([]) : gameActions.declareBlockers([]));
-  }, [gameActions]);
-  useIdleAutoPass({ hasPriority, onPassPriority: handlePassPriority, onDeclareNone: handleDeclareNone });
+  useIdleAutoPass({ hasPriority });
 
   if (!gameId || !playerId || !seatedHere) {
     return (

@@ -1,6 +1,6 @@
 import type { Theme } from './types';
 
-/** Cubist Avant-Garde theme — bold, fragmented, Picasso-inspired. */
+/** Cubist avant-garde theme: bold, fragmented, Picasso-inspired. */
 export const picassoTheme: Theme = {
   id: 'picasso',
   name: 'Cubist Avant-Garde',
