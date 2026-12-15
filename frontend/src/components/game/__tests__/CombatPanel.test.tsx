@@ -79,6 +79,9 @@ describe('CombatPanel', () => {
     rerender(<CombatPanel />);
 
     await user.click(screen.getByText('Confirm Attackers (1)'));
+    expect(mockDeclareAttackers).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: /declare attackers/i })).toHaveTextContent('Grizzly Bears (2/2)');
+    await user.click(screen.getByRole('button', { name: 'Declare Attackers' }));
     expect(mockDeclareAttackers).toHaveBeenCalledWith([{ objectId: 10, targetPlayerId: 'p2' }]);
   });
 
@@ -94,6 +97,7 @@ describe('CombatPanel', () => {
     rerender(<CombatPanel />);
 
     await user.click(screen.getByText('Confirm Attackers (0)'));
+    await user.click(screen.getByRole('button', { name: 'Declare Attackers' }));
     expect(mockDeclareAttackers).toHaveBeenCalledWith([]);
   });
 

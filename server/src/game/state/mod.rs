@@ -14,6 +14,7 @@ use super::stack::Stack;
 mod choice;
 mod combat;
 mod damage;
+mod event_log;
 mod events;
 mod player;
 mod priority;
@@ -27,6 +28,7 @@ pub use choice::{
     ResolutionCompletion, ResolutionContext,
 };
 pub use combat::{AttackTarget, AttackerInfo, BlockerInfo, CombatState};
+pub use event_log::{EventLog, LogEntry};
 pub use player::Player;
 pub use priority::AutoPassMode;
 pub use tracking::TurnTrackers;
@@ -83,6 +85,9 @@ pub struct GameState {
     /// Games saved before the decision system have no pending decision.
     #[serde(default)]
     pub pending_decision: Option<PendingDecision>,
+    /// Games saved before the event log start with an empty log.
+    #[serde(default)]
+    pub event_log: EventLog,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +134,7 @@ impl GameState {
             combat: None,
             play_order_chooser: None,
             pending_decision: None,
+            event_log: EventLog::default(),
         };
         for player in players {
             state.add_player(player);
@@ -181,6 +187,8 @@ mod tests_combat_damage;
 mod tests_damage;
 #[cfg(test)]
 mod tests_damage_pipeline;
+#[cfg(test)]
+mod tests_event_log;
 #[cfg(test)]
 mod tests_events;
 #[cfg(test)]

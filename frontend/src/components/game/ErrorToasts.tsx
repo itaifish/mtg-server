@@ -1,33 +1,21 @@
 import { useEffect } from 'react';
+import { useToastStore } from '@/stores/toastStore';
 
 const AUTO_DISMISS_MS = 8000;
 
-interface ErrorToastsProps {
-  message: string | null;
-  onDismiss: () => void;
-}
+function ToastItem({ id, message }: { id: number; message: string }) {
+  const dismiss = useToastStore((state) => state.dismiss);
 
-/** Errors from rejected actions, shown where the player is already looking. */
-/** Errors from rejected actions, shown where the player is already looking. */
-export function ErrorToasts({ message, onDismiss }: ErrorToastsProps) {
   useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(onDismiss, AUTO_DISMISS_MS);
+    const timer = window.setTimeout(() => dismiss(id), AUTO_DISMISS_MS);
     return () => window.clearTimeout(timer);
-  }, [message, onDismiss]);
-
-  if (!message) return null;
+  }, [id, dismiss]);
 
   return (
     <div
       role="alert"
       aria-live="assertive"
       style={{
-        position: 'absolute',
-        top: '72px',
-        right: '12px',
-        zIndex: 120,
-        maxWidth: '360px',
         display: 'flex',
         alignItems: 'flex-start',
         gap: '12px',
@@ -43,7 +31,7 @@ export function ErrorToasts({ message, onDismiss }: ErrorToastsProps) {
         <div style={{ fontSize: '0.85rem', lineHeight: 1.35 }}>{message}</div>
       </div>
       <button
-        onClick={onDismiss}
+        onClick={() => dismiss(id)}
         aria-label="Dismiss error"
         style={{
           background: 'none',
@@ -56,6 +44,30 @@ export function ErrorToasts({ message, onDismiss }: ErrorToastsProps) {
       >
         ✕
       </button>
+    </div>
+  );
+}
+
+/** Every game error, from the one toast store the game store writes to. */
+export function ErrorToasts() {
+  const toasts = useToastStore((state) => state.toasts);
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: '72px',
+        right: '12px',
+        zIndex: 120,
+        maxWidth: '360px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
+      }}
+    >
+      {toasts.map((toast) => (
+        <ToastItem key={toast.id} id={toast.id} message={toast.message} />
+      ))}
     </div>
   );
 }

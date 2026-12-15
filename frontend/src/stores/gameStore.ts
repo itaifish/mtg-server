@@ -1,9 +1,12 @@
 import { create } from 'zustand';
 import type { MtgApiClient } from '../api/client';
+import { forgetPlayerToken } from '../api/playerTokens';
 import type { ActionInput } from '../types/actions';
 import type { GetGameStateResponse } from '../types/api';
+import { GameStatus } from '../types/enums';
 import type { GamePhase } from '../types/enums';
 import type { LegalAction, PlayerInfo } from '../types/models';
+import { useToastStore } from './toastStore';
 
 export const GAME_POLL_INTERVAL_MS = 2000;
 
@@ -28,6 +31,11 @@ export interface GameActions {
     gameId: string,
     playerId: string,
   ) => Promise<void>;
+  /**
+   * Rejects with the server's error when the action fails. The error is also
+   * recorded in `error` and shown as a toast, so a caller only needs the
+   * rejection to decide what to do next.
+   */
   submitAction: (
     client: MtgApiClient,
     gameId: string,
@@ -82,8 +90,25 @@ function errorMessage(e: unknown, fallback: string): string {
 }
 
 export const useGameStore = create<GameState & GameActions>()((set, get) => {
+  const recordError = (message: string, state: Partial<GameState> = {}) => {
+    set({ ...state, error: message });
+  };
+
+  /**
+   * The seat is over when the game finished or the player conceded. Nothing
+   * changes for the player after that, so polling stops and the token goes.
+   */
+  const endSeat = (gameId: string, playerId: string) => {
+    get().stopPolling();
+    forgetPlayerToken(gameId, playerId);
+  };
+
   const refresh = async (client: MtgApiClient, gameId: string, playerId: string) => {
     await get().fetchGameState(client, gameId, playerId);
+    if (get().gameState?.status === GameStatus.FINISHED) {
+      endSeat(gameId, playerId);
+      return;
+    }
     await get().fetchLegalActions(client, gameId, playerId);
   };
 
@@ -96,7 +121,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
         const gameState = await client.getGameState({ gameId, playerId });
         set({ gameState, isLoading: false });
       } catch (e) {
-        set({ isLoading: false, error: errorMessage(e, 'Failed to fetch game state') });
+        recordError(errorMessage(e, 'Failed to fetch game state'), { isLoading: false });
       }
     },
 
@@ -105,7 +130,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
         const res = await client.getLegalActions({ gameId, playerId });
         set({ legalActions: res.actions });
       } catch (e) {
-        set({ error: errorMessage(e, 'Failed to fetch legal actions') });
+        recordError(errorMessage(e, 'Failed to fetch legal actions'));
       }
     },
 
@@ -114,10 +139,17 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
       try {
         await client.submitAction({ gameId, playerId, action, holdPriority });
       } catch (e) {
-        set({ isSubmitting: false, error: errorMessage(e, 'Failed to submit action') });
-        return;
+        recordError(errorMessage(e, 'Failed to submit action'), { isSubmitting: false });
+        throw e;
       }
       set({ isSubmitting: false });
+      if ('concede' in action) {
+        endSeat(gameId, playerId);
+        // The server no longer accepts this player's token, so the public
+        // state is read without it.
+        await get().fetchGameState(client, gameId);
+        return;
+      }
       await refresh(client, gameId, playerId);
     },
 
@@ -153,4 +185,12 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
 
     clearError: () => set({ error: null }),
   };
+});
+
+// One toast per change of the store's error. Polling can repeat the same
+// message, and an already visible toast is not duplicated.
+useGameStore.subscribe((state, previous) => {
+  if (state.error && state.error !== previous.error) {
+    useToastStore.getState().showError(state.error);
+  }
 });

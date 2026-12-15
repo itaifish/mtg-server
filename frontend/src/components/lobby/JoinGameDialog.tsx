@@ -4,17 +4,11 @@ import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { Modal, Input, Button } from '@/components/shared';
 import { DeckPicker } from './DeckPicker';
+import { parseMainDeck } from '@/utils/decklist';
 
 interface JoinGameDialogProps {
   gameId: string;
   onClose: () => void;
-}
-
-function parseDeckList(text: string): DecklistEntry[] {
-  return text.trim().split('\n').filter(Boolean).map((line) => {
-    const match = line.match(/^(\d+)\s+(.+)$/);
-    return match ? { count: parseInt(match[1], 10), cardName: match[2].trim() } : null;
-  }).filter((e): e is DecklistEntry => e !== null);
 }
 
 export function JoinGameDialog({ gameId, onClose }: JoinGameDialogProps) {
@@ -32,7 +26,7 @@ export function JoinGameDialog({ gameId, onClose }: JoinGameDialogProps) {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!playerName.trim()) { setError('Player name is required'); return; }
-    const finalDecklist = decklist.length > 0 ? decklist : parseDeckList(deckText);
+    const finalDecklist = decklist.length > 0 ? decklist : parseMainDeck(deckText);
     if (finalDecklist.length === 0) { setError('Decklist must have at least one card'); return; }
     setError('');
     joinGame(client, gameId, playerName.trim(), finalDecklist);

@@ -1,0 +1,102 @@
+import { useState } from 'react';
+import { useGameActions } from '@/hooks/useGameActions';
+import { useGameStore } from '@/stores/gameStore';
+import { useLobbyStore } from '@/stores/lobbyStore';
+import type { PendingDecisionInfo } from '@/types/api';
+import { ChooseModeView } from './ChooseModeView';
+import { ChooseNumberView } from './ChooseNumberView';
+import { ChooseObjectsView } from './ChooseObjectsView';
+import { OrderObjectsView } from './OrderObjectsView';
+import { YesNoView } from './YesNoView';
+
+interface DecisionDialogProps {
+  pending?: PendingDecisionInfo;
+  /** Which player this client plays. `undefined` while the seat is unknown. */
+  playerId?: string;
+}
+
+export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }: DecisionDialogProps = {}) {
+  const { answerDecision } = useGameActions();
+  const players = useGameStore((state) => state.gameState?.players ?? []);
+  const storePending = useGameStore((state) => state.gameState?.pendingDecision);
+  const storePlayerId = useLobbyStore((state) => state.playerId);
+  const [submitting, setSubmitting] = useState(false);
+
+  const pending = pendingProp === undefined ? storePending : pendingProp;
+  const playerId = playerIdProp === undefined ? storePlayerId ?? undefined : playerIdProp;
+
+  if (!pending || pending.playerId !== playerId) return null;
+
+  const answer = async (answer: Parameters<typeof answerDecision>[0]) => {
+    setSubmitting(true);
+    try {
+      await answerDecision(answer);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const decision = pending.decision;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="false"
+      aria-label="Game decision"
+      style={{
+        position: 'absolute',
+        left: '50%',
+        bottom: '88px',
+        transform: 'translateX(-50%)',
+        zIndex: 70,
+        width: 'min(620px, 80vw)',
+        maxHeight: '45vh',
+        overflowY: 'auto',
+        padding: '14px 16px',
+        background: 'var(--color-surface)',
+        border: '1px solid var(--color-gold)',
+        borderRadius: 'var(--radius)',
+        boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
+      }}
+    >
+      <p style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{pending.prompt}</p>
+      {'yesNo' in decision && <YesNoView submitting={submitting} onAnswer={(value) => answer({ yesNo: { value } })} />}
+      {'chooseObjects' in decision && (
+        <ChooseObjectsView
+          decision={decision.chooseObjects}
+          players={players}
+          submitting={submitting}
+          onAnswer={(targets) => answer({ chooseObjects: { targets } })}
+        />
+      )}
+      {'chooseNumber' in decision && (
+        <ChooseNumberView
+          decision={decision.chooseNumber}
+          submitting={submitting}
+          onAnswer={(value) => answer({ chooseNumber: { value } })}
+        />
+      )}
+      {'chooseMode' in decision && (
+        <ChooseModeView
+          decision={decision.chooseMode}
+          submitting={submitting}
+          onAnswer={(indices) => answer({ chooseMode: { indices } })}
+        />
+      )}
+      {'orderObjects' in decision && (
+        <OrderObjectsView
+          decision={decision.orderObjects}
+          submitting={submitting}
+          onAnswer={(objectIds) => answer({ orderObjects: { objectIds } })}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The decision on the current game state, shown only to the player who answers it. */
+export function PendingDecisionDialog() {
+  const pending = useGameStore((state) => state.gameState?.pendingDecision);
+  const playerId = useLobbyStore((state) => state.playerId);
+  return <DecisionDialog pending={pending} playerId={playerId ?? undefined} />;
+}

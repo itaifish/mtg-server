@@ -4,6 +4,7 @@ import { useLobbyStore } from '@/stores/lobbyStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { GameStatus } from '@/types/enums';
 import { Button } from '@/components/shared';
+import { MulliganHand } from './MulliganHand';
 
 export function PregamePanel() {
   const gameState = useGameStore((s) => s.gameState);
@@ -91,31 +92,15 @@ export function PregamePanel() {
         <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Opening Hand</h3>
         {mulliganCount > 0 && (
           <p style={{ color: 'var(--color-gold)', margin: '0 0 8px', fontSize: '0.85rem', fontWeight: 600 }}>
-            Mulliganed {mulliganCount} time{mulliganCount > 1 ? 's' : ''} — select {needToBottom} card{needToBottom > 1 ? 's' : ''} to put on bottom
+            Mulliganed {mulliganCount} time{mulliganCount > 1 ? 's' : ''}: select {needToBottom} card{needToBottom > 1 ? 's' : ''} to put on bottom
           </p>
         )}
-        {needToBottom > 0 && (
-          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginBottom: '8px' }}>
-            {hand.map((card) => {
-              const isSelected = selectedCards.includes(card.objectId);
-              return (
-                <button
-                  key={card.objectId}
-                  onClick={() => toggleCard(card.objectId)}
-                  style={{
-                    padding: '4px 8px', fontSize: '0.75rem', cursor: 'pointer',
-                    background: isSelected ? 'var(--color-danger)' : 'var(--color-bg-secondary)',
-                    color: isSelected ? 'var(--color-text)' : 'var(--color-text-muted)',
-                    border: isSelected ? '2px solid var(--color-danger)' : '1px solid var(--color-border)',
-                    borderRadius: 'var(--radius)',
-                  }}
-                >
-                  {card.name}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <MulliganHand
+          cards={hand}
+          selectedIds={selectedCards}
+          selectable={needToBottom > 0}
+          onToggle={toggleCard}
+        />
         <div style={{ display: 'flex', gap: '8px' }}>
           <Button
             variant="primary"

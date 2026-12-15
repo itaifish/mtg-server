@@ -3,6 +3,7 @@ import { AutoPassMode, LegalActionType } from '../types/enums';
 import type { GamePhase } from '../types/enums';
 import type { SpellTarget } from '../types/actions';
 import type { LegalAction, TargetRequirement } from '../types/models';
+import { PHASE_ORDER, loadPhaseStops, savePhaseStops } from '../utils/phaseStops';
 import { useGameStore } from './gameStore';
 import type { GameState } from './gameStore';
 
@@ -49,6 +50,11 @@ export interface UiState {
   autoPassStopAtPhase: GamePhase | null;
   viewingGraveyard: 'mine' | 'opponent' | null;
   chatMessages: ChatMessage[];
+  /** CR 117.3c: keep priority after casting a spell, to respond to it. */
+  holdPriority: boolean;
+  /** The phases "pass to next stop" stops at, in turn order. Saved in the browser. */
+  phaseStops: GamePhase[];
+  showGameLog: boolean;
 }
 
 export interface UiActions {
@@ -79,6 +85,10 @@ export interface UiActions {
   cancelAutoPass: () => void;
   setViewingGraveyard: (v: 'mine' | 'opponent' | null) => void;
   addChatMessage: (msg: ChatMessage) => void;
+  toggleHoldPriority: () => void;
+  togglePhaseStop: (phase: GamePhase) => void;
+  toggleGameLog: () => void;
+  /** Clears the state of one game. The phase stops the player chose stay. */
   reset: () => void;
 }
 
@@ -104,6 +114,9 @@ const initialState: UiState = {
   autoPassStopAtPhase: null,
   viewingGraveyard: null,
   chatMessages: [],
+  holdPriority: false,
+  phaseStops: loadPhaseStops(),
+  showGameLog: true,
 };
 
 function targetsEqual(a: SpellTarget, b: SpellTarget): boolean {
@@ -175,7 +188,15 @@ export const useUiStore = create<UiState & UiActions>()((set, get) => ({
   cancelAutoPass: () => set({ autoPassMode: AutoPassMode.NONE, autoPassPriority: false, autoPassStopAtPhase: null }),
   setViewingGraveyard: (v: 'mine' | 'opponent' | null) => set({ viewingGraveyard: v }),
   addChatMessage: (msg) => set((s) => ({ chatMessages: [...s.chatMessages, msg] })),
-  reset: () => set(initialState),
+  toggleHoldPriority: () => set((s) => ({ holdPriority: !s.holdPriority })),
+  togglePhaseStop: (phase) => {
+    const current = get().phaseStops;
+    const phaseStops = PHASE_ORDER.filter((p) => (p === phase ? !current.includes(p) : current.includes(p)));
+    savePhaseStops(phaseStops);
+    set({ phaseStops });
+  },
+  toggleGameLog: () => set((s) => ({ showGameLog: !s.showGameLog })),
+  reset: () => set((s) => ({ ...initialState, phaseStops: s.phaseStops })),
 }));
 
 /** Every player always has these, so they do not mean that the player has a decision to make. */

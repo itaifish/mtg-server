@@ -5,15 +5,9 @@ import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { Button, Input, Select } from '@/components/shared';
 import { DeckPicker } from './DeckPicker';
+import { parseMainDeck } from '@/utils/decklist';
 
 const formatOptions = Object.values(GameFormat).map((f) => ({ value: f, label: f }));
-
-function parseDeckList(text: string): DecklistEntry[] {
-  return text.trim().split('\n').filter(Boolean).map((line) => {
-    const match = line.match(/^(\d+)\s+(.+)$/);
-    return match ? { count: parseInt(match[1], 10), cardName: match[2].trim() } : null;
-  }).filter((e): e is DecklistEntry => e !== null);
-}
 
 export function CreateGameForm() {
   const client = useApiClient();
@@ -34,7 +28,7 @@ export function CreateGameForm() {
     if (!gameName.trim()) { setError('Game name is required'); return; }
     if (!playerName.trim()) { setError('Player name is required'); return; }
     // Use decklist from picker, or parse from textarea
-    const finalDecklist = decklist.length > 0 ? decklist : parseDeckList(deckText);
+    const finalDecklist = decklist.length > 0 ? decklist : parseMainDeck(deckText);
     if (finalDecklist.length === 0) { setError('Decklist must have at least one card'); return; }
     setError('');
     createGame(client, format, gameName.trim(), playerName.trim(), finalDecklist);

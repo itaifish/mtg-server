@@ -11,6 +11,8 @@ impl GameState {
     /// abilities wait in `pending_triggers` until a player would receive
     /// priority.
     pub fn emit_event(&mut self, event: &GameEvent) {
+        self.log_event(event);
+
         let mut new_triggers = vec![];
 
         for source_id in &self.battlefield {

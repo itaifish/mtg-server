@@ -1,0 +1,179 @@
+import { useMemo, useState } from 'react';
+import { Button } from '@/components/shared';
+import type { SpellTarget } from '@/types/actions';
+import type { CardInfo, ChooseObjectsDecision } from '@/types/api';
+import type { PlayerInfo } from '@/types/models';
+import { DecisionCard } from './DecisionCard';
+
+const OBJECT_KEY_PREFIX = 'object:';
+const PLAYER_KEY_PREFIX = 'player:';
+const HIDDEN_CARD_LABEL = 'Face-down card';
+
+export function decisionTargetKey(target: SpellTarget): string {
+  return 'object' in target
+    ? `${OBJECT_KEY_PREFIX}${target.object.objectId}`
+    : `${PLAYER_KEY_PREFIX}${target.player.playerId}`;
+}
+
+interface ChooseObjectsViewProps {
+  decision: ChooseObjectsDecision;
+  players: PlayerInfo[];
+  submitting: boolean;
+  onAnswer: (targets: SpellTarget[]) => void;
+}
+
+/**
+ * A card or player picker. When allowRepeats is false a chosen target is
+ * removed by clicking it again; when it is true each click adds one copy.
+ */
+export function ChooseObjectsView({ decision, players, submitting, onAnswer }: ChooseObjectsViewProps) {
+  const [selected, setSelected] = useState<SpellTarget[]>([]);
+  const cardsById = useMemo(
+    () => new Map(decision.cards.map((card) => [card.objectId, card])),
+    [decision.cards],
+  );
+  const playerNames = useMemo(
+    () => new Map(players.map((player) => [player.playerId, player.name])),
+    [players],
+  );
+
+  const countOf = (target: SpellTarget) =>
+    selected.filter((chosen) => decisionTargetKey(chosen) === decisionTargetKey(target)).length;
+
+  const choose = (target: SpellTarget) => {
+    const count = countOf(target);
+    if (decision.allowRepeats) {
+      if (selected.length < decision.max) setSelected((current) => [...current, target]);
+      return;
+    }
+    setSelected((current) =>
+      count > 0
+        ? current.filter((chosen) => decisionTargetKey(chosen) !== decisionTargetKey(target))
+        : current.length < decision.max
+          ? [...current, target]
+          : current,
+    );
+  };
+
+  const removeOne = (target: SpellTarget) => {
+    setSelected((current) => {
+      const key = decisionTargetKey(target);
+      let index = -1;
+      for (let position = current.length - 1; position >= 0; position--) {
+        if (decisionTargetKey(current[position]) === key) {
+          index = position;
+          break;
+        }
+      }
+      if (index < 0) return current;
+      return [...current.slice(0, index), ...current.slice(index + 1)];
+    });
+  };
+
+  const countValid = selected.length >= decision.min && selected.length <= decision.max;
+  const countLabel = decision.min === decision.max ? `${decision.min}` : `${decision.min} to ${decision.max}`;
+  const repeatsChosen = decision.allowRepeats &&
+    selected.some((target, index) => selected.findIndex((other) => decisionTargetKey(other) === decisionTargetKey(target)) !== index);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+        Choose {countLabel}. Selected {selected.length}.
+      </div>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '260px', overflowY: 'auto' }}>
+        {decision.legalTargets.map((target) => {
+          if ('player' in target) {
+            const name = playerNames.get(target.player.playerId) ?? target.player.playerId;
+            const chosen = countOf(target);
+            return (
+              <Button
+                key={decisionTargetKey(target)}
+                variant={chosen > 0 ? 'primary' : 'secondary'}
+                aria-pressed={chosen > 0}
+                disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
+                onClick={() => choose(target)}
+              >
+                {name}
+                {decision.allowRepeats && chosen > 0 ? ` x${chosen}` : ''}
+              </Button>
+            );
+          }
+          const objectId = target.object.objectId;
+          const card: CardInfo | undefined = cardsById.get(objectId);
+          const chosen = countOf(target);
+          return (
+            <div key={decisionTargetKey(target)} style={{ position: 'relative' }}>
+              {card ? (
+                <DecisionCard
+                  card={card}
+                  selected={chosen > 0}
+                  disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
+                  onSelect={() => choose(target)}
+                />
+              ) : (
+                <Button
+                  variant={chosen > 0 ? 'primary' : 'secondary'}
+                  aria-pressed={chosen > 0}
+                  disabled={submitting}
+                  onClick={() => choose(target)}
+                >
+                  {HIDDEN_CARD_LABEL}
+                </Button>
+              )}
+              {chosen > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-6px',
+                    right: '-6px',
+                    background: 'var(--color-gold)',
+                    color: 'var(--color-bg)',
+                    borderRadius: '999px',
+                    minWidth: '20px',
+                    padding: '2px 5px',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                  }}
+                >
+                  {decision.allowRepeats ? `x${chosen}` : '✓'}
+                </span>
+              )}
+              {decision.allowRepeats && chosen > 0 && (
+                <button
+                  type="button"
+                  aria-label={`Remove one ${card?.name ?? HIDDEN_CARD_LABEL}`}
+                  disabled={submitting}
+                  onClick={() => removeOne(target)}
+                  style={{
+                    position: 'absolute',
+                    bottom: '-6px',
+                    right: '-6px',
+                    background: 'var(--color-danger)',
+                    color: 'var(--color-text)',
+                    border: 'none',
+                    borderRadius: '999px',
+                    width: '22px',
+                    height: '22px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  −
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {repeatsChosen && (
+        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+          The same target is chosen more than once.
+        </span>
+      )}
+      <div>
+        <Button variant="primary" disabled={submitting || !countValid} onClick={() => onAnswer(selected)}>
+          Confirm ({selected.length})
+        </Button>
+      </div>
+    </div>
+  );
+}

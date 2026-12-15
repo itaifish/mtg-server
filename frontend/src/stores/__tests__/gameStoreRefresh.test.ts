@@ -97,7 +97,9 @@ describe('gameStore refresh', () => {
         submitAction: vi.fn().mockRejectedValue(new Error('Illegal action')),
       });
 
-      await useGameStore.getState().submitAction(client, 'g1', 'p1', createPassPriority());
+      await expect(
+        useGameStore.getState().submitAction(client, 'g1', 'p1', createPassPriority()),
+      ).rejects.toThrow('Illegal action');
 
       expect(client.getGameState).not.toHaveBeenCalled();
       expect(client.getLegalActions).not.toHaveBeenCalled();

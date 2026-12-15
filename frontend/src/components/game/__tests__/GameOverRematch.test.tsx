@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { GameOverOverlay } from '../GameOverOverlay';
+import { useLobbyStore } from '@/stores/lobbyStore';
+import { GameFormat } from '@/types/enums';
+import type { MtgApiClient } from '@/api/client';
+import type { PlayerInfo } from '@/types/models';
+
+const mockNavigate = vi.fn();
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom');
+  return { ...actual, useNavigate: () => mockNavigate };
+});
+
+const deck = [{ cardName: 'Mountain', count: 20 }];
+const players: PlayerInfo[] = [
+  { playerId: 'p1', name: 'Alice', lifeTotal: 12, ready: true, handSize: 0, librarySize: 40, poisonCounters: 0, mulliganCount: 0, hasKept: true, energy: 0 },
+  { playerId: 'p2', name: 'Bob', lifeTotal: 0, ready: true, handSize: 0, librarySize: 40, poisonCounters: 0, mulliganCount: 0, hasKept: true, energy: 0, hasLost: true },
+];
+
+function mockClient(): MtgApiClient {
+  return {
+    createGame: vi.fn().mockResolvedValue({ gameId: 'new-game', playerId: 'p3', playerToken: 'secret' }),
+  } as unknown as MtgApiClient;
+}
+
+describe('GameOverOverlay rematch', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useLobbyStore.setState({
+      gameId: 'game-1',
+      playerId: 'p1',
+      playerName: 'Alice',
+      lastSetup: { format: GameFormat.MODERN, gameName: 'Friday Night', decklist: deck },
+    });
+    sessionStorage.clear();
+  });
+
+  it('says whether this player won', () => {
+    render(
+      <MemoryRouter>
+        <GameOverOverlay players={players} client={mockClient()} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Alice wins!')).toBeInTheDocument();
+    expect(screen.getByText('You won!')).toBeInTheDocument();
+  });
+
+  it('creates a game with the same deck and goes to it', async () => {
+    const user = userEvent.setup();
+    const client = mockClient();
+    render(
+      <MemoryRouter>
+        <GameOverOverlay players={players} client={client} />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /rematch/i }));
+
+    expect(client.createGame).toHaveBeenCalledWith({
+      format: GameFormat.MODERN,
+      gameName: 'Friday Night (rematch)',
+      playerName: 'Alice',
+      decklist: deck,
+    });
+    expect(mockNavigate).toHaveBeenCalledWith('/game/new-game');
+    expect(useLobbyStore.getState().gameId).toBe('new-game');
+  });
+
+  it('disables rematch when the deck is not known', () => {
+    useLobbyStore.setState({ lastSetup: null });
+    render(
+      <MemoryRouter>
+        <GameOverOverlay players={players} client={mockClient()} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('button', { name: /rematch/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /back to lobby/i })).toBeEnabled();
+  });
+});

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { LegalActionType, GameStatus } from '@/types/enums';
 import type { LegalAction } from '@/types/models';
 import type { ActionInput } from '@/types/actions';
+import type { GamePhase } from '@/types/enums';
 import { useGameActions } from '@/hooks/useGameActions';
 import { useUiStore } from '@/stores/uiStore';
 import { Button } from '@/components/shared';
@@ -16,6 +17,9 @@ interface ActionBarProps {
   isSubmitting: boolean;
   onAction: (action: ActionInput) => void;
   gameStatus?: GameStatus;
+  /** The next configured stop, or null when no phase is set as a stop. */
+  nextStopPhase?: GamePhase | null;
+  onPassToNextStop?: () => void;
 }
 
 /** Actions handled by dedicated panels or drag-to-play */
@@ -30,6 +34,7 @@ const hiddenActions = new Set<string>([
   LegalActionType.PLAY_LAND,
   LegalActionType.CONCEDE,
   LegalActionType.PASS_PRIORITY,
+  LegalActionType.MAKE_CHOICE,
 ]);
 
 const actionLabels: Record<string, string> = {
@@ -56,9 +61,19 @@ function buildSimpleAction(action: LegalAction): ActionInput | null {
   }
 }
 
-export function ActionBar({ legalActions, isMyTurn, isSubmitting, onAction, gameStatus }: ActionBarProps) {
+export function ActionBar({
+  legalActions,
+  isMyTurn,
+  isSubmitting,
+  onAction,
+  gameStatus,
+  nextStopPhase,
+  onPassToNextStop,
+}: ActionBarProps) {
   const { passPriority, concede, setAutoPass, isLoading } = useGameActions();
   const autoPassMode = useUiStore((s) => s.autoPassMode);
+  const holdPriority = useUiStore((s) => s.holdPriority);
+  const toggleHoldPriority = useUiStore((s) => s.toggleHoldPriority);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmConcede, setConfirmConcede] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -116,7 +131,24 @@ export function ActionBar({ legalActions, isMyTurn, isSubmitting, onAction, game
           }} style={{ fontSize: '0.8rem', padding: '4px 10px' }}>
             Pass Turn
           </Button>
+          {nextStopPhase && onPassToNextStop && (
+            <Button variant="secondary" disabled={isLoading} onClick={onPassToNextStop} style={{ fontSize: '0.8rem', padding: '4px 10px' }} title="Pass until the next phase set as a stop">
+              Next Stop ({nextStopPhase.replace(/_/g, ' ')})
+            </Button>
+          )}
         </>
+      )}
+      {!isPregame && (
+        <Button
+          variant={holdPriority ? 'primary' : 'secondary'}
+          aria-pressed={holdPriority}
+          disabled={isLoading}
+          onClick={toggleHoldPriority}
+          title="Keep priority after casting a spell"
+          style={{ fontSize: '0.8rem', padding: '4px 10px' }}
+        >
+          Hold Priority
+        </Button>
       )}
       {!isPregame && isAutoPassing && (
         <>
