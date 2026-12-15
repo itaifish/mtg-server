@@ -8,6 +8,9 @@ interface PhaseIndicatorProps {
   onPassUntilPhase?: (phase: GamePhase) => void;
   autoPassMode?: AutoPassMode;
   autoPassStopAtPhase?: GamePhase | null;
+  /** Phases the player stops at, set by shift-clicking a phase. */
+  phaseStops?: GamePhase[];
+  onTogglePhaseStop?: (phase: GamePhase) => void;
   players?: PlayerInfo[];
   playerId?: string;
   activePlayerId?: string;
@@ -49,6 +52,8 @@ export function PhaseIndicator({
   onPassUntilPhase,
   autoPassMode,
   autoPassStopAtPhase,
+  phaseStops = [],
+  onTogglePhaseStop,
   players,
   playerId,
   activePlayerId,
@@ -111,13 +116,21 @@ export function PhaseIndicator({
           {phaseLabels.map((phase) => {
             const active = phase.key === currentPhase;
             const isStop = isPassingUntilPhase && phase.key === autoPassStopAtPhase;
+            const isSavedStop = phaseStops.includes(phase.key);
             return (
               <button
                 key={phase.key}
                 type="button"
-                title={`Pass until ${phase.label}`}
+                title={`Pass until ${phase.label}. Shift-click to ${isSavedStop ? 'remove' : 'add'} a stop.`}
                 aria-current={active ? 'step' : undefined}
-                onClick={() => onPassUntilPhase?.(phase.key)}
+                aria-pressed={isSavedStop}
+                onClick={(event) => {
+                  if (event.shiftKey && onTogglePhaseStop) {
+                    onTogglePhaseStop(phase.key);
+                    return;
+                  }
+                  onPassUntilPhase?.(phase.key);
+                }}
                 style={{
                   padding: '4px 7px',
                   borderRadius: 'var(--radius)',
@@ -127,7 +140,7 @@ export function PhaseIndicator({
                   color: active ? 'var(--color-bg)' : 'var(--color-text-muted)',
                   opacity: active ? 1 : 0.65,
                   cursor: onPassUntilPhase ? 'pointer' : 'default',
-                  outline: isStop ? '2px solid var(--color-danger)' : 'none',
+                  outline: isStop ? '2px solid var(--color-danger)' : isSavedStop ? '2px solid var(--color-accent, #3388ff)' : 'none',
                   outlineOffset: '1px',
                   border: 'none',
                 }}

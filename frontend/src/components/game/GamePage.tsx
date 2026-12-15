@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useApiClient } from '@/api/hooks';
 import { useGameStore, selectHasPriority, GAME_POLL_INTERVAL_MS } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
@@ -14,7 +14,6 @@ import { CardPreview, CardHoverPreview } from './CardPreview';
 import { PriorityIndicator } from './PriorityIndicator';
 import { PregamePanel } from './PregamePanel';
 import { CombatPanel } from './CombatPanel';
-import { ChoicePanel } from './ChoicePanel';
 import { ManaPanel } from './ManaPanel';
 import { CastingOverlay } from './CastingOverlay';
 import { StackOverlay } from './StackOverlay';
@@ -24,10 +23,13 @@ import { ManaPoolDisplay, EMPTY_POOL } from './ManaPoolDisplay';
 import { ManaAbilityPicker } from './ManaAbilityPicker';
 import { WaitingForOpponent } from './WaitingForOpponent';
 import { ErrorToasts } from './ErrorToasts';
+import { GameLogPanel } from './GameLogPanel';
+import { PendingDecisionDialog } from './decision/DecisionDialog';
 import { GameInteractionProvider } from './GameInteractionContext';
 import { useGameHotkeys } from './useGameHotkeys';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
+import { nextStopPhase } from '@/utils/phaseStops';
 import type { ActionInput } from '@/types/actions';
 import type { GamePhase } from '@/types/enums';
 
@@ -35,26 +37,37 @@ export function GamePage() {
   const { gameId } = useParams<{ gameId: string }>();
   const client = useApiClient();
   const playerId = useLobbyStore((s) => s.playerId);
+  const lobbyGameId = useLobbyStore((s) => s.gameId);
+  const restoreSeat = useLobbyStore((s) => s.restoreSeat);
   const {
     gameState,
     legalActions,
     isSubmitting,
-    error,
-    clearError,
     startPolling,
     stopPolling,
   } = useGameStore();
   const hasPriority = useGameStore((s) => selectHasPriority(s, playerId ?? ''));
   const autoPassMode = useUiStore((s) => s.autoPassMode);
   const autoPassStopAtPhase = useUiStore((s) => s.autoPassStopAtPhase);
+  const phaseStops = useUiStore((s) => s.phaseStops);
+  const togglePhaseStop = useUiStore((s) => s.togglePhaseStop);
   const gameActions = useGameActions();
-  const [dismissedMessage, setDismissedMessage] = useState<string | null>(null);
+
+  // A reload empties the lobby store. sessionStorage still holds this tab's
+  // player token, so the seat in the route's game is taken back from it.
+  useLayoutEffect(() => {
+    if (!gameId) return;
+    if (playerId && lobbyGameId === gameId) return;
+    restoreSeat(gameId);
+  }, [gameId, playerId, lobbyGameId, restoreSeat]);
+
+  const seatedHere = Boolean(gameId) && playerId !== null && lobbyGameId === gameId;
 
   useEffect(() => {
-    if (!gameId || !playerId) return;
+    if (!gameId || !playerId || !seatedHere) return;
     startPolling(client, gameId, playerId, GAME_POLL_INTERVAL_MS);
     return () => stopPolling();
-  }, [client, gameId, playerId, startPolling, stopPolling]);
+  }, [client, gameId, playerId, seatedHere, startPolling, stopPolling]);
 
   const manaAbilities = useMemo(
     () => legalActions.filter(
@@ -100,20 +113,25 @@ export function GamePage() {
     void gameActions.setAutoPass('UNTIL_PHASE', phase);
   };
 
+  const nextStop = nextStopPhase(gameState?.phase, phaseStops);
+  const handlePassToNextStop = () => {
+    if (!nextStop) return;
+    handlePassUntilPhase(nextStop);
+  };
+
   const canPassPriority = legalActions.some(
     (action) => action.actionType === LegalActionType.PASS_PRIORITY,
   );
   useGameHotkeys({ canPassPriority, hasPriority, onPassPriority: handlePassPriority });
 
-  const toastMessage = error ?? gameActions.error;
-  useEffect(() => {
-    setDismissedMessage(null);
-  }, [toastMessage]);
-  const visibleToast = toastMessage && toastMessage !== dismissedMessage ? toastMessage : null;
-  const handleDismissToast = useCallback(() => {
-    clearError();
-    setDismissedMessage(toastMessage);
-  }, [clearError, toastMessage]);
+  if (!gameId || !playerId || !seatedHere) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '48px' }}>
+        <p style={{ margin: 0 }}>This tab has no seat in game {gameId}.</p>
+        <Link to="/">Return to the lobby</Link>
+      </div>
+    );
+  }
 
   if (!gameState) {
     return (
@@ -133,10 +151,7 @@ export function GamePage() {
   return (
     <GameInteractionProvider tapMana={handleManaTap}>
       <div className="game-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <ErrorToasts
-          message={visibleToast}
-          onDismiss={handleDismissToast}
-        />
+        <ErrorToasts />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 8px', flexShrink: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -164,6 +179,8 @@ export function GamePage() {
             onPassUntilPhase={handlePassUntilPhase}
             autoPassMode={autoPassMode}
             autoPassStopAtPhase={autoPassStopAtPhase}
+            phaseStops={phaseStops}
+            onTogglePhaseStop={togglePhaseStop}
             players={gameState.players}
             playerId={playerId ?? undefined}
             activePlayerId={gameState.activePlayerId}
@@ -189,7 +206,6 @@ export function GamePage() {
             <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} />
           ))}
           {hasCombat && <CombatPanel />}
-          <ChoicePanel />
           {isInGame && <ManaPanel />}
           {isInGame && (() => {
             const me = gameState.players.find((player) => player.playerId === playerId);
@@ -203,6 +219,8 @@ export function GamePage() {
               isSubmitting={isSubmitting}
               onAction={handleAction}
               gameStatus={gameState.status}
+              nextStopPhase={nextStop}
+              onPassToNextStop={handlePassToNextStop}
             />
           </div>
         </div>
@@ -214,7 +232,9 @@ export function GamePage() {
         <StackOverlay />
         <TargetArrows />
         <GraveyardOverlay />
-        {gameState.status === GameStatus.FINISHED && <GameOverOverlay players={gameState.players} />}
+        <PendingDecisionDialog />
+        <GameLogPanel />
+        {gameState.status === GameStatus.FINISHED && <GameOverOverlay players={gameState.players} client={client} />}
       </div>
     </GameInteractionProvider>
   );

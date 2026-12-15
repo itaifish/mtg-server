@@ -1,21 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Button, Input, Select } from '@/components/shared';
 import { storage } from '@/services/storage';
+import { parseDeckText, countCards } from '@/utils/decklist';
+import { PRESET_DECKS } from '@/utils/presetDecks';
+import { cardsMissingFromRegistry } from '@/utils/registryCardNames';
 
 const STORAGE_KEY = 'mtg-decklist';
-
-function countCards(text: string): number {
-  return text.trim().split('\n').filter(Boolean).reduce((sum, line) => {
-    const match = line.match(/^(\d+)\s+/);
-    return sum + (match ? parseInt(match[1], 10) : 0);
-  }, 0);
-}
 
 export function DeckBuilderPage() {
   const [deckText, setDeckText] = useState(() => localStorage.getItem(STORAGE_KEY) ?? '');
   const [deckName, setDeckName] = useState('');
   const [savedDecks, setSavedDecks] = useState<string[]>([]);
   const [selectedDeck, setSelectedDeck] = useState('');
+  const [selectedPreset, setSelectedPreset] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => { localStorage.setItem(STORAGE_KEY, deckText); }, [deckText]);
@@ -66,16 +63,34 @@ export function DeckBuilderPage() {
     }
   };
 
+  const handlePreset = (presetId: string) => {
+    setSelectedPreset(presetId);
+    const preset = PRESET_DECKS.find((candidate) => candidate.id === presetId);
+    if (!preset) return;
+    setDeckText(preset.text);
+    setDeckName(preset.name);
+  };
+
   const deckOptions = [
-    { value: '', label: '— Select a deck —' },
+    { value: '', label: 'Select a deck' },
     ...savedDecks.map((d) => ({ value: d, label: d })),
   ];
+
+  const presetOptions = [
+    { value: '', label: 'Load a preset deck' },
+    ...PRESET_DECKS.map((preset) => ({ value: preset.id, label: preset.name })),
+  ];
+
+  const parsed = parseDeckText(deckText);
+  const missing = cardsMissingFromRegistry([...parsed.main, ...parsed.sideboard]);
+  const cardCount = countCards(parsed.main) + countCards(parsed.sideboard);
 
   return (
     <div className="page-container" style={{ maxWidth: '600px', margin: '0 auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <h1>Deck Builder</h1>
       <p style={{ color: 'var(--color-text-muted)' }}>Enter one card per line: "4 Lightning Bolt"</p>
       <Input label="Deck Name" value={deckName} onChange={(e) => setDeckName(e.target.value)} placeholder="My Deck" />
+      <Select label="Preset Decks" options={presetOptions} value={selectedPreset} onChange={(e) => handlePreset(e.currentTarget.value)} />
       <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
         <div style={{ flex: 1 }}>
           <Select label="Saved Decks" options={deckOptions} value={selectedDeck} onChange={(e) => setSelectedDeck(e.currentTarget.value)} />
@@ -90,8 +105,23 @@ export function DeckBuilderPage() {
         placeholder={'4 Lightning Bolt\n20 Mountain'}
         style={{ padding: '12px', borderRadius: 'var(--radius)', border: 'var(--border-width) var(--border-style) var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text)', resize: 'vertical', fontFamily: 'monospace' }}
       />
+      {missing.length > 0 && (
+        <div
+          role="alert"
+          style={{
+            padding: '10px 12px',
+            borderRadius: 'var(--radius)',
+            border: '1px solid var(--color-gold)',
+            background: 'var(--color-bg-secondary)',
+            fontSize: '0.8rem',
+            lineHeight: 1.45,
+          }}
+        >
+          <strong>Not in the card registry yet ({missing.length}):</strong> {missing.join(', ')}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span>Cards: {countCards(deckText)}</span>
+        <span>Cards: {cardCount}</span>
         <div style={{ display: 'flex', gap: '8px' }}>
           <Button variant="secondary" onClick={handleSave} disabled={loading || !deckName.trim()}>Save Deck</Button>
           <Button variant="secondary" onClick={() => setDeckText('')}>Clear</Button>

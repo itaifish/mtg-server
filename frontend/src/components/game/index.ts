@@ -17,5 +17,7 @@ export { CastingOverlay } from './CastingOverlay';
 export { ManaAbilityPicker } from './ManaAbilityPicker';
 export { WaitingForOpponent } from './WaitingForOpponent';
 export { ErrorToasts } from './ErrorToasts';
+export { GameLogPanel } from './GameLogPanel';
+export { DecisionDialog, PendingDecisionDialog } from './decision/DecisionDialog';
 export { ConfirmDialog } from './ConfirmDialog';
 export { GameInteractionProvider } from './GameInteractionContext';

@@ -128,6 +128,10 @@ structure PlayerInfo {
     /// Current mana in the player's mana pool.
     @required
     manaPool: ManaPoolInfo
+
+    /// CR 104.3: the player lost the game or conceded.
+    @required
+    hasLost: Boolean
 }
 
 structure ManaPoolInfo {

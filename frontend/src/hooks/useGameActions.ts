@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useApiClient } from '@/api/hooks';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
+import { useUiStore } from '@/stores/uiStore';
 import {
   createPassPriority,
   createPlayLand,
@@ -14,9 +15,8 @@ import {
   createMulligan,
   createConcede,
   createSetAutoPass,
-  createMakeChoice,
 } from '@/types/actions';
-import type { ActionInput, SpellTarget } from '@/types/actions';
+import type { ActionInput, MakeChoiceAction, SpellTarget } from '@/types/actions';
 import type { AttackerEntry, BlockerEntry, SymbolPaymentEntry } from '@/types/models';
 import type { AutoPassMode, GamePhase } from '@/types/enums';
 
@@ -33,6 +33,9 @@ interface UseGameActionsReturn {
   keepHand: (cardsToBottom?: number[]) => Promise<void>;
   mulligan: () => Promise<void>;
   concede: () => Promise<void>;
+  /** Answers the pending decision. The game store rethrows a refused answer, so `error` is set. */
+  answerDecision: (answer: MakeChoiceAction) => Promise<void>;
+  /** @deprecated Answer the pending yes/no decision with `answerDecision`. */
   makeChoice: (yesNo: boolean) => Promise<void>;
   setAutoPass: (mode: AutoPassMode, stopAtPhase?: GamePhase) => Promise<void>;
 }
@@ -42,6 +45,7 @@ export function useGameActions(): UseGameActionsReturn {
   const submitAction = useGameStore((s) => s.submitAction);
   const gameId = useLobbyStore((s) => s.gameId);
   const playerId = useLobbyStore((s) => s.playerId);
+  const holdPriority = useUiStore((s) => s.holdPriority);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,14 +55,24 @@ export function useGameActions(): UseGameActionsReturn {
       setIsLoading(true);
       setError(null);
       try {
-        await submitAction(client, gameId, playerId, actionCreator());
+        const action = actionCreator();
+        if (holdPriority) {
+          await submitAction(client, gameId, playerId, action, true);
+        } else {
+          await submitAction(client, gameId, playerId, action);
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Action failed');
       } finally {
         setIsLoading(false);
       }
     },
-    [client, gameId, playerId, submitAction],
+    [client, gameId, playerId, submitAction, holdPriority],
+  );
+
+  const answerWith = useCallback(
+    (answer: MakeChoiceAction) => submit(() => ({ makeChoice: answer })),
+    [submit],
   );
 
   return {
@@ -94,7 +108,11 @@ export function useGameActions(): UseGameActionsReturn {
     ),
     mulligan: useCallback(() => submit(createMulligan), [submit]),
     concede: useCallback(() => submit(createConcede), [submit]),
-    makeChoice: useCallback((yesNo: boolean) => submit(() => createMakeChoice(yesNo)), [submit]),
+    answerDecision: answerWith,
+    makeChoice: useCallback(
+      (yesNo: boolean) => answerWith({ yesNo: { value: yesNo } }),
+      [answerWith],
+    ),
     setAutoPass: useCallback(
       (mode: AutoPassMode, stopAtPhase?: GamePhase) => submit(() => createSetAutoPass(mode, stopAtPhase)),
       [submit],

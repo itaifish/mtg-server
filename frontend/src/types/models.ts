@@ -69,3 +69,8 @@ export interface PlayerTarget {
 export interface ObjectTarget {
   objectId: number;
 }
+
+export interface PlayerInfo {
+  /** CR 104.3: the player lost the game or conceded. */
+  hasLost?: boolean;
+}

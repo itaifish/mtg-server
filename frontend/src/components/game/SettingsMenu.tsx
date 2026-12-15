@@ -1,5 +1,6 @@
 import { useUiStore } from '@/stores/uiStore';
 import { useTheme } from '@/theme';
+import { PHASE_ORDER } from '@/utils/phaseStops';
 import { Button } from '@/components/shared';
 
 export function SettingsMenu() {
@@ -9,6 +10,10 @@ export function SettingsMenu() {
   const setCameraPosition = useUiStore((s) => s.setCameraPosition);
   const autoTapLands = useUiStore((s) => s.autoTapLands);
   const toggleAutoTapLands = useUiStore((s) => s.toggleAutoTapLands);
+  const holdPriority = useUiStore((s) => s.holdPriority);
+  const toggleHoldPriority = useUiStore((s) => s.toggleHoldPriority);
+  const phaseStops = useUiStore((s) => s.phaseStops);
+  const togglePhaseStop = useUiStore((s) => s.togglePhaseStop);
   const { theme, setTheme, availableThemes } = useTheme();
 
   if (!showSettings) return null;
@@ -71,6 +76,27 @@ export function SettingsMenu() {
         </label>
         <div style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', marginTop: '2px' }}>
           Automatically tap lands to pay for spells
+        </div>
+      </div>
+
+      {/* Priority and stops */}
+      <div style={{ marginTop: '12px' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.8rem' }}>
+          <input type="checkbox" checked={holdPriority} onChange={toggleHoldPriority} />
+          Hold priority after casting
+        </label>
+      </div>
+      <div style={{ marginTop: '12px' }}>
+        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
+          Phase stops
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px 8px' }}>
+          {PHASE_ORDER.map((phase) => (
+            <label key={phase} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.7rem' }}>
+              <input type="checkbox" checked={phaseStops.includes(phase)} onChange={() => togglePhaseStop(phase)} />
+              {phase.replace(/_/g, ' ').toLowerCase()}
+            </label>
+          ))}
         </div>
       </div>
     </div>

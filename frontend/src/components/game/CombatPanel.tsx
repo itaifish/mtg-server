@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { LegalActionType } from '@/types/enums';
 import { Button } from '@/components/shared';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
 
 export function CombatPanel() {
@@ -23,6 +24,7 @@ export function CombatPanel() {
   const isBlocking = legalActions.some((a) => a.actionType === LegalActionType.DECLARE_BLOCKERS);
 
   const [blockers, setBlockers] = useState<BlockerEntry[]>([]);
+  const [confirmingAttack, setConfirmingAttack] = useState(false);
 
   // Eligible attackers: our creatures that are untapped and not summoning sick
   const eligibleAttackers = useMemo(() =>
@@ -85,7 +87,14 @@ export function CombatPanel() {
     }));
     declareAttackers(entries);
     clearDeclaredAttackers();
+    setConfirmingAttack(false);
   }, [opponents, declaredAttackerIds, declareAttackers, clearDeclaredAttackers]);
+
+  const attackSummary = eligibleAttackers
+    .filter((creature) => declaredAttackerIds.has(creature.objectId))
+    .map((creature) => `${creature.name} (${creature.effectivePower ?? creature.power}/${creature.effectiveToughness ?? creature.toughness})`)
+    .join(', ');
+  const attackTargetNames = opponents.map((opponent) => opponent.name).join(', ');
 
   if (!isAttacking && !isBlocking) return null;
 
@@ -110,11 +119,21 @@ export function CombatPanel() {
             variant="primary"
             disabled={isLoading}
             loading={isLoading}
-            onClick={confirmAttackers}
+            onClick={() => setConfirmingAttack(true)}
           >
             Confirm Attackers ({declaredAttackerIds.size})
           </Button>
         </>
+      )}
+
+      {confirmingAttack && (
+        <ConfirmDialog
+          title="Declare attackers?"
+          message={`Attack with ${attackSummary || 'no creatures'} against ${attackTargetNames || 'the opponent'}. This cannot be undone.`}
+          confirmLabel="Declare Attackers"
+          onConfirm={confirmAttackers}
+          onCancel={() => setConfirmingAttack(false)}
+        />
       )}
 
       {isBlocking && (

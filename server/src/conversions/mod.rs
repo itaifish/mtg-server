@@ -18,6 +18,10 @@ mod tests_actions;
 #[cfg(test)]
 mod tests_game_state;
 #[cfg(test)]
+mod tests_game_state_log;
+#[cfg(test)]
+mod tests_game_state_players;
+#[cfg(test)]
 mod tests_legal_actions;
 #[cfg(test)]
 mod tests_lobby;

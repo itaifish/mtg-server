@@ -7,7 +7,7 @@ use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
     AttackTarget, AttackerInfo, BlockerInfo, CombatState, DecisionKind, GameState, GameStatus,
-    PendingDecision, Player,
+    LogEntry, PendingDecision, Player,
 };
 use crate::game::zone::ZoneType;
 
@@ -72,6 +72,7 @@ pub fn game_state_output(state: &GameState, viewer: Option<&str>) -> GetGameStat
             .as_ref()
             .filter(|decision| Some(decision.player_id.as_str()) == viewer)
             .map(|decision| pending_decision_info(state, decision)),
+        recent_events: state.event_log.entries().map(Into::into).collect(),
     }
 }
 
@@ -189,6 +190,7 @@ fn player_info(player: &Player, state: &GameState) -> api::PlayerInfo {
         has_kept: player.pregame.has_kept,
         energy: player.energy as i32,
         mana_pool: (&player.mana_pool).into(),
+        has_lost: player.has_lost,
     }
 }
 
@@ -278,6 +280,15 @@ impl TryFrom<&CardInstance> for api::PermanentInfo {
                 .map(|keyword| format!("{keyword:?}"))
                 .collect(),
         })
+    }
+}
+
+impl From<&LogEntry> for api::GameLogEntry {
+    fn from(entry: &LogEntry) -> Self {
+        Self {
+            sequence: entry.sequence as i64,
+            text: entry.display_text(),
+        }
     }
 }
 

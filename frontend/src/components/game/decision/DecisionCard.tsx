@@ -1,0 +1,109 @@
+import { useEffect, useState } from 'react';
+import { useCardImage } from '@/hooks/useCardImage';
+import { ManaCost } from '../ManaCost';
+import { useCardOracle } from '../useCardOracle';
+import type { CardInfo } from '@/types/api';
+
+const CARD_WIDTH = 112;
+const HOVER_DELAY_MS = 200;
+
+interface DecisionCardProps {
+  card: CardInfo;
+  selected: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}
+
+/**
+ * One candidate card in a decision. The pointer resting on it shows the full
+ * card and its oracle text beside the dialog, and clicking it selects it.
+ */
+export function DecisionCard({ card, selected, disabled, onSelect }: DecisionCardProps) {
+  const imageUrl = useCardImage(card.oracleId);
+  const { data: oracle, loading } = useCardOracle(card.oracleId);
+  const [hovered, setHovered] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+
+  useEffect(() => {
+    if (!hovered) {
+      setShowPreview(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowPreview(true), HOVER_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [hovered]);
+
+  return (
+    <span
+      style={{ position: 'relative', display: 'inline-block' }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
+    >
+      <button
+        type="button"
+        aria-pressed={selected}
+        disabled={disabled}
+        onClick={onSelect}
+        style={{
+          width: CARD_WIDTH,
+          padding: 0,
+          background: 'var(--color-bg-secondary)',
+          border: selected ? '2px solid var(--color-gold)' : '1px solid var(--color-border)',
+          borderRadius: 'var(--radius)',
+          color: 'var(--color-text)',
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          opacity: disabled && !selected ? 0.55 : 1,
+          overflow: 'hidden',
+        }}
+      >
+        {imageUrl ? (
+          <img
+            src={imageUrl}
+            alt={card.name}
+            style={{ width: '100%', borderRadius: 'var(--radius)', display: 'block' }}
+          />
+        ) : (
+          <span style={{ display: 'block', padding: '20px 6px', fontSize: '0.8rem' }}>{card.name}</span>
+        )}
+        <span style={{ display: 'block', padding: '4px 6px', fontSize: '0.72rem' }}>
+          <span style={{ display: 'block', fontWeight: 600 }}>{card.name}</span>
+          {card.manaCost && card.manaCost.length > 0 && (
+            <span style={{ display: 'flex', justifyContent: 'center', marginTop: '4px' }}>
+              <ManaCost symbols={card.manaCost} size={14} />
+            </span>
+          )}
+        </span>
+      </button>
+      {showPreview && !loading && oracle && (
+        <span
+          role="tooltip"
+          style={{
+            position: 'absolute',
+            left: '100%',
+            bottom: 0,
+            marginLeft: '8px',
+            width: '240px',
+            zIndex: 60,
+            padding: '10px 12px',
+            textAlign: 'left',
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius)',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+            pointerEvents: 'none',
+          }}
+        >
+          <span style={{ display: 'block', fontWeight: 700 }}>{oracle.name}</span>
+          <span style={{ display: 'block', color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>
+            {oracle.typeLine}
+          </span>
+          <span style={{ display: 'block', whiteSpace: 'pre-line', fontSize: '0.75rem', marginTop: '4px' }}>
+            {oracle.oracleText}
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}

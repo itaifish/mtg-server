@@ -149,7 +149,9 @@ describe('gameStore', () => {
       const client = mockClient({
         submitAction: vi.fn().mockRejectedValue(new Error('Illegal action')),
       });
-      await useGameStore.getState().submitAction(client, 'g1', 'p1', createPassPriority());
+      await expect(
+        useGameStore.getState().submitAction(client, 'g1', 'p1', createPassPriority()),
+      ).rejects.toThrow('Illegal action');
       expect(useGameStore.getState().error).toBe('Illegal action');
       expect(useGameStore.getState().isSubmitting).toBe(false);
     });
@@ -158,7 +160,9 @@ describe('gameStore', () => {
       const client = mockClient({
         submitAction: vi.fn().mockRejectedValue(false),
       });
-      await useGameStore.getState().submitAction(client, 'g1', 'p1', createPassPriority());
+      await expect(
+        useGameStore.getState().submitAction(client, 'g1', 'p1', createPassPriority()),
+      ).rejects.toBe(false);
       expect(useGameStore.getState().error).toBe('Failed to submit action');
     });
   });

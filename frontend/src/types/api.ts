@@ -248,3 +248,14 @@ export interface LeaveGameResponse {
   gameId: string;
   playersRemaining: number;
 }
+
+export interface GameLogEntry {
+  /** Grows by one with each new entry. */
+  sequence: number;
+  text: string;
+}
+
+export interface GetGameStateResponse {
+  /** The latest game events, oldest first. Every viewer gets the same list. */
+  recentEvents?: GameLogEntry[];
+}

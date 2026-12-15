@@ -1,9 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { ApiClientProvider } from './api/hooks';
 import { ThemeProvider } from '@/theme';
 import { APP_NAME } from './constants';
 import { useUiStore } from './stores/uiStore';
+import { useLobbyStore } from './stores/lobbyStore';
 import { LobbyPage } from './components/lobby';
 import { GamePage } from './components/game';
 import { DeckBuilderPage } from './components/deckbuilder';
@@ -53,6 +54,10 @@ export function App() {
   const toggleSettings = useUiStore((s) => s.toggleSettings);
   const [configVersion, setConfigVersion] = useState(0);
   const config = useMemo(() => getConfig(), [configVersion]);
+
+  useLayoutEffect(() => {
+    useLobbyStore.getState().restoreSeat();
+  }, []);
 
   const handleCloseSettings = () => {
     toggleSettings();

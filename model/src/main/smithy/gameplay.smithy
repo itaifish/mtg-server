@@ -87,6 +87,24 @@ structure GetGameStateOutput {
 
     /// A pending decision. Only the player who must answer receives it.
     pendingDecision: PendingDecisionInfo
+
+    /// The latest game events, oldest first. Every viewer gets the same
+    /// list, so an entry never names a card in a hidden zone.
+    @required
+    recentEvents: GameLogEntryList
+}
+
+structure GameLogEntry {
+    /// Grows by one with each new entry, so a client can tell entries apart.
+    @required
+    sequence: Long
+
+    @required
+    text: String
+}
+
+list GameLogEntryList {
+    member: GameLogEntry
 }
 
 structure PendingDecisionInfo {
