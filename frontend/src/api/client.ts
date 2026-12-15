@@ -184,6 +184,7 @@ export class MtgApiClient {
         playerId: req.playerId,
         action: req.action,
         holdPriority: req.holdPriority,
+        expectedActionCount: req.expectedActionCount,
       },
       playerToken: requirePlayerToken(req.gameId, req.playerId),
     });

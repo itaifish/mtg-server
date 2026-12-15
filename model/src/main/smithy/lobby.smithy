@@ -131,6 +131,7 @@ operation ListGames {
     input: ListGamesInput
     output: ListGamesOutput
     errors: [
+        ValidationException
         ServerError
     ]
 }
@@ -141,6 +142,7 @@ structure ListGamesInput {
     status: GameStatus
 
     @httpQuery("search")
+    @length(max: 64)
     search: String
 
     @httpQuery("limit")

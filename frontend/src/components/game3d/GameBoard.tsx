@@ -50,7 +50,7 @@ export function GameBoard() {
       <GraveyardZone cards={zones.opponentGraveyard} position={[-9, 3.5, 0.1]} owner="opponent" />
       <ExileZone cards={zones.exile} />
 
-      {/* Libraries — right side, my library near hand, opponent's near their hand */}
+      {/* Libraries on the right side: mine near my hand, the opponent's near theirs */}
       <LibraryZone cardCount={myLibrarySize} position={[9, -6, 0.1]} drawTarget={[0, -7, 2.5]} />
       <LibraryZone cardCount={opponentLibrarySize} position={[-9, 6, 0.1]} drawTarget={[0, 7, 2.5]} rotation={[0, 0, Math.PI]} />
 

@@ -8,6 +8,7 @@ import { DecisionCard } from './DecisionCard';
 const OBJECT_KEY_PREFIX = 'object:';
 const PLAYER_KEY_PREFIX = 'player:';
 const HIDDEN_CARD_LABEL = 'Face-down card';
+const AMOUNT_INPUT_WIDTH = '56px';
 
 export function decisionTargetKey(target: SpellTarget): string {
   return 'object' in target
@@ -24,7 +25,9 @@ interface ChooseObjectsViewProps {
 
 /**
  * A card or player picker. When allowRepeats is false a chosen target is
- * removed by clicking it again; when it is true each click adds one copy.
+ * removed by clicking it again. When it is true each click adds one copy, and
+ * each target also has an amount input, so dividing 10 damage takes one edit
+ * per recipient instead of ten clicks.
  */
 export function ChooseObjectsView({ decision, players, submitting, onAnswer }: ChooseObjectsViewProps) {
   const [selected, setSelected] = useState<SpellTarget[]>([]);
@@ -52,6 +55,32 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
         : current.length < decision.max
           ? [...current, target]
           : current,
+    );
+  };
+
+  const setCountOf = (target: SpellTarget, requested: number) => {
+    setSelected((current) => {
+      const key = decisionTargetKey(target);
+      const others = current.filter((chosen) => decisionTargetKey(chosen) !== key);
+      const wanted = Number.isFinite(requested) ? Math.floor(requested) : 0;
+      const count = Math.max(0, Math.min(wanted, decision.max - others.length));
+      return [...others, ...Array.from({ length: count }, () => target)];
+    });
+  };
+
+  const amountInput = (target: SpellTarget, label: string) => {
+    const chosen = countOf(target);
+    return (
+      <input
+        type="number"
+        aria-label={`Amount for ${label}`}
+        min={0}
+        max={chosen + decision.max - selected.length}
+        value={chosen}
+        disabled={submitting}
+        onChange={(event) => setCountOf(target, Number(event.target.value))}
+        style={{ width: AMOUNT_INPUT_WIDTH }}
+      />
     );
   };
 
@@ -86,16 +115,18 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
             const name = playerNames.get(target.player.playerId) ?? target.player.playerId;
             const chosen = countOf(target);
             return (
-              <Button
-                key={decisionTargetKey(target)}
-                variant={chosen > 0 ? 'primary' : 'secondary'}
-                aria-pressed={chosen > 0}
-                disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
-                onClick={() => choose(target)}
-              >
-                {name}
-                {decision.allowRepeats && chosen > 0 ? ` x${chosen}` : ''}
-              </Button>
+              <div key={decisionTargetKey(target)} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Button
+                  variant={chosen > 0 ? 'primary' : 'secondary'}
+                  aria-pressed={chosen > 0}
+                  disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
+                  onClick={() => choose(target)}
+                >
+                  {name}
+                  {decision.allowRepeats && chosen > 0 ? ` x${chosen}` : ''}
+                </Button>
+                {decision.allowRepeats && amountInput(target, name)}
+              </div>
             );
           }
           const objectId = target.object.objectId;
@@ -160,6 +191,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                   −
                 </button>
               )}
+              {decision.allowRepeats && amountInput(target, card?.name ?? HIDDEN_CARD_LABEL)}
             </div>
           );
         })}

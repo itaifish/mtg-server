@@ -6,7 +6,7 @@ interface LifeChange {
 }
 
 interface LifeChangeIndicatorProps {
-  /** Current life total — changes trigger the floating indicator */
+  /** Current life total. A change shows the floating indicator. */
   life: number;
 }
 

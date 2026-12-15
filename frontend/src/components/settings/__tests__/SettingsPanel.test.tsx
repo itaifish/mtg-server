@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SettingsPanel } from '../SettingsPanel';
 
-// Mock storage service — loadSettings returns null so component falls back to localStorage
+// loadSettings returns null, so the component falls back to localStorage
 vi.mock('@/services/storage', () => ({
   storage: {
     saveSettings: vi.fn(async () => {}),

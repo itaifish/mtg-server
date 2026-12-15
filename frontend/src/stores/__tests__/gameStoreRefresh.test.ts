@@ -21,7 +21,7 @@ const gameState: GetGameStateResponse = {
   activePlayerId: 'p1',
 };
 
-const legalActions: GetLegalActionsResponse = { gameId: 'g1', actions: [] };
+const legalActions: GetLegalActionsResponse = { gameId: 'g1', actionCount: 5, actions: [] };
 
 function mockClient(overrides: Partial<MtgApiClient> = {}): MtgApiClient {
   return {

@@ -201,6 +201,8 @@ export interface SubmitActionRequest {
   playerId: string;
   action: ActionInput;
   holdPriority?: boolean;
+  /** The `actionCount` the client acted on. The server rejects the action when the game has moved on. */
+  expectedActionCount?: number;
 }
 
 export interface SubmitActionResponse {
@@ -217,6 +219,8 @@ export interface GetLegalActionsRequest {
 export interface GetLegalActionsResponse {
   gameId: string;
   actions: LegalAction[];
+  /** The game's `actionCount` when the server computed `actions`. */
+  actionCount: number;
   /** Present only for the player who must answer the pending decision. */
   pendingDecision?: PendingDecisionInfo;
 }

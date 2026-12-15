@@ -318,6 +318,11 @@ structure SubmitActionInput {
     /// If true, the player retains priority after the action instead of
     /// automatically passing. Defaults to false (auto-pass). CR 117.3c
     holdPriority: Boolean
+
+    /// The game's actionCount the client last saw. When present and the game
+    /// has moved on, the action is rejected with IllegalActionError so the
+    /// client can refresh instead of acting on a state the player never saw.
+    expectedActionCount: Integer
 }
 
 union ActionInput {
@@ -609,6 +614,10 @@ structure GetLegalActionsOutput {
 
     @required
     actions: LegalActionList
+
+    /// The game's actionCount when these actions were computed.
+    @required
+    actionCount: Integer
 
     /// The pending decision, present only when this player must answer it.
     pendingDecision: PendingDecisionInfo

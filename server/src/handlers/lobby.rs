@@ -182,7 +182,7 @@ pub async fn list_games(
     let games = store
         .list(
             input.status.map(Into::into),
-            input.search.as_deref(),
+            input.search.as_ref().map(|search| search.as_str()),
             limit,
             offset,
         )

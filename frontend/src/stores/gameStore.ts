@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { ApiError } from '../api/client';
 import type { MtgApiClient } from '../api/client';
 import { forgetPlayerToken } from '../api/playerTokens';
 import type { ActionInput } from '../types/actions';
@@ -10,13 +11,34 @@ import { useToastStore } from './toastStore';
 
 export const GAME_POLL_INTERVAL_MS = 2000;
 
+/** The server starts the message of a stale `expectedActionCount` rejection with this. */
+export const STALE_STATE_MESSAGE_PREFIX = 'stale state';
+
+/**
+ * Thrown by `submitAction` when the server refused an action because the game
+ * moved past `expectedActionCount`. The store has already refreshed and shows
+ * no error for it.
+ */
+export class StaleStateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StaleStateError';
+  }
+}
+
+export function isStaleStateRejection(e: unknown): boolean {
+  return e instanceof ApiError &&
+    e.errorType === 'IllegalActionError' &&
+    e.message.startsWith(STALE_STATE_MESSAGE_PREFIX);
+}
+
 export interface GameState {
   gameState: GetGameStateResponse | null;
   legalActions: LegalAction[];
   /**
-   * The `actionCount` of the game state the legal actions were fetched
-   * after. The two requests are separate, so for a moment after a poll the
-   * actions can belong to an older state than `gameState`.
+   * The `actionCount` of the game state the server computed the legal
+   * actions on. The two requests are separate, so it can differ from
+   * `gameState.actionCount` for a moment after a poll.
    */
   legalActionsActionCount: number | null;
   isLoading: boolean;
@@ -41,6 +63,10 @@ export interface GameActions {
    * Rejects with the server's error when the action fails. The error is also
    * recorded in `error` and shown as a toast, so a caller only needs the
    * rejection to decide what to do next.
+   *
+   * With `expectedActionCount`, the server applies the action only to that
+   * state. When the game has moved on, the store refreshes and rejects with
+   * `StaleStateError` without recording an error.
    */
   submitAction: (
     client: MtgApiClient,
@@ -48,6 +74,7 @@ export interface GameActions {
     playerId: string,
     action: ActionInput,
     holdPriority?: boolean,
+    expectedActionCount?: number,
   ) => Promise<void>;
   startPolling: (
     client: MtgApiClient,
@@ -96,6 +123,17 @@ function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+/** Polls and refreshes can resolve out of order, so a response for an older state of the same game is dropped. */
+function isOlderThan(
+  current: { gameId: string; actionCount: number | null } | null,
+  response: { gameId: string; actionCount: number },
+): boolean {
+  return current !== null &&
+    current.gameId === response.gameId &&
+    current.actionCount !== null &&
+    response.actionCount < current.actionCount;
+}
+
 export const useGameStore = create<GameState & GameActions>()((set, get) => {
   const recordError = (message: string, state: Partial<GameState> = {}) => {
     set({ ...state, error: message });
@@ -126,6 +164,10 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
       set({ isLoading: true });
       try {
         const gameState = await client.getGameState({ gameId, playerId });
+        if (isOlderThan(get().gameState, gameState)) {
+          set({ isLoading: false });
+          return;
+        }
         set({ gameState, isLoading: false });
       } catch (e) {
         recordError(errorMessage(e, 'Failed to fetch game state'), { isLoading: false });
@@ -133,20 +175,30 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     },
 
     fetchLegalActions: async (client, gameId, playerId) => {
-      const actionCount = get().gameState?.actionCount ?? null;
       try {
         const res = await client.getLegalActions({ gameId, playerId });
-        set({ legalActions: res.actions, legalActionsActionCount: actionCount });
+        const { gameState, legalActionsActionCount } = get();
+        const newestSeen = gameState && {
+          gameId: gameState.gameId,
+          actionCount: Math.max(gameState.actionCount, legalActionsActionCount ?? gameState.actionCount),
+        };
+        if (isOlderThan(newestSeen, res)) return;
+        set({ legalActions: res.actions, legalActionsActionCount: res.actionCount });
       } catch (e) {
         recordError(errorMessage(e, 'Failed to fetch legal actions'));
       }
     },
 
-    submitAction: async (client, gameId, playerId, action, holdPriority?) => {
+    submitAction: async (client, gameId, playerId, action, holdPriority?, expectedActionCount?) => {
       set({ isSubmitting: true, error: null });
       try {
-        await client.submitAction({ gameId, playerId, action, holdPriority });
+        await client.submitAction({ gameId, playerId, action, holdPriority, expectedActionCount });
       } catch (e) {
+        if (isStaleStateRejection(e)) {
+          set({ isSubmitting: false });
+          await refresh(client, gameId, playerId);
+          throw new StaleStateError(errorMessage(e, STALE_STATE_MESSAGE_PREFIX));
+        }
         recordError(errorMessage(e, 'Failed to submit action'), { isSubmitting: false });
         throw e;
       }
