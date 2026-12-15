@@ -7,11 +7,11 @@ vi.mock('react-dom/client', () => ({
   createRoot: mockCreateRoot,
 }));
 
-vi.mock('./App', () => ({
+vi.mock('../App', () => ({
   App: () => null,
 }));
 
-vi.mock('./styles/global.css', () => ({}));
+vi.mock('../styles/global.css', () => ({}));
 
 describe('main', () => {
   beforeEach(() => {
