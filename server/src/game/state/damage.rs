@@ -35,6 +35,11 @@ impl GameState {
         if !self.can_receive_damage(&target) {
             return;
         }
+        if let DamageTarget::Object(object_id) = &target {
+            if self.damage_is_prevented_by_protection(source, *object_id) {
+                return;
+            }
+        }
 
         let source_card = self.objects.get(&source);
         let source_controller = source_card.map(|card| card.controller().clone());
@@ -94,5 +99,21 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// CR 702.16e: damage that a source of a protected-from color would
+    /// deal to the permanent is prevented.
+    fn damage_is_prevented_by_protection(&self, source: ObjectId, object_id: ObjectId) -> bool {
+        let Some(source) = self.effective_card(source) else {
+            return false;
+        };
+        let Some(target) = self.effective_card(object_id) else {
+            return false;
+        };
+        source.colors.iter().any(|color| {
+            target
+                .keywords
+                .contains_key(&Keyword::Protection(color.name().to_string()))
+        })
     }
 }

@@ -332,10 +332,12 @@ pub(crate) fn is_defending(state: &GameState, combat: &CombatState, player_id: &
         })
 }
 
-/// CR 601.2c: one legal target for each requirement, in order.
-pub(crate) fn check_targets(
+/// CR 601.2c: one legal target for each requirement, in order, with the source of the spell or ability
+/// so protection can be checked (CR 702.16b).
+pub(crate) fn check_targets_from(
     state: &GameState,
     controller: &str,
+    source_id: Option<ObjectId>,
     requirements: &[Vec<TargetKind>],
     targets: &[SpellTarget],
 ) -> Result<(), ActionError> {
@@ -349,7 +351,7 @@ pub(crate) fn check_targets(
     let all_legal = requirements
         .iter()
         .zip(targets)
-        .all(|(kinds, target)| is_legal_target(state, controller, kinds, target));
+        .all(|(kinds, target)| is_legal_target_from(state, controller, source_id, kinds, target));
     if !all_legal {
         return Err(illegal(ILLEGAL_TARGET));
     }
@@ -359,21 +361,34 @@ pub(crate) fn check_targets(
 /// CR 115.1: whether a spell or ability that `controller` controls can
 /// target `target` as one of `kinds`. A permanent is read after continuous
 /// effects (CR 613).
-/// TODO: CR 702.16, protection
+#[cfg(test)]
 pub(crate) fn is_legal_target(
     state: &GameState,
     controller: &str,
     kinds: &[TargetKind],
     target: &SpellTarget,
 ) -> bool {
+    is_legal_target_from(state, controller, None, kinds, target)
+}
+
+/// CR 702.16b: a permanent with protection from a color can't be targeted
+/// by a spell or ability of that color.
+pub(crate) fn is_legal_target_from(
+    state: &GameState,
+    controller: &str,
+    source_id: Option<ObjectId>,
+    kinds: &[TargetKind],
+    target: &SpellTarget,
+) -> bool {
     kinds
         .iter()
-        .any(|kind| target_is_kind(state, controller, target, kind))
+        .any(|kind| target_is_kind(state, controller, source_id, target, kind))
 }
 
 fn target_is_kind(
     state: &GameState,
     controller: &str,
+    source_id: Option<ObjectId>,
     target: &SpellTarget,
     kind: &TargetKind,
 ) -> bool {
@@ -392,7 +407,7 @@ fn target_is_kind(
             }),
             target,
         ) => {
-            target_is_kind(state, controller, target, kind)
+            target_is_kind(state, controller, source_id, target, kind)
                 && match target {
                     SpellTarget::Object(object_id) => {
                         let target_controller = state
@@ -409,7 +424,7 @@ fn target_is_kind(
         }
         (_, SpellTarget::Player(_)) => false,
         (kind, SpellTarget::Object(object_id)) => {
-            object_is_kind(state, controller, *object_id, kind)
+            object_is_kind(state, controller, source_id, *object_id, kind)
         }
     }
 }
@@ -425,21 +440,26 @@ fn controller_matches(filter: &ControllerFilter, player: Option<&str>, you: &str
 fn object_is_kind(
     state: &GameState,
     controller: &str,
+    source_id: Option<ObjectId>,
     object_id: ObjectId,
     kind: &TargetKind,
 ) -> bool {
     match kind {
         TargetKind::Player | TargetKind::Extended(ExtendedTargetKind::Opponent) => false,
         TargetKind::Spell => state.stack.contains(&object_id),
-        TargetKind::Permanent => is_targetable_permanent(state, controller, object_id),
+        TargetKind::Permanent => is_targetable_permanent(state, controller, source_id, object_id),
         TargetKind::Extended(ExtendedTargetKind::CardInGraveyard) => {
             matches!(state.find_zone(object_id), Some((ZoneType::Graveyard, _)))
         }
-        TargetKind::Extended(ExtendedTargetKind::Restricted { .. }) => {
-            target_is_kind(state, controller, &SpellTarget::Object(object_id), kind)
-        }
+        TargetKind::Extended(ExtendedTargetKind::Restricted { .. }) => target_is_kind(
+            state,
+            controller,
+            source_id,
+            &SpellTarget::Object(object_id),
+            kind,
+        ),
         typed => {
-            is_targetable_permanent(state, controller, object_id)
+            is_targetable_permanent(state, controller, source_id, object_id)
                 && state.effective_card(object_id).is_some_and(|effective| {
                     PERMANENT_TARGET_TYPES
                         .iter()
@@ -453,14 +473,48 @@ fn object_is_kind(
 
 /// CR 702.11b: a permanent with hexproof cannot be the target of a spell or
 /// ability that an opponent controls.
-fn is_targetable_permanent(state: &GameState, controller: &str, object_id: ObjectId) -> bool {
+/// CR 702.16b: a permanent with protection from a color can't be targeted
+/// by a spell or ability of that color.
+fn is_targetable_permanent(
+    state: &GameState,
+    controller: &str,
+    source_id: Option<ObjectId>,
+    object_id: ObjectId,
+) -> bool {
     if !state.battlefield.contains(&object_id) {
         return false;
     }
     let Some(card) = state.objects.get(&object_id) else {
         return false;
     };
-    card.controller() == controller || !state.has_effective_keyword(object_id, &Keyword::Hexproof)
+    let hexproof_ok = card.controller() == controller
+        || !state.has_effective_keyword(object_id, &Keyword::Hexproof);
+    hexproof_ok && !protected_from_source(state, source_id, object_id)
+}
+
+fn protected_from_source(
+    state: &GameState,
+    source_id: Option<ObjectId>,
+    object_id: ObjectId,
+) -> bool {
+    let Some(source_id) = source_id else {
+        return false;
+    };
+    let Some(source) = state.effective_card(source_id) else {
+        return false;
+    };
+    let Some(target) = state.effective_card(object_id) else {
+        return false;
+    };
+    target.keywords.keys().any(|keyword| {
+        let Keyword::Protection(quality) = keyword else {
+            return false;
+        };
+        source
+            .colors
+            .iter()
+            .any(|color| color.name() == quality.as_str())
+    })
 }
 
 /// Every player, permanent, spell, and card in a graveyard that `controller`
@@ -468,6 +522,17 @@ fn is_targetable_permanent(state: &GameState, controller: &str, object_id: Objec
 pub(crate) fn legal_targets(
     state: &GameState,
     controller: &str,
+    kinds: &[TargetKind],
+) -> Vec<SpellTarget> {
+    legal_targets_from(state, controller, None, kinds)
+}
+
+/// CR 702.16b: as `legal_targets`, with the source of the spell or ability
+/// so protection is applied.
+pub(crate) fn legal_targets_from(
+    state: &GameState,
+    controller: &str,
+    source_id: Option<ObjectId>,
     kinds: &[TargetKind],
 ) -> Vec<SpellTarget> {
     let players = state
@@ -493,6 +558,6 @@ pub(crate) fn legal_targets(
         .chain(permanents)
         .chain(spells)
         .chain(graveyard_cards)
-        .filter(|target| is_legal_target(state, controller, kinds, target))
+        .filter(|target| is_legal_target_from(state, controller, source_id, kinds, target))
         .collect()
 }

@@ -27,6 +27,11 @@ pub struct TurnTrackers {
     /// turn.
     #[serde(default)]
     pub loyalty_activated: BTreeSet<ObjectId>,
+    /// CR 111.6: tokens that entered the battlefield this turn, keyed to
+    /// the timestamp of that entry so a token that left and returned is a
+    /// new object.
+    #[serde(default)]
+    pub tokens_entered_battlefield: BTreeMap<ObjectId, u64>,
 }
 
 impl TurnTrackers {
@@ -39,6 +44,7 @@ impl TurnTrackers {
         self.permanents_left_battlefield.clear();
         self.cards_drawn_this_step.clear();
         self.loyalty_activated.clear();
+        self.tokens_entered_battlefield.clear();
     }
 
     pub fn start_step(&mut self) {
@@ -151,5 +157,18 @@ impl crate::game::state::GameState {
         self.turn_trackers
             .permanents_left_battlefield
             .contains(&object_id)
+    }
+
+    /// CR 111.6: whether this token entered the battlefield this turn and
+    /// has stayed there.
+    pub fn token_entered_this_turn(&self, object_id: ObjectId) -> bool {
+        self.turn_trackers
+            .tokens_entered_battlefield
+            .get(&object_id)
+            .is_some_and(|timestamp| {
+                self.objects
+                    .get(&object_id)
+                    .is_some_and(|card| card.zone_timestamp == *timestamp)
+            })
     }
 }

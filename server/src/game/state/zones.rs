@@ -61,6 +61,9 @@ impl GameState {
             self.turn_trackers
                 .permanents_left_battlefield
                 .insert(object_id);
+            if let Some(card) = self.objects.get_mut(&object_id) {
+                card.reset_to_front_face();
+            }
             if self
                 .effective_card(object_id)
                 .is_some_and(|card| card.is_creature())
@@ -119,6 +122,11 @@ impl GameState {
             // printed on the card.
             card.loyalty_counters = card.definition.loyalty.unwrap_or(0);
             card.defense_counters = card.definition.defense.unwrap_or(0);
+            if card.is_token() {
+                self.turn_trackers
+                    .tokens_entered_battlefield
+                    .insert(object_id, timestamp);
+            }
         }
         let event = GameEvent::ZoneChange {
             object_id,

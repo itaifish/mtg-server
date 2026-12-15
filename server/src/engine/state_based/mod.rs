@@ -8,6 +8,7 @@ use crate::game::zone::ZoneType;
 
 /// CR 704.5c
 const LETHAL_POISON_COUNTERS: u32 = 10;
+const ASCEND_PERMANENTS: usize = 10;
 
 /// CR 704.3: state-based actions are checked whenever a player would receive
 /// priority, and checked again until none apply.
@@ -158,6 +159,30 @@ fn check_once(state: &mut GameState) -> bool {
     for id in put_into_graveyard {
         state.send_to_graveyard(id);
         changed = true;
+    }
+
+    // CR 702.131b: ascend on a permanent gives the city's blessing at ten
+    // or more permanents, and it lasts for the rest of the game.
+    let blessed: Vec<PlayerId> = state
+        .players
+        .iter()
+        .filter(|player| !player.city_blessing)
+        .filter(|player| {
+            let mut permanents = state
+                .battlefield
+                .iter()
+                .filter_map(|id| state.objects.get(id))
+                .filter(|card| card.controller() == &player.id);
+            let count = permanents.clone().count();
+            count >= ASCEND_PERMANENTS && permanents.any(|card| card.has_keyword(&Keyword::Ascend))
+        })
+        .map(|player| player.id.clone())
+        .collect();
+    for player_id in blessed {
+        if let Some(player) = state.get_player_mut(&player_id) {
+            player.city_blessing = true;
+            changed = true;
+        }
     }
 
     // CR 104.2a

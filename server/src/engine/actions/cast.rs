@@ -17,7 +17,7 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::legality::{
-    castable_ways, check_targets, illegal, legal_targets, validate_player, ILLEGAL_TARGET,
+    castable_ways, check_targets_from, illegal, legal_targets, validate_player, ILLEGAL_TARGET,
     NOT_ENOUGH_LIFE, NO_MANA_COST,
 };
 use super::{check_state_and_triggers, ActionError};
@@ -38,6 +38,19 @@ pub(crate) const INVALID_OPTIONAL_COST: &str = "the card has no such optional co
 pub(crate) const INVALID_COST_OBJECTS: &str = "the cards chosen for the cost can't pay it";
 pub(crate) const TOO_MANY_TARGETS: &str = "a mode has more targets than it allows";
 const WRONG_CAST_ANSWER: &str = "the answer does not fit the choice of the spell being cast";
+
+/// CR 709.3: the cost of a split card cast with the chosen modes.
+fn mode_cost(rules: &CastingRules, chosen: &[u32]) -> Option<ManaCost> {
+    if rules.mode_costs.is_empty() {
+        return None;
+    }
+    let mut cost = ManaCost { symbols: vec![] };
+    for index in chosen {
+        let part = rules.mode_costs.get(*index as usize)?;
+        cost.symbols.extend(part.symbols.iter().copied());
+    }
+    Some(cost)
+}
 
 /// CR 601.2b: a spell is cast for one cost.
 const ONE_WAY: u32 = 1;
@@ -215,9 +228,8 @@ pub(crate) fn advance_cast(
 
     let mut base = match alternative {
         Some(cost) => cost.mana.clone(),
-        None => definition
-            .mana_cost
-            .clone()
+        None => mode_cost(rules, &chosen_modes)
+            .or_else(|| definition.mana_cost.clone())
             .ok_or_else(|| illegal(NO_MANA_COST))?,
     };
     for cost in &paid_costs {
@@ -257,7 +269,7 @@ pub(crate) fn advance_cast(
         }
     };
     let requirements = effect.as_ref().map(target_requirements).unwrap_or_default();
-    check_targets(state, player_id, &requirements, &targets)?;
+    check_targets_from(state, player_id, Some(object_id), &requirements, &targets)?;
 
     // CR 601.2f, 601.2g
     let purpose = state.spell_purpose(object_id);

@@ -20,10 +20,11 @@ use crate::game::zone::ZoneType;
 use super::activate::{choose_cost_object, continue_activation};
 use super::choice::discard_decision;
 use super::etb::{enter_battlefield_resuming, Entry};
-use super::legality::{illegal, is_legal_target, OBJECT_NOT_FOUND};
-use super::selector::{condition_holds, select};
+use super::legality::{illegal, is_legal_target_from, OBJECT_NOT_FOUND};
+use super::selector::{condition_holds_from, select};
 use super::ActionError;
 
+pub(super) mod deck;
 mod extended;
 
 const STACK_EMPTY: &str = "stack is empty";
@@ -105,7 +106,14 @@ fn resolution_targets(
         .enumerate()
         .map(|(index, target)| {
             let kinds = requirements.get(index)?;
-            is_legal_target(state, &entry.controller, kinds, target).then(|| target.clone())
+            is_legal_target_from(
+                state,
+                &entry.controller,
+                Some(entry.source_id()),
+                kinds,
+                target,
+            )
+            .then(|| target.clone())
         })
         .collect();
 
@@ -529,7 +537,7 @@ fn resolve_effect(
             then_effect,
             else_effect,
         } => {
-            if condition_holds(state, condition, &context.controller)? {
+            if condition_holds_from(state, condition, &context.controller, context.source_id)? {
                 work.push((**then_effect).clone());
             } else if let Some(child) = else_effect {
                 work.push((**child).clone());
@@ -722,24 +730,32 @@ fn token_definition(
                     SpellTarget::Player(_) => None,
                 })
                 .ok_or_else(|| illegal(TOKEN_COPY))?;
-            let card = state
-                .objects
-                .get(&object_id)
-                .ok_or_else(|| illegal(TOKEN_COPY))?;
-            let mut definition = card.definition.clone();
-            definition.token_source = Some(TokenDefinition {
-                name: definition.name.clone(),
-                card_types: definition.card_types.clone(),
-                subtypes: definition.subtypes.clone(),
-                colors: definition.colors.clone(),
-                power: definition.power,
-                toughness: definition.toughness,
-                keywords: definition.keywords.clone(),
-                abilities: definition.abilities.clone(),
-            });
-            Ok(definition)
+            token_definition_of_object(state, object_id)
         }
     }
+}
+
+/// CR 707.2: the copiable values of the object `object_id`.
+pub(super) fn token_definition_of_object(
+    state: &GameState,
+    object_id: ObjectId,
+) -> Result<CardDefinition, ActionError> {
+    let card = state
+        .objects
+        .get(&object_id)
+        .ok_or_else(|| illegal(TOKEN_COPY))?;
+    let mut definition = card.definition.clone();
+    definition.token_source = Some(TokenDefinition {
+        name: definition.name.clone(),
+        card_types: definition.card_types.clone(),
+        subtypes: definition.subtypes.clone(),
+        colors: definition.colors.clone(),
+        power: definition.power,
+        toughness: definition.toughness,
+        keywords: definition.keywords.clone(),
+        abilities: definition.abilities.clone(),
+    });
+    Ok(definition)
 }
 
 fn eval_value(

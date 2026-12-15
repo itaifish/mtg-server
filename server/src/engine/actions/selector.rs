@@ -1,3 +1,4 @@
+use crate::game::card::ObjectId;
 use crate::game::effect::{Condition, Selector};
 use crate::game::stack::SpellTarget;
 use crate::game::state::GameState;
@@ -21,6 +22,19 @@ pub(crate) fn condition_holds(
     you: &str,
 ) -> Result<bool, ActionError> {
     state.condition_holds(condition, you).map_err(unimplemented)
+}
+
+/// As `condition_holds`, with the source that "other than this permanent"
+/// filters refer to.
+pub(crate) fn condition_holds_from(
+    state: &GameState,
+    condition: &Condition,
+    you: &str,
+    source_id: ObjectId,
+) -> Result<bool, ActionError> {
+    state
+        .condition_holds_from(condition, you, Some(source_id))
+        .map_err(unimplemented)
 }
 
 fn unimplemented(what: &'static str) -> ActionError {

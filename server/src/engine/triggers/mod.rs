@@ -1,4 +1,4 @@
-use crate::engine::actions::legality::legal_targets;
+use crate::engine::actions::legality::legal_targets_from;
 use crate::game::card::PlayerId;
 use crate::game::effect::target_requirements;
 use crate::game::event::PendingTrigger;
@@ -23,7 +23,9 @@ pub fn process_pending_triggers(state: &mut GameState) {
         let trigger = &state.pending_triggers[index];
         let candidates: Vec<Vec<SpellTarget>> = target_requirements(&trigger.effect)
             .iter()
-            .map(|kinds| legal_targets(state, &trigger.controller, kinds))
+            .map(|kinds| {
+                legal_targets_from(state, &trigger.controller, Some(trigger.source_id), kinds)
+            })
             .collect();
 
         if candidates.iter().any(Vec::is_empty) {

@@ -17,6 +17,7 @@ mod query;
 #[cfg(test)]
 pub use matching::card_matches_filters;
 pub use matching::object_matches_filters;
+pub use matching::object_matches_filters_from;
 #[cfg(test)]
 pub use query::FILTERED_PLAYERS;
 
@@ -121,6 +122,9 @@ pub enum TriggerFilter {
     /// "Whenever one or more": the ability triggers once for the events of
     /// one step, such as one deal of combat damage (CR 510.2).
     OncePerStep,
+    /// CR 603.2: the ability triggers once for all matching events of the
+    /// current action, such as several creatures dying at once.
+    OncePerBatch,
     /// The spell that was cast has a mana value equal to the number of
     /// these counters on the source.
     SpellManaValueEqualsSourceCounters(CounterType),
@@ -179,6 +183,8 @@ pub struct CollectedTriggers {
     pub delayed: Vec<u64>,
     /// The `OncePerStep` abilities that triggered, by source and index.
     pub once_per_step: Vec<(ObjectId, usize)>,
+    /// The `OncePerBatch` abilities that triggered, by source and index.
+    pub batch: Vec<(ObjectId, usize)>,
 }
 
 /// CR 603.2: every ability that triggers on `event`.
@@ -285,6 +291,17 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
                     continue;
                 }
                 collected.once_per_step.push((source_id, index));
+            }
+            if ability.filters.contains(&TriggerFilter::OncePerBatch) {
+                let already = state
+                    .batch_triggers
+                    .get(&(source_id, index))
+                    .is_some_and(|action| *action == state.action_count)
+                    || collected.batch.contains(&(source_id, index));
+                if already {
+                    continue;
+                }
+                collected.batch.push((source_id, index));
             }
             collected.triggers.push(pending_trigger(
                 source_id,
@@ -472,6 +489,7 @@ pub(crate) fn check_filter(
                 if attackers.iter().any(|(attacker, _)| *attacker == source_id)
         ),
         TriggerFilter::OncePerStep => true,
+        TriggerFilter::OncePerBatch => true,
         TriggerFilter::SpellManaValueEqualsSourceCounters(counter) => {
             let GameEvent::SpellCast { object_id, .. } = event else {
                 return false;

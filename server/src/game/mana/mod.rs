@@ -12,6 +12,19 @@ pub enum Color {
     Green,
 }
 
+impl Color {
+    /// CR 105.1: the color's name, used by protection qualities.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::White => "white",
+            Self::Blue => "blue",
+            Self::Black => "black",
+            Self::Red => "red",
+            Self::Green => "green",
+        }
+    }
+}
+
 /// CR 107.4a: the letter that stands for the color in a mana symbol.
 impl fmt::Display for Color {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

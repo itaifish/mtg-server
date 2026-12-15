@@ -3,7 +3,7 @@ use crate::game::ability::all_activated;
 use crate::game::ability::{AbilityEffect, ActivatedAbility};
 #[cfg(test)]
 use crate::game::card::CardDefinition;
-use crate::game::card::{CardType, ObjectId, Supertype};
+use crate::game::card::{CardInstance, CardType, ObjectId, Supertype};
 use crate::game::effect::extended::ExtendedFilter;
 use crate::game::effect::Filter;
 use crate::game::mana::{Color, ManaProduction, ManaType};
@@ -22,6 +22,10 @@ struct Subject<'a> {
     mana_value: u32,
     activated: Vec<ActivatedAbility>,
     attacking: bool,
+    token: bool,
+    entered_this_turn: bool,
+    source_id: Option<ObjectId>,
+    object_id: ObjectId,
 }
 
 impl Subject<'_> {
@@ -51,6 +55,12 @@ impl Subject<'_> {
             ExtendedFilter::CardType(card_type) => self.card_types.contains(card_type),
             ExtendedFilter::Attacking => self.attacking,
             ExtendedFilter::ProducesMana(mana_type) => self.produces(*mana_type),
+            ExtendedFilter::Token => self.token,
+            ExtendedFilter::EnteredThisTurn => self.entered_this_turn,
+            ExtendedFilter::OtherThanSource => self
+                .source_id
+                .is_some_and(|source| source != self.object_id),
+            ExtendedFilter::AnyOf(filters) => filters.iter().any(|filter| self.matches(filter)),
             // CR 107.3: X is unknown until `bind_x` writes it in.
             ExtendedFilter::ManaValueAtMostX => false,
         }
@@ -86,6 +96,10 @@ pub fn card_matches_filters(definition: &CardDefinition, filters: &[Filter]) -> 
         mana_value: mana_value_of(definition),
         activated: all_activated(definition, ZoneType::Battlefield),
         attacking: false,
+        token: definition.token_source.is_some(),
+        entered_this_turn: false,
+        source_id: None,
+        object_id: 0,
     };
     filters.iter().all(|filter| subject.matches(filter))
 }
@@ -93,6 +107,17 @@ pub fn card_matches_filters(definition: &CardDefinition, filters: &[Filter]) -> 
 /// CR 613: whether the object matches every filter after continuous
 /// effects. An object that is not on the battlefield is read as printed.
 pub fn object_matches_filters(state: &GameState, object_id: ObjectId, filters: &[Filter]) -> bool {
+    object_matches_filters_from(state, object_id, filters, None)
+}
+
+/// As `object_matches_filters`, with the source that a filter such as
+/// "other than this permanent" refers to.
+pub fn object_matches_filters_from(
+    state: &GameState,
+    object_id: ObjectId,
+    filters: &[Filter],
+    source_id: Option<ObjectId>,
+) -> bool {
     let Some(effective) = state.effective_card(object_id) else {
         return false;
     };
@@ -119,6 +144,13 @@ pub fn object_matches_filters(state: &GameState, object_id: ObjectId, filters: &
         mana_value: state.mana_value(object_id),
         activated,
         attacking,
+        token: state
+            .objects
+            .get(&object_id)
+            .is_some_and(CardInstance::is_token),
+        entered_this_turn: state.token_entered_this_turn(object_id),
+        source_id,
+        object_id,
     };
     filters.iter().all(|filter| subject.matches(filter))
 }

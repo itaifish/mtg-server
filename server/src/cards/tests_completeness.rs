@@ -3,8 +3,9 @@ use std::collections::HashSet;
 use super::registry::{all_cards, CARD_SETS};
 use super::{all_card_names, card_by_name, card_by_oracle_id};
 
-const REGISTERED_CARDS: [&str; 64] = [
+const REGISTERED_CARDS: [&str; 70] = [
     "Ajani's Pridemate",
+    "Ajani, Nacatl Pariah",
     "All Is Dust",
     "Arena of Glory",
     "Arid Mesa",
@@ -26,6 +27,7 @@ const REGISTERED_CARDS: [&str; 64] = [
     "Forest",
     "Galvanic Discharge",
     "Glaring Fleshraker",
+    "Goblin Bombardment",
     "Goblin Piker",
     "Gray Ogre",
     "Grizzly Bears",
@@ -50,7 +52,9 @@ const REGISTERED_CARDS: [&str; 64] = [
     "Rest in Peace",
     "Runeclaw Bear",
     "Sacred Foundry",
+    "Sanctifier en-Vec",
     "Savannah Lions",
+    "Seasoned Pyromancer",
     "Siege Mastodon",
     "Soul Warden",
     "Swamp",
@@ -66,8 +70,10 @@ const REGISTERED_CARDS: [&str; 64] = [
     "Voice of Victory",
     "Walking Corpse",
     "Wastes",
+    "Wear // Tear",
     "Windswept Heath",
     "Wooded Foothills",
+    "Wrath of the Skies",
 ];
 
 #[test]

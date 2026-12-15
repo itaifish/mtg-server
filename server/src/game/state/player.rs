@@ -29,6 +29,9 @@ pub struct Player {
     /// next state-based action check.
     #[serde(default)]
     pub drew_from_empty_library: bool,
+    /// CR 702.131c: the city's blessing lasts for the rest of the game.
+    #[serde(default)]
+    pub city_blessing: bool,
 }
 
 /// Lobby and mulligan state.
@@ -52,6 +55,7 @@ impl Player {
             auto_pass: AutoPassMode::None,
             energy: 0,
             drew_from_empty_library: false,
+            city_blessing: false,
         }
     }
 }

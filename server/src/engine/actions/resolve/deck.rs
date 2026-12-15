@@ -1,0 +1,463 @@
+use crate::game::card::{CardInstance, CardType, ObjectId, PlayerId};
+use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect};
+use crate::game::effect::{
+    target_requirements, Condition, Effect, Selector, TargetSpec, TokenDefinition, Value,
+};
+use crate::game::event::PendingTrigger;
+use crate::game::keyword::Keyword;
+use crate::game::mana::Color;
+use crate::game::stack::SpellTarget;
+use crate::game::state::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
+    ResolutionCompletion, ResolutionContext,
+};
+use crate::game::zone::ZoneType;
+
+use super::super::etb::put_on_battlefield;
+use super::super::ActionError;
+use super::{condition_holds_from, referenced_objects, select, token_definition_of_object};
+
+const CULL_TYPES: [CardType; 4] = [
+    CardType::Artifact,
+    CardType::Creature,
+    CardType::Enchantment,
+    CardType::Planeswalker,
+];
+
+pub(super) fn resolve(
+    state: &mut GameState,
+    effect: &ExtendedEffect,
+    context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    match effect {
+        ExtendedEffect::May {
+            effect,
+            description,
+        } => may(state, context, effect, description, work, completion),
+        ExtendedEffect::CreateTokenCopies { selector } => {
+            create_token_copies(state, context, selector)?;
+        }
+        ExtendedEffect::ExileAndReturnTransformed { target } => {
+            exile_and_return_transformed(state, context, target)?;
+        }
+        ExtendedEffect::Reflexive {
+            effect,
+            condition,
+            description,
+        } => reflexive(state, context, effect, condition.as_ref(), description)?,
+        ExtendedEffect::ExileCardsFromGraveyards { colors } => {
+            exile_cards_from_graveyards(state, colors);
+        }
+        ExtendedEffect::DestroyEach {
+            card_types,
+            max_mana_value,
+        } => destroy_each(state, context, card_types, max_mana_value)?,
+        ExtendedEffect::EachOpponentChoosesAndSacrificesRest => {
+            let opponents: Vec<PlayerId> = state
+                .living_turn_order
+                .iter()
+                .filter(|player| **player != context.controller)
+                .cloned()
+                .collect();
+            if let Some((first, rest)) = opponents.split_first() {
+                start_type_cull(
+                    state,
+                    context,
+                    first.clone(),
+                    rest.to_vec(),
+                    vec![],
+                    0,
+                    work,
+                    completion,
+                )?;
+            }
+        }
+        ExtendedEffect::DiscardThenDraw {
+            discard,
+            draw,
+            token,
+        } => discard_then_draw(
+            state,
+            context,
+            *discard,
+            *draw,
+            token.clone(),
+            work,
+            completion,
+        )?,
+        _ => unreachable!("deck resolver received an effect it does not handle"),
+    }
+    Ok(())
+}
+
+fn may(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    effect: &Effect,
+    description: &str,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) {
+    let continuation = Continuation::new(
+        context.clone(),
+        work.to_vec(),
+        completion.clone(),
+        AnswerContinuation::YesNo {
+            yes: vec![effect.clone()],
+            no: vec![],
+        },
+    );
+    state.pending_decision = Some(PendingDecision {
+        player_id: context.controller.clone(),
+        kind: DecisionKind::YesNo,
+        prompt: format!("{description}?"),
+        continuation,
+    });
+}
+
+fn create_token_copies(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    selector: &Selector,
+) -> Result<(), ActionError> {
+    let sources: Vec<ObjectId> = select(state, selector, &context.controller)?
+        .into_iter()
+        .filter_map(|target| match target {
+            SpellTarget::Object(object_id) => Some(object_id),
+            SpellTarget::Player(_) => None,
+        })
+        .collect();
+    for source_id in sources {
+        let definition = token_definition_of_object(state, source_id)?;
+        let token_id = state.new_object_id();
+        let token = CardInstance::new(token_id, context.controller.clone(), definition);
+        state.objects.insert(token_id, token);
+        put_on_battlefield(state, token_id, false);
+    }
+    Ok(())
+}
+
+fn exile_and_return_transformed(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    target: &TargetSpec,
+) -> Result<(), ActionError> {
+    for object_id in referenced_objects(state, target, context)? {
+        if !state.battlefield.contains(&object_id) {
+            continue;
+        }
+        state.move_object(object_id, ZoneType::Exile);
+        if let Some(card) = state.objects.get_mut(&object_id) {
+            card.controller = Some(card.owner.clone());
+            card.transform();
+        }
+        super::super::etb::enter_battlefield(state, object_id)?;
+    }
+    Ok(())
+}
+
+fn reflexive(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    effect: &Effect,
+    condition: Option<&Condition>,
+    description: &str,
+) -> Result<(), ActionError> {
+    let Some(condition) = condition else {
+        push_reflexive(state, context, effect.clone(), description);
+        return Ok(());
+    };
+    if !condition_holds_from(state, condition, &context.controller, context.source_id)? {
+        return Ok(());
+    }
+    let conditional = Effect::Conditional {
+        condition: condition.clone(),
+        then_effect: Box::new(effect.clone()),
+        else_effect: None,
+    };
+    push_reflexive(state, context, conditional, description);
+    Ok(())
+}
+
+fn push_reflexive(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    effect: Effect,
+    description: &str,
+) {
+    let needs_targets = !target_requirements(&effect).is_empty();
+    state.pending_triggers.push(PendingTrigger {
+        source_id: context.source_id,
+        controller: context.controller.clone(),
+        effect,
+        needs_targets,
+        description: description.into(),
+    });
+}
+
+fn exile_cards_from_graveyards(state: &mut GameState, colors: &[Color]) {
+    let cards: Vec<ObjectId> = state
+        .player_zones
+        .values()
+        .flat_map(|zones| zones.graveyard.iter().copied())
+        .filter(|object_id| {
+            state.objects.get(object_id).is_some_and(|card| {
+                card.definition
+                    .colors
+                    .iter()
+                    .any(|color| colors.contains(color))
+            })
+        })
+        .collect();
+    for object_id in cards {
+        state.move_object(object_id, ZoneType::Exile);
+    }
+}
+
+fn destroy_each(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    card_types: &[CardType],
+    max_mana_value: &Value,
+) -> Result<(), ActionError> {
+    let limit = super::eval_value(state, max_mana_value, context)?;
+    let doomed: Vec<ObjectId> = state
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|object_id| {
+            state.effective_card(*object_id).is_some_and(|card| {
+                card.card_types
+                    .iter()
+                    .any(|card_type| card_types.contains(card_type))
+            }) && state.mana_value(*object_id) <= limit
+                && !state.has_effective_keyword(*object_id, &Keyword::Indestructible)
+        })
+        .collect();
+    for object_id in doomed {
+        state.send_to_graveyard(object_id);
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn start_type_cull(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    opponent: PlayerId,
+    remaining_opponents: Vec<PlayerId>,
+    kept: Vec<ObjectId>,
+    stage: usize,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    let Some(card_type) = CULL_TYPES.get(stage).copied() else {
+        finish_type_cull(
+            state,
+            context,
+            opponent,
+            remaining_opponents,
+            kept,
+            work,
+            completion,
+        )?;
+        return Ok(());
+    };
+    let legal: Vec<SpellTarget> = state
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|object_id| {
+            state.objects.get(object_id).is_some_and(|card| {
+                card.controller() == &opponent
+                    && state.effective_card(*object_id).is_some_and(|effective| {
+                        !effective.card_types.contains(&CardType::Land)
+                            && effective.card_types.contains(&card_type)
+                    })
+            })
+        })
+        .map(SpellTarget::Object)
+        .collect();
+    if legal.is_empty() {
+        return start_type_cull(
+            state,
+            context,
+            opponent,
+            remaining_opponents,
+            kept,
+            stage + 1,
+            work,
+            completion,
+        );
+    }
+    state.pending_decision = Some(PendingDecision {
+        player_id: opponent.clone(),
+        kind: DecisionKind::ChooseObjects {
+            min: 1,
+            max: 1,
+            legal,
+            reveal_hidden: false,
+            allow_repeats: false,
+        },
+        prompt: format!("Choose a {card_type:?} to keep"),
+        continuation: Continuation::new(
+            context.clone(),
+            work.to_vec(),
+            completion.clone(),
+            AnswerContinuation::Extended(ExtendedAnswer::TypeCull {
+                opponent,
+                remaining_opponents,
+                kept,
+                stage,
+            }),
+        ),
+    });
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_type_cull(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    opponent: PlayerId,
+    remaining_opponents: Vec<PlayerId>,
+    kept: Vec<ObjectId>,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    let sacrificed: Vec<ObjectId> = state
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|object_id| {
+            !kept.contains(object_id)
+                && state.objects.get(object_id).is_some_and(|card| {
+                    card.controller() == &opponent
+                        && state.effective_card(*object_id).is_some_and(|effective| {
+                            !effective.card_types.contains(&CardType::Land)
+                        })
+                })
+        })
+        .collect();
+    for object_id in sacrificed {
+        state.send_to_graveyard(object_id);
+    }
+    if let Some((next, rest)) = remaining_opponents.split_first() {
+        start_type_cull(
+            state,
+            context,
+            next.clone(),
+            rest.to_vec(),
+            vec![],
+            0,
+            work,
+            completion,
+        )?;
+    }
+    Ok(())
+}
+
+/// Resumes one opponent's type choices from `choice/extended.rs`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn continue_type_cull(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    opponent: PlayerId,
+    remaining_opponents: Vec<PlayerId>,
+    mut kept: Vec<ObjectId>,
+    stage: usize,
+    chosen: ObjectId,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    kept.push(chosen);
+    start_type_cull(
+        state,
+        context,
+        opponent,
+        remaining_opponents,
+        kept,
+        stage + 1,
+        work,
+        completion,
+    )
+}
+
+fn discard_then_draw(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    discard: u32,
+    draw: u32,
+    token: Option<TokenDefinition>,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    let hand: Vec<ObjectId> = state
+        .player_zones
+        .get(&context.controller)
+        .map(|zones| zones.hand.iter().copied().collect())
+        .unwrap_or_default();
+    if hand.len() as u32 <= discard {
+        let discarded = hand;
+        finish_discard_then_draw(state, context, &discarded, draw, token);
+        return Ok(());
+    }
+    let legal = hand.into_iter().map(SpellTarget::Object).collect();
+    state.pending_decision = Some(PendingDecision {
+        player_id: context.controller.clone(),
+        kind: DecisionKind::ChooseObjects {
+            min: discard,
+            max: discard,
+            legal,
+            reveal_hidden: true,
+            allow_repeats: false,
+        },
+        prompt: format!("Choose {discard} card(s) to discard"),
+        continuation: Continuation::new(
+            context.clone(),
+            work.to_vec(),
+            completion.clone(),
+            AnswerContinuation::Extended(ExtendedAnswer::DiscardThenDraw {
+                discard,
+                draw,
+                token: token.map(Box::new),
+            }),
+        ),
+    });
+    Ok(())
+}
+
+pub(crate) fn finish_discard_then_draw(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    discarded: &[ObjectId],
+    draw: u32,
+    token: Option<TokenDefinition>,
+) {
+    for object_id in discarded {
+        state.move_object(*object_id, ZoneType::Graveyard);
+    }
+    for _ in 0..draw {
+        state.draw_card(&context.controller);
+    }
+    let nonland = discarded
+        .iter()
+        .filter(|object_id| {
+            state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| !card.definition.card_types.contains(&CardType::Land))
+        })
+        .count() as u32;
+    if let Some(token) = token {
+        for _ in 0..nonland {
+            let token_id = state.new_object_id();
+            let definition = token.clone().into();
+            let token = CardInstance::new(token_id, context.controller.clone(), definition);
+            state.objects.insert(token_id, token);
+            put_on_battlefield(state, token_id, false);
+        }
+    }
+}

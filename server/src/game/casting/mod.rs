@@ -21,6 +21,11 @@ pub struct CastingRules {
     pub additional_costs: Vec<AdditionalCost>,
     /// CR 700.2
     pub modes: Option<Modes>,
+    /// CR 709.3: the mana cost of each mode when a split card or a card
+    /// with fused halves is cast. Empty when the modes do not change the
+    /// cost.
+    #[serde(default)]
+    pub mode_costs: Vec<ManaCost>,
     /// "This spell costs {1} less to cast for each ...".
     pub generic_reduction: Option<Value>,
     /// "Cast this spell only ...".

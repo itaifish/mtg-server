@@ -2,6 +2,7 @@ mod basics;
 mod boros_energy;
 mod builders;
 mod creatures;
+mod deck_boros;
 pub(crate) mod lands;
 mod lifegain;
 mod registry;
@@ -17,6 +18,8 @@ mod tests_builders;
 mod tests_completeness;
 #[cfg(test)]
 mod tests_creatures;
+#[cfg(test)]
+mod tests_deck_boros;
 #[cfg(test)]
 mod tests_land_mana;
 #[cfg(test)]
