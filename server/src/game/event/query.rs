@@ -1,0 +1,105 @@
+use super::object_matches_filters;
+use crate::game::card::CardInstance;
+use crate::game::effect::extended::ExtendedCondition;
+use crate::game::effect::{Condition, ControllerFilter, Filter, Selector};
+use crate::game::stack::SpellTarget;
+use crate::game::state::GameState;
+
+pub const FILTERED_PLAYERS: &str = "a player selector with filters";
+
+impl GameState {
+    /// The players and permanents that `selector` matches, where "you" is
+    /// the player `you`. Players come in turn order and permanents in
+    /// object order. Permanents are read after continuous effects (CR 613).
+    /// The error names a selector the engine cannot evaluate.
+    pub fn select(&self, selector: &Selector, you: &str) -> Result<Vec<SpellTarget>, &'static str> {
+        let (controller, filters, creatures_only) = match selector {
+            Selector::Creatures {
+                controller,
+                filters,
+            } => (controller, filters, true),
+            Selector::Permanents {
+                controller,
+                filters,
+            } => (controller, filters, false),
+            Selector::Players { filters } => return self.select_players(filters),
+        };
+
+        Ok(self
+            .battlefield
+            .iter()
+            .filter(|object_id| {
+                self.objects
+                    .get(object_id)
+                    .is_some_and(|card| is_controlled_by(card, controller, you))
+                    && (!creatures_only
+                        || self
+                            .effective_card(**object_id)
+                            .is_some_and(|card| card.is_creature()))
+                    && object_matches_filters(self, **object_id, filters)
+            })
+            .map(|object_id| SpellTarget::Object(*object_id))
+            .collect())
+    }
+
+    fn select_players(&self, filters: &[Filter]) -> Result<Vec<SpellTarget>, &'static str> {
+        // Every filter describes an object, so none can apply to a player.
+        if !filters.is_empty() {
+            return Err(FILTERED_PLAYERS);
+        }
+        Ok(self
+            .living_turn_order
+            .iter()
+            .cloned()
+            .map(SpellTarget::Player)
+            .collect())
+    }
+
+    /// Whether `condition` is true for the player `you`.
+    pub fn condition_holds(&self, condition: &Condition, you: &str) -> Result<bool, &'static str> {
+        let life_total = || {
+            self.get_player(you)
+                .map(|player| i64::from(player.life_total))
+        };
+        Ok(match condition {
+            Condition::ControlPermanent(selector) => !self.select(selector, you)?.is_empty(),
+            Condition::OpponentControlsPermanent(selector) => self
+                .select(selector, you)?
+                .iter()
+                .any(|target| self.is_controlled_by_opponent(target, you)),
+            Condition::LifeAtOrBelow(limit) => {
+                life_total().is_some_and(|life| life <= i64::from(*limit))
+            }
+            Condition::LifeAtOrAbove(limit) => {
+                life_total().is_some_and(|life| life >= i64::from(*limit))
+            }
+            Condition::StackIsEmpty => self.stack.is_empty(),
+            Condition::Extended(extended) => match extended {
+                ExtendedCondition::Not(inner) => !self.condition_holds(inner, you)?,
+                ExtendedCondition::GainedLifeThisTurn => self.life_gained_this_turn(you) > 0,
+                ExtendedCondition::HandEmpty => self
+                    .player_zones
+                    .get(you)
+                    .is_none_or(|zones| zones.hand.is_empty()),
+            },
+        })
+    }
+
+    fn is_controlled_by_opponent(&self, target: &SpellTarget, you: &str) -> bool {
+        match target {
+            SpellTarget::Object(object_id) => self
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.controller() != you),
+            SpellTarget::Player(_) => false,
+        }
+    }
+}
+
+fn is_controlled_by(card: &CardInstance, filter: &ControllerFilter, you: &str) -> bool {
+    match filter {
+        ControllerFilter::You => card.controller() == you,
+        ControllerFilter::Opponent => card.controller() != you,
+        ControllerFilter::Any => true,
+    }
+}

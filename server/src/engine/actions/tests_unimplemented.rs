@@ -3,7 +3,7 @@ use super::tests_support::{
     object_targets, on_battlefield, ALICE,
 };
 use crate::game::effect::{
-    ControllerFilter, Effect, PlayerSpec, Selector, TargetKind, TargetSpec, TokenSource, Value,
+    ControllerFilter, Effect, PlayerSpec, Selector, TargetKind, TokenSource, Value,
 };
 
 const STARTING_LIFE: i32 = 20;
@@ -17,11 +17,6 @@ fn gain_life() -> Effect {
 
 fn unimplemented_effects() -> Vec<Effect> {
     vec![
-        Effect::ModifyPowerToughness {
-            target: TargetSpec::Source,
-            power: 1,
-            toughness: 1,
-        },
         Effect::ForEach {
             selector: Selector::Permanents {
                 controller: ControllerFilter::Any,

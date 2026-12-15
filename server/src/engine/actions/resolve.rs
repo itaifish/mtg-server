@@ -1,4 +1,5 @@
 use crate::game::card::{CardDefinition, CardInstance, ObjectId, PlayerId};
+use crate::game::continuous::{Duration, Layer, Modification};
 use crate::game::effect::{
     target_requirements, Effect, PlayerSpec, TargetSpec, TokenSource, Value,
 };
@@ -16,6 +17,8 @@ use super::etb::{enter_battlefield_resuming, Entry};
 use super::legality::{illegal, is_legal_target, OBJECT_NOT_FOUND};
 use super::selector::{condition_holds, select};
 use super::ActionError;
+
+mod extended;
 
 const STACK_EMPTY: &str = "stack is empty";
 const TOKEN_COPY: &str = "a token that is a copy";
@@ -38,7 +41,12 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
                 .get(object_id)
                 .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
             let is_permanent = card.definition.card_types.iter().any(|t| t.is_permanent());
-            let spell_effect = card.definition.spell_effect.clone();
+            // CR 601.2b, 601.2c: a spell that was cast resolves with the
+            // modes and the X it was cast with.
+            let spell_effect = state
+                .cast_record(*object_id)
+                .and_then(|record| record.effect.clone())
+                .or_else(|| card.definition.spell_effect.clone());
 
             // CR 608.3
             if is_permanent {
@@ -214,8 +222,8 @@ fn resolve_effect(
         // CR 702.12b: a permanent with indestructible cannot be destroyed.
         Effect::Destroy { target } => {
             for object_id in referenced_objects(state, target, context)? {
-                let can_be_destroyed = permanent(state, object_id)
-                    .is_some_and(|card| !card.has_keyword(&Keyword::Indestructible));
+                let can_be_destroyed = permanent(state, object_id).is_some()
+                    && !state.has_effective_keyword(object_id, &Keyword::Indestructible);
                 if can_be_destroyed {
                     state.send_to_graveyard(object_id);
                 }
@@ -303,9 +311,29 @@ fn resolve_effect(
         Effect::Choose { count, options } => {
             start_choose(state, *count, options, context, work, completion)?;
         }
-        // ModifyPowerToughness needs effects that end at end of turn.
+        // CR 611.2a, 613.4c: the change lasts until end of turn.
+        Effect::ModifyPowerToughness {
+            target,
+            power,
+            toughness,
+        } => {
+            let objects = referenced_objects(state, target, context)?;
+            let modification = Modification::ModifyPT {
+                power: *power,
+                toughness: *toughness,
+            };
+            extended::add_continuous(
+                state,
+                context,
+                objects,
+                Layer::PowerToughnessC,
+                modification,
+                Duration::UntilEndOfTurn,
+            );
+        }
+        Effect::Extended(effect) => extended::resolve(state, effect, context, work, completion)?,
         // ForEach has no way to name the object of each pass.
-        Effect::ModifyPowerToughness { .. } | Effect::ForEach { .. } | Effect::Custom { .. } => {
+        Effect::ForEach { .. } | Effect::Custom { .. } => {
             return Err(ActionError::Unimplemented(effect.name().into()));
         }
     }
@@ -451,6 +479,7 @@ fn eval_value(
             let count = select(state, selector, &context.controller)?.len();
             u32::try_from(count).unwrap_or(u32::MAX)
         }
+        Value::Extended(value) => extended::eval(state, value, context)?,
     })
 }
 

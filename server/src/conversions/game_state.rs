@@ -2,6 +2,7 @@ use mtg_server_sdk::model as api;
 use mtg_server_sdk::output::GetGameStateOutput;
 
 use crate::game::card::{CardInstance, ObjectId};
+use crate::game::keyword::Keyword;
 use crate::game::mana::ManaCost;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
@@ -38,7 +39,7 @@ pub fn game_state_output(state: &GameState, viewer: Option<&str>) -> GetGameStat
             state
                 .battlefield
                 .iter()
-                .filter_map(|id| api::PermanentInfo::try_from(state.objects.get(id)?).ok())
+                .filter_map(|id| permanent_info(state, state.objects.get(id)?))
                 .collect(),
         ),
         hand: viewer
@@ -244,43 +245,49 @@ impl From<&CardInstance> for api::CardInfo {
     }
 }
 
-impl TryFrom<&CardInstance> for api::PermanentInfo {
-    type Error = &'static str;
-
-    fn try_from(card: &CardInstance) -> Result<Self, Self::Error> {
-        if !card.definition.card_types.iter().any(|t| t.is_permanent()) {
-            return Err("not a permanent");
-        }
-        Ok(Self {
-            object_id: card.id as i64,
-            name: card.definition.name.clone(),
-            oracle_id: card.definition.oracle_id.clone(),
-            controller: card.controller().clone(),
-            owner: card.owner.clone(),
-            card_types: card_type_names(card),
-            subtypes: card.definition.subtypes.clone(),
-            power: card.definition.power,
-            toughness: card.definition.toughness,
-            effective_power: card.effective_power(),
-            effective_toughness: card.effective_toughness(),
-            tapped: card.tapped,
-            summoning_sick: card.is_summoning_sick(),
-            damage_marked: card.damage_marked as i32,
-            counters: card
-                .counters
-                .iter()
-                .map(|counter| api::CounterInfo {
-                    counter_type: format!("{:?}", counter.counter_type),
-                    count: counter.count as i32,
-                })
-                .collect(),
-            keywords: card
-                .keywords
-                .keys()
-                .map(|keyword| format!("{keyword:?}"))
-                .collect(),
-        })
+/// CR 613: a permanent as the players see it, after continuous effects.
+/// `power` and `toughness` are the printed values. `None` for an object
+/// that is not a permanent.
+fn permanent_info(state: &GameState, card: &CardInstance) -> Option<api::PermanentInfo> {
+    let effective = state.effective_card(card.id)?;
+    if !effective.card_types.iter().any(|t| t.is_permanent()) {
+        return None;
     }
+    Some(api::PermanentInfo {
+        object_id: card.id as i64,
+        name: card.definition.name.clone(),
+        oracle_id: card.definition.oracle_id.clone(),
+        controller: card.controller().clone(),
+        owner: card.owner.clone(),
+        card_types: effective
+            .card_types
+            .iter()
+            .map(|card_type| format!("{card_type:?}"))
+            .collect(),
+        subtypes: effective.subtypes.clone(),
+        power: card.definition.power,
+        toughness: card.definition.toughness,
+        effective_power: effective.power,
+        effective_toughness: effective.toughness,
+        tapped: card.tapped,
+        // CR 302.6, 702.10b
+        summoning_sick: card.summoning_sick && !effective.has_keyword(&Keyword::Haste),
+        damage_marked: card.damage_marked as i32,
+        counters: card
+            .counters
+            .iter()
+            .map(|counter| api::CounterInfo {
+                counter_type: format!("{:?}", counter.counter_type),
+                count: counter.count as i32,
+            })
+            .collect(),
+        keywords: effective
+            .keywords
+            .iter()
+            .filter(|(_, count)| **count > 0)
+            .map(|(keyword, _)| format!("{keyword:?}"))
+            .collect(),
+    })
 }
 
 impl From<&LogEntry> for api::GameLogEntry {

@@ -1,8 +1,9 @@
 use mtg_server_sdk::model as api;
 
 use crate::engine::legal_actions::LegalAction;
+use crate::game::effect::extended::ExtendedTargetKind;
 use crate::game::effect::TargetKind;
-use crate::game::mana::{ManaCost, ManaPool};
+use crate::game::mana::ManaPool;
 use crate::game::state::GameState;
 
 impl From<TargetKind> for api::TargetKind {
@@ -16,6 +17,11 @@ impl From<TargetKind> for api::TargetKind {
             TargetKind::Land => Self::Land,
             TargetKind::Permanent => Self::Permanent,
             TargetKind::Spell => Self::Spell,
+            TargetKind::Extended(ExtendedTargetKind::Opponent) => Self::Player,
+            // The API has no kind for a card in a graveyard. The engine
+            // offers such targets through a decision, with the legal cards.
+            TargetKind::Extended(ExtendedTargetKind::CardInGraveyard) => Self::Permanent,
+            TargetKind::Extended(ExtendedTargetKind::Restricted { kind, .. }) => (*kind).into(),
         }
     }
 }
@@ -32,9 +38,9 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
     }
 }
 
-/// `state` is the game the action was computed for. The mana cost of a spell
-/// is read from the card there, in CR 107.4 notation.
-pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAction {
+/// `state` is the game the action was computed for. The cost of a spell is
+/// the total cost the engine worked out (CR 601.2f), in CR 107.4 notation.
+pub fn legal_action_info(action: LegalAction, _state: &GameState) -> api::LegalAction {
     match action {
         LegalAction::PassPriority => base(api::LegalActionType::PassPriority),
         LegalAction::PlayLand { object_id } => api::LegalAction {
@@ -44,7 +50,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
         LegalAction::CastSpell {
             object_id,
             target_requirements,
-            ..
+            mana_cost,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             target_requirements: Some(
@@ -55,11 +61,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
                     })
                     .collect(),
             ),
-            mana_cost: state
-                .objects
-                .get(&object_id)
-                .and_then(|card| card.definition.mana_cost.as_ref())
-                .map(ManaCost::symbol_strings),
+            mana_cost: Some(mana_cost.symbol_strings()),
             ..base(api::LegalActionType::CastSpell)
         },
         LegalAction::ActivateManaAbility {

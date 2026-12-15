@@ -170,9 +170,8 @@ fn apply_answer(
             // no zone.
             let is_land_play = state.is_in_hand(&decision.player_id, *object_id)
                 && state
-                    .objects
-                    .get(object_id)
-                    .is_some_and(|card| card.definition.card_types.contains(&CardType::Land));
+                    .effective_card(*object_id)
+                    .is_some_and(|card| card.card_types.contains(&CardType::Land));
             let enters_tapped = if yes { *tapped } else { true };
             state.pending_decision = None;
             put_on_battlefield(state, *object_id, enters_tapped);
@@ -238,6 +237,10 @@ fn apply_answer(
             let chosen = if answer { yes.clone() } else { no.clone() };
             state.pending_decision = None;
             resume_with_effects(state, continuation, decision, chosen)
+        }
+        (AnswerContinuation::Extended(extended), answer) => {
+            let extended = extended.clone();
+            extended::apply(state, extended, answer, continuation, decision)
         }
         (AnswerContinuation::Continue, _) => {
             state.pending_decision = None;
@@ -378,5 +381,7 @@ fn finish_decision(state: &mut GameState) -> Result<(), ActionError> {
     check_state_and_triggers(state);
     process_auto_passes(state)
 }
+mod extended;
+
 #[cfg(test)]
 mod tests;

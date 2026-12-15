@@ -2,11 +2,11 @@ use crate::engine::state_based;
 use crate::engine::triggers::process_pending_triggers;
 use crate::game::state::GameState;
 
-mod cast;
+pub(crate) mod cast;
 mod choice;
 pub mod combat;
 mod concede;
-mod etb;
+pub(crate) mod etb;
 mod land;
 pub(crate) mod legality;
 mod mana_ability;
@@ -15,7 +15,9 @@ mod priority;
 mod resolve;
 mod selector;
 
+#[cfg(test)]
 pub use cast::cast_spell;
+pub use cast::cast_spell_with;
 pub use choice::{choose_trigger_targets, resolve_choice};
 pub use concede::concede;
 pub use land::play_land;
@@ -52,11 +54,19 @@ mod tests_auto_pass;
 #[cfg(test)]
 mod tests_cast;
 #[cfg(test)]
+mod tests_cast_costs;
+#[cfg(test)]
+mod tests_cast_ways;
+#[cfg(test)]
 mod tests_choice;
+#[cfg(test)]
+mod tests_effective;
 #[cfg(test)]
 mod tests_effects;
 #[cfg(test)]
 mod tests_etb;
+#[cfg(test)]
+mod tests_extended_effects;
 #[cfg(test)]
 mod tests_fizzle;
 #[cfg(test)]

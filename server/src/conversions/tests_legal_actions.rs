@@ -3,6 +3,7 @@ use mtg_server_sdk::model as api;
 use super::legal_action_info;
 use super::tests_support::{add_land_with_unpayable_first_ability, add_permanent, ALICE};
 use crate::engine::legal_actions::{for_player, LegalAction};
+use crate::game::mana::{Color, ManaCost, ManaSymbol};
 use crate::game::phases_and_steps::Phase;
 use crate::game::state::tests_helper::{add_to_hand, two_player_game};
 use crate::game::state::GameState;
@@ -92,18 +93,23 @@ fn cast_spell_sends_the_cost_in_cr_notation() {
 }
 
 #[test]
-fn cast_spell_cost_comes_from_the_card_and_not_from_the_engine_text() {
+fn cast_spell_cost_is_the_total_cost_of_the_action_and_not_the_printed_cost() {
     let mut state = two_player_game();
     let bolt = add_to_hand(&mut state, "Lightning Bolt", ALICE);
     let action = LegalAction::CastSpell {
         object_id: bolt,
         target_requirements: vec![],
-        mana_cost_symbols: vec!["Colored(Red)".into()],
+        mana_cost: ManaCost {
+            symbols: vec![ManaSymbol::Generic(2), ManaSymbol::Colored(Color::Red)],
+        },
     };
 
     let info = legal_action_info(action, &state);
 
-    assert_eq!(info.mana_cost, Some(vec!["{R}".to_string()]));
+    assert_eq!(
+        info.mana_cost,
+        Some(vec!["{2}".to_string(), "{R}".to_string()])
+    );
 }
 
 #[test]

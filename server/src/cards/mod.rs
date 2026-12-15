@@ -1,8 +1,10 @@
 mod basics;
 mod boros_energy;
 mod builders;
+mod creatures;
 mod lifegain;
 mod registry;
+mod spells;
 mod starter;
 
 #[cfg(test)]
@@ -11,5 +13,11 @@ mod tests;
 mod tests_builders;
 #[cfg(test)]
 mod tests_completeness;
+#[cfg(test)]
+mod tests_creatures;
+#[cfg(test)]
+mod tests_spells;
+#[cfg(test)]
+mod tests_support;
 
 pub use registry::{all_card_names, card_by_name, card_by_oracle_id};

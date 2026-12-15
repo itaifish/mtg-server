@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::ability::Abilities;
+use super::casting::CastingRules;
 use super::counter::{CounterEntry, CounterType, PtModifier};
 use super::effect::{Effect, TokenDefinition};
 use super::keyword::Keyword;
@@ -105,6 +106,10 @@ pub struct CardDefinition {
     /// What an instant or sorcery does when it resolves.
     pub spell_effect: Option<Effect>,
     pub token_source: Option<TokenDefinition>,
+    /// CR 601.2: alternative and additional costs, modes, and limits on
+    /// when the card can be cast.
+    #[serde(default)]
+    pub casting: CastingRules,
 }
 
 impl From<TokenDefinition> for CardDefinition {

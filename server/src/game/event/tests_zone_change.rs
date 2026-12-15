@@ -1,8 +1,7 @@
-use std::collections::BTreeMap;
-
 use super::{trigger_matches, GameEvent, TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::ability::TriggeredAbility;
 use crate::game::effect::{Effect, PlayerSpec, Value};
+use crate::game::state::tests_helper::two_player_game;
 use crate::game::zone::ZoneType;
 
 const ALICE: &str = "alice";
@@ -34,7 +33,7 @@ fn token_created_by(controller: &str) -> GameEvent {
 }
 
 fn matches(ability: &TriggeredAbility, event: &GameEvent) -> bool {
-    trigger_matches(ability, event, SOURCE, ALICE, &BTreeMap::new())
+    trigger_matches(ability, event, SOURCE, ALICE, &two_player_game())
 }
 
 #[test]

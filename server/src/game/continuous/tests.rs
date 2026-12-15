@@ -82,6 +82,7 @@ fn anthem_filter_applies_to_the_sources_controller_only() {
             subtypes: vec![],
             supertypes: vec![],
             excluded_supertypes: vec![],
+            exclude_source: false,
         }),
         Modification::ModifyPT {
             power: 1,

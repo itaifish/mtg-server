@@ -1,14 +1,16 @@
 use super::*;
-use crate::game::card::{CardDefinition, CardType};
+use crate::game::card::{CardDefinition, CardInstance, CardType};
 use crate::game::effect::{Effect, PlayerSpec, Selector, TargetSpec, Value};
+use crate::game::state::tests_helper::two_player_game;
 
-fn empty_objects() -> BTreeMap<ObjectId, CardInstance> {
-    BTreeMap::new()
+fn empty_objects() -> GameState {
+    two_player_game()
 }
 
-fn objects_with_creature(id: ObjectId) -> BTreeMap<ObjectId, CardInstance> {
-    let mut map = BTreeMap::new();
-    map.insert(
+/// A game in which the object `id` is a creature that is in no zone.
+fn objects_with_creature(id: ObjectId) -> GameState {
+    let mut state = two_player_game();
+    state.objects.insert(
         id,
         CardInstance::new(
             id,
@@ -19,7 +21,7 @@ fn objects_with_creature(id: ObjectId) -> BTreeMap<ObjectId, CardInstance> {
             },
         ),
     );
-    map
+    state
 }
 
 fn etb_self_trigger(effect: Effect) -> TriggeredAbility {
