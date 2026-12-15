@@ -1,9 +1,37 @@
+use crate::game::card::{CardType, ObjectId};
 use crate::game::event::GameEvent;
-use crate::game::mana::{ManaRestriction, ManaType};
+use crate::game::mana::{ManaRestriction, ManaType, SpendPurpose};
 
 use super::GameState;
 
+const ELDRAZI: &str = "Eldrazi";
+
 impl GameState {
+    /// CR 106.6: what the mana that pays to cast the card is spent on.
+    pub fn spell_purpose(&self, object_id: ObjectId) -> SpendPurpose {
+        let is_creature = self
+            .effective_card(object_id)
+            .is_some_and(|card| card.card_types.contains(&CardType::Creature));
+        SpendPurpose::Spell {
+            is_creature,
+            is_colorless_eldrazi: self.is_colorless_eldrazi(object_id),
+        }
+    }
+
+    /// CR 106.6: what the mana that pays for an ability of the object is
+    /// spent on.
+    pub fn ability_purpose(&self, source_id: ObjectId) -> SpendPurpose {
+        SpendPurpose::Ability {
+            of_colorless_eldrazi: self.is_colorless_eldrazi(source_id),
+        }
+    }
+
+    fn is_colorless_eldrazi(&self, object_id: ObjectId) -> bool {
+        self.effective_card(object_id).is_some_and(|card| {
+            card.colors.is_empty() && card.subtypes.iter().any(|subtype| subtype == ELDRAZI)
+        })
+    }
+
     /// CR 119.3
     /// CR 119.9: gaining 0 life is not a life gain event.
     pub fn gain_life(&mut self, player_id: &str, amount: u32) {

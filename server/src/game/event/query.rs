@@ -73,6 +73,13 @@ impl GameState {
             Condition::LifeAtOrAbove(limit) => {
                 life_total().is_some_and(|life| life >= i64::from(*limit))
             }
+            Condition::ControlsAll(selectors) => selectors.iter().all(|selector| {
+                self.select(selector, you)
+                    .is_ok_and(|found| !found.is_empty())
+            }),
+            // The ability's source is not part of this check. Mana abilities
+            // evaluate it in `mana_produced`.
+            Condition::SourceHasImprint => false,
             Condition::StackIsEmpty => self.stack.is_empty(),
             Condition::Extended(extended) => match extended {
                 ExtendedCondition::Not(inner) => !self.condition_holds(inner, you)?,

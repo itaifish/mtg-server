@@ -7,8 +7,9 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
+use super::ability_cost::pay_fixed_costs;
 use super::etb::put_on_battlefield;
-use super::legality::{check_targets, illegal, pay_costs, validate_player, ILLEGAL_TARGET};
+use super::legality::{check_targets, illegal, validate_player, ILLEGAL_TARGET};
 use super::priority::process_auto_passes;
 use super::resolve::resume_resolution;
 use super::{check_state_and_triggers, ActionError};
@@ -163,7 +164,7 @@ fn apply_answer(
             DecisionAnswer::YesNo(yes),
         ) => {
             if yes {
-                pay_costs(state, &decision.player_id, *object_id, costs)?;
+                pay_fixed_costs(state, &decision.player_id, *object_id, costs)?;
             }
             // CR 305.2: a land that waited in its controller's hand for this
             // decision is a land play. A permanent spell and a token wait in

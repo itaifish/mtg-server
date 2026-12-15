@@ -3,11 +3,13 @@ use std::collections::HashSet;
 use super::registry::{all_cards, CARD_SETS};
 use super::{all_card_names, card_by_name, card_by_oracle_id};
 
-const REGISTERED_CARDS: [&str; 50] = [
+const REGISTERED_CARDS: [&str; 64] = [
     "Ajani's Pridemate",
     "All Is Dust",
     "Arena of Glory",
+    "Arid Mesa",
     "Blood Moon",
+    "Bloodstained Mire",
     "Captain James T. Kirk",
     "Celestial Purge",
     "Centaur Courser",
@@ -17,7 +19,10 @@ const REGISTERED_CARDS: [&str; 50] = [
     "Devourer of Destiny",
     "Dismember",
     "Divination",
+    "Eldrazi Temple",
+    "Elegant Parlor",
     "Elvish Mystic",
+    "Flooded Strand",
     "Forest",
     "Galvanic Discharge",
     "Glaring Fleshraker",
@@ -32,12 +37,14 @@ const REGISTERED_CARDS: [&str; 50] = [
     "Kozilek's Command",
     "Lightning Bolt",
     "Llanowar Elves",
+    "Marsh Flats",
     "Mind Rot",
     "Mountain",
     "Obsidian Charmaw",
     "Ocelot Pride",
     "Orim's Chant",
     "Plains",
+    "Polluted Delta",
     "Prismatic Ending",
     "Ragavan, Nimble Pilferer",
     "Rest in Peace",
@@ -51,9 +58,16 @@ const REGISTERED_CARDS: [&str; 50] = [
     "Thraben Charm",
     "Torpor Orb",
     "Trinisphere",
+    "Ugin's Labyrinth",
     "Ulamog, the Ceaseless Hunger",
+    "Urza's Mine",
+    "Urza's Power Plant",
+    "Urza's Tower",
     "Voice of Victory",
     "Walking Corpse",
+    "Wastes",
+    "Windswept Heath",
+    "Wooded Foothills",
 ];
 
 #[test]

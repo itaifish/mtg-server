@@ -1,0 +1,110 @@
+use std::collections::BTreeMap;
+
+use super::builders::{on_battlefield, subtypes};
+use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility};
+use crate::game::card::CardType;
+use crate::game::effect::TokenDefinition;
+use crate::game::mana::{Color, ManaProduction, ManaType};
+
+/// CR 111.10a
+pub(crate) fn treasure() -> TokenDefinition {
+    TokenDefinition {
+        name: "Treasure".into(),
+        card_types: vec![CardType::Artifact],
+        subtypes: subtypes(&["Treasure"]),
+        colors: vec![],
+        power: None,
+        toughness: None,
+        keywords: BTreeMap::new(),
+        abilities: Abilities {
+            activated: on_battlefield(ActivatedAbility::mana_of_any_color(&[
+                AbilityCost::TapSelf,
+                AbilityCost::SacrificeSelf,
+            ])),
+            ..Default::default()
+        },
+    }
+}
+
+/// CR 111.4: a 2/1 white Cat Warrior creature token.
+pub(crate) fn cat_warrior() -> TokenDefinition {
+    creature_token("Cat Warrior", &["Cat", "Warrior"], Color::White, 2, 1)
+}
+
+pub(crate) fn cat() -> TokenDefinition {
+    creature_token("Cat", &["Cat"], Color::White, 1, 1)
+}
+
+pub(crate) fn officer() -> TokenDefinition {
+    creature_token("Officer", &["Officer"], Color::Red, 1, 1)
+}
+
+pub(crate) fn elemental() -> TokenDefinition {
+    creature_token("Elemental", &["Elemental"], Color::Red, 1, 1)
+}
+
+pub(crate) fn warrior() -> TokenDefinition {
+    creature_token("Warrior", &["Warrior"], Color::Red, 1, 1)
+}
+
+/// CR 701.47a: a 0/0 black [subtype] Army creature token.
+pub(crate) fn army(subtype: &str) -> TokenDefinition {
+    let mut token = creature_token(
+        &format!("{subtype} Army"),
+        &[subtype, "Army"],
+        Color::Black,
+        0,
+        0,
+    );
+    token.name = format!("{subtype} Army");
+    token
+}
+
+/// The Eldrazi Spawn token from CR 111.10? It has the sacrifice mana
+/// ability printed in the deck list.
+pub(crate) fn eldrazi_spawn() -> TokenDefinition {
+    let mut token = creature_token("Eldrazi Spawn", &["Eldrazi", "Spawn"], Color::Black, 0, 1);
+    token.colors = vec![];
+    token.abilities = Abilities {
+        activated: on_battlefield(vec![ActivatedAbility::mana(
+            vec![AbilityCost::SacrificeSelf],
+            vec![ManaProduction::new(ManaType::Colorless, 1)],
+        )]),
+        ..Default::default()
+    };
+    token
+}
+
+fn creature_token(
+    name: &str,
+    creature_types: &[&str],
+    color: Color,
+    power: i32,
+    toughness: i32,
+) -> TokenDefinition {
+    TokenDefinition {
+        name: name.into(),
+        card_types: vec![CardType::Creature],
+        subtypes: subtypes(creature_types),
+        colors: vec![color],
+        power: Some(power),
+        toughness: Some(toughness),
+        keywords: BTreeMap::new(),
+        abilities: Abilities::default(),
+    }
+}
+
+/// CR 111.10: the predefined tokens, by name.
+pub(crate) fn by_name(name: &str) -> Option<TokenDefinition> {
+    let token = match name {
+        "Treasure" => treasure(),
+        "Cat Warrior" => cat_warrior(),
+        "Cat" => cat(),
+        "Officer" => officer(),
+        "Elemental" => elemental(),
+        "Warrior" => warrior(),
+        "Eldrazi Spawn" => eldrazi_spawn(),
+        _ => return None,
+    };
+    Some(token)
+}

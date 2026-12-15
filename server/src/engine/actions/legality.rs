@@ -1,4 +1,4 @@
-use crate::game::ability::{AbilityCost, ActivatedAbility};
+use crate::game::ability::ActivatedAbility;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::casting::{AlternativeCost, CastTiming, CastWay, CostComponent};
 use crate::game::effect::extended::ExtendedTargetKind;
@@ -10,6 +10,7 @@ use crate::game::stack::{SpellTarget, StackEntryKind};
 use crate::game::state::{AttackTarget, CombatState, GameState};
 use crate::game::zone::ZoneType;
 
+use super::ability_cost::can_pay_costs;
 use super::combat::{
     ATTACKERS_ALREADY_DECLARED, BLOCKERS_ALREADY_DECLARED, NOT_ACTIVE_PLAYER,
     NOT_DECLARE_ATTACKERS_STEP, NOT_DECLARE_BLOCKERS_STEP, NOT_DEFENDING_PLAYER, NO_COMBAT,
@@ -270,116 +271,8 @@ pub(crate) fn check_mana_ability(
     if !ability.is_mana_ability {
         return Err(illegal(NOT_A_MANA_ABILITY));
     }
-    check_costs(state, player_id, object_id, &ability.costs)?;
+    can_pay_costs(state, player_id, object_id, &ability.costs)?;
     Ok(ability)
-}
-
-/// Whether `player_id` can pay every cost of an ability or effect of the
-/// object `object_id`.
-pub(crate) fn check_costs(
-    state: &GameState,
-    player_id: &str,
-    object_id: ObjectId,
-    costs: &[AbilityCost],
-) -> Result<(), ActionError> {
-    costs
-        .iter()
-        .try_for_each(|cost| check_cost(state, player_id, object_id, cost))
-}
-
-fn check_cost(
-    state: &GameState,
-    player_id: &str,
-    object_id: ObjectId,
-    cost: &AbilityCost,
-) -> Result<(), ActionError> {
-    match cost {
-        AbilityCost::TapSelf => {
-            let card = state
-                .objects
-                .get(&object_id)
-                .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
-            if card.tapped {
-                return Err(illegal(ALREADY_TAPPED));
-            }
-            // CR 302.6, 702.10b
-            let is_sick_creature = card.summoning_sick
-                && state.effective_card(object_id).is_some_and(|effective| {
-                    effective.is_creature() && !effective.has_keyword(&Keyword::Haste)
-                });
-            if is_sick_creature {
-                return Err(illegal(SUMMONING_SICK));
-            }
-            Ok(())
-        }
-        // CR 701.21a: a player sacrifices a permanent they control.
-        AbilityCost::SacrificeSelf => {
-            if !state.battlefield.contains(&object_id) {
-                return Err(illegal(NOT_ON_BATTLEFIELD));
-            }
-            Ok(())
-        }
-        // CR 701.43b: a permanent can be exerted even if it is tapped.
-        AbilityCost::ExertSelf => Ok(()),
-        // CR 119.4
-        AbilityCost::PayLife(amount) => {
-            if !state.can_pay_life(player_id, *amount) {
-                return Err(illegal(NOT_ENOUGH_LIFE));
-            }
-            Ok(())
-        }
-        unsupported => Err(unimplemented_cost(unsupported)),
-    }
-}
-
-/// Pays every cost. Nothing is paid if a cost cannot be paid.
-pub(crate) fn pay_costs(
-    state: &mut GameState,
-    player_id: &str,
-    object_id: ObjectId,
-    costs: &[AbilityCost],
-) -> Result<(), ActionError> {
-    check_costs(state, player_id, object_id, costs)?;
-    costs
-        .iter()
-        .try_for_each(|cost| pay_cost(state, player_id, object_id, cost))
-}
-
-fn pay_cost(
-    state: &mut GameState,
-    player_id: &str,
-    object_id: ObjectId,
-    cost: &AbilityCost,
-) -> Result<(), ActionError> {
-    match cost {
-        AbilityCost::TapSelf => {
-            let card = state
-                .objects
-                .get_mut(&object_id)
-                .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
-            card.tapped = true;
-            Ok(())
-        }
-        AbilityCost::PayLife(amount) => {
-            if !state.pay_life(player_id, *amount) {
-                return Err(illegal(NOT_ENOUGH_LIFE));
-            }
-            Ok(())
-        }
-        AbilityCost::SacrificeSelf => {
-            state.send_to_graveyard(object_id);
-            Ok(())
-        }
-        AbilityCost::ExertSelf => {
-            state.exert(object_id);
-            Ok(())
-        }
-        unsupported => Err(unimplemented_cost(unsupported)),
-    }
-}
-
-fn unimplemented_cost(cost: &AbilityCost) -> ActionError {
-    ActionError::Unimplemented(format!("the cost {cost:?}"))
 }
 
 /// CR 508.1: whether the player can declare attackers now.
@@ -411,7 +304,7 @@ pub(crate) fn check_declare_blockers(
         return Err(illegal(NOT_DECLARE_BLOCKERS_STEP));
     }
     let combat = state.combat.as_ref().ok_or_else(|| illegal(NO_COMBAT))?;
-    if !is_defending(combat, player_id) {
+    if !is_defending(state, combat, player_id) {
         return Err(illegal(NOT_DEFENDING_PLAYER));
     }
     if combat.blockers_declared {
@@ -420,12 +313,23 @@ pub(crate) fn check_declare_blockers(
     Ok(())
 }
 
-/// CR 506.2
-pub(crate) fn is_defending(combat: &CombatState, player_id: &str) -> bool {
+/// CR 506.2: a player is defending when a creature attacks them, a
+/// planeswalker they control, or a battle they protect.
+pub(crate) fn is_defending(state: &GameState, combat: &CombatState, player_id: &str) -> bool {
     combat
         .attackers
         .iter()
-        .any(|attacker| matches!(&attacker.target, AttackTarget::Player(id) if id == player_id))
+        .any(|attacker| match &attacker.target {
+            AttackTarget::Player(id) => id == player_id,
+            AttackTarget::Planeswalker(object_id) => state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.controller() == player_id),
+            AttackTarget::Battle(object_id) => state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.protector.as_deref() == Some(player_id)),
+        })
 }
 
 /// CR 601.2c: one legal target for each requirement, in order.

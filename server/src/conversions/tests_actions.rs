@@ -48,6 +48,7 @@ fn attacker_entry_converts_and_rejects_a_negative_id() {
     let entry = |object_id| api::AttackerEntry {
         object_id,
         target_player_id: BOB.into(),
+        target_planeswalker_id: None,
     };
 
     let attacker = AttackerInfo::try_from(&entry(OBJECT_ID)).unwrap();

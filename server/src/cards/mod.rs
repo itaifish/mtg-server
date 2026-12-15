@@ -2,10 +2,12 @@ mod basics;
 mod boros_energy;
 mod builders;
 mod creatures;
+pub(crate) mod lands;
 mod lifegain;
 mod registry;
 mod spells;
 mod starter;
+pub(crate) mod tokens;
 
 #[cfg(test)]
 mod tests;
@@ -15,6 +17,8 @@ mod tests_builders;
 mod tests_completeness;
 #[cfg(test)]
 mod tests_creatures;
+#[cfg(test)]
+mod tests_land_mana;
 #[cfg(test)]
 mod tests_spells;
 #[cfg(test)]

@@ -2,8 +2,8 @@ use super::activate_mana_ability;
 use super::combat::NO_PRIORITY;
 use super::legality::{ALREADY_TAPPED, NOT_YOUR_PERMANENT, SUMMONING_SICK};
 use super::tests_support::{
-    assert_illegal, assert_unimplemented, creature, land, main_phase_game, on_battlefield, ALICE,
-    BOB,
+    assert_illegal, assert_unimplemented, creature, in_hand, land, main_phase_game, on_battlefield,
+    ALICE, BOB,
 };
 use crate::game::ability::{AbilityCost, AbilityEffect, ActivatedAbility};
 use crate::game::card::{CardDefinition, ObjectId};
@@ -14,7 +14,7 @@ use crate::game::zone::ZoneType;
 
 const FIRST_ABILITY: usize = 0;
 const STARTING_LIFE: i32 = 20;
-const UNKNOWN_CARD: u64 = 999;
+const DISCARDED_CARDS: u32 = 1;
 
 fn with_ability(mut definition: CardDefinition, ability: ActivatedAbility) -> CardDefinition {
     definition
@@ -98,15 +98,30 @@ fn a_player_cannot_use_a_permanent_of_another_player() {
 }
 
 #[test]
+fn a_mana_ability_pays_a_sacrifice_cost() {
+    let mut state = main_phase_game();
+    let mut ability = ActivatedAbility::tap_for(ManaType::Red);
+    ability.costs.push(AbilityCost::SacrificeSelf);
+    let source = on_battlefield(&mut state, ALICE, with_ability(land(), ability));
+
+    activate_mana_ability(&mut state, ALICE, source, FIRST_ABILITY).unwrap();
+
+    assert!(state.objects[&source].tapped);
+    assert!(state.player_zones[ALICE].graveyard.contains(&source));
+    assert_eq!(red_mana(&state, ALICE), 1);
+}
+
+#[test]
 fn no_cost_is_paid_when_one_cost_cannot_be_paid() {
     let mut state = main_phase_game();
     let mut ability = ActivatedAbility::tap_for(ManaType::Red);
-    ability.costs.push(AbilityCost::Discard(UNKNOWN_CARD));
+    ability.costs.push(AbilityCost::Discard(DISCARDED_CARDS));
     let source = on_battlefield(&mut state, ALICE, with_ability(land(), ability));
+    in_hand(&mut state, ALICE, land());
 
     assert_unimplemented(
         activate_mana_ability(&mut state, ALICE, source, FIRST_ABILITY),
-        &format!("the cost Discard({UNKNOWN_CARD})"),
+        &format!("the cost Discard({DISCARDED_CARDS})"),
     );
     assert!(!state.objects[&source].tapped);
     assert_eq!(red_mana(&state, ALICE), 0);

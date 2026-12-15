@@ -427,7 +427,11 @@ fn for_each_target_slot(effect: &mut Effect, visit: &mut impl FnMut(TargetSlot<'
         | Effect::Discard { player, .. }
         | Effect::Mill { player, .. }
         | Effect::AddMana { player, .. }
-        | Effect::GainEnergy { player, .. } => player_slot(player, visit),
+        | Effect::GainEnergy { player, .. }
+        | Effect::Scry { player, .. }
+        | Effect::Surveil { player, .. }
+        | Effect::CreateTokenAttacking { player, .. }
+        | Effect::Amass { player, .. } => player_slot(player, visit),
         Effect::CreateToken { token, player, .. } => {
             if let TokenSource::CopyOf(target) = token {
                 target_slot(target, visit);
@@ -453,7 +457,22 @@ fn for_each_target_slot(effect: &mut Effect, visit: &mut impl FnMut(TargetSlot<'
                 for_each_target_slot(child, visit);
             }
         }
-        Effect::Custom { .. } => {}
+        Effect::SearchLibrary { .. }
+        | Effect::SearchStep(_)
+        | Effect::LookStep(_)
+        | Effect::ActivateStep(_)
+        | Effect::ActivateChosen { .. }
+        | Effect::SearchPlace { .. }
+        | Effect::FinishLook(_)
+        | Effect::SetTapped { .. }
+        | Effect::SetAttacking { .. }
+        | Effect::AddAttacker { .. }
+        | Effect::Imprint { .. }
+        | Effect::ImprintChoose { .. }
+        | Effect::ImprintChosen { .. }
+        | Effect::ReturnImprinted
+        | Effect::AmassChosen { .. }
+        | Effect::Custom { .. } => {}
         Effect::Extended(extended) => extended_target_slots(extended, visit),
     }
 }

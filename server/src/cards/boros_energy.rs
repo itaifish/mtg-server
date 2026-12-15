@@ -1,14 +1,15 @@
-use super::builders::{on_battlefield, subtypes};
+use super::builders::{cost, on_battlefield, subtypes, R};
 use crate::game::ability::{
     Abilities, AbilityCost, ActivatedAbility, StaticAbility, MOUNTAIN, PLAINS,
 };
 use crate::game::card::{CardDefinition, CardType};
 use crate::game::effect::{Condition, ControllerFilter, Filter, Selector};
 use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
-use crate::game::mana::ManaType;
+use crate::game::mana::{ManaProduction, ManaRestriction, ManaType};
 use crate::game::zone::ZoneType;
 
 const SHOCK_LAND_LIFE: u32 = 2;
+const EXERT_MANA: u32 = 2;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![sacred_foundry(), arena_of_glory()]
@@ -40,9 +41,21 @@ fn sacred_foundry() -> CardDefinition {
     }
 }
 
-// TODO: "{R}, {T}, Exert this land: Add {R}{R}. If that mana is spent on a
-// creature spell, it gains haste until end of turn."
+/// CR 106.6: the mana of the second ability gives haste to a creature
+/// spell it is spent on.
 fn arena_of_glory() -> CardDefinition {
+    let exert_for_mana = ActivatedAbility::mana(
+        vec![
+            AbilityCost::Mana(cost(&[R])),
+            AbilityCost::TapSelf,
+            AbilityCost::ExertSelf,
+        ],
+        vec![ManaProduction {
+            mana_type: ManaType::Red,
+            amount: EXERT_MANA,
+            restriction: Some(ManaRestriction::HasteForCreatureSpell),
+        }],
+    );
     let static_abilities = on_battlefield(vec![StaticAbility::Replacement {
         applies_to: TriggerEvent::EntersZone {
             zone: ZoneType::Battlefield,
@@ -61,7 +74,10 @@ fn arena_of_glory() -> CardDefinition {
         oracle_id: "63dfe794-5f56-41ec-9883-5523b41cc3e0".into(),
         card_types: vec![CardType::Land],
         abilities: Abilities {
-            activated: on_battlefield(vec![ActivatedAbility::tap_for(ManaType::Red)]),
+            activated: on_battlefield(vec![
+                ActivatedAbility::tap_for(ManaType::Red),
+                exert_for_mana,
+            ]),
             static_abilities,
             ..Default::default()
         },
