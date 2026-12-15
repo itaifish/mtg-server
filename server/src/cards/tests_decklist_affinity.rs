@@ -6,8 +6,6 @@ const SIDEBOARD_SIZE: u32 = 15;
 /// CR 100.2a: at most four copies of a card other than a basic land.
 const MAX_COPIES: u32 = 4;
 const BASIC_LANDS: [&str; 1] = ["Island"];
-/// The cards of the list the registry does not hold yet.
-const NOT_REGISTERED: [&str; 1] = ["Salvage Titan"];
 
 fn total(list: &[(&str, u32)]) -> u32 {
     list.iter().map(|(_, count)| count).sum()
@@ -43,12 +41,8 @@ fn the_affinity_list_has_at_most_four_of_each_card_across_both_lists() {
 }
 
 #[test]
-fn every_affinity_card_but_the_listed_ones_is_registered() {
+fn every_affinity_card_is_registered() {
     for (name, _) in AFFINITY_MAIN.iter().chain(&AFFINITY_SIDEBOARD) {
-        assert_eq!(
-            card_by_name(name).is_some(),
-            !NOT_REGISTERED.contains(name),
-            "{name}"
-        );
+        assert!(card_by_name(name).is_some(), "{name}");
     }
 }

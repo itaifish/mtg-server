@@ -13,7 +13,7 @@ use super::actions::cast::cost_to_cast;
 use super::actions::concede::check_concede;
 use super::actions::legality::{
     castable_ways, check_declare_attackers, check_declare_blockers, check_land_play,
-    check_mana_ability, check_priority, legal_targets,
+    check_mana_ability, check_priority, legal_targets_from,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,10 +143,9 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 continue;
             }
             let requirements = target_kinds(&ability.effect);
-            if requirements
-                .iter()
-                .any(|kinds| legal_targets(state, player_id, kinds).is_empty())
-            {
+            if requirements.iter().any(|kinds| {
+                legal_targets_from(state, player_id, Some(object_id), kinds).is_empty()
+            }) {
                 continue;
             }
             let mana_cost_symbols = mana_costs(&ability.costs)
@@ -216,9 +215,9 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                     .map(target_requirements)
                     .unwrap_or_default(),
             };
-            let has_targets = target_requirements
-                .iter()
-                .all(|kinds| !legal_targets(state, player_id, kinds).is_empty());
+            let has_targets = target_requirements.iter().all(|kinds| {
+                !legal_targets_from(state, player_id, Some(object_id), kinds).is_empty()
+            });
             let mana_cost = cost_to_cast(state, player_id, object_id, *ways.first()?)?;
             has_targets.then_some(LegalAction::CastSpell {
                 object_id,
@@ -261,3 +260,5 @@ mod tests_casting;
 mod tests_legality;
 #[cfg(test)]
 mod tests_pending_choice;
+#[cfg(test)]
+mod tests_protection;

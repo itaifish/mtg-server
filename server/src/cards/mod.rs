@@ -25,6 +25,8 @@ mod tests_affinity_lands;
 #[cfg(test)]
 mod tests_affinity_oracle;
 #[cfg(test)]
+mod tests_affinity_salvage_titan;
+#[cfg(test)]
 mod tests_affinity_spells;
 #[cfg(test)]
 mod tests_affinity_support;

@@ -14,6 +14,8 @@ const ENERGY_SYMBOL: &str = "{E}";
 const COST_SEPARATOR: &str = ", ";
 const ANY_PERMANENT: &str = "permanent";
 const VOWELS: &str = "aeiou";
+const CARD: &str = "card";
+const CARDS: &str = "cards";
 
 /// CR 118: one cost of an activated ability. "This" is the object the
 /// ability is on.
@@ -32,6 +34,12 @@ pub enum AbilityCost {
     },
     /// CR 113.6m: exile this object from the zone the ability functions in.
     ExileSelf,
+    /// CR 406.1: exile `count` cards that pass every filter from your
+    /// graveyard, chosen as the cost is paid.
+    ExileFromGraveyard {
+        count: u32,
+        filters: Vec<Filter>,
+    },
     /// CR 119.4
     PayLife(u32),
     /// CR 701.9a: the player chooses the cards as the cost is paid.
@@ -66,6 +74,9 @@ impl AbilityCost {
             Self::SacrificeSelf => SACRIFICE_SELF_TEXT.into(),
             Self::Sacrifice { count, filters } => sacrifice_text(*count, filters),
             Self::ExileSelf => EXILE_SELF_TEXT.into(),
+            Self::ExileFromGraveyard { count, filters } => {
+                exile_from_graveyard_text(*count, filters)
+            }
             Self::PayLife(amount) => format!("Pay {amount} life"),
             Self::Discard(count) => format!("Discard {count} card(s)"),
             Self::PayEnergy(amount) => format!("Pay {}", ENERGY_SYMBOL.repeat(*amount as usize)),
@@ -85,7 +96,10 @@ impl AbilityCost {
     pub fn needs_choice(&self) -> bool {
         matches!(
             self,
-            Self::Sacrifice { .. } | Self::Discard(_) | Self::TapAnotherCreature
+            Self::Sacrifice { .. }
+                | Self::ExileFromGraveyard { .. }
+                | Self::Discard(_)
+                | Self::TapAnotherCreature
         )
     }
 }
@@ -127,6 +141,17 @@ fn sacrifice_text(count: u32, filters: &[Filter]) -> String {
         Some(noun) => format!("Sacrifice {count} {noun}s"),
         None => format!("Sacrifice {count} permanent(s): {}", filters_text(filters)),
     }
+}
+
+/// "Exile 3 artifact cards from your graveyard".
+fn exile_from_graveyard_text(count: u32, filters: &[Filter]) -> String {
+    let noun = match filters {
+        [only] => type_noun(only).map(|noun| format!("{noun} ")),
+        _ => None,
+    }
+    .unwrap_or_default();
+    let cards = if count == 1 { CARD } else { CARDS };
+    format!("Exile {count} {noun}{cards} from your graveyard")
 }
 
 fn filters_text(filters: &[Filter]) -> String {

@@ -115,6 +115,11 @@ pub enum ExtendedEffect {
         filters: Vec<Filter>,
         destination: ZoneType,
     },
+    /// "Return this card from your graveyard to your hand." It does nothing
+    /// when the source is no longer in `from` (CR 400.7).
+    ReturnSourceToHand {
+        from: ZoneType,
+    },
     /// CR 702.33d: "if this spell was kicked".
     IfKicked {
         then: Effect,
@@ -490,6 +495,7 @@ impl ExtendedEffect {
             Self::Scry { .. } => "Scry",
             Self::ChooseFromHand { .. } => "ChooseFromHand",
             Self::IfKicked { .. } => "IfKicked",
+            Self::ReturnSourceToHand { .. } => "ReturnSourceToHand",
             Self::ExileIfManaValueAtMost { .. } => "ExileIfManaValueAtMost",
             Self::OnObjects { .. } => "OnObjects",
             Self::DeclareTarget { .. } => "DeclareTarget",

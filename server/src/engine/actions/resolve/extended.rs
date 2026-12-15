@@ -60,7 +60,8 @@ pub(super) fn resolve(
         | ExtendedEffect::ExileIfManaValueAtMost { .. }
         | ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { .. }
         | ExtendedEffect::DestroyOneBasicLandOfEachType
-        | ExtendedEffect::OnObjects { .. } => {
+        | ExtendedEffect::OnObjects { .. }
+        | ExtendedEffect::ReturnSourceToHand { .. } => {
             removal::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::CopySpell { .. }

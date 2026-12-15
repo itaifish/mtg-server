@@ -18,6 +18,7 @@ const OPTIONAL_COST_PROMPT: &str = "Choose the optional costs to pay";
 const COST_OBJECTS_PROMPT: &str = "Choose the cards to exile for the cost";
 const X_PROMPT: &str = "Choose the value of X";
 const IMPROVISE_PROMPT: &str = "Choose artifacts to tap for improvise";
+const SACRIFICE_PROMPT: &str = "Choose the permanents to sacrifice for the cost";
 const REPLICATE_PROMPT: &str = "Choose how many times to pay the replicate cost";
 /// A bound on the replicate count of a cost with no mana value.
 const MAX_FREE_REPLICATES: u32 = 0;
@@ -40,7 +41,7 @@ pub(super) fn ask_way(
                 .casting
                 .alternative_costs
                 .get(*index)
-                .map(|cost| format!("{} {}", cost.kind.label(), cost.mana)),
+                .map(|cost| cost.text()),
         })
         .collect();
     let kind = DecisionKind::ChooseMode {
@@ -173,6 +174,30 @@ pub(super) fn ask_improvise(
     };
     let choice = CastChoice::Improvise;
     let prompt = IMPROVISE_PROMPT.into();
+    ask(state, player_id, request, choice, kind, prompt)
+}
+
+/// CR 701.21a: the caster chooses `count` of `candidates` to sacrifice.
+pub(super) fn ask_sacrifice(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    candidates: &[ObjectId],
+    count: u32,
+) {
+    let kind = DecisionKind::ChooseObjects {
+        min: count,
+        max: count,
+        legal: candidates
+            .iter()
+            .copied()
+            .map(SpellTarget::Object)
+            .collect(),
+        reveal_hidden: false,
+        allow_repeats: false,
+    };
+    let choice = CastChoice::Sacrifice;
+    let prompt = SACRIFICE_PROMPT.into();
     ask(state, player_id, request, choice, kind, prompt)
 }
 

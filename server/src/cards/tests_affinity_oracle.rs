@@ -16,7 +16,14 @@ struct OracleCard {
     text: &'static str,
 }
 
-const AFFINITY_ORACLE: [OracleCard; 28] = [
+const AFFINITY_ORACLE: [OracleCard; 29] = [
+    OracleCard {
+        name: "Salvage Titan",
+        mana_cost: "{4}{B}{B}",
+        colors: &[Color::Black],
+        type_line: "Artifact Creature — Golem",
+        text: "You may sacrifice three artifacts rather than pay this spell's mana cost.\nExile three artifact cards from your graveyard: Return this card from your graveyard to your hand.",
+    },
     OracleCard {
         name: "Arcbound Ravager",
         mana_cost: "{2}",

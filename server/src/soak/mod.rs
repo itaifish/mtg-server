@@ -25,8 +25,9 @@ mod tests_regressions;
 mod tests_regressions_affinity;
 mod tests_sideboarding;
 mod tests_soak;
-mod tests_stand_ins;
+mod tests_survivable_sources;
 mod tests_turn_cap;
+mod tests_unstated_rules;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;

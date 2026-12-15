@@ -51,7 +51,9 @@ fn check_cost(
         // CR 701.43c
         AbilityCost::ExertSelf => (state.battlefield.contains(&source_id), NOT_ON_BATTLEFIELD),
         AbilityCost::ExileSelf => (state.find_zone(source_id).is_some(), OBJECT_NOT_FOUND),
-        AbilityCost::Sacrifice { count, .. } | AbilityCost::Discard(count) => (
+        AbilityCost::Sacrifice { count, .. }
+        | AbilityCost::ExileFromGraveyard { count, .. }
+        | AbilityCost::Discard(count) => (
             cost_choices(state, player_id, source_id, cost, &[]).len() >= *count as usize,
             NOT_ENOUGH_OBJECTS,
         ),
@@ -151,6 +153,18 @@ pub(crate) fn cost_choices(
             })
             .copied()
             .collect(),
+        AbilityCost::ExileFromGraveyard { filters, .. } => state
+            .player_zones
+            .get(player_id)
+            .map(|zones| {
+                zones
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|card| object_matches_filters(state, *card, filters))
+                    .collect()
+            })
+            .unwrap_or_default(),
         AbilityCost::TapAnotherCreature => state
             .battlefield
             .iter()
@@ -223,6 +237,13 @@ pub(crate) fn pay_costs(
                     state.send_to_graveyard(*object_id);
                 }
             }
+            AbilityCost::ExileFromGraveyard { .. } => {
+                for object_id in choices.next().into_iter().flatten() {
+                    if in_graveyard_of(state, player_id, *object_id) {
+                        state.move_object(*object_id, ZoneType::Exile);
+                    }
+                }
+            }
             // CR 113.6m: the card moves from wherever it is to exile.
             AbilityCost::ExileSelf => state.move_object(source_id, ZoneType::Exile),
             AbilityCost::PayLife(amount) => {
@@ -265,6 +286,13 @@ pub(crate) fn pay_costs(
         }
     }
     Ok(())
+}
+
+fn in_graveyard_of(state: &GameState, player_id: &str, object_id: ObjectId) -> bool {
+    state
+        .player_zones
+        .get(player_id)
+        .is_some_and(|zones| zones.graveyard.contains(&object_id))
 }
 
 /// Taps the creature and records its power for the ability that reads it.

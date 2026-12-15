@@ -303,7 +303,7 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
                 WARP_EXILE,
             );
         }
-        Some(AlternativeCostKind::Escape) | None => {}
+        Some(AlternativeCostKind::Escape | AlternativeCostKind::Sacrifice) | None => {}
     }
 }
 

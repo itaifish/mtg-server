@@ -25,10 +25,14 @@ use crate::store::action::{GameAction, LoggedAction};
 use super::combat::{attack, block};
 use super::coverage::{Coverage, Line};
 use super::decisions::{
-    is_wish, minimal_answer, random_answer, repeated_first_answer, submit, wish_answer,
+    breaks_unstated_rule, is_wish, minimal_answer, random_answer, repeated_first_answer, submit,
+    wish_answer,
 };
 use super::failure::{Failure, FailureKind};
-use super::mana::{is_payment_refusal, mana_sources, payment_from_pool, tapping_order, ManaSource};
+use super::mana::{
+    is_payment_refusal, mana_sources, payment_from_pool, survivable_sources, tapping_order,
+    ManaSource,
+};
 use super::pregame;
 use super::style::Style;
 
@@ -353,6 +357,7 @@ impl Bot {
         answers.push(minimal_answer(&decision));
         answers.extend(repeated_first_answer(&decision));
         let mut refusals: Vec<String> = vec![];
+        let mut unexpected_refusals: Vec<String> = vec![];
         for answer in answers {
             let mut trial = state.clone();
             match submit(&mut trial, &decision, answer.clone()) {
@@ -367,7 +372,7 @@ impl Bot {
                             answer: answer.clone(),
                         },
                     ));
-                    if let Some(refusal) = refusals.first() {
+                    if let Some(refusal) = unexpected_refusals.first() {
                         self.anomalies.push(format!(
                             "{:?} refused an in-bounds answer: {refusal}",
                             decision.kind
@@ -375,7 +380,13 @@ impl Bot {
                     }
                     return Ok(BotAction::Answer { player, answer });
                 }
-                Err(error) => refusals.push(format!("{answer:?}: {error}")),
+                Err(error) => {
+                    let refusal = format!("{answer:?}: {error}");
+                    if !breaks_unstated_rule(&error) {
+                        unexpected_refusals.push(refusal.clone());
+                    }
+                    refusals.push(refusal);
+                }
             }
         }
         Err(Failure::new(
@@ -494,7 +505,7 @@ impl Bot {
         } else {
             spells.truncate(1);
         }
-        let sources = mana_sources(actions);
+        let sources = survivable_sources(state, player, mana_sources(actions));
         for (object_id, requirements, cost) in spells {
             let card = card_name(state, object_id);
             let Some(targets) = self.choose_targets(state, player, object_id, &requirements) else {
@@ -584,7 +595,11 @@ impl Bot {
                 ));
                 continue;
             };
-            let sources = sources_apart_from(&mana_sources(actions), object_id, &targets);
+            let sources = sources_apart_from(
+                &survivable_sources(state, player, mana_sources(actions)),
+                object_id,
+                &targets,
+            );
             let activate = |trial: &GameState| {
                 let pool = trial
                     .get_player(player)
@@ -667,6 +682,14 @@ impl Bot {
                     )
                 })?;
                 trial_log.push(LoggedAction::new(player, tap));
+                // Two sources that each cost life can be lethal together.
+                if !trial
+                    .living_turn_order
+                    .iter()
+                    .any(|living| living == player)
+                {
+                    return Ok(None);
+                }
             }
             let action = attempt(&trial);
             match action.apply(&mut trial, player) {

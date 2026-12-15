@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::game::ability::AbilityCost;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::extended::ExtendedFilter;
 use crate::game::effect::extended::{bind_x, shift_target_indices};
@@ -8,6 +9,8 @@ use crate::game::mana::{ManaCost, SymbolPayment};
 use crate::game::stack::SpellTarget;
 use crate::game::zone::ZoneType;
 
+const TEXT_SEPARATOR: &str = " ";
+const SACRIFICE_PREFIX: &str = "Sacrifice ";
 pub const WRONG_TARGET_COUNT: &str = "the targets do not fit the chosen modes";
 pub const AMBIGUOUS_TARGETS: &str =
     "two chosen modes take a variable number of targets, so the targets must be chosen per mode";
@@ -96,6 +99,28 @@ impl AlternativeCost {
         }
     }
 
+    /// CR 118.9: "You may sacrifice `count` artifacts rather than pay this
+    /// spell's mana cost."
+    pub fn sacrifice(count: u32, filters: Vec<Filter>) -> Self {
+        Self {
+            kind: AlternativeCostKind::Sacrifice,
+            mana: ManaCost { symbols: vec![] },
+            from_zone: ZoneType::Hand,
+            components: vec![CostComponent::Sacrifice { count, filters }],
+        }
+    }
+
+    /// The cost as a player reads it, for example "Dash {1}{R}" or
+    /// "Sacrifice 3 artifacts".
+    pub fn text(&self) -> String {
+        let mut parts = vec![self.kind.label().to_string()];
+        if !self.mana.symbols.is_empty() {
+            parts.push(self.mana.to_string());
+        }
+        parts.extend(self.components.iter().filter_map(CostComponent::detail));
+        parts.join(TEXT_SEPARATOR)
+    }
+
     fn from_hand(kind: AlternativeCostKind, mana: ManaCost) -> Self {
         Self {
             kind,
@@ -116,6 +141,8 @@ pub enum AlternativeCostKind {
     Evoke,
     /// CR 702.185
     Warp,
+    /// CR 118.9: a cost of sacrificed permanents with no keyword.
+    Sacrifice,
 }
 
 impl AlternativeCostKind {
@@ -125,6 +152,7 @@ impl AlternativeCostKind {
             Self::Escape => "Escape",
             Self::Evoke => "Evoke",
             Self::Warp => "Warp",
+            Self::Sacrifice => "Sacrifice",
         }
     }
 }
@@ -158,6 +186,27 @@ pub enum CostComponent {
     PayLife(u32),
     /// CR 702.138a
     ExileOtherCardsFromGraveyard(u32),
+    /// CR 701.21a: sacrifice `count` permanents that pass every filter,
+    /// chosen as the cost is paid.
+    Sacrifice { count: u32, filters: Vec<Filter> },
+}
+
+impl CostComponent {
+    /// What a sacrifice cost takes, such as "3 artifacts". The other
+    /// components are named by the label of their alternative cost.
+    fn detail(&self) -> Option<String> {
+        match self {
+            Self::Sacrifice { count, filters } => {
+                let text = AbilityCost::Sacrifice {
+                    count: *count,
+                    filters: filters.clone(),
+                }
+                .text();
+                text.strip_prefix(SACRIFICE_PREFIX).map(str::to_string)
+            }
+            Self::PayLife(_) | Self::ExileOtherCardsFromGraveyard(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -370,6 +419,9 @@ pub struct CastRequest {
     /// CR 702.56a: how many times the replicate cost is paid.
     #[serde(default)]
     pub replicate: Option<u32>,
+    /// CR 701.21a: the permanents that a cost sacrifices.
+    #[serde(default)]
+    pub sacrificed: Option<Vec<ObjectId>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -382,7 +434,10 @@ pub enum CastChoice {
     ModeTargets,
     Improvise,
     Replicate,
+    Sacrifice,
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_text;
