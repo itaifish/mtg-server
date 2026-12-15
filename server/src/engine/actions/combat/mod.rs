@@ -1,12 +1,16 @@
 use std::collections::BTreeSet;
 
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::event::GameEvent;
 use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState};
 
 use super::{check_state_and_triggers, process_auto_passes, validate_player, ActionError};
+
+mod damage_assignment;
+
+pub(crate) use damage_assignment::answer_damage_division;
 
 pub(crate) const NOT_DECLARE_ATTACKERS_STEP: &str = "not in declare attackers step";
 pub(crate) const NO_PRIORITY: &str = "you don't have priority";
@@ -41,6 +45,9 @@ pub(crate) const BLOCKER_DECLARED_TWICE: &str = "a creature can't block more tha
 pub(crate) const BLOCKER_NOT_CREATURE: &str = "only creatures can block";
 pub(crate) const BLOCKER_TAPPED: &str = "tapped creatures can't block";
 pub(crate) const NOT_AN_ATTACKER: &str = "not blocking a valid attacker";
+pub(crate) const ATTACKER_NOT_ATTACKING_YOU: &str =
+    "a creature can only block an attacker that attacks you, a planeswalker you control, or a \
+     battle you protect";
 pub(crate) const BLOCKER_CANNOT_BLOCK_FLYING: &str =
     "a creature with flying can only be blocked by creatures with flying or reach";
 pub(crate) const MENACE_NEEDS_TWO_BLOCKERS: &str =
@@ -102,9 +109,7 @@ pub fn declare_attackers(
 
     state.combat = Some(CombatState {
         attackers,
-        blockers: vec![],
-        blockers_declared: false,
-        dealt_first_strike: BTreeSet::new(),
+        ..Default::default()
     });
 
     // CR 508.1m: abilities that trigger on attackers being declared trigger
@@ -255,7 +260,7 @@ pub fn declare_blockers(
     if !super::legality::is_defending(state, combat, player_id) {
         return Err(illegal(NOT_DEFENDING_PLAYER));
     }
-    if combat.blockers_declared {
+    if combat.blockers_declared_by.contains(player_id) {
         return Err(illegal(BLOCKERS_ALREADY_DECLARED));
     }
 
@@ -269,11 +274,19 @@ pub fn declare_blockers(
     }
     validate_menace(state, combat, &blockers)?;
 
+    let defending = defending_players(state, combat);
     let combat = state.combat.as_mut().ok_or_else(|| illegal(NO_COMBAT))?;
-    combat.blockers = blockers;
-    combat.blockers_declared = true;
+    combat.blockers.extend(blockers);
+    combat.blockers_declared_by.insert(player_id.to_string());
+    combat.blockers_declared = defending
+        .iter()
+        .all(|defender| combat.blockers_declared_by.contains(defender));
+    let all_declared = combat.blockers_declared;
 
     state.record_action();
+    if !all_declared {
+        return Ok(());
+    }
 
     // CR 509.2: the active player gets priority after blockers are declared.
     // CR 117.5: state-based actions are performed and triggered abilities go
@@ -281,6 +294,33 @@ pub fn declare_blockers(
     state.reset_priority_to_active();
     check_state_and_triggers(state);
     process_auto_passes(state)
+}
+
+/// CR 506.2: the player a creature attacks, the controller of the
+/// planeswalker it attacks, or the protector of the battle it attacks.
+fn defender_of(state: &GameState, target: &AttackTarget) -> Option<PlayerId> {
+    match target {
+        AttackTarget::Player(player_id) => Some(player_id.clone()),
+        AttackTarget::Planeswalker(object_id) => state
+            .objects
+            .get(object_id)
+            .map(|card| card.controller().clone()),
+        AttackTarget::Battle(object_id) => state
+            .objects
+            .get(object_id)
+            .and_then(|card| card.protector.clone()),
+    }
+}
+
+/// CR 509.1: each defending player declares blockers. The step waits until
+/// all of them have.
+fn defending_players(state: &GameState, combat: &CombatState) -> BTreeSet<PlayerId> {
+    combat
+        .attackers
+        .iter()
+        .filter_map(|attacker| defender_of(state, &attacker.target))
+        .filter(|player_id| state.living_turn_order.contains(player_id))
+        .collect()
 }
 
 /// CR 509.1a: a blocker is an untapped creature that the defending player
@@ -314,12 +354,13 @@ fn validate_blocker(
         return Err(illegal(BLOCKER_TAPPED));
     }
 
-    let is_attacker = combat
+    let attacker = combat
         .attackers
         .iter()
-        .any(|a| a.object_id == blocker.blocking);
-    if !is_attacker {
-        return Err(illegal(NOT_AN_ATTACKER));
+        .find(|a| a.object_id == blocker.blocking)
+        .ok_or_else(|| illegal(NOT_AN_ATTACKER))?;
+    if defender_of(state, &attacker.target).as_deref() != Some(player_id) {
+        return Err(illegal(ATTACKER_NOT_ATTACKING_YOU));
     }
 
     // CR 702.9b
@@ -364,6 +405,12 @@ mod tests_attackers;
 mod tests_blockers;
 #[cfg(test)]
 mod tests_blockers_priority;
+#[cfg(test)]
+mod tests_damage_division;
+#[cfg(test)]
+mod tests_first_strike;
+#[cfg(test)]
+mod tests_multiplayer_blocks;
 #[cfg(test)]
 mod tests_rules_core;
 #[cfg(test)]

@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::slice;
 
 use super::ability_cost::pay_fixed_costs;
@@ -45,7 +44,7 @@ fn game_in_declare_blockers() -> GameState {
         }],
         blockers: vec![],
         blockers_declared: false,
-        dealt_first_strike: BTreeSet::new(),
+        ..Default::default()
     });
     state
 }
@@ -167,7 +166,12 @@ fn only_a_defending_player_who_has_not_declared_can_declare_blockers() {
     check_declare_blockers(&state, BOB).unwrap();
     assert_illegal(check_declare_blockers(&state, ALICE), NOT_DEFENDING_PLAYER);
 
-    state.combat.as_mut().unwrap().blockers_declared = true;
+    state
+        .combat
+        .as_mut()
+        .unwrap()
+        .blockers_declared_by
+        .insert(BOB.into());
     assert_illegal(
         check_declare_blockers(&state, BOB),
         BLOCKERS_ALREADY_DECLARED,

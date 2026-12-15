@@ -53,7 +53,24 @@ impl GameState {
     /// CR 400.3: an object that goes to a library, hand, or graveyard goes to
     /// the one that belongs to its owner.
     /// CR 400.7: an object that changes zones becomes a new object.
+    /// CR 108.4a, 110.2a: it is controlled by its owner, unless it enters the
+    /// battlefield. Use `move_onto_battlefield` for that.
     pub fn move_object(&mut self, object_id: ObjectId, to_zone: ZoneType) {
+        self.move_object_controlled_by(object_id, to_zone, None);
+    }
+
+    /// CR 110.2a: the object enters the battlefield under the control of the
+    /// player who puts it there.
+    pub fn move_onto_battlefield(&mut self, object_id: ObjectId, controller: &PlayerId) {
+        self.move_object_controlled_by(object_id, ZoneType::Battlefield, Some(controller));
+    }
+
+    fn move_object_controlled_by(
+        &mut self,
+        object_id: ObjectId,
+        to_zone: ZoneType,
+        battlefield_controller: Option<&PlayerId>,
+    ) {
         let from = self.find_zone(object_id).map(|(zone, _)| zone);
         // CR 614.6
         let to_zone = self.replaced_destination(object_id, from, to_zone);
@@ -114,18 +131,31 @@ impl GameState {
         };
         card.zone_timestamp = timestamp;
         card.damaged_by_deathtouch = false;
+        // CR 603.10a: a leaves-the-battlefield ability looks back to the
+        // controller the object had before it moved.
+        let last_controller = card.controller().clone();
+        let new_controller = match (to_zone, battlefield_controller) {
+            (ZoneType::Battlefield, Some(controller)) => controller.clone(),
+            _ => card.owner.clone(),
+        };
+        card.controller = Some(new_controller.clone());
         if to_zone == ZoneType::Battlefield {
             // CR 306.5b, 310.4b: the new object enters with the counters
             // printed on the card.
             card.loyalty_counters = card.definition.loyalty.unwrap_or(0);
             card.defense_counters = card.definition.defense.unwrap_or(0);
         }
+        let event_controller = if to_zone == ZoneType::Battlefield {
+            new_controller
+        } else {
+            last_controller
+        };
         let event = GameEvent::ZoneChange {
             object_id,
             from,
             to: to_zone,
             owner: card.owner.clone(),
-            controller: card.controller().clone(),
+            controller: event_controller,
         };
         self.emit_event(&event);
     }
@@ -161,9 +191,13 @@ impl GameState {
 
     /// Only a spell changes zones when it goes on the stack. An ability has
     /// no card to move.
+    /// CR 110.2, 601.2a: a spell is controlled by the player who cast it.
     pub fn push_to_stack(&mut self, entry: StackEntry) {
         if let StackEntryKind::Spell { object_id } = &entry.kind {
             self.remove_from_current_zone(*object_id);
+            if let Some(card) = self.objects.get_mut(object_id) {
+                card.controller = Some(entry.controller.clone());
+            }
         }
         self.stack.push(entry);
     }

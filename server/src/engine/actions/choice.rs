@@ -1,3 +1,4 @@
+use crate::engine::state_based::{answer_cleanup_discard, answer_legend_rule};
 use crate::engine::triggers::{is_target_decision, put_trigger_on_stack};
 use crate::game::card::CardType;
 use crate::game::effect::target_requirements;
@@ -8,6 +9,7 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::ability_cost::pay_fixed_costs;
+use super::combat::answer_damage_division;
 use super::etb::put_on_battlefield;
 use super::legality::{check_targets, illegal, validate_player, ILLEGAL_TARGET};
 use super::priority::process_auto_passes;
@@ -239,6 +241,11 @@ fn apply_answer(
             state.pending_decision = None;
             resume_with_effects(state, continuation, decision, chosen)
         }
+        (AnswerContinuation::CombatDamage { attacker }, answer) => {
+            answer_damage_division(state, *attacker, answer)
+        }
+        (AnswerContinuation::LegendRule, answer) => answer_legend_rule(state, &decision, answer),
+        (AnswerContinuation::CleanupDiscard, answer) => answer_cleanup_discard(state, answer),
         (AnswerContinuation::Extended(extended), answer) => {
             let extended = extended.clone();
             extended::apply(state, extended, answer, continuation, decision)

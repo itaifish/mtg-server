@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use super::{for_player, LegalAction};
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::tests_helper::two_player_game;
@@ -45,7 +43,7 @@ fn declare_attackers_offered_only_before_attackers_declared() {
         }],
         blockers: vec![],
         blockers_declared: false,
-        dealt_first_strike: BTreeSet::new(),
+        ..Default::default()
     });
     let actions = for_player(&state, &active);
     assert!(
@@ -67,7 +65,7 @@ fn declare_blockers_offered_only_before_blockers_declared() {
         }],
         blockers: vec![],
         blockers_declared: false,
-        dealt_first_strike: BTreeSet::new(),
+        ..Default::default()
     });
 
     // Bob is the defending player and hasn't declared blockers yet.
@@ -78,7 +76,9 @@ fn declare_blockers_offered_only_before_blockers_declared() {
     );
 
     // After declaring blockers (even zero), it must not be offered again.
-    state.combat.as_mut().unwrap().blockers_declared = true;
+    let combat = state.combat.as_mut().unwrap();
+    combat.blockers_declared = true;
+    combat.blockers_declared_by.insert("bob".into());
     let actions = for_player(&state, "bob");
     assert!(
         !actions.contains(&LegalAction::DeclareBlockers),

@@ -6,20 +6,32 @@ use crate::game::card::{ObjectId, PlayerId};
 use crate::game::event::DamageTarget;
 use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{CombatStep, Phase};
+use crate::game::stack::SpellTarget;
 
+use super::damage_division::division_totals;
 use super::GameState;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CombatState {
     /// CR 508
     pub attackers: Vec<AttackerInfo>,
     /// CR 509
     pub blockers: Vec<BlockerInfo>,
-    /// CR 509.1: declaring no blockers is legal, so an empty `blockers` list
-    /// does not show whether the defending player has declared.
+    /// CR 509.1: true once every defending player has declared blockers.
+    /// Declaring no blockers is legal, so an empty `blockers` list does not
+    /// show it.
     pub blockers_declared: bool,
-    /// CR 510.4: creatures that dealt damage in the first strike damage step.
-    pub dealt_first_strike: BTreeSet<ObjectId>,
+    /// CR 509.1: the defending players who have declared blockers.
+    #[serde(default)]
+    pub blockers_declared_by: BTreeSet<PlayerId>,
+    /// CR 510.4: the attackers and blockers that had first strike or double
+    /// strike as the first strike damage step began.
+    #[serde(default)]
+    pub first_strikers: BTreeSet<ObjectId>,
+    /// CR 510.1c: the divisions of combat damage chosen in this damage step,
+    /// by attacker. Each entry is one point of damage.
+    #[serde(default)]
+    pub damage_divisions: BTreeMap<ObjectId, Vec<SpellTarget>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,6 +56,10 @@ pub struct BlockerInfo {
     pub blocking: ObjectId,
 }
 
+/// CR 510.1c: two or more blockers let the attacking player divide the
+/// damage.
+pub(super) const MIN_BLOCKERS_TO_DIVIDE: usize = 2;
+
 struct CombatDamage {
     source: ObjectId,
     target: Option<DamageTarget>,
@@ -51,13 +67,13 @@ struct CombatDamage {
 }
 
 #[derive(Default)]
-struct AssignedDamage {
+pub(super) struct AssignedDamage {
     amount: u32,
     deathtouch: bool,
 }
 
 impl AssignedDamage {
-    fn add(&mut self, amount: u32, deathtouch: bool) {
+    pub(super) fn add(&mut self, amount: u32, deathtouch: bool) {
         self.amount += amount;
         self.deathtouch |= deathtouch;
     }
@@ -82,13 +98,18 @@ impl GameState {
     }
 
     /// CR 510.2: the turn-based action of the first strike damage step and of
-    /// the combat damage step.
+    /// the combat damage step. When the attacking player has to divide the
+    /// damage of an attacker, the game waits on `pending_decision` and no
+    /// damage is dealt until every division is chosen.
     pub(crate) fn deal_combat_damage(&mut self) {
+        let is_first_strike_step =
+            matches!(self.phase, Phase::Combat(CombatStep::FirstStrikeDamage));
+        if is_first_strike_step {
+            self.record_first_strikers();
+        }
         let Some(combat) = self.combat.clone() else {
             return;
         };
-        let is_first_strike_step =
-            matches!(self.phase, Phase::Combat(CombatStep::FirstStrikeDamage));
 
         // CR 510.2: all combat damage is dealt simultaneously, so every
         // creature assigns its damage before any damage is dealt.
@@ -102,20 +123,13 @@ impl GameState {
             else {
                 continue;
             };
-            let blockers: Vec<ObjectId> = combat
-                .blockers
-                .iter()
-                .filter(|blocker| {
-                    blocker.blocking == attacker.object_id
-                        && self.battlefield.contains(&blocker.object_id)
-                })
-                .map(|blocker| blocker.object_id)
-                .collect();
+            let blockers = self.remaining_blockers(&combat, attacker.object_id);
             let was_blocked = combat
                 .blockers
                 .iter()
                 .any(|blocker| blocker.blocking == attacker.object_id);
             let trample = self.has_effective_keyword(attacker.object_id, &Keyword::Trample);
+            let deathtouch = self.has_effective_keyword(attacker.object_id, &Keyword::Deathtouch);
 
             if blockers.is_empty() {
                 // CR 702.19d: a blocked creature with trample whose blockers
@@ -130,24 +144,37 @@ impl GameState {
                 continue;
             }
 
-            if trample {
+            if blockers.len() >= MIN_BLOCKERS_TO_DIVIDE {
+                let Some(division) = combat.damage_divisions.get(&attacker.object_id) else {
+                    self.ask_damage_division(attacker, amount, &blockers, trample);
+                    return;
+                };
+                for (target, amount) in division_totals(division) {
+                    if let DamageTarget::Object(blocker) = target {
+                        assigned.entry(blocker).or_default().add(amount, deathtouch);
+                    }
+                    assignments.push(CombatDamage {
+                        source: attacker.object_id,
+                        target: Some(target),
+                        amount,
+                    });
+                }
+            } else if trample {
                 trample_attackers.push((attacker.clone(), amount, blockers));
             } else {
-                // CR 510.1c: without trample, all damage goes to one blocker.
+                // CR 510.1c: one blocker gets all the damage.
                 let target = blockers[0];
                 assignments.push(CombatDamage {
                     source: attacker.object_id,
                     target: Some(DamageTarget::Object(target)),
                     amount,
                 });
-                let deathtouch =
-                    self.has_effective_keyword(attacker.object_id, &Keyword::Deathtouch);
                 assigned.entry(target).or_default().add(amount, deathtouch);
             }
         }
 
-        // CR 702.19b: trample assigns lethal damage to every blocker, then
-        // the excess to the player, planeswalker or battle.
+        // CR 702.19b: trample assigns lethal damage to the blocker, then the
+        // excess to the player, planeswalker or battle.
         for (attacker, amount, blockers) in trample_attackers {
             let deathtouch = self.has_effective_keyword(attacker.object_id, &Keyword::Deathtouch);
             let mut remaining = amount;
@@ -194,6 +221,9 @@ impl GameState {
             }
         }
 
+        if let Some(combat) = self.combat.as_mut() {
+            combat.damage_divisions.clear();
+        }
         for CombatDamage {
             source,
             target,
@@ -201,23 +231,53 @@ impl GameState {
         } in assignments
         {
             if let Some(target) = target {
-                let was_dealt = self.can_receive_damage(&target);
                 self.deal_damage(source, target, amount, true);
-                if is_first_strike_step && was_dealt {
-                    if let Some(combat) = self.combat.as_mut() {
-                        combat.dealt_first_strike.insert(source);
-                    }
-                }
             }
         }
     }
 
+    /// CR 510.4
+    fn record_first_strikers(&mut self) {
+        let Some(combat) = &self.combat else {
+            return;
+        };
+        let first_strikers = combat
+            .attackers
+            .iter()
+            .map(|attacker| attacker.object_id)
+            .chain(combat.blockers.iter().map(|blocker| blocker.object_id))
+            .filter(|id| {
+                self.has_effective_keyword(*id, &Keyword::FirstStrike)
+                    || self.has_effective_keyword(*id, &Keyword::DoubleStrike)
+            })
+            .collect();
+        if let Some(combat) = self.combat.as_mut() {
+            combat.first_strikers = first_strikers;
+        }
+    }
+
+    /// CR 506.4: a blocker that left the battlefield is removed from combat.
+    pub(super) fn remaining_blockers(
+        &self,
+        combat: &CombatState,
+        attacker: ObjectId,
+    ) -> Vec<ObjectId> {
+        combat
+            .blockers
+            .iter()
+            .filter(|blocker| {
+                blocker.blocking == attacker && self.battlefield.contains(&blocker.object_id)
+            })
+            .map(|blocker| blocker.object_id)
+            .collect()
+    }
+
     /// The combat damage a creature assigns in the current step, if any.
     /// - CR 506.4: a creature that left the battlefield is out of combat.
-    /// - CR 510.4: in the first strike damage step, only a creature with
-    ///   first strike or double strike assigns damage. In the step after it,
-    ///   a creature that dealt damage in the first step assigns damage again
-    ///   only if it has double strike.
+    /// - CR 510.4: in the first strike damage step, only a creature that had
+    ///   first strike or double strike as the step began assigns damage. In
+    ///   the step after it, a creature that had neither assigns damage, and
+    ///   so does a creature that has double strike now.
     /// - CR 510.1a: a creature with power 0 or less assigns no damage.
     fn combat_damage_assigned_by(
         &self,
@@ -229,11 +289,11 @@ impl GameState {
             return None;
         }
         let effective = self.effective_card(object_id)?;
-        let has_double_strike = effective.has_keyword(&Keyword::DoubleStrike);
+        let had_first_strike = combat.first_strikers.contains(&object_id);
         let assigns_this_step = if is_first_strike_step {
-            has_double_strike || effective.has_keyword(&Keyword::FirstStrike)
+            had_first_strike
         } else {
-            has_double_strike || !combat.dealt_first_strike.contains(&object_id)
+            !had_first_strike || effective.has_keyword(&Keyword::DoubleStrike)
         };
         if !assigns_this_step {
             return None;
@@ -245,7 +305,7 @@ impl GameState {
 
     /// CR 702.19b: damage still needed to give this blocker lethal damage,
     /// counting damage already marked and assignments made this step.
-    fn lethal_damage_needed(
+    pub(super) fn lethal_damage_needed(
         &self,
         blocker: ObjectId,
         source_has_deathtouch: bool,
@@ -277,7 +337,7 @@ impl GameState {
         }
     }
 
-    fn has_lethal_assignment(
+    pub(super) fn has_lethal_assignment(
         &self,
         blocker: ObjectId,
         assigned: &BTreeMap<ObjectId, AssignedDamage>,
@@ -300,7 +360,7 @@ impl GameState {
         marked + assigned.amount >= toughness as u32 || assigned.deathtouch && assigned.amount > 0
     }
 
-    fn attacker_damage_target(&self, target: &AttackTarget) -> Option<DamageTarget> {
+    pub(super) fn attacker_damage_target(&self, target: &AttackTarget) -> Option<DamageTarget> {
         match target {
             AttackTarget::Player(player_id) => Some(DamageTarget::Player(player_id.clone())),
             AttackTarget::Planeswalker(object_id) | AttackTarget::Battle(object_id) => self

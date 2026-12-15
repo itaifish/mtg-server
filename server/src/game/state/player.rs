@@ -9,6 +9,12 @@ use super::GameState;
 
 /// CR 103.4
 pub const STARTING_LIFE_TOTAL: i32 = 20;
+/// CR 402.2
+pub const DEFAULT_MAXIMUM_HAND_SIZE: u32 = 7;
+
+fn default_maximum_hand_size() -> Option<u32> {
+    Some(DEFAULT_MAXIMUM_HAND_SIZE)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Player {
@@ -29,6 +35,10 @@ pub struct Player {
     /// next state-based action check.
     #[serde(default)]
     pub drew_from_empty_library: bool,
+    /// CR 402.2: `None` when an effect says the player has no maximum hand
+    /// size.
+    #[serde(default = "default_maximum_hand_size")]
+    pub maximum_hand_size: Option<u32>,
 }
 
 /// Lobby and mulligan state.
@@ -52,6 +62,7 @@ impl Player {
             auto_pass: AutoPassMode::None,
             energy: 0,
             drew_from_empty_library: false,
+            maximum_hand_size: default_maximum_hand_size(),
         }
     }
 }

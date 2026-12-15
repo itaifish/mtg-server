@@ -302,7 +302,7 @@ fn an_attacking_token_enters_tapped_and_attacking_the_chosen_player() {
         attackers: vec![],
         blockers: vec![],
         blockers_declared: false,
-        dealt_first_strike: Default::default(),
+        ..Default::default()
     });
     let effect = Effect::CreateTokenAttacking {
         token: TokenSource::Defined(tokens::warrior()),

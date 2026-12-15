@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use super::player::STARTING_LIFE_TOTAL;
 use super::tests_helper::{add_creature, add_watcher, triggers_from, two_player_game};
 use super::{AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState};
@@ -29,7 +27,7 @@ fn start_combat(state: &mut GameState, attackers: &[ObjectId], blocks: &[(Object
             })
             .collect(),
         blockers_declared: true,
-        dealt_first_strike: BTreeSet::new(),
+        ..Default::default()
     });
     state.phase = Phase::Combat(CombatStep::CombatDamage);
 }

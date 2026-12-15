@@ -307,7 +307,7 @@ pub(crate) fn check_declare_blockers(
     if !is_defending(state, combat, player_id) {
         return Err(illegal(NOT_DEFENDING_PLAYER));
     }
-    if combat.blockers_declared {
+    if combat.blockers_declared_by.contains(player_id) {
         return Err(illegal(BLOCKERS_ALREADY_DECLARED));
     }
     Ok(())

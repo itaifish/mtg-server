@@ -1,8 +1,12 @@
 use crate::game::card::ObjectId;
 use crate::game::event::GameEvent;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
+use crate::game::stack::SpellTarget;
 
-use super::GameState;
+use super::{AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision};
+
+pub(crate) const WRONG_DISCARD_COUNT: &str = "discard exactly the cards over the maximum hand size";
+pub(crate) const DISCARD_NOT_IN_HAND: &str = "the chosen card is not in your hand";
 
 const FIRST_TURN: u32 = 1;
 const STARTING_PLAYER_INDEX: usize = 0;
@@ -12,12 +16,12 @@ impl GameState {
     /// last step, and performs the turn-based actions of the new step.
     pub fn advance_phase(&mut self) {
         self.empty_mana_pools();
-        if let Some(next) = self.phase.next() {
-            tracing::info!(
-                "Advancing phase from {:#?} to {:#?}",
-                self.phase,
-                self.phase.next()
-            );
+        if self.phase == Phase::Ending(EndingStep::Cleanup) {
+            // CR 514.3a: the players had priority in this cleanup step, so
+            // another cleanup step begins.
+            self.begin_step();
+        } else if let Some(next) = self.phase.next() {
+            tracing::info!("Advancing phase from {:#?} to {:#?}", self.phase, next);
             // CR 510.4: there is a first strike damage step only if a
             // combatant has first strike or double strike.
             self.phase = if next == Phase::Combat(CombatStep::FirstStrikeDamage)
@@ -33,14 +37,101 @@ impl GameState {
             self.advance_turn();
         }
         self.reset_priority_to_active();
+    }
 
-        // CR 514.3: no player receives priority during the cleanup step
-        // unless a triggered ability waits to go on the stack.
-        if matches!(self.phase, Phase::Ending(EndingStep::Cleanup))
+    /// CR 514.3a: the cleanup step ends, and with it the turn, when its check
+    /// performed no state-based action and nothing waits to go on the stack
+    /// or for a decision. Returns whether the turn ended.
+    pub fn end_quiet_cleanup(&mut self, state_based_actions_performed: bool) -> bool {
+        let quiet = self.phase == Phase::Ending(EndingStep::Cleanup)
+            && !state_based_actions_performed
             && self.pending_triggers.is_empty()
-        {
-            self.advance_phase();
+            && self.pending_decision.is_none()
+            && self.stack.is_empty();
+        if quiet {
+            self.empty_mana_pools();
+            self.advance_turn();
         }
+        quiet
+    }
+
+    /// CR 514.1: the active player discards the chosen cards to get down to
+    /// the maximum hand size, then the cleanup step goes on.
+    pub fn discard_to_hand_size(&mut self, cards: &[ObjectId]) -> Result<(), &'static str> {
+        let active_id = self.active_player().id.clone();
+        if cards.len() != self.cards_over_hand_size(&active_id) {
+            return Err(WRONG_DISCARD_COUNT);
+        }
+        if cards.iter().any(|card| !self.is_in_hand(&active_id, *card)) {
+            return Err(DISCARD_NOT_IN_HAND);
+        }
+        for card in cards {
+            self.send_to_graveyard(*card);
+        }
+        self.end_turn_effects();
+        Ok(())
+    }
+
+    fn cards_over_hand_size(&self, player_id: &str) -> usize {
+        let Some(maximum) = self
+            .get_player(player_id)
+            .and_then(|player| player.maximum_hand_size)
+        else {
+            return 0;
+        };
+        let maximum = usize::try_from(maximum).unwrap_or(usize::MAX);
+        self.player_zones
+            .get(player_id)
+            .map_or(0, |zones| zones.hand.len().saturating_sub(maximum))
+    }
+
+    fn begin_cleanup(&mut self) {
+        let active_id = self.active_player().id.clone();
+        let excess = self.cards_over_hand_size(&active_id);
+        if excess == 0 {
+            self.end_turn_effects();
+            return;
+        }
+        let legal = self
+            .player_zones
+            .get(&active_id)
+            .map(|zones| {
+                zones
+                    .hand
+                    .iter()
+                    .copied()
+                    .map(SpellTarget::Object)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let count = u32::try_from(excess).unwrap_or(u32::MAX);
+        self.pending_decision = Some(PendingDecision {
+            player_id: active_id,
+            kind: DecisionKind::ChooseObjects {
+                min: count,
+                max: count,
+                legal,
+                reveal_hidden: true,
+                allow_repeats: false,
+            },
+            prompt: format!("Discard {count} card(s) down to your maximum hand size"),
+            continuation: Continuation::after(AnswerContinuation::CleanupDiscard),
+        });
+    }
+
+    /// CR 514.2
+    fn end_turn_effects(&mut self) {
+        for id in &self.battlefield {
+            if let Some(card) = self.objects.get_mut(id) {
+                card.damage_marked = 0;
+                card.damaged_by_deathtouch = false;
+            }
+        }
+        let battlefield = self.battlefield.clone();
+        self.continuous_effects.cleanup_end_of_turn(&battlefield);
+        // CR 514.3: "this turn" facts end with the cleanup step.
+        self.turn_trackers.reset_for_new_turn();
+        self.lands_played_this_turn = 0;
     }
 
     fn on_phase_enter(&mut self) {
@@ -90,21 +181,8 @@ impl GameState {
             Phase::Combat(CombatStep::EndOfCombat) => {
                 self.combat = None;
             }
-            // CR 514.2
-            Phase::Ending(EndingStep::Cleanup) => {
-                for id in &self.battlefield {
-                    if let Some(card) = self.objects.get_mut(id) {
-                        card.damage_marked = 0;
-                        card.damaged_by_deathtouch = false;
-                    }
-                }
-                // CR 514.2
-                let battlefield = self.battlefield.clone();
-                self.continuous_effects.cleanup_end_of_turn(&battlefield);
-                // CR 514.3: "this turn" facts end with the cleanup step.
-                self.turn_trackers.reset_for_new_turn();
-                self.lands_played_this_turn = 0;
-            }
+            // CR 514.1, 514.2
+            Phase::Ending(EndingStep::Cleanup) => self.begin_cleanup(),
             _ => {}
         }
     }

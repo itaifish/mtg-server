@@ -1,11 +1,13 @@
 use super::check;
+use crate::engine::actions::resolve_choice;
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::counter::CounterType;
 use crate::game::effect::TokenDefinition;
 use crate::game::event::DamageTarget;
 use crate::game::keyword::Keyword;
+use crate::game::stack::SpellTarget;
 use crate::game::state::tests_helper::{add_creature, add_object, two_player_game};
-use crate::game::state::{GameState, GameStatus};
+use crate::game::state::{DecisionAnswer, GameState, GameStatus};
 use crate::game::zone::ZoneType;
 
 fn on_battlefield(state: &mut GameState, owner: &str, definition: CardDefinition) -> u64 {
@@ -26,16 +28,26 @@ fn legendary(name: &str) -> CardDefinition {
 }
 
 #[test]
-fn legend_rule_keeps_the_oldest_permanent() {
+fn legend_rule_lets_the_controller_choose_which_to_keep() {
     let mut state = two_player_game();
     let oldest = on_battlefield(&mut state, "alice", legendary("Ragavan"));
     let newest = on_battlefield(&mut state, "alice", legendary("Ragavan"));
 
     check(&mut state);
+    let decision = state.pending_decision.as_ref().unwrap();
+    assert_eq!(decision.player_id, "alice");
+    assert!(state.battlefield.contains(&oldest) && state.battlefield.contains(&newest));
 
-    assert!(state.battlefield.contains(&oldest));
-    assert!(!state.battlefield.contains(&newest));
-    assert!(state.player_zones["alice"].graveyard.contains(&newest));
+    resolve_choice(
+        &mut state,
+        "alice",
+        DecisionAnswer::Objects(vec![SpellTarget::Object(newest)]),
+    )
+    .unwrap();
+
+    assert!(state.pending_decision.is_none());
+    assert!(state.battlefield.contains(&newest));
+    assert!(state.player_zones["alice"].graveyard.contains(&oldest));
 }
 
 #[test]

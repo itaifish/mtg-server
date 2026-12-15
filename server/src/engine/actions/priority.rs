@@ -1,3 +1,4 @@
+use crate::engine::state_based::check_new_step;
 use crate::game::card::PlayerId;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AutoPassMode, GameState, GameStatus};
@@ -48,10 +49,11 @@ fn pass_priority_once(state: &mut GameState, player_id: &str) -> Result<(), Acti
         }
         if state.stack.is_empty() {
             state.advance_phase();
-        } else {
-            resolve_top_of_stack(state)?;
-            state.reset_priority_to_active();
+            check_new_step(state);
+            return Ok(());
         }
+        resolve_top_of_stack(state)?;
+        state.reset_priority_to_active();
     }
 
     check_state_and_triggers(state);

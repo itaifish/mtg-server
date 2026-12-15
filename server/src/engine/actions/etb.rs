@@ -11,7 +11,6 @@ use crate::game::phases_and_steps::{EndingStep, Phase};
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
-use crate::game::zone::ZoneType;
 
 use super::ability_cost::can_pay_costs;
 use super::legality::{illegal, OBJECT_NOT_FOUND};
@@ -40,8 +39,26 @@ pub(crate) fn enter_battlefield(
     enter_battlefield_resuming(state, object_id, None)
 }
 
+/// CR 110.2a: an effect that tells `controller` to put an object onto the
+/// battlefield puts it there under that player's control.
+pub(crate) fn enter_battlefield_under(
+    state: &mut GameState,
+    object_id: ObjectId,
+    controller: &str,
+    resume: Option<Continuation>,
+) -> Result<Entry, ActionError> {
+    let card = state
+        .objects
+        .get_mut(&object_id)
+        .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
+    card.controller = Some(controller.into());
+    enter_battlefield_resuming(state, object_id, resume)
+}
+
 /// Enters a permanent, and resumes `resume` after a payment decision. A
 /// token made by a resolving effect passes the work that follows it.
+/// CR 608.3a: a permanent spell enters under the control of the spell's
+/// controller, which `push_to_stack` set on the card.
 pub(crate) fn enter_battlefield_resuming(
     state: &mut GameState,
     object_id: ObjectId,
@@ -106,7 +123,14 @@ pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tap
     // that is being created, and a token has no cast record.
     let was_spell = state.find_zone(object_id).is_none();
     let counters = entering_counters(state, object_id);
-    state.move_object(object_id, ZoneType::Battlefield);
+    let Some(controller) = state
+        .objects
+        .get(&object_id)
+        .map(|card| card.controller().clone())
+    else {
+        return;
+    };
+    state.move_onto_battlefield(object_id, &controller);
 
     let Some(card) = state.objects.get_mut(&object_id) else {
         return;
@@ -268,3 +292,6 @@ fn costs_text(costs: &[AbilityCost]) -> Result<String, ActionError> {
 fn unimplemented_modification(modification: &EventModification) -> ActionError {
     ActionError::Unimplemented(format!("the replacement effect {modification:?}"))
 }
+
+#[cfg(test)]
+mod tests_controller;

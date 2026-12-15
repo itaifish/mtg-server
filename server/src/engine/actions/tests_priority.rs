@@ -24,6 +24,11 @@ fn auto_pass_that_never_stops_ends_at_the_pass_limit() {
     let library = vec!["Plains"; 200];
     stack_library(&mut state, ALICE, &library);
     stack_library(&mut state, BOB, &library);
+    // CR 514.1: a hand over the maximum hand size would stop the run for a
+    // discard.
+    for player in &mut state.players {
+        player.maximum_hand_size = None;
+    }
 
     // Bob has no mode yet, so Alice passes one time and stops.
     set_auto_pass(
