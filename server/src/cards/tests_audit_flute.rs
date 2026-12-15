@@ -30,8 +30,9 @@ fn disruptor_flute_chooses_its_name_as_it_enters() {
     .unwrap();
     resolve(&mut state);
 
+    // CR 608.3: the Flute is still on the stack while its name is chosen.
     assert!(
-        state.stack.is_empty(),
+        state.stack.contains(&flute) && state.stack.len() == 1,
         "no trigger may sit between entering and the name"
     );
     assert!(state.pending_decision.is_some());

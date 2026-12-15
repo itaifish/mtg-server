@@ -371,8 +371,12 @@ pub enum ExtendedAnswer {
         cards: Vec<ObjectId>,
         player: PlayerId,
     },
+    /// One question of "choose a land of each basic land type". The first
+    /// of `types` is the type being asked about.
     ChooseBasicLands {
         types: Vec<String>,
+        #[serde(default)]
+        chosen: Vec<ObjectId>,
     },
     NameChoice {
         purpose: NameChoicePurpose,

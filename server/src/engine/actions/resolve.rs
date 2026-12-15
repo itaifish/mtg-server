@@ -8,6 +8,7 @@ use super::ActionError;
 
 mod amass;
 mod attacking;
+pub(super) mod basic_lands;
 mod decision;
 pub(super) mod deck;
 mod extended;
@@ -25,6 +26,14 @@ const STACK_EMPTY: &str = "stack is empty";
 /// CR 608
 pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionError> {
     let entry = state.stack.pop().ok_or_else(|| illegal(STACK_EMPTY))?;
+    // CR 608.2n, 608.3: a spell's card stays on the stack until the
+    // resolution moves it to the graveyard or the battlefield. A choice
+    // during the resolution, such as the modes of a mode-on-resolution spell
+    // or the name Disruptor Flute asks for as it enters, waits with the card
+    // still there.
+    if matches!(entry.kind, StackEntryKind::Spell { .. }) {
+        state.stack.push(entry.clone());
+    }
 
     let context = ResolutionContext {
         controller: entry.controller.clone(),

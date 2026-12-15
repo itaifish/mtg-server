@@ -1,0 +1,569 @@
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+
+use rand::seq::SliceRandom;
+use rand::{Rng, SeedableRng};
+use rand_chacha::ChaCha8Rng;
+
+use crate::engine::actions::legality::legal_targets_from;
+use crate::engine::actions::{
+    activate_ability, activate_mana_ability, cast_spell_with, pass_priority, play_land, ActionError,
+};
+use crate::engine::legal_actions::{for_player, LegalAction};
+use crate::game::ability::AbilityCost;
+use crate::game::card::ObjectId;
+use crate::game::casting::CastRequest;
+use crate::game::effect::TargetKind;
+use crate::game::mana::{ManaCost, SymbolPayment};
+use crate::game::phases_and_steps::Phase;
+use crate::game::stack::SpellTarget;
+use crate::game::state::{AttackTarget, DecisionAnswer, GameState, GameStatus};
+
+use super::combat::{attack, block};
+use super::decisions::{minimal_answer, random_answer, submit};
+use super::failure::{Failure, FailureKind};
+use super::mana::{is_payment_refusal, mana_sources, payment_from_pool, tapping_order, ManaSource};
+use super::pregame;
+
+/// Mixed into the game seed so the bot and the shuffles draw from
+/// different streams.
+const BOT_STREAM: u64 = 0x05EE_DB07;
+/// A spell that is not cast in a main phase is an instant or has flash.
+const INSTANT_CHANCE: f64 = 0.25;
+const ABILITY_CHANCE: f64 = 0.5;
+/// Goblin Bombardment and similar abilities can be activated without limit.
+const MAX_ACTIVATIONS_PER_TURN: u32 = 3;
+const RANDOM_ANSWER_ATTEMPTS: usize = 8;
+/// Most spells and abilities hurt their target, so the bot aims at the
+/// opponent's side this often when it can. Random aim makes Goblin
+/// Bombardment shoot its controller and stalls the game.
+const AIM_AT_OPPONENT: f64 = 0.9;
+
+/// One engine action the bot took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum BotAction {
+    Pregame(String),
+    Answer {
+        player: String,
+        answer: DecisionAnswer,
+    },
+    PlayLand {
+        player: String,
+        card: String,
+    },
+    Cast {
+        player: String,
+        card: String,
+        taps: usize,
+    },
+    Activate {
+        player: String,
+        card: String,
+        ability_index: usize,
+    },
+    Attack {
+        player: String,
+        attackers: usize,
+    },
+    Block {
+        player: String,
+        blockers: usize,
+    },
+    Pass {
+        player: String,
+    },
+}
+
+/// Something odd that is not a failure: a listed action the bot could not
+/// use, or an in-bounds answer the engine refused when another was accepted.
+pub(crate) type Anomaly = String;
+
+pub(crate) struct Bot {
+    rng: ChaCha8Rng,
+    activations: BTreeMap<(u32, ObjectId, usize), u32>,
+    /// Spells whose cast opened a decision this turn. A cast that cannot be
+    /// paid after its choices goes back to the hand, and casting it again
+    /// would loop.
+    asked: BTreeSet<(u32, ObjectId)>,
+    pub(crate) anomalies: Vec<Anomaly>,
+}
+
+fn rejected(action: &str, error: &ActionError) -> Failure {
+    Failure::new(
+        FailureKind::ListedActionRejected,
+        format!("{action}: {error}"),
+    )
+}
+
+fn card_name(state: &GameState, object_id: ObjectId) -> String {
+    state
+        .objects
+        .get(&object_id)
+        .map(|card| card.definition.name.clone())
+        .unwrap_or_else(|| object_id.to_string())
+}
+
+fn is_main_phase(state: &GameState) -> bool {
+    matches!(state.phase, Phase::PrecombatMain | Phase::PostcombatMain)
+}
+
+/// What `attempt_with_mana` runs after tapping.
+type Attempt<'a> = dyn Fn(&mut GameState) -> Result<(), ActionError> + 'a;
+
+impl Bot {
+    pub(crate) fn new(seed: u64) -> Self {
+        Self {
+            rng: ChaCha8Rng::seed_from_u64(seed ^ BOT_STREAM),
+            activations: BTreeMap::new(),
+            asked: BTreeSet::new(),
+            anomalies: vec![],
+        }
+    }
+
+    /// Takes one engine action. `Ok(None)` means nobody could act.
+    pub(crate) fn step(&mut self, state: &mut GameState) -> Result<Option<BotAction>, Failure> {
+        match state.status {
+            GameStatus::WaitingForPlayers
+            | GameStatus::ChoosingPlayOrder
+            | GameStatus::ResolvingMulligans => {
+                pregame::step(&mut self.rng, state).map(|action| action.map(BotAction::Pregame))
+            }
+            GameStatus::InProgress => self.play(state),
+            GameStatus::Finished => Ok(None),
+        }
+    }
+
+    fn play(&mut self, state: &mut GameState) -> Result<Option<BotAction>, Failure> {
+        if state.pending_decision.is_some() {
+            return self.answer(state).map(Some);
+        }
+        for player in state.living_turn_order.clone() {
+            if for_player(state, &player).contains(&LegalAction::DeclareBlockers) {
+                let blockers = block(&mut self.rng, state, &player)
+                    .map_err(|error| rejected("declaring no blockers", &error))?;
+                return Ok(Some(BotAction::Block { player, blockers }));
+            }
+        }
+        let player = state.priority_player().id.clone();
+        let actions = for_player(state, &player);
+        if !actions.contains(&LegalAction::PassPriority) {
+            return Ok(None);
+        }
+        self.act_with_priority(state, &player, &actions).map(Some)
+    }
+
+    fn answer(&mut self, state: &mut GameState) -> Result<BotAction, Failure> {
+        let Some(decision) = state.pending_decision.clone() else {
+            return Err(Failure::new(FailureKind::DecisionRejected, "no decision"));
+        };
+        let player = decision.player_id.clone();
+        if !for_player(state, &player).contains(&LegalAction::MakeChoice) {
+            return Err(Failure::new(
+                FailureKind::ListedActionRejected,
+                format!(
+                    "{player} must answer {:?} and has no choice action",
+                    decision.kind
+                ),
+            ));
+        }
+        let mut answers: Vec<DecisionAnswer> = (0..RANDOM_ANSWER_ATTEMPTS)
+            .map(|_| random_answer(&mut self.rng, &decision))
+            .collect();
+        answers.push(minimal_answer(&decision));
+        let mut refusals: Vec<String> = vec![];
+        for answer in answers {
+            let mut trial = state.clone();
+            match submit(&mut trial, &decision, answer.clone()) {
+                Ok(()) => {
+                    *state = trial;
+                    if let Some(refusal) = refusals.first() {
+                        self.anomalies.push(format!(
+                            "{:?} refused an in-bounds answer: {refusal}",
+                            decision.kind
+                        ));
+                    }
+                    return Ok(BotAction::Answer { player, answer });
+                }
+                Err(error) => refusals.push(format!("{answer:?}: {error}")),
+            }
+        }
+        Err(Failure::new(
+            FailureKind::DecisionRejected,
+            format!(
+                "{} ({:?}) refused every answer: {refusals:?}",
+                decision.prompt, decision.kind
+            ),
+        ))
+    }
+
+    fn act_with_priority(
+        &mut self,
+        state: &mut GameState,
+        player: &str,
+        actions: &[LegalAction],
+    ) -> Result<BotAction, Failure> {
+        let sorcery_speed =
+            is_main_phase(state) && state.active_player().id == player && state.stack.is_empty();
+        if sorcery_speed {
+            if let Some(action) = self.play_a_land(state, player, actions)? {
+                return Ok(action);
+            }
+            if let Some(action) = self.cast_a_spell(state, player, actions, true)? {
+                return Ok(action);
+            }
+        } else if self.rng.gen_bool(INSTANT_CHANCE) {
+            if let Some(action) = self.cast_a_spell(state, player, actions, false)? {
+                return Ok(action);
+            }
+        }
+        if self.rng.gen_bool(ABILITY_CHANCE) {
+            if let Some(action) = self.activate_an_ability(state, player, actions)? {
+                return Ok(action);
+            }
+        }
+        let attack_targets = actions.iter().find_map(|action| match action {
+            LegalAction::DeclareAttackers { attack_targets } => Some(attack_targets.clone()),
+            _ => None,
+        });
+        if let Some(targets) = attack_targets {
+            return self.declare_attack(state, player, &targets);
+        }
+        pass_priority(state, player).map_err(|error| rejected("passing priority", &error))?;
+        Ok(BotAction::Pass {
+            player: player.to_string(),
+        })
+    }
+
+    fn declare_attack(
+        &mut self,
+        state: &mut GameState,
+        player: &str,
+        targets: &[AttackTarget],
+    ) -> Result<BotAction, Failure> {
+        let attackers = attack(&mut self.rng, state, player, targets)
+            .map_err(|error| rejected("declaring no attackers", &error))?;
+        Ok(BotAction::Attack {
+            player: player.to_string(),
+            attackers,
+        })
+    }
+
+    fn play_a_land(
+        &mut self,
+        state: &mut GameState,
+        player: &str,
+        actions: &[LegalAction],
+    ) -> Result<Option<BotAction>, Failure> {
+        let lands: Vec<ObjectId> = actions
+            .iter()
+            .filter_map(|action| match action {
+                LegalAction::PlayLand { object_id } => Some(*object_id),
+                _ => None,
+            })
+            .collect();
+        let Some(&land) = lands.choose(&mut self.rng) else {
+            return Ok(None);
+        };
+        let card = card_name(state, land);
+        play_land(state, player, land)
+            .map_err(|error| rejected(&format!("playing {card}"), &error))?;
+        Ok(Some(BotAction::PlayLand {
+            player: player.to_string(),
+            card,
+        }))
+    }
+
+    /// At sorcery speed, the most expensive spell the bot can pay for.
+    /// Otherwise one random spell.
+    fn cast_a_spell(
+        &mut self,
+        state: &mut GameState,
+        player: &str,
+        actions: &[LegalAction],
+        most_expensive_first: bool,
+    ) -> Result<Option<BotAction>, Failure> {
+        let mut spells: Vec<(ObjectId, Vec<Vec<TargetKind>>, ManaCost)> = actions
+            .iter()
+            .filter_map(|action| match action {
+                LegalAction::CastSpell {
+                    object_id,
+                    target_requirements,
+                    mana_cost,
+                } => Some((*object_id, target_requirements.clone(), mana_cost.clone())),
+                _ => None,
+            })
+            .filter(|(object_id, _, _)| !self.asked.contains(&(state.turn_number, *object_id)))
+            .collect();
+        spells.shuffle(&mut self.rng);
+        if most_expensive_first {
+            spells.sort_by_key(|(_, _, cost)| Reverse(cost.mana_value()));
+        } else {
+            spells.truncate(1);
+        }
+        let sources = mana_sources(actions);
+        for (object_id, requirements, cost) in spells {
+            let card = card_name(state, object_id);
+            let Some(targets) = self.choose_targets(state, player, object_id, &requirements) else {
+                self.anomalies
+                    .push(format!("{card} was listed with no legal target"));
+                continue;
+            };
+            let sources = sources_apart_from(&sources, object_id, &targets);
+            let request = CastRequest {
+                object_id,
+                targets: Some(targets),
+                ..Default::default()
+            };
+            let cast = |trial: &mut GameState| cast_spell_with(trial, player, request.clone());
+            let taps = self.attempt_with_mana(
+                state,
+                player,
+                &format!(
+                    "casting {card} at {}",
+                    describe(state, &targets_of(&request))
+                ),
+                &cost,
+                &tapping_order(&sources, &cost),
+                &cast,
+            )?;
+            if let Some(taps) = taps {
+                if state.pending_decision.is_some() {
+                    self.asked.insert((state.turn_number, object_id));
+                }
+                return Ok(Some(BotAction::Cast {
+                    player: player.to_string(),
+                    card,
+                    taps,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    fn activate_an_ability(
+        &mut self,
+        state: &mut GameState,
+        player: &str,
+        actions: &[LegalAction],
+    ) -> Result<Option<BotAction>, Failure> {
+        let turn = state.turn_number;
+        let mut abilities: Vec<(ObjectId, usize, Vec<Vec<TargetKind>>, ManaCost)> = actions
+            .iter()
+            .filter_map(|action| match action {
+                LegalAction::ActivateAbility {
+                    object_id,
+                    ability_index,
+                    target_requirements,
+                    costs,
+                    ..
+                } => Some((
+                    *object_id,
+                    *ability_index,
+                    target_requirements.clone(),
+                    mana_cost_of(costs),
+                )),
+                _ => None,
+            })
+            .filter(|(object_id, index, _, _)| {
+                self.activations
+                    .get(&(turn, *object_id, *index))
+                    .is_none_or(|count| *count < MAX_ACTIVATIONS_PER_TURN)
+            })
+            .collect();
+        abilities.shuffle(&mut self.rng);
+        for (object_id, ability_index, requirements, cost) in abilities {
+            let card = card_name(state, object_id);
+            let Some(targets) = self.choose_targets(state, player, object_id, &requirements) else {
+                self.anomalies.push(format!(
+                    "ability {ability_index} of {card} was listed with no legal target"
+                ));
+                continue;
+            };
+            let sources = sources_apart_from(&mana_sources(actions), object_id, &targets);
+            let activate = |trial: &mut GameState| {
+                let pool = trial
+                    .get_player(player)
+                    .map(|player| player.mana_pool.clone())
+                    .unwrap_or_default();
+                let payment: Vec<SymbolPayment> = payment_from_pool(&pool, &cost)
+                    .into_iter()
+                    .map(|paid_with| SymbolPayment { paid_with })
+                    .collect();
+                activate_ability(
+                    trial,
+                    player,
+                    object_id,
+                    ability_index,
+                    targets.clone(),
+                    &payment,
+                )
+            };
+            let taps = self.attempt_with_mana(
+                state,
+                player,
+                &format!(
+                    "activating ability {ability_index} of {card} at {}",
+                    describe(state, &targets)
+                ),
+                &cost,
+                &tapping_order(&sources, &cost),
+                &activate,
+            )?;
+            if taps.is_some() {
+                *self
+                    .activations
+                    .entry((turn, object_id, ability_index))
+                    .or_default() += 1;
+                return Ok(Some(BotAction::Activate {
+                    player: player.to_string(),
+                    card,
+                    ability_index,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Tries `attempt` after tapping the first 0, 1, 2, ... sources, each
+    /// time on a copy of the game. Returns how many sources were tapped, or
+    /// `None` when no amount of mana paid. A cast with a mana cost that opens
+    /// a decision is kept only once every source is tapped, so the decision
+    /// can spend it.
+    ///
+    /// The engine lists spells and abilities without checking the mana, so
+    /// only a refusal on the first try with nothing tapped, or a refusal of a
+    /// listed mana ability, is the engine's fault. A later refusal can come
+    /// from tapping, such as a land that needs to be untapped to pay a cost.
+    fn attempt_with_mana(
+        &mut self,
+        state: &mut GameState,
+        player: &str,
+        label: &str,
+        cost: &ManaCost,
+        taps: &[ManaSource],
+        attempt: &Attempt,
+    ) -> Result<Option<usize>, Failure> {
+        let needs_mana = !cost.symbols.is_empty();
+        for count in 0..=taps.len() {
+            let mut trial = state.clone();
+            for source in &taps[..count] {
+                activate_mana_ability(&mut trial, player, source.object_id, source.ability_index)
+                    .map_err(|error| {
+                    rejected(
+                        &format!("tapping {} for {label}", card_name(state, source.object_id)),
+                        &error,
+                    )
+                })?;
+            }
+            match attempt(&mut trial) {
+                Ok(())
+                    if trial.pending_decision.is_none() || !needs_mana || count == taps.len() =>
+                {
+                    *state = trial;
+                    return Ok(Some(count));
+                }
+                Ok(()) => {}
+                Err(error) if is_payment_refusal(&error) => {}
+                Err(error) if count == 0 => return Err(rejected(label, &error)),
+                Err(error) => {
+                    self.anomalies
+                        .push(format!("{label} after tapping {count}: {error}"));
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// A legal target for each requirement, different from the targets
+    /// already chosen where possible, and on the opponent's side most of the
+    /// time. `None` when a requirement has no legal target.
+    fn choose_targets(
+        &mut self,
+        state: &GameState,
+        player: &str,
+        source: ObjectId,
+        requirements: &[Vec<TargetKind>],
+    ) -> Option<Vec<SpellTarget>> {
+        let mut chosen: Vec<SpellTarget> = vec![];
+        for kinds in requirements {
+            let legal = legal_targets_from(state, player, Some(source), kinds);
+            let fresh: Vec<&SpellTarget> = legal
+                .iter()
+                .filter(|target| !chosen.contains(target))
+                .collect();
+            let candidates = if fresh.is_empty() {
+                legal.iter().collect()
+            } else {
+                fresh
+            };
+            let opposing: Vec<&SpellTarget> = candidates
+                .iter()
+                .copied()
+                .filter(|target| is_opposing(state, player, target))
+                .collect();
+            let pool = if !opposing.is_empty() && self.rng.gen_bool(AIM_AT_OPPONENT) {
+                opposing
+            } else {
+                candidates
+            };
+            chosen.push((*pool.choose(&mut self.rng)?).clone());
+        }
+        Some(chosen)
+    }
+}
+
+fn is_opposing(state: &GameState, player: &str, target: &SpellTarget) -> bool {
+    match target {
+        SpellTarget::Player(id) => id != player,
+        SpellTarget::Object(id) => state
+            .objects
+            .get(id)
+            .is_some_and(|card| card.controller() != player),
+    }
+}
+
+/// A source that is the spell, the ability's source or a target would be
+/// tapped or sacrificed out from under the action.
+fn sources_apart_from(
+    sources: &[ManaSource],
+    object_id: ObjectId,
+    targets: &[SpellTarget],
+) -> Vec<ManaSource> {
+    sources
+        .iter()
+        .filter(|source| {
+            source.object_id != object_id
+                && !targets.contains(&SpellTarget::Object(source.object_id))
+        })
+        .cloned()
+        .collect()
+}
+
+fn targets_of(request: &CastRequest) -> Vec<SpellTarget> {
+    request.targets.clone().unwrap_or_default()
+}
+
+fn describe(state: &GameState, targets: &[SpellTarget]) -> String {
+    let names: Vec<String> = targets
+        .iter()
+        .map(|target| match target {
+            SpellTarget::Player(player) => player.clone(),
+            SpellTarget::Object(object_id) => card_name(state, *object_id),
+        })
+        .collect();
+    format!("{names:?}")
+}
+
+fn mana_cost_of(costs: &[AbilityCost]) -> ManaCost {
+    ManaCost {
+        symbols: costs
+            .iter()
+            .filter_map(|cost| match cost {
+                AbilityCost::Mana(cost) => Some(cost.symbols.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect(),
+    }
+}

@@ -132,6 +132,9 @@ fn search_options(
 
 /// CR 701.24b: the cards found by the search are not shuffled into the
 /// library. They are put in their destination afterwards.
+/// CR 400.1: until a found card is put there, it stays on top of the
+/// library. A shock land asks its controller whether to pay life before it
+/// enters, and while that question waits the land is still in the library.
 fn place_found(
     state: &mut GameState,
     search: &SearchState,
@@ -144,6 +147,7 @@ fn place_found(
         if let Some(zones) = state.player_zones.get_mut(&player_id) {
             zones.library.retain(|id| !search.found.contains(id));
             zones.library.shuffle(&mut state.rng);
+            zones.library.extend(search.found.iter().copied());
         }
     }
 

@@ -2,6 +2,7 @@ use rand::seq::SliceRandom;
 
 use crate::engine::actions::cast::answer_cast_choice;
 use crate::engine::actions::legality::illegal;
+use crate::engine::actions::resolve::basic_lands::{ask_basic_land, destroy_chosen};
 use crate::engine::actions::resolve::deck::{
     continue_type_cull, finish_discard_then_draw, TypeCull,
 };
@@ -56,8 +57,8 @@ pub(super) fn apply(
             };
             on_chosen(state, &targets, continuation, decision, act)
         }
-        (ExtendedAnswer::ChooseBasicLands { types }, DecisionAnswer::Objects(targets)) => {
-            destroy_basic_lands(state, &types, &targets, continuation, decision)
+        (ExtendedAnswer::ChooseBasicLands { types, chosen }, DecisionAnswer::Objects(targets)) => {
+            choose_basic_land(state, &types, chosen, &targets, continuation, decision)
         }
         (ExtendedAnswer::NameChoice { purpose, names }, DecisionAnswer::Modes(indices)) => {
             name_choice(state, purpose, &names, &indices, continuation, decision)
@@ -101,29 +102,33 @@ pub(super) fn apply(
     }
 }
 
-/// CR 205.3i: each answer stands for a different basic land type that the
-/// land has, and together they cover every type. A land chosen for several
-/// types is destroyed once.
-fn destroy_basic_lands(
+/// CR 205.3i: the answer is a land of the type asked about. A land with
+/// several basic land types can be the answer for each of them. Once every
+/// type is answered, the chosen lands are destroyed.
+fn choose_basic_land(
     state: &mut GameState,
     types: &[String],
+    mut chosen: Vec<ObjectId>,
     targets: &[SpellTarget],
     continuation: Continuation,
     decision: PendingDecision,
 ) -> Result<(), ActionError> {
-    let objects = object_targets(targets)?;
-    if !assign_basic_types(state, &objects, types, &mut vec![]) {
-        return Err(illegal(WRONG_CONTINUATION));
-    }
+    chosen.extend(object_targets(targets)?);
     state.pending_decision = None;
-    let mut destroyed: Vec<ObjectId> = vec![];
-    for object_id in objects {
-        if !destroyed.contains(&object_id) {
-            destroyed.push(object_id);
-            state.send_to_graveyard(object_id);
+    let rest = types.get(1..).unwrap_or_default();
+    let Continuation {
+        context,
+        remaining,
+        completion,
+        ..
+    } = &continuation;
+    match ask_basic_land(state, context, remaining, completion, rest, chosen) {
+        None => finish_decision(state),
+        Some(chosen) => {
+            destroy_chosen(state, &chosen);
+            resume_continuation(state, continuation, decision)
         }
     }
-    resume_continuation(state, continuation, decision)
 }
 
 fn type_cull(
@@ -364,30 +369,4 @@ fn exile_named(state: &mut GameState, cards: &[ObjectId], player: &str) -> u32 {
         zones.library.shuffle(&mut state.rng);
     }
     from_hand
-}
-
-/// CR 205.3i: assign each answer a different basic land type that its land
-/// has.
-fn assign_basic_types(
-    state: &GameState,
-    objects: &[ObjectId],
-    types: &[String],
-    used: &mut Vec<String>,
-) -> bool {
-    if objects.is_empty() {
-        return types.iter().all(|land_type| used.contains(land_type));
-    }
-    let Some(card) = state.effective_card(objects[0]) else {
-        return false;
-    };
-    for land_type in &card.subtypes {
-        if types.contains(land_type) && !used.contains(land_type) {
-            used.push(land_type.clone());
-            if assign_basic_types(state, &objects[1..], types, used) {
-                return true;
-            }
-            used.pop();
-        }
-    }
-    false
 }

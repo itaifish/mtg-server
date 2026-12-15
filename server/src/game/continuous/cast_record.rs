@@ -52,7 +52,8 @@ impl GameState {
         let record = self.continuous_effects.cast_records.get(&object_id)?;
         let zone = self.find_zone(object_id).map(|(zone, _)| zone);
         let still_same_object = match (record.permanent_epoch, zone) {
-            // A resolving spell is in no zone until it finishes.
+            // A resolving spell stays on the stack until it finishes. A
+            // token being created is in no zone.
             (None, None | Some(ZoneType::Stack)) => true,
             (Some(epoch), Some(ZoneType::Battlefield)) => self
                 .objects

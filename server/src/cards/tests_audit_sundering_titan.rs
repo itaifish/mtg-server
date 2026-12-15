@@ -38,22 +38,15 @@ fn sundering_titan_destroys_a_lone_sacred_foundry() {
     .unwrap();
     resolve(&mut state);
     resolve(&mut state);
-    let answered = resolve_choice(
-        &mut state,
-        ALICE,
-        DecisionAnswer::Objects(vec![object(foundry)]),
-    )
-    .is_ok()
-        || resolve_choice(
+    // One question for the Plains type and one for the Mountain type.
+    for _ in 0..2 {
+        resolve_choice(
             &mut state,
             ALICE,
-            DecisionAnswer::Objects(vec![object(foundry), object(foundry)]),
+            DecisionAnswer::Objects(vec![object(foundry)]),
         )
-        .is_ok();
+        .expect("the only land can be chosen for both of its types");
+    }
 
-    assert!(
-        answered,
-        "the only land must be choosable for both of its types"
-    );
     assert_eq!(in_zone(&state, foundry), Some(ZoneType::Graveyard));
 }

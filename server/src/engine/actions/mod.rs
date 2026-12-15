@@ -109,3 +109,5 @@ mod tests_transform;
 mod tests_triggered;
 #[cfg(test)]
 mod tests_unimplemented;
+#[cfg(test)]
+mod tests_zone_while_choosing;
