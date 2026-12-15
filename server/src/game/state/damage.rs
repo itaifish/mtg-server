@@ -50,11 +50,4 @@ impl GameState {
             }
         }
     }
-
-    /// Makes a player lose life as the result of damage, with no
-    /// `DamageDealt` event. For a caller that cannot name the source of the
-    /// damage. A caller that can name the source uses `deal_damage`.
-    pub fn deal_damage_to_player(&mut self, player_id: &str, amount: u32) {
-        self.lose_life(player_id, amount);
-    }
 }

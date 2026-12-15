@@ -2,36 +2,87 @@ use serde::{Deserialize, Serialize};
 
 use super::card::{ObjectId, PlayerId};
 use super::effect::Effect;
+use super::event::PendingTrigger;
 
-/// An entry on the stack — a spell or a triggered/activated ability.
+/// CR 405.1: a spell or an ability on the stack.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StackEntry {
     pub kind: StackEntryKind,
-    /// The player who cast the spell or controls the ability.
     pub controller: PlayerId,
-    /// CR 601.2c — Targets chosen when put on the stack.
+    /// CR 601.2c, 603.3d: chosen as the entry goes on the stack.
     pub targets: Vec<SpellTarget>,
-    /// CR 601.2b — Modal choices (e.g., "choose one").
+    /// CR 601.2b
     pub mode_choices: Vec<u32>,
+    /// CR 107.3: the value of X. Zero for a cost with no {X}. A game saved
+    /// before this field existed has no X on the stack.
+    #[serde(default)]
+    pub x: u32,
 }
 
-/// What kind of thing is on the stack.
+impl StackEntry {
+    pub fn spell(
+        object_id: ObjectId,
+        controller: impl Into<PlayerId>,
+        targets: Vec<SpellTarget>,
+        x: u32,
+    ) -> Self {
+        Self {
+            kind: StackEntryKind::Spell { object_id },
+            controller: controller.into(),
+            targets,
+            mode_choices: vec![],
+            x,
+        }
+    }
+
+    /// CR 603.3: the ability that `trigger` puts on the stack.
+    pub fn triggered_ability(trigger: PendingTrigger, targets: Vec<SpellTarget>) -> Self {
+        Self {
+            kind: StackEntryKind::Ability {
+                source_id: trigger.source_id,
+                effect: trigger.effect,
+                description: trigger.description,
+            },
+            controller: trigger.controller,
+            targets,
+            mode_choices: vec![],
+            x: 0,
+        }
+    }
+
+    /// The card of a spell, or the object that an ability came from.
+    pub fn source_id(&self) -> ObjectId {
+        match &self.kind {
+            StackEntryKind::Spell { object_id } => *object_id,
+            StackEntryKind::Ability { source_id, .. } => *source_id,
+        }
+    }
+
+    fn is_spell(&self, id: ObjectId) -> bool {
+        matches!(&self.kind, StackEntryKind::Spell { object_id } if *object_id == id)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum StackEntryKind {
-    /// A spell (card on the stack). The card moves zones.
+    /// CR 112.1: the card is on the stack.
     Spell { object_id: ObjectId },
-    /// A triggered or activated ability. The source stays where it is.
-    Ability { source_id: ObjectId, effect: Effect, description: String },
+    /// CR 113.7a: the ability is on the stack and its source stays where it is.
+    Ability {
+        source_id: ObjectId,
+        effect: Effect,
+        description: String,
+    },
 }
 
-/// A target for a spell or ability on the stack.
+/// CR 115.1
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpellTarget {
     Player(PlayerId),
     Object(ObjectId),
 }
 
-/// CR 405 — The stack. Ordered, top = last element.
+/// CR 405: the top of the stack is the last element.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Stack {
     entries: Vec<StackEntry>,
@@ -42,7 +93,6 @@ impl Stack {
         self.entries.push(entry);
     }
 
-    /// Remove and return the top entry (last in, first out).
     pub fn pop(&mut self) -> Option<StackEntry> {
         self.entries.pop()
     }
@@ -55,27 +105,32 @@ impl Stack {
         &self.entries
     }
 
+    /// Whether the card `object_id` is on the stack as a spell.
+    /// CR 113.7a: an ability on the stack is independent of its source, so
+    /// the source of an ability does not count.
     pub fn contains(&self, object_id: &ObjectId) -> bool {
-        self.entries.iter().any(|e| match &e.kind {
-            StackEntryKind::Spell { object_id: oid } => oid == object_id,
-            StackEntryKind::Ability { source_id, .. } => source_id == object_id,
-        })
+        self.entries.iter().any(|entry| entry.is_spell(*object_id))
     }
 
-    /// Remove an entry by object ID (e.g., when a spell is countered).
+    /// Takes the spell `object_id` off the stack. Abilities stay (CR 113.7a).
     pub fn remove(&mut self, object_id: &ObjectId) {
-        self.entries.retain(|e| match &e.kind {
-            StackEntryKind::Spell { object_id: oid } => oid != object_id,
-            StackEntryKind::Ability { source_id, .. } => source_id != object_id,
+        self.entries.retain(|entry| !entry.is_spell(*object_id));
+    }
+
+    /// CR 800.4a: when a player leaves the game, the abilities that the
+    /// player controls on the stack cease to exist. `players` are the
+    /// players still in the game.
+    pub fn remove_abilities_of_other_players(&mut self, players: &[PlayerId]) {
+        self.entries.retain(|entry| {
+            matches!(entry.kind, StackEntryKind::Spell { .. })
+                || players.contains(&entry.controller)
         });
     }
 
     pub fn len(&self) -> usize {
         self.entries.len()
     }
-
-    /// Peek at the top entry without removing it.
-    pub fn top(&self) -> Option<&StackEntry> {
-        self.entries.last()
-    }
 }
+
+#[cfg(test)]
+mod tests;

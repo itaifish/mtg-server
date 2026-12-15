@@ -1,11 +1,6 @@
 use crate::cards::card_by_name;
 use crate::deck::loader::{load_deck, DeckEntry};
-use crate::engine::actions::pregame::{choose_first_player, keep_hand};
-use crate::engine::actions::{activate_mana_ability, cast_spell, pass_priority};
-use crate::game::counter::{CounterType, PtModifier};
-use crate::game::mana::{ManaType, SymbolPayment};
 use crate::game::phases_and_steps::Phase;
-use crate::game::stack::{SpellTarget, StackEntry};
 use crate::game::state::{GameState, GameStatus, Player};
 
 fn setup_soul_warden_pridemate_game() -> GameState {
@@ -38,7 +33,7 @@ fn setup_soul_warden_pridemate_game() -> GameState {
     load_deck(
         &mut state,
         "bob",
-        &vec![DeckEntry {
+        &[DeckEntry {
             card_name: "Plains".into(),
             count: 30,
         }],

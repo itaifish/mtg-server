@@ -8,27 +8,26 @@ use super::counter::CounterType;
 use super::keyword::Keyword;
 use super::mana::{Color, ManaType};
 
-/// A composable effect — the core of the effect DSL.
-/// Cards define their behavior as a tree of these nodes.
+const PLAYER_TARGET: [TargetKind; 1] = [TargetKind::Player];
+
+/// One node of the tree that says what a spell or ability does.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Effect {
-    // --- Damage ---
     DealDamage {
         amount: Value,
         target: TargetSpec,
     },
 
-    // --- Life ---
     GainLife {
         amount: Value,
         player: PlayerSpec,
     },
+    /// CR 119.3a: loss of life is not damage.
     LoseLife {
         amount: Value,
         player: PlayerSpec,
     },
 
-    // --- Cards ---
     DrawCards {
         count: Value,
         player: PlayerSpec,
@@ -42,14 +41,12 @@ pub enum Effect {
         player: PlayerSpec,
     },
 
-    // --- Mana ---
     AddMana {
         mana_type: ManaType,
         amount: Value,
         player: PlayerSpec,
     },
 
-    // --- Permanents ---
     Destroy {
         target: TargetSpec,
     },
@@ -66,7 +63,6 @@ pub enum Effect {
         target: TargetSpec,
     },
 
-    // --- Counters ---
     AddCounters {
         target: TargetSpec,
         counter: CounterType,
@@ -78,19 +74,16 @@ pub enum Effect {
         count: Value,
     },
 
-    // --- Stat modification ---
     ModifyPowerToughness {
         target: TargetSpec,
         power: i32,
         toughness: i32,
     },
 
-    // --- Stack interaction ---
     Counter {
         target: TargetSpec,
     },
 
-    // --- Composability ---
     Sequence(Vec<Effect>),
     ForEach {
         selector: Selector,
@@ -106,49 +99,47 @@ pub enum Effect {
         options: Vec<Effect>,
     },
 
-    // --- Energy (CR 107.14) ---
+    /// CR 107.14
     GainEnergy {
         amount: Value,
         player: PlayerSpec,
     },
 
-    // --- Tokens ---
     CreateToken {
         token: TokenSource,
         count: Value,
         player: PlayerSpec,
     },
 
-    // --- Fallback for truly unique cards ---
+    /// A card that the other nodes cannot describe.
     Custom {
         name: String,
     },
 }
 
-/// A value that can be constant or derived from game state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Value {
     Constant(u32),
+    /// CR 107.3: the value chosen for X as the spell was cast.
     XValue,
+    /// The number of objects or players that the selector matches.
     Count(Selector),
 }
 
-/// Specifies which target(s) an effect applies to.
+/// The objects or players that an effect applies to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TargetSpec {
-    /// The Nth target chosen when the spell was cast (0-indexed).
-    /// Includes what kinds of targets are valid.
+    /// CR 115.1: the target with this index, chosen as the spell or ability
+    /// went on the stack.
     Chosen {
         index: usize,
         valid_kinds: Vec<TargetKind>,
     },
-    /// Each object/player matching a selector.
     Each(Selector),
-    /// The source object itself (e.g., "this creature gets +3/+3").
+    /// The spell itself, or the object that an ability came from.
     Source,
 }
 
-/// What kind of thing can be targeted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TargetKind {
     Player,
@@ -161,16 +152,17 @@ pub enum TargetKind {
     Spell,
 }
 
-/// Specifies which player(s) an effect applies to.
+/// The players that an effect applies to, relative to its controller.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlayerSpec {
     Controller,
+    /// Each opponent of the controller.
     Opponent,
+    /// CR 115.1: the player chosen as the target with this index.
     TargetPlayer(usize),
     Each,
 }
 
-/// Selects a set of objects or players from the game.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Selector {
     Creatures {
@@ -193,10 +185,9 @@ pub enum ControllerFilter {
     Any,
 }
 
-/// Filters for selectors.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
-    HasColor(super::mana::Color),
+    HasColor(Color),
     HasType(String),
     HasSubtype(String),
     PowerLessOrEqual(i32),
@@ -205,7 +196,7 @@ pub enum Filter {
     ManaValueLessOrEqual(u32),
 }
 
-/// Conditions for conditional effects.
+/// A fact about the game, from the point of view of one player.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Condition {
     ControlPermanent(Selector),
@@ -215,15 +206,14 @@ pub enum Condition {
     StackIsEmpty,
 }
 
-/// Where a token's characteristics come from.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum TokenSource {
     Defined(TokenDefinition),
-    /// A copy of a target or source permanent (CR 707.2).
+    /// CR 707.2
     CopyOf(TargetSpec),
 }
 
-/// Predefined token characteristics.
+/// CR 111.3: the characteristics of a token.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TokenDefinition {
     pub name: String,
@@ -236,63 +226,54 @@ pub struct TokenDefinition {
     pub abilities: Abilities,
 }
 
-/// Get the target requirements for an effect — one entry per chosen target,
-/// each with the valid kinds for that slot.
-pub fn target_requirements(effect: &Effect) -> Vec<Vec<TargetKind>> {
-    let mut reqs: Vec<(usize, Vec<TargetKind>)> = vec![];
-    collect_target_reqs(effect, &mut reqs);
-    reqs.sort_by_key(|(idx, _)| *idx);
-    reqs.into_iter().map(|(_, kinds)| kinds).collect()
-}
-
-fn collect_target_reqs(effect: &Effect, reqs: &mut Vec<(usize, Vec<TargetKind>)>) {
-    match effect {
-        Effect::DealDamage { target, .. }
-        | Effect::Destroy { target }
-        | Effect::Exile { target }
-        | Effect::Bounce { target }
-        | Effect::Tap { target }
-        | Effect::Untap { target }
-        | Effect::Counter { target }
-        | Effect::AddCounters { target, .. }
-        | Effect::RemoveCounters { target, .. }
-        | Effect::ModifyPowerToughness { target, .. } => {
-            if let TargetSpec::Chosen { index, valid_kinds } = target {
-                if !reqs.iter().any(|(i, _)| i == index) {
-                    reqs.push((*index, valid_kinds.clone()));
-                }
-            }
+impl Effect {
+    /// The name of the variant, for a message about this effect.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::DealDamage { .. } => "DealDamage",
+            Self::GainLife { .. } => "GainLife",
+            Self::LoseLife { .. } => "LoseLife",
+            Self::DrawCards { .. } => "DrawCards",
+            Self::Discard { .. } => "Discard",
+            Self::Mill { .. } => "Mill",
+            Self::AddMana { .. } => "AddMana",
+            Self::Destroy { .. } => "Destroy",
+            Self::Exile { .. } => "Exile",
+            Self::Bounce { .. } => "Bounce",
+            Self::Tap { .. } => "Tap",
+            Self::Untap { .. } => "Untap",
+            Self::AddCounters { .. } => "AddCounters",
+            Self::RemoveCounters { .. } => "RemoveCounters",
+            Self::ModifyPowerToughness { .. } => "ModifyPowerToughness",
+            Self::Counter { .. } => "Counter",
+            Self::Sequence(_) => "Sequence",
+            Self::ForEach { .. } => "ForEach",
+            Self::Conditional { .. } => "Conditional",
+            Self::Choose { .. } => "Choose",
+            Self::GainEnergy { .. } => "GainEnergy",
+            Self::CreateToken { .. } => "CreateToken",
+            Self::Custom { .. } => "Custom",
         }
-        Effect::Sequence(effects)
-        | Effect::Choose {
-            options: effects, ..
-        } => {
-            for e in effects {
-                collect_target_reqs(e, reqs);
-            }
-        }
-        Effect::ForEach { effect, .. } => collect_target_reqs(effect, reqs),
-        Effect::Conditional {
-            then_effect,
-            else_effect,
-            ..
-        } => {
-            collect_target_reqs(then_effect, reqs);
-            if let Some(e) = else_effect {
-                collect_target_reqs(e, reqs);
-            }
-        }
-        _ => {}
     }
 }
 
-/// Count the number of chosen targets an effect requires.
-/// Returns the highest `Chosen(n)` index + 1, or 0 if no chosen targets.
-pub fn required_target_count(effect: &Effect) -> usize {
-    max_chosen_index(effect).map(|n| n + 1).unwrap_or(0)
+/// CR 115.1: the kinds that are legal for each target of `effect`, by target
+/// index. Empty if the effect has no targets. An index that no node names
+/// has no legal kind.
+pub fn target_requirements(effect: &Effect) -> Vec<Vec<TargetKind>> {
+    let mut by_index: BTreeMap<usize, Vec<TargetKind>> = BTreeMap::new();
+    for_each_target(effect, &mut |index, kinds| {
+        by_index.entry(index).or_insert_with(|| kinds.to_vec());
+    });
+    let count = by_index.keys().next_back().map_or(0, |last| last + 1);
+    (0..count)
+        .map(|index| by_index.remove(&index).unwrap_or_default())
+        .collect()
 }
 
-fn max_chosen_index(effect: &Effect) -> Option<usize> {
+/// Calls `visit` with the index and the legal kinds of each target that a
+/// node of `effect` names. Two nodes can name the same index.
+fn for_each_target(effect: &Effect, visit: &mut impl FnMut(usize, &[TargetKind])) {
     match effect {
         Effect::DealDamage { target, .. }
         | Effect::Destroy { target }
@@ -303,33 +284,56 @@ fn max_chosen_index(effect: &Effect) -> Option<usize> {
         | Effect::Counter { target }
         | Effect::AddCounters { target, .. }
         | Effect::RemoveCounters { target, .. }
-        | Effect::ModifyPowerToughness { target, .. } => match target {
-            TargetSpec::Chosen { index: n, .. } => Some(*n),
-            _ => None,
-        },
+        | Effect::ModifyPowerToughness { target, .. } => visit_target_spec(target, visit),
         Effect::GainLife { player, .. }
         | Effect::LoseLife { player, .. }
         | Effect::DrawCards { player, .. }
         | Effect::Discard { player, .. }
         | Effect::Mill { player, .. }
-        | Effect::AddMana { player, .. } => match player {
-            PlayerSpec::TargetPlayer(n) => Some(*n),
-            _ => None,
-        },
+        | Effect::AddMana { player, .. }
+        | Effect::GainEnergy { player, .. } => visit_player_spec(player, visit),
+        Effect::CreateToken { token, player, .. } => {
+            if let TokenSource::CopyOf(target) = token {
+                visit_target_spec(target, visit);
+            }
+            visit_player_spec(player, visit);
+        }
         Effect::Sequence(effects)
         | Effect::Choose {
             options: effects, ..
-        } => effects.iter().filter_map(max_chosen_index).max(),
-        Effect::ForEach { effect, .. } => max_chosen_index(effect),
+        } => {
+            for child in effects {
+                for_each_target(child, visit);
+            }
+        }
+        Effect::ForEach { effect, .. } => for_each_target(effect, visit),
         Effect::Conditional {
             then_effect,
             else_effect,
             ..
         } => {
-            let a = max_chosen_index(then_effect);
-            let b = else_effect.as_ref().and_then(|e| max_chosen_index(e));
-            a.max(b)
+            for_each_target(then_effect, visit);
+            if let Some(child) = else_effect {
+                for_each_target(child, visit);
+            }
         }
-        _ => None,
+        Effect::Custom { .. } => {}
     }
 }
+
+fn visit_target_spec(spec: &TargetSpec, visit: &mut impl FnMut(usize, &[TargetKind])) {
+    match spec {
+        TargetSpec::Chosen { index, valid_kinds } => visit(*index, valid_kinds),
+        TargetSpec::Each(_) | TargetSpec::Source => {}
+    }
+}
+
+fn visit_player_spec(spec: &PlayerSpec, visit: &mut impl FnMut(usize, &[TargetKind])) {
+    match spec {
+        PlayerSpec::TargetPlayer(index) => visit(*index, &PLAYER_TARGET),
+        PlayerSpec::Controller | PlayerSpec::Opponent | PlayerSpec::Each => {}
+    }
+}
+
+#[cfg(test)]
+mod tests_targets;

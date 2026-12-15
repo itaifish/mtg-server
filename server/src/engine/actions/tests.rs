@@ -1,5 +1,9 @@
-use super::*;
+use super::{activate_mana_ability, cast_spell, concede, pass_priority, ActionError};
+use crate::game::card::{CardDefinition, CardInstance, CardType, Supertype};
+use crate::game::mana::{Color, ManaCost, ManaSymbol, ManaType, SymbolPayment};
+use crate::game::phases_and_steps::Phase;
 use crate::game::state::tests_helper::two_player_game;
+use crate::game::state::GameStatus;
 
 #[test]
 fn pass_priority_advances_phase() {
@@ -32,10 +36,6 @@ fn concede_unknown_player_errors() {
     let result = concede(&mut state, "nobody");
     assert!(matches!(result, Err(ActionError::PlayerNotFound(_))));
 }
-
-use crate::game::card::{CardDefinition, CardInstance, CardType, Supertype};
-use crate::game::mana::{Color, ManaCost, ManaSymbol, ManaType, SymbolPayment};
-use crate::game::phases_and_steps::Phase;
 
 fn make_creature(id: u64, owner: &str) -> CardInstance {
     CardInstance::new(
