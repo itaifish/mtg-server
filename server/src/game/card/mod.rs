@@ -143,6 +143,19 @@ pub struct CardInstance {
     /// CR 702: starts as a copy of the definition's keywords. Effects can
     /// change it.
     pub keywords: BTreeMap<Keyword, u32>,
+    /// CR 306.5b: loyalty counters on a planeswalker.
+    #[serde(default)]
+    pub loyalty_counters: u32,
+    /// CR 310.4b: defense counters on a battle.
+    #[serde(default)]
+    pub defense_counters: u32,
+    /// CR 704.5h: a source with deathtouch dealt damage since the last
+    /// state-based action check.
+    #[serde(default)]
+    pub damaged_by_deathtouch: bool,
+    /// CR 613.7d: when this object last entered the zone it is in.
+    #[serde(default)]
+    pub zone_timestamp: u64,
     /// CR 310.8
     pub protector: Option<PlayerId>,
 }
@@ -151,6 +164,8 @@ impl CardInstance {
     pub fn new(id: ObjectId, owner: impl Into<PlayerId>, definition: CardDefinition) -> Self {
         let owner = owner.into();
         let keywords = definition.keywords.clone();
+        let loyalty_counters = definition.loyalty.unwrap_or(0);
+        let defense_counters = definition.defense.unwrap_or(0);
         Self {
             id,
             controller: Some(owner.clone()),
@@ -161,6 +176,10 @@ impl CardInstance {
             damage_marked: 0,
             counters: vec![],
             keywords,
+            loyalty_counters,
+            defense_counters,
+            damaged_by_deathtouch: false,
+            zone_timestamp: 0,
             protector: None,
         }
     }
@@ -178,26 +197,63 @@ impl CardInstance {
     /// CR 122.1b: a keyword counter grants its keyword.
     pub fn has_keyword(&self, keyword: &Keyword) -> bool {
         self.keywords.get(keyword).copied().unwrap_or(0) > 0
-            || KEYWORD_COUNTERS
-                .iter()
-                .any(|(counter, granted)| granted == keyword && self.counter_count(counter) > 0)
+            || self
+                .keyword_counter_grants()
+                .any(|granted| granted == *keyword)
+    }
+
+    /// CR 122.1b: the keywords granted by keyword counters on this object.
+    pub(crate) fn keyword_counter_grants(&self) -> impl Iterator<Item = Keyword> + '_ {
+        KEYWORD_COUNTERS
+            .iter()
+            .filter(|(counter, _)| self.counter_count(counter) > 0)
+            .map(|(_, granted)| granted.clone())
+    }
+
+    pub fn is_creature(&self) -> bool {
+        self.definition.card_types.contains(&CardType::Creature)
+    }
+
+    /// CR 111.1: a token is created by an effect rather than being a card.
+    pub fn is_token(&self) -> bool {
+        self.definition.token_source.is_some()
+    }
+
+    pub fn total_loyalty(&self) -> u32 {
+        self.loyalty_counters + self.counter_count(&CounterType::Loyalty)
+    }
+
+    pub fn total_defense(&self) -> u32 {
+        self.defense_counters + self.counter_count(&CounterType::Defense)
+    }
+
+    pub fn remove_loyalty(&mut self, amount: u32) {
+        let from_counters = amount.min(self.counter_count(&CounterType::Loyalty));
+        self.remove_counters(&CounterType::Loyalty, from_counters);
+        self.loyalty_counters = self.loyalty_counters.saturating_sub(amount - from_counters);
+    }
+
+    pub fn remove_defense(&mut self, amount: u32) {
+        let from_counters = amount.min(self.counter_count(&CounterType::Defense));
+        self.remove_counters(&CounterType::Defense, from_counters);
+        self.defense_counters = self.defense_counters.saturating_sub(amount - from_counters);
     }
 
     /// CR 122.1a
     pub fn effective_power(&self) -> Option<i32> {
         self.definition
             .power
-            .map(|base| base + self.total_pt_modifier().power)
+            .map(|base| base + self.pt_counter_modifier().power)
     }
 
     /// CR 122.1a
     pub fn effective_toughness(&self) -> Option<i32> {
         self.definition
             .toughness
-            .map(|base| base + self.total_pt_modifier().toughness)
+            .map(|base| base + self.pt_counter_modifier().toughness)
     }
 
-    fn total_pt_modifier(&self) -> PtModifier {
+    pub(crate) fn pt_counter_modifier(&self) -> PtModifier {
         self.counters
             .iter()
             .filter_map(|entry| {

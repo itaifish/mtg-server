@@ -5,7 +5,9 @@ use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 
 use super::card::{CardInstance, ObjectId, PlayerId};
+use super::continuous::ContinuousEffects;
 use super::event::PendingTrigger;
+use super::keyword::Keyword;
 use super::phases_and_steps::{BeginningStep, Phase};
 use super::stack::Stack;
 
@@ -16,6 +18,7 @@ mod events;
 mod player;
 mod priority;
 mod resources;
+mod tracking;
 mod turn;
 mod zones;
 
@@ -23,6 +26,7 @@ pub use choice::{ChoiceEffect, ChoiceKind, PendingChoice};
 pub use combat::{AttackTarget, AttackerInfo, BlockerInfo, CombatState};
 pub use player::Player;
 pub use priority::AutoPassMode;
+pub use tracking::TurnTrackers;
 pub use zones::PlayerZones;
 
 const FIRST_OBJECT_ID: ObjectId = 1;
@@ -65,6 +69,11 @@ pub struct GameState {
     pub action_count: u64,
     /// CR 305.2
     pub lands_played_this_turn: u32,
+    /// CR 613
+    #[serde(default)]
+    pub continuous_effects: ContinuousEffects,
+    #[serde(default)]
+    pub turn_trackers: TurnTrackers,
     pub combat: Option<CombatState>,
     /// CR 103.1: the player randomly chosen to decide who goes first.
     pub play_order_chooser: Option<PlayerId>,
@@ -110,6 +119,8 @@ impl GameState {
             rng: ChaCha8Rng::seed_from_u64(rng_seed),
             action_count: 0,
             lands_played_this_turn: 0,
+            continuous_effects: ContinuousEffects::default(),
+            turn_trackers: TurnTrackers::default(),
             combat: None,
             play_order_chooser: None,
             pending_choice: None,
@@ -128,6 +139,29 @@ impl GameState {
 
     pub fn record_action(&mut self) {
         self.action_count += 1;
+        // CR 305.2: only the active player can play lands during their turn.
+        // The land action increments `lands_played_this_turn` before it
+        // records the action.
+        let active = self.active_player().id.clone();
+        if self.turn_trackers.lands_played_by(&active) < self.lands_played_this_turn {
+            self.turn_trackers
+                .lands_played
+                .insert(active, self.lands_played_this_turn);
+        }
+    }
+
+    pub(crate) fn record_spell_cast(&mut self, player_id: &str, is_creature: bool) {
+        self.turn_trackers.record_spell_cast(player_id, is_creature);
+    }
+
+    /// CR 702.8a: a card with flash can be cast any time an instant could.
+    pub fn has_flash(&self, object_id: ObjectId) -> bool {
+        self.has_effective_keyword(object_id, &Keyword::Flash)
+    }
+
+    /// CR 702.10b: a creature with haste can attack immediately.
+    pub fn has_haste(&self, object_id: ObjectId) -> bool {
+        self.has_effective_keyword(object_id, &Keyword::Haste)
     }
 }
 
@@ -141,10 +175,14 @@ mod tests_combat_damage;
 #[cfg(test)]
 mod tests_damage;
 #[cfg(test)]
+mod tests_damage_pipeline;
+#[cfg(test)]
 mod tests_events;
 #[cfg(test)]
 mod tests_player;
 #[cfg(test)]
 mod tests_resources;
+#[cfg(test)]
+mod tests_tracking;
 #[cfg(test)]
 mod tests_zones;

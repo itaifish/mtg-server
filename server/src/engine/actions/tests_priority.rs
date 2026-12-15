@@ -4,6 +4,7 @@ use super::tests_support::{
 use super::{concede, pass_priority, set_auto_pass};
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::stack::StackEntry;
+use crate::game::state::tests_helper::stack_library;
 use crate::game::state::{AutoPassMode, ChoiceEffect, ChoiceKind, PendingChoice, Player};
 
 /// No creature has first strike, so the game skips this step (CR 510.4) and
@@ -16,6 +17,11 @@ const CAROL: &str = "carol";
 #[test]
 fn auto_pass_that_never_stops_ends_at_the_pass_limit() {
     let mut state = main_phase_game();
+    // CR 704.5b: a player who has to draw from an empty library loses, so
+    // this long auto-pass run needs cards to draw.
+    let library = vec!["Plains"; 200];
+    stack_library(&mut state, ALICE, &library);
+    stack_library(&mut state, BOB, &library);
 
     // Bob has no mode yet, so Alice passes one time and stops.
     set_auto_pass(

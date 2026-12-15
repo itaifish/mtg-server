@@ -21,6 +21,14 @@ pub(crate) const ATTACKER_NOT_CREATURE: &str = "only creatures can attack";
 pub(crate) const ATTACKER_TAPPED: &str = "tapped creatures can't attack";
 pub(crate) const ATTACKER_SUMMONING_SICK: &str = "creature has summoning sickness";
 pub(crate) const ATTACKER_HAS_DEFENDER: &str = "creatures with defender can't attack";
+pub(crate) const CANNOT_ATTACK_SELF: &str = "a player can't attack themself";
+pub(crate) const INVALID_ATTACK_TARGET: &str = "invalid attack target";
+pub(crate) const ATTACK_TARGET_NOT_ON_BATTLEFIELD: &str =
+    "the attack target is not on the battlefield";
+pub(crate) const ATTACK_TARGET_NOT_PLANESWALKER: &str = "the attack target is not a planeswalker";
+pub(crate) const ATTACK_TARGET_NOT_BATTLE: &str = "the attack target is not a battle";
+pub(crate) const CANNOT_ATTACK_OWN_PERMANENT: &str =
+    "a creature can't attack a permanent its controller controls";
 
 pub(crate) const NOT_DECLARE_BLOCKERS_STEP: &str = "not in declare blockers step";
 pub(crate) const NO_COMBAT: &str = "no combat in progress";
@@ -72,13 +80,15 @@ pub fn declare_attackers(
             return Err(illegal(ATTACKER_DECLARED_TWICE));
         }
         validate_attacker(state, player_id, attacker.object_id)?;
+        validate_attack_target(state, player_id, &attacker.target)?;
     }
 
     // CR 508.1f
     for attacker in &attackers {
+        let stays_untapped = state.has_effective_keyword(attacker.object_id, &Keyword::Vigilance);
         if let Some(card) = state.objects.get_mut(&attacker.object_id) {
             // CR 702.20b
-            if !card.has_keyword(&Keyword::Vigilance) {
+            if !stays_untapped {
                 card.tapped = true;
             }
         }
@@ -129,19 +139,94 @@ fn validate_attacker(
     if card.controller() != player_id {
         return Err(illegal(NOT_YOUR_CREATURE));
     }
-    if !card.definition.card_types.contains(&CardType::Creature) {
+    let effective = state
+        .effective_card(object_id)
+        .ok_or_else(|| illegal(ATTACKER_NOT_FOUND))?;
+    if !effective.card_types.contains(&CardType::Creature) {
         return Err(illegal(ATTACKER_NOT_CREATURE));
     }
     if card.tapped {
         return Err(illegal(ATTACKER_TAPPED));
     }
-    // CR 302.6
-    if card.is_summoning_sick() {
+    // CR 302.6, 702.10b
+    if card.summoning_sick && !effective.has_keyword(&Keyword::Haste) {
         return Err(illegal(ATTACKER_SUMMONING_SICK));
     }
     // CR 702.3b
-    if card.has_keyword(&Keyword::Defender) {
+    if effective.has_keyword(&Keyword::Defender) {
         return Err(illegal(ATTACKER_HAS_DEFENDER));
+    }
+    Ok(())
+}
+
+/// CR 506.2, 508.1a: a creature attacks an opponent, or a planeswalker or
+/// battle controlled by an opponent. It cannot attack its controller.
+fn validate_attack_target(
+    state: &GameState,
+    player_id: &str,
+    target: &AttackTarget,
+) -> Result<(), ActionError> {
+    match target {
+        AttackTarget::Player(target_player) => {
+            if target_player == player_id {
+                return Err(illegal(CANNOT_ATTACK_SELF));
+            }
+            if !state.living_turn_order.iter().any(|id| id == target_player) {
+                return Err(illegal(INVALID_ATTACK_TARGET));
+            }
+            Ok(())
+        }
+        AttackTarget::Planeswalker(object_id) => {
+            validate_attacked_permanent(state, player_id, *object_id, CardType::Planeswalker)
+                .map_err(|error| match error {
+                    AttackTargetError::NotOnBattlefield => {
+                        illegal(ATTACK_TARGET_NOT_ON_BATTLEFIELD)
+                    }
+                    AttackTargetError::WrongType => illegal(ATTACK_TARGET_NOT_PLANESWALKER),
+                    AttackTargetError::ControlledByAttacker => illegal(CANNOT_ATTACK_OWN_PERMANENT),
+                })
+        }
+        AttackTarget::Battle(object_id) => {
+            validate_attacked_permanent(state, player_id, *object_id, CardType::Battle).map_err(
+                |error| match error {
+                    AttackTargetError::NotOnBattlefield => {
+                        illegal(ATTACK_TARGET_NOT_ON_BATTLEFIELD)
+                    }
+                    AttackTargetError::WrongType => illegal(ATTACK_TARGET_NOT_BATTLE),
+                    AttackTargetError::ControlledByAttacker => illegal(CANNOT_ATTACK_OWN_PERMANENT),
+                },
+            )
+        }
+    }
+}
+
+enum AttackTargetError {
+    NotOnBattlefield,
+    WrongType,
+    ControlledByAttacker,
+}
+
+fn validate_attacked_permanent(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+    card_type: CardType,
+) -> Result<(), AttackTargetError> {
+    if !state.battlefield.contains(&object_id) {
+        return Err(AttackTargetError::NotOnBattlefield);
+    }
+    let card = state
+        .objects
+        .get(&object_id)
+        .ok_or(AttackTargetError::NotOnBattlefield)?;
+    if card.controller() == player_id {
+        return Err(AttackTargetError::ControlledByAttacker);
+    }
+    let has_type = state
+        .effective_card(object_id)
+        .is_some_and(|effective| effective.card_types.contains(&card_type));
+    if !has_type {
+        return Err(AttackTargetError::WrongType);
     }
     Ok(())
 }
@@ -218,7 +303,10 @@ fn validate_blocker(
     if card.controller() != player_id {
         return Err(illegal(NOT_YOUR_CREATURE));
     }
-    if !card.definition.card_types.contains(&CardType::Creature) {
+    let effective = state
+        .effective_card(blocker.object_id)
+        .ok_or_else(|| illegal(BLOCKER_NOT_FOUND))?;
+    if !effective.card_types.contains(&CardType::Creature) {
         return Err(illegal(BLOCKER_NOT_CREATURE));
     }
     if card.tapped {
@@ -235,7 +323,8 @@ fn validate_blocker(
 
     // CR 702.9b
     let attacker_has_flying = attacker_has_keyword(state, blocker.blocking, &Keyword::Flying);
-    let can_block_flying = card.has_keyword(&Keyword::Flying) || card.has_keyword(&Keyword::Reach);
+    let can_block_flying =
+        effective.has_keyword(&Keyword::Flying) || effective.has_keyword(&Keyword::Reach);
     if attacker_has_flying && !can_block_flying {
         return Err(illegal(BLOCKER_CANNOT_BLOCK_FLYING));
     }
@@ -263,10 +352,7 @@ fn validate_menace(
 }
 
 fn attacker_has_keyword(state: &GameState, attacker_id: ObjectId, keyword: &Keyword) -> bool {
-    state
-        .objects
-        .get(&attacker_id)
-        .is_some_and(|card| card.has_keyword(keyword))
+    state.has_effective_keyword(attacker_id, keyword)
 }
 
 #[cfg(test)]
@@ -277,5 +363,7 @@ mod tests_attackers;
 mod tests_blockers;
 #[cfg(test)]
 mod tests_blockers_priority;
+#[cfg(test)]
+mod tests_rules_core;
 #[cfg(test)]
 mod tests_support;

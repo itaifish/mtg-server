@@ -7,6 +7,7 @@ use super::card::{CardDefinition, CardInstance, ObjectId, PlayerId};
 use super::counter::CounterType;
 use super::effect::{Condition, Effect, Filter};
 use super::mana::ManaType;
+use super::phases_and_steps::Phase;
 use super::state::AttackTarget;
 use super::zone::ZoneType;
 
@@ -49,7 +50,7 @@ pub enum GameEvent {
         controller: PlayerId,
     },
     PhaseStarted {
-        phase: String,
+        phase: Phase,
         active_player: PlayerId,
     },
     /// CR 508.1: one or more creatures are declared as attackers.
@@ -82,9 +83,10 @@ pub enum TriggerEvent {
     LifeGained,
     LifeLost,
     CardDrawn,
+    ManaAdded,
     SpellCast,
     PhaseStarted {
-        phase: String,
+        phase: Phase,
     },
     /// CR 508.1m: "whenever you attack".
     Attacks,
@@ -164,6 +166,7 @@ pub fn trigger_matches(
         (TriggerEvent::LifeGained, GameEvent::LifeGained { .. }) => true,
         (TriggerEvent::LifeLost, GameEvent::LifeLost { .. }) => true,
         (TriggerEvent::CardDrawn, GameEvent::CardDrawn { .. }) => true,
+        (TriggerEvent::ManaAdded, GameEvent::ManaAdded { .. }) => true,
         (TriggerEvent::SpellCast, GameEvent::SpellCast { .. }) => true,
         (TriggerEvent::PhaseStarted { phase: tp }, GameEvent::PhaseStarted { phase: ep, .. }) => {
             tp == ep
@@ -265,6 +268,7 @@ fn event_player(event: &GameEvent) -> Option<&str> {
         | GameEvent::CardDrawn { player_id }
         | GameEvent::ManaAdded { player_id, .. }
         | GameEvent::Attacking { player_id, .. } => Some(player_id),
+        GameEvent::PhaseStarted { active_player, .. } => Some(active_player),
         _ => None,
     }
 }

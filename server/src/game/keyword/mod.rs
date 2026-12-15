@@ -4,19 +4,28 @@ use serde::{Deserialize, Serialize};
 /// different instances of (protection, landwalk) carries a parameter.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Keyword {
+    Ascend,
+    Dash,
     Deathtouch,
     Defender,
     DoubleStrike,
+    Exert,
     FirstStrike,
     Flash,
     Flying,
     Haste,
     Hexproof,
+    Imprint,
     Indestructible,
     Lifelink,
     Menace,
+    Mobilize,
+    Prowess,
     Reach,
+    Scry,
+    Surveil,
     Trample,
+    Transform,
     Vigilance,
 
     /// CR 702.16: protection from a quality, such as "protection from red".

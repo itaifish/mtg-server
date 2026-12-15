@@ -25,6 +25,10 @@ pub struct Player {
     pub auto_pass: AutoPassMode,
     /// CR 107.14
     pub energy: u32,
+    /// CR 704.5b: a draw from an empty library makes the player lose at the
+    /// next state-based action check.
+    #[serde(default)]
+    pub drew_from_empty_library: bool,
 }
 
 /// Lobby and mulligan state.
@@ -47,6 +51,7 @@ impl Player {
             mana_pool: ManaPool::default(),
             auto_pass: AutoPassMode::None,
             energy: 0,
+            drew_from_empty_library: false,
         }
     }
 }
@@ -124,6 +129,15 @@ impl GameState {
             .collect();
 
         for id in owned_ids {
+            if self.battlefield.contains(&id) {
+                self.turn_trackers.permanents_left_battlefield.insert(id);
+                if self
+                    .effective_card(id)
+                    .is_some_and(|card| card.is_creature())
+                {
+                    self.turn_trackers.creatures_left_battlefield.insert(id);
+                }
+            }
             self.remove_from_current_zone(id);
             self.objects.remove(&id);
         }

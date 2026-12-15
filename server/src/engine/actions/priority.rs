@@ -1,13 +1,26 @@
 use crate::game::card::PlayerId;
+use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AutoPassMode, GameState, GameStatus};
 
-use super::legality::{check_priority, validate_player};
+use super::legality::{check_priority, illegal, validate_player};
 use super::resolve::resolve_top_of_stack;
 use super::{check_state_and_triggers, ActionError};
 
 /// One request passes priority at most this many times, so two players
 /// whose auto-pass modes never stop cannot keep the server in a loop.
 const MAX_AUTO_PASSES: usize = 1000;
+
+pub(crate) const BLOCKERS_NOT_DECLARED: &str = "the defending player must declare blockers first";
+
+/// CR 509.1: the declare blockers turn-based action happens before the
+/// active player receives priority. Passing cannot skip it.
+fn waiting_for_blockers(state: &GameState) -> bool {
+    matches!(state.phase, Phase::Combat(CombatStep::DeclareBlockers))
+        && state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| !combat.attackers.is_empty() && !combat.blockers_declared)
+}
 
 /// CR 117.4: when every player passes in succession, the top of the stack
 /// resolves, or the step ends if the stack is empty. Then passes for each
@@ -27,6 +40,12 @@ fn pass_priority_once(state: &mut GameState, player_id: &str) -> Result<(), Acti
     tracing::info!(player_id, all_passed, "passed priority");
 
     if all_passed {
+        // CR 509.1: declaring blockers is the first action of the step. The
+        // players may pass to one another, but they cannot pass the step.
+        if waiting_for_blockers(state) {
+            check_state_and_triggers(state);
+            return Err(illegal(BLOCKERS_NOT_DECLARED));
+        }
         if state.stack.is_empty() {
             state.advance_phase();
         } else {
@@ -55,7 +74,11 @@ pub fn set_auto_pass(
 /// met.
 pub(crate) fn process_auto_passes(state: &mut GameState) -> Result<(), ActionError> {
     for _ in 0..MAX_AUTO_PASSES {
-        if state.status != GameStatus::InProgress || state.pending_choice.is_some() {
+        if state.status != GameStatus::InProgress
+            || state.pending_choice.is_some()
+            || waiting_for_blockers(state)
+        {
+            clear_finished_auto_passes(state);
             return Ok(());
         }
         let priority_id = state.priority_player().id.clone();
