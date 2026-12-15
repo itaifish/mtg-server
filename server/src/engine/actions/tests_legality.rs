@@ -18,7 +18,8 @@ use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
-    AttackTarget, AttackerInfo, ChoiceEffect, ChoiceKind, CombatState, GameState, PendingChoice,
+    AnswerContinuation, AttackTarget, AttackerInfo, CombatState, Continuation, DecisionKind,
+    GameState, PendingDecision,
 };
 
 const MORE_LIFE_THAN_A_PLAYER_HAS: u32 = 21;
@@ -175,13 +176,11 @@ fn only_a_defending_player_who_has_not_declared_can_declare_blockers() {
 #[test]
 fn a_pending_choice_blocks_the_declaration_of_blockers() {
     let mut state = game_in_declare_blockers();
-    state.pending_choice = Some(PendingChoice {
+    state.pending_decision = Some(PendingDecision {
         player_id: ALICE.into(),
-        kind: ChoiceKind::YesNo {
-            yes: ChoiceEffect::Nothing,
-            no: ChoiceEffect::Nothing,
-        },
+        kind: DecisionKind::YesNo,
         prompt: String::new(),
+        continuation: Continuation::after(AnswerContinuation::Continue),
     });
 
     assert_illegal(check_declare_blockers(&state, BOB), CHOICE_PENDING);

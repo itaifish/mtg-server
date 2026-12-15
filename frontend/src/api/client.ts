@@ -18,6 +18,7 @@ import type {
   SubmitActionResponse,
 } from '../types/api';
 
+import type { MakeChoiceAction } from '../types/actions';
 import { isTauri } from '../services/storage';
 import { forgetPlayerToken, playerTokenFor, rememberPlayerToken } from './playerTokens';
 
@@ -180,6 +181,19 @@ export class MtgApiClient {
         holdPriority: req.holdPriority,
       },
       playerToken: requirePlayerToken(req.gameId, req.playerId),
+    });
+  }
+
+  /** Answers the pending decision. The server rejects an answer for another player or kind. */
+  async makeChoice(
+    gameId: string,
+    playerId: string,
+    answer: MakeChoiceAction,
+  ): Promise<SubmitActionResponse> {
+    return this.submitAction({
+      gameId,
+      playerId,
+      action: { makeChoice: answer },
     });
   }
 

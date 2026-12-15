@@ -85,11 +85,11 @@ structure GetGameStateOutput {
     /// Current combat state, if in combat.
     combat: CombatInfo
 
-    /// A pending choice waiting for a player's response (e.g., shock land ETB).
-    pendingChoice: PendingChoiceInfo
+    /// A pending decision. Only the player who must answer receives it.
+    pendingDecision: PendingDecisionInfo
 }
 
-structure PendingChoiceInfo {
+structure PendingDecisionInfo {
     @required
     playerId: String
 
@@ -97,13 +97,78 @@ structure PendingChoiceInfo {
     prompt: String
 
     @required
-    choiceType: ChoiceType
+    decision: Decision
 }
 
-enum ChoiceType {
-    YES_NO
-    PICK_ONE
-    CHOOSE_OBJECTS
+/// The answer shape the deciding player must send in MakeChoiceAction.
+union Decision {
+    yesNo: YesNoDecision
+    chooseObjects: ChooseObjectsDecision
+    chooseNumber: ChooseNumberDecision
+    chooseMode: ChooseModeDecision
+    orderObjects: OrderObjectsDecision
+}
+
+structure YesNoDecision {}
+
+structure ChooseObjectsDecision {
+    @required
+    min: Integer
+
+    @required
+    max: Integer
+
+    /// Players and objects in any zone that the answer may name.
+    @required
+    legalTargets: TargetList
+
+    /// Card details for the legal objects the decider may see. Objects in a
+    /// hidden zone appear here only when revealHidden is true, and the whole
+    /// decision is only sent to the deciding player.
+    @required
+    cards: CardInfoList
+
+    @required
+    revealHidden: Boolean
+
+    @required
+    allowRepeats: Boolean
+}
+
+structure ChooseNumberDecision {
+    @required
+    min: Integer
+
+    @required
+    max: Integer
+}
+
+structure ChooseModeDecision {
+    @required
+    min: Integer
+
+    @required
+    max: Integer
+
+    @required
+    options: DecisionModeList
+}
+
+structure DecisionModeOption {
+    @required
+    label: String
+}
+
+list DecisionModeList {
+    member: DecisionModeOption
+}
+
+structure OrderObjectsDecision {
+    @required
+    objectIds: ObjectIdList
+
+    @required
+    cards: CardInfoList
 }
 
 list CardInfoList {
@@ -400,11 +465,39 @@ structure MulliganAction {}
 
 structure ConcedeAction {}
 
-/// Respond to a pending choice (e.g., shock land ETB).
-structure MakeChoiceAction {
-    /// For yes/no choices: true = yes, false = no.
+/// Respond to a pending decision. Exactly one member is set, matching the
+/// kind of the pending decision.
+union MakeChoiceAction {
+    yesNo: YesNoAnswer
+    chooseObjects: ChooseObjectsAnswer
+    chooseNumber: ChooseNumberAnswer
+    chooseMode: ChooseModeAnswer
+    orderObjects: OrderObjectsAnswer
+}
+
+structure YesNoAnswer {
     @required
-    yesNo: Boolean
+    value: Boolean
+}
+
+structure ChooseObjectsAnswer {
+    @required
+    targets: TargetList
+}
+
+structure ChooseNumberAnswer {
+    @required
+    value: Integer
+}
+
+structure ChooseModeAnswer {
+    @required
+    indices: IntegerList
+}
+
+structure OrderObjectsAnswer {
+    @required
+    objectIds: ObjectIdList
 }
 
 list ObjectIdList {
@@ -459,6 +552,9 @@ structure GetLegalActionsOutput {
 
     @required
     actions: LegalActionList
+
+    /// The pending decision, present only when this player must answer it.
+    pendingDecision: PendingDecisionInfo
 }
 
 list LegalActionList {
@@ -525,6 +621,7 @@ enum LegalActionType {
     KEEP_HAND
     MULLIGAN
     CONCEDE
+    MAKE_CHOICE
 }
 
 // --- Card Image ---

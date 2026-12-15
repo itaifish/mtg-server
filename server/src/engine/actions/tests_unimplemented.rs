@@ -17,10 +17,6 @@ fn gain_life() -> Effect {
 
 fn unimplemented_effects() -> Vec<Effect> {
     vec![
-        Effect::Discard {
-            count: Value::Constant(1),
-            player: PlayerSpec::Opponent,
-        },
         Effect::ModifyPowerToughness {
             target: TargetSpec::Source,
             power: 1,
@@ -32,10 +28,6 @@ fn unimplemented_effects() -> Vec<Effect> {
                 filters: vec![],
             },
             effect: Box::new(gain_life()),
-        },
-        Effect::Choose {
-            count: 1,
-            options: vec![gain_life()],
         },
         Effect::Custom {
             name: "Shahrazad".into(),

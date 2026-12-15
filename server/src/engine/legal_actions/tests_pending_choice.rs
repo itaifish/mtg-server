@@ -13,6 +13,9 @@ fn a_pending_choice_leaves_only_a_concession() {
 
     play_land(&mut state, ALICE, shock_land).unwrap();
 
-    assert_eq!(for_player(&state, ALICE), vec![LegalAction::Concede]);
+    assert_eq!(
+        for_player(&state, ALICE),
+        vec![LegalAction::Concede, LegalAction::MakeChoice]
+    );
     assert_eq!(for_player(&state, BOB), vec![LegalAction::Concede]);
 }

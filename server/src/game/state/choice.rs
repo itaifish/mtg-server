@@ -3,36 +3,151 @@ use serde::{Deserialize, Serialize};
 use crate::game::ability::AbilityCost;
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::effect::Effect;
+use crate::game::stack::SpellTarget;
 
-/// A decision the game waits on before it continues.
+/// A decision the game waits on before it continues. The continuation is
+/// serializable so a game saved while a player decides resumes where it
+/// stopped.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PendingChoice {
+pub struct PendingDecision {
     pub player_id: PlayerId,
-    pub kind: ChoiceKind,
+    pub kind: DecisionKind,
     pub prompt: String,
+    pub continuation: Continuation,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum ChoiceKind {
-    YesNo { yes: ChoiceEffect, no: ChoiceEffect },
-    PickOne { options: Vec<ChoiceOption> },
-    ChooseObjects { count: u32, from: Vec<ObjectId> },
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DecisionKind {
+    YesNo,
+    ChooseObjects {
+        min: u32,
+        max: u32,
+        /// Players and objects in any zone. An object in a hidden zone is
+        /// identified only when `reveal_hidden` is set.
+        legal: Vec<SpellTarget>,
+        reveal_hidden: bool,
+        allow_repeats: bool,
+    },
+    ChooseNumber {
+        min: u32,
+        max: u32,
+    },
+    ChooseMode {
+        min: u32,
+        max: u32,
+        options: Vec<String>,
+    },
+    OrderObjects {
+        objects: Vec<ObjectId>,
+    },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum ChoiceEffect {
-    /// Pays `costs`, then moves the object to the battlefield.
+/// The answer a player sends for the pending decision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DecisionAnswer {
+    YesNo(bool),
+    Objects(Vec<SpellTarget>),
+    Number(u32),
+    Modes(Vec<u32>),
+    Order(Vec<ObjectId>),
+}
+
+impl From<bool> for DecisionAnswer {
+    fn from(yes: bool) -> Self {
+        Self::YesNo(yes)
+    }
+}
+
+/// What a resolving spell or ability knows about itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolutionContext {
+    pub controller: PlayerId,
+    pub source_id: ObjectId,
+    /// By target index. `None` for a target that is no longer legal.
+    pub targets: Vec<Option<SpellTarget>>,
+    pub x: u32,
+}
+
+/// The work that resumes after a decision is answered. `remaining` is a
+/// stack: the last effect resolves next.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Continuation {
+    pub context: ResolutionContext,
+    pub remaining: Vec<Effect>,
+    pub completion: ResolutionCompletion,
+    pub answer: AnswerContinuation,
+}
+
+impl Continuation {
+    pub fn new(
+        context: ResolutionContext,
+        remaining: Vec<Effect>,
+        completion: ResolutionCompletion,
+        answer: AnswerContinuation,
+    ) -> Self {
+        Self {
+            context,
+            remaining,
+            completion,
+            answer,
+        }
+    }
+
+    /// A continuation with no effect work. Used for choices that only
+    /// change how an object enters or put a trigger on the stack.
+    pub fn after(answer: AnswerContinuation) -> Self {
+        Self {
+            context: ResolutionContext::default(),
+            remaining: vec![],
+            completion: ResolutionCompletion::Nothing,
+            answer,
+        }
+    }
+
+    pub fn effects(
+        context: ResolutionContext,
+        remaining: Vec<Effect>,
+        completion: ResolutionCompletion,
+    ) -> Self {
+        Self::new(context, remaining, completion, AnswerContinuation::Continue)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ResolutionCompletion {
+    #[default]
+    Nothing,
+    /// CR 608.2n: a non-permanent spell goes to its owner's graveyard after
+    /// it finishes resolving.
+    SendToGraveyard(ObjectId),
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub enum AnswerContinuation {
+    /// The answer was only collected; resume the remaining effects.
+    #[default]
+    Continue,
+    /// Resolve the branch the answer selected before the remaining effects.
+    YesNo { yes: Vec<Effect>, no: Vec<Effect> },
+    /// Move the chosen cards from `player_id`'s hand to the graveyard. When
+    /// several players discard, `remaining_players` gets the same choice.
+    Discard {
+        player_id: PlayerId,
+        count: u32,
+        remaining_players: Vec<PlayerId>,
+    },
+    /// Resolve the effects at the chosen indexes before the remaining
+    /// effects.
+    ChooseOptions { options: Vec<Effect> },
+    /// Put the trigger at this index on the stack with the chosen targets.
+    TriggerTargets { trigger_index: usize },
+    /// CR 614.12a: yes pays `costs` and enters with `tapped`; no enters
+    /// tapped without paying. `then` resumes the effect that made the
+    /// permanent.
     EnterBattlefield {
         object_id: ObjectId,
         tapped: bool,
         costs: Vec<AbilityCost>,
+        then: Option<Box<Continuation>>,
     },
-    ResolveEffect(Effect),
-    Nothing,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChoiceOption {
-    pub label: String,
-    pub effect: ChoiceEffect,
 }

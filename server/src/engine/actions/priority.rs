@@ -55,7 +55,7 @@ pub fn set_auto_pass(
 /// met.
 pub(crate) fn process_auto_passes(state: &mut GameState) -> Result<(), ActionError> {
     for _ in 0..MAX_AUTO_PASSES {
-        if state.status != GameStatus::InProgress || state.pending_choice.is_some() {
+        if state.status != GameStatus::InProgress || state.pending_decision.is_some() {
             return Ok(());
         }
         let priority_id = state.priority_player().id.clone();

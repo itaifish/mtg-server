@@ -57,6 +57,7 @@ export const LegalActionType = {
   KEEP_HAND: 'KEEP_HAND',
   MULLIGAN: 'MULLIGAN',
   CONCEDE: 'CONCEDE',
+  MAKE_CHOICE: 'MAKE_CHOICE',
 } as const;
 export type LegalActionType =
   (typeof LegalActionType)[keyof typeof LegalActionType];

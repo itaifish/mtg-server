@@ -1,4 +1,4 @@
-use crate::engine::triggers::is_target_choice;
+use crate::engine::triggers::is_target_decision;
 use crate::game::state::{GameState, GameStatus};
 
 use super::legality::validate_player;
@@ -14,12 +14,12 @@ pub fn concede(state: &mut GameState, player_id: &str) -> Result<(), ActionError
     // A choice that the player who leaves had to make has no one to answer
     // it. A choice of targets is asked again, because the abilities that
     // wait and the legal targets change when a player leaves.
-    let drops_choice = state
-        .pending_choice
+    let drops_decision = state
+        .pending_decision
         .as_ref()
-        .is_some_and(|choice| choice.player_id == player_id || is_target_choice(choice));
-    if drops_choice {
-        state.pending_choice = None;
+        .is_some_and(|decision| decision.player_id == player_id || is_target_decision(decision));
+    if drops_decision {
+        state.pending_decision = None;
     }
 
     state.eliminate_player(player_id);

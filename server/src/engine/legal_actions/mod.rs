@@ -29,6 +29,7 @@ pub enum LegalAction {
     },
     DeclareAttackers,
     DeclareBlockers,
+    MakeChoice,
     Concede,
 }
 
@@ -38,6 +39,13 @@ pub enum LegalAction {
 /// game state.
 pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     let mut actions = vec![LegalAction::Concede];
+
+    if let Some(decision) = &state.pending_decision {
+        if decision.player_id == player_id {
+            actions.push(LegalAction::MakeChoice);
+        }
+        return actions;
+    }
 
     if check_declare_blockers(state, player_id).is_ok() {
         actions.push(LegalAction::DeclareBlockers);

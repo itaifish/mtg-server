@@ -7,10 +7,12 @@ use mtg_server_sdk::{input, output};
 
 use crate::conversions::{
     ability_index, auto_pass_mode, game_state_output, legal_action_info, object_id, object_ids,
+    pending_decision_info,
 };
 use crate::engine::actions::{self, combat, pregame, ActionError};
 use crate::engine::legal_actions;
-use crate::game::state::GameState;
+use crate::engine::triggers::is_target_decision;
+use crate::game::state::{DecisionAnswer, GameState};
 use crate::handler_helpers::{authenticate, authorize_player, get_game, server_err};
 use crate::store::{GameStore, StoredGame};
 
@@ -101,7 +103,20 @@ pub(super) fn apply_action(
             let mode = auto_pass_mode(auto_pass, state.turn_number);
             actions::set_auto_pass(state, player_id, mode)
         }
-        ActionInput::MakeChoice(choice) => actions::resolve_choice(state, player_id, choice.yes_no),
+        ActionInput::MakeChoice(choice) => {
+            let answer = DecisionAnswer::try_from(choice)?;
+            match answer {
+                DecisionAnswer::Objects(targets)
+                    if state
+                        .pending_decision
+                        .as_ref()
+                        .is_some_and(is_target_decision) =>
+                {
+                    actions::choose_trigger_targets(state, player_id, targets)
+                }
+                answer => actions::resolve_choice(state, player_id, answer),
+            }
+        }
     }
 }
 
@@ -150,5 +165,10 @@ pub async fn get_legal_actions(
     Ok(output::GetLegalActionsOutput {
         game_id: input.game_id,
         actions,
+        pending_decision: state
+            .pending_decision
+            .as_ref()
+            .filter(|decision| decision.player_id == input.player_id)
+            .map(|decision| pending_decision_info(&state, decision)),
     })
 }

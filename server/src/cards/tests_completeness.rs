@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use super::registry::{all_cards, CARD_SETS};
 use super::{all_card_names, card_by_name, card_by_oracle_id};
 
-const REGISTERED_CARDS: [&str; 26] = [
+const REGISTERED_CARDS: [&str; 27] = [
     "Ajani's Pridemate",
     "Arena of Glory",
     "Centaur Courser",
@@ -21,6 +21,7 @@ const REGISTERED_CARDS: [&str; 26] = [
     "Island",
     "Lightning Bolt",
     "Llanowar Elves",
+    "Mind Rot",
     "Mountain",
     "Plains",
     "Runeclaw Bear",

@@ -4,7 +4,7 @@ use super::{ability_index, auto_pass_mode, object_id, object_ids};
 use crate::engine::actions::ActionError;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::stack::SpellTarget;
-use crate::game::state::{AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo};
+use crate::game::state::{AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer};
 
 const BOB: &str = "bob";
 const OBJECT_ID: i64 = 7;
@@ -132,4 +132,61 @@ fn auto_pass_mode_covers_every_api_mode() {
         ),
         AutoPassMode::UntilPhase(Phase::PrecombatMain)
     );
+}
+
+#[test]
+fn every_make_choice_answer_converts() {
+    let yes_no = api::MakeChoiceAction::YesNo(api::YesNoAnswer { value: true });
+    assert_eq!(
+        DecisionAnswer::try_from(&yes_no).unwrap(),
+        DecisionAnswer::YesNo(true)
+    );
+
+    let objects = api::MakeChoiceAction::ChooseObjects(api::ChooseObjectsAnswer {
+        targets: vec![api::SpellTarget::Object(api::ObjectTarget {
+            object_id: OBJECT_ID,
+        })],
+    });
+    assert_eq!(
+        DecisionAnswer::try_from(&objects).unwrap(),
+        DecisionAnswer::Objects(vec![SpellTarget::Object(OBJECT_ID as u64)])
+    );
+
+    let number = api::MakeChoiceAction::ChooseNumber(api::ChooseNumberAnswer { value: 3 });
+    assert_eq!(
+        DecisionAnswer::try_from(&number).unwrap(),
+        DecisionAnswer::Number(3)
+    );
+
+    let modes = api::MakeChoiceAction::ChooseMode(api::ChooseModeAnswer {
+        indices: vec![0, 2],
+    });
+    assert_eq!(
+        DecisionAnswer::try_from(&modes).unwrap(),
+        DecisionAnswer::Modes(vec![0, 2])
+    );
+
+    let order = api::MakeChoiceAction::OrderObjects(api::OrderObjectsAnswer {
+        object_ids: vec![OTHER_OBJECT_ID, OBJECT_ID],
+    });
+    assert_eq!(
+        DecisionAnswer::try_from(&order).unwrap(),
+        DecisionAnswer::Order(vec![OTHER_OBJECT_ID as u64, OBJECT_ID as u64])
+    );
+}
+
+#[test]
+fn negative_choice_numbers_indices_and_order_ids_are_rejected() {
+    let number = api::MakeChoiceAction::ChooseNumber(api::ChooseNumberAnswer { value: -1 });
+    assert!(is_illegal(DecisionAnswer::try_from(&number)));
+
+    let modes = api::MakeChoiceAction::ChooseMode(api::ChooseModeAnswer {
+        indices: vec![0, -1],
+    });
+    assert!(is_illegal(DecisionAnswer::try_from(&modes)));
+
+    let order = api::MakeChoiceAction::OrderObjects(api::OrderObjectsAnswer {
+        object_ids: vec![OBJECT_ID, NEGATIVE_ID],
+    });
+    assert!(is_illegal(DecisionAnswer::try_from(&order)));
 }
