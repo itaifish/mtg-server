@@ -299,7 +299,14 @@ fn mobilized_warriors_trigger_guide_of_souls() {
 
     attack_bob(&mut state, &[voice]);
     while !state.stack.is_empty() || state.pending_decision.is_some() {
-        if state.pending_decision.is_some() {
+        if let Some(DecisionKind::OrderObjects { objects }) = state
+            .pending_decision
+            .as_ref()
+            .map(|decision| &decision.kind)
+        {
+            let order = DecisionAnswer::Order(objects.clone());
+            answer(&mut state, ALICE, order);
+        } else if state.pending_decision.is_some() {
             answer(&mut state, ALICE, DecisionAnswer::YesNo(false));
         } else {
             resolve(&mut state);

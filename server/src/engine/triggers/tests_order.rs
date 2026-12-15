@@ -1,12 +1,14 @@
 use super::process_pending_triggers;
 use crate::engine::actions::tests_support::{gain_life_trigger, ALICE, BOB};
 use crate::game::card::ObjectId;
+use crate::game::stack::StackEntryKind;
 use crate::game::state::tests_helper::two_player_game;
 use crate::game::state::GameState;
 
 const FIRST_SOURCE: ObjectId = 10;
 const SECOND_SOURCE: ObjectId = 11;
 const BOB_INDEX: usize = 1;
+const FIRST_DESCRIPTION: &str = "the first ability";
 
 fn stack_controllers(state: &GameState) -> Vec<&str> {
     state
@@ -14,15 +16,6 @@ fn stack_controllers(state: &GameState) -> Vec<&str> {
         .entries()
         .iter()
         .map(|entry| entry.controller.as_str())
-        .collect()
-}
-
-fn stack_sources(state: &GameState) -> Vec<ObjectId> {
-    state
-        .stack
-        .entries()
-        .iter()
-        .map(|entry| entry.source_id())
         .collect()
 }
 
@@ -43,18 +36,22 @@ fn the_abilities_of_the_active_player_go_on_the_stack_first() {
 }
 
 #[test]
-fn the_abilities_of_one_player_keep_the_order_they_triggered_in() {
+fn the_abilities_of_one_source_keep_the_order_they_triggered_in() {
     let mut state = two_player_game();
+    let mut first = gain_life_trigger(FIRST_SOURCE, ALICE);
+    first.description = FIRST_DESCRIPTION.into();
+    state.pending_triggers.push(first);
     state
         .pending_triggers
         .push(gain_life_trigger(FIRST_SOURCE, ALICE));
-    state
-        .pending_triggers
-        .push(gain_life_trigger(SECOND_SOURCE, ALICE));
 
     process_pending_triggers(&mut state);
 
-    assert_eq!(stack_sources(&state), vec![FIRST_SOURCE, SECOND_SOURCE]);
+    assert!(state.pending_decision.is_none());
+    let StackEntryKind::Ability { description, .. } = &state.stack.entries()[0].kind else {
+        panic!("a triggered ability is on the stack");
+    };
+    assert_eq!(description, FIRST_DESCRIPTION);
 }
 
 #[test]

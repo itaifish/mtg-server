@@ -1,8 +1,15 @@
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::event::{DamageTarget, GameEvent};
 use crate::game::keyword::Keyword;
 
 use super::GameState;
+
+/// CR 702.15b: the life that damage from a source with lifelink makes its
+/// controller gain.
+pub(crate) struct LifelinkGain {
+    pub(crate) controller: PlayerId,
+    pub(crate) amount: u32,
+}
 
 impl GameState {
     /// CR 120.1a: damage can be dealt to a player in the game or to an
@@ -28,16 +35,32 @@ impl GameState {
         amount: u32,
         is_combat: bool,
     ) {
+        if let Some(LifelinkGain { controller, amount }) =
+            self.deal_damage_before_lifelink(source, target, amount, is_combat)
+        {
+            self.gain_life(&controller, amount);
+        }
+    }
+
+    /// Deals the damage and returns the life its source's lifelink gains,
+    /// which the caller gains in one event per source.
+    pub(crate) fn deal_damage_before_lifelink(
+        &mut self,
+        source: ObjectId,
+        target: DamageTarget,
+        amount: u32,
+        is_combat: bool,
+    ) -> Option<LifelinkGain> {
         // CR 120.8
         if amount == 0 {
-            return;
+            return None;
         }
         if !self.can_receive_damage(&target) {
-            return;
+            return None;
         }
         if let DamageTarget::Object(object_id) = &target {
             if self.damage_is_prevented_by_protection(source, *object_id) {
-                return;
+                return None;
             }
         }
 
@@ -60,13 +83,15 @@ impl GameState {
             is_combat,
         });
 
-        // CR 120.3f, 702.15b: lifelink is one life gain event per source.
-        if source_has_lifelink {
-            if let Some(controller) = &source_controller {
-                self.gain_life(controller, amount);
-            }
-        }
+        let gain = source_controller
+            .filter(|_| source_has_lifelink)
+            .map(|controller| LifelinkGain { controller, amount });
 
+        self.mark_damage(target, amount, source_has_deathtouch);
+        gain
+    }
+
+    fn mark_damage(&mut self, target: DamageTarget, amount: u32, source_has_deathtouch: bool) {
         match target {
             // CR 120.3a
             DamageTarget::Player(player_id) => self.lose_life(&player_id, amount),
@@ -117,3 +142,6 @@ impl GameState {
         })
     }
 }
+
+#[cfg(test)]
+mod tests_lifelink;

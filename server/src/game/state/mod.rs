@@ -67,6 +67,10 @@ pub struct GameState {
     pub players_passed: BTreeSet<PlayerId>,
     /// CR 603.3: abilities that triggered and wait to go on the stack.
     pub pending_triggers: Vec<PendingTrigger>,
+    /// CR 603.3b: the player who chose the order of the pending abilities
+    /// they control.
+    #[serde(default)]
+    pub triggers_ordered_by: Option<PlayerId>,
     pub turn_number: u32,
     pub phase: Phase,
     /// CR 400.1
@@ -139,6 +143,7 @@ impl GameState {
             priority_index: 0,
             players_passed: BTreeSet::new(),
             pending_triggers: vec![],
+            triggers_ordered_by: None,
             turn_number: 0,
             phase: Phase::Beginning(BeginningStep::Untap),
             player_zones: BTreeMap::new(),

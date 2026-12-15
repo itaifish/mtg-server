@@ -149,6 +149,9 @@ pub enum AnswerContinuation {
     TriggerTargets {
         trigger_index: usize,
     },
+    /// CR 603.3b: the deciding player's pending abilities go on the stack
+    /// in the order of their sources in the answer.
+    TriggerOrder,
     /// CR 700.2b: the trigger at this index has the chosen modes.
     TriggerModes {
         trigger_index: usize,

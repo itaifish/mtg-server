@@ -38,32 +38,80 @@ pub fn check(state: &mut GameState) -> bool {
 /// A state-based action. Returns whether it was performed.
 type StateBasedAction = fn(&mut GameState) -> bool;
 
-/// CR 704.5: the state-based actions in the order this engine checks them.
-const STATE_BASED_ACTIONS: [StateBasedAction; 10] = [
-    players_lose,
-    tokens_cease_to_exist,
-    legend_rule,
-    planeswalkers_without_loyalty_die,
+/// CR 704.5: the state-based actions that need no choice, in the order this
+/// engine applies them after collecting the objects they move.
+const STATE_BASED_ACTIONS: [StateBasedAction; 6] = [
     counters_cancel,
-    creatures_die,
     unattach_equipment,
     sagas_are_sacrificed,
     city_blessing,
     game_ends,
+    tokens_cease_to_exist,
 ];
 
 /// Returns true if any state-based action was performed.
 fn check_once(state: &mut GameState) -> bool {
-    let mut changed = false;
+    // CR 704.3: the state-based actions are performed at the same time, so
+    // every object they move is found before any of them moves.
+    let removals = Removals::collect(state);
+    let mut changed = removals.apply(state);
     for action in STATE_BASED_ACTIONS {
         changed |= action(state);
     }
-    changed
+    // CR 704.3: a legendary permanent that dies in this check is not offered
+    // to the legend rule, so the rule waits until the other actions are done.
+    changed || legend_rule(state)
+}
+
+/// The players and objects one check removes at the same time.
+#[derive(Default)]
+struct Removals {
+    losers: Vec<PlayerId>,
+    put_into_graveyard: BTreeSet<ObjectId>,
+    destroyed: BTreeSet<ObjectId>,
+}
+
+impl Removals {
+    fn collect(state: &GameState) -> Self {
+        let mut removals = Self {
+            losers: losing_players(state),
+            ..Self::default()
+        };
+        removals
+            .put_into_graveyard
+            .extend(planeswalkers_without_loyalty(state));
+        dying_creatures(state, &mut removals);
+        removals
+    }
+
+    fn apply(self, state: &mut GameState) -> bool {
+        let changed = !self.losers.is_empty()
+            || !self.put_into_graveyard.is_empty()
+            || !self.destroyed.is_empty();
+        for loser in &self.losers {
+            state.eliminate_player(loser);
+        }
+        // A player who left the game takes the objects they are the owner of
+        // (CR 800.4a), so those are no longer here to move.
+        for id in self.put_into_graveyard {
+            if state.battlefield.contains(&id) {
+                state.send_to_graveyard(id);
+            }
+        }
+        // CR 704.5g, 704.5h: lethal damage and deathtouch destroy the
+        // creature, so regeneration can replace it (CR 701.19a).
+        for id in self.destroyed {
+            if state.battlefield.contains(&id) {
+                state.destroy(id);
+            }
+        }
+        changed
+    }
 }
 
 /// CR 704.5a, 704.5b, 704.5c
-fn players_lose(state: &mut GameState) -> bool {
-    let losers: Vec<PlayerId> = state
+fn losing_players(state: &GameState) -> Vec<PlayerId> {
+    state
         .players
         .iter()
         .filter(|p| {
@@ -73,11 +121,7 @@ fn players_lose(state: &mut GameState) -> bool {
                     || p.drew_from_empty_library)
         })
         .map(|p| p.id.clone())
-        .collect();
-    for loser in &losers {
-        state.eliminate_player(loser);
-    }
-    !losers.is_empty()
+        .collect()
 }
 
 /// CR 704.5d: a token outside the battlefield ceases to exist.
@@ -105,8 +149,8 @@ fn legend_rule(state: &mut GameState) -> bool {
 }
 
 /// CR 704.5i: a planeswalker with 0 loyalty is put into its graveyard.
-fn planeswalkers_without_loyalty_die(state: &mut GameState) -> bool {
-    let zero_loyalty: Vec<ObjectId> = state
+fn planeswalkers_without_loyalty(state: &GameState) -> Vec<ObjectId> {
+    state
         .battlefield_of_type(CardType::Planeswalker)
         .into_iter()
         .filter(|id| {
@@ -115,11 +159,7 @@ fn planeswalkers_without_loyalty_die(state: &mut GameState) -> bool {
                 .get(id)
                 .is_some_and(|object| object.total_loyalty() == 0)
         })
-        .collect();
-    for id in &zero_loyalty {
-        state.send_to_graveyard(*id);
-    }
-    !zero_loyalty.is_empty()
+        .collect()
 }
 
 /// CR 704.5q: +1/+1 and -1/-1 counters remove each other.
@@ -142,9 +182,7 @@ fn counters_cancel(state: &mut GameState) -> bool {
 }
 
 /// CR 704.5f, 704.5g, 704.5h
-fn creatures_die(state: &mut GameState) -> bool {
-    let mut put_into_graveyard = BTreeSet::new();
-    let mut destroyed = BTreeSet::new();
+fn dying_creatures(state: &GameState, removals: &mut Removals) {
     for id in state.battlefield_of_type(CardType::Creature) {
         let Some(effective) = state.effective_card(id) else {
             continue;
@@ -164,21 +202,11 @@ fn creatures_die(state: &mut GameState) -> bool {
             && !indestructible;
         let deathtouch = toughness > 0 && card.damaged_by_deathtouch && !indestructible;
         if zero_toughness {
-            put_into_graveyard.insert(id);
+            removals.put_into_graveyard.insert(id);
         } else if lethal_damage || deathtouch {
-            destroyed.insert(id);
+            removals.destroyed.insert(id);
         }
     }
-    let changed = !put_into_graveyard.is_empty() || !destroyed.is_empty();
-    for id in put_into_graveyard {
-        state.send_to_graveyard(id);
-    }
-    // CR 704.5g, 704.5h: lethal damage and deathtouch destroy the creature,
-    // so regeneration can replace it (CR 701.19a).
-    for id in destroyed {
-        state.destroy(id);
-    }
-    changed
 }
 
 /// CR 704.5n
@@ -238,3 +266,5 @@ mod tests_cleanup_discard;
 mod tests_legend;
 #[cfg(test)]
 mod tests_new_rules;
+#[cfg(test)]
+mod tests_simultaneous;

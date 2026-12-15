@@ -7,6 +7,8 @@ use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
 
+use super::super::legality::{choosable_modes, illegal, TOO_FEW_MODES, UNANNOUNCED_X};
+use super::super::ActionError;
 use super::cost::pool_total;
 
 /// CR 601.2b: a spell is cast for one cost.
@@ -52,23 +54,31 @@ pub(super) fn ask_way(
     ask(state, player_id, request, choice, kind, WAY_PROMPT.into())
 }
 
+/// CR 700.2a: the caster is offered only the modes that can be chosen.
 pub(super) fn ask_modes(
     state: &mut GameState,
     player_id: &str,
     request: CastRequest,
     modes: &Modes,
-) {
+) -> Result<(), ActionError> {
+    let x = request.x.unwrap_or(UNANNOUNCED_X);
+    let offered = choosable_modes(state, player_id, modes, x);
+    let offered_count = u32::try_from(offered.len()).unwrap_or(u32::MAX);
+    if offered_count < modes.min {
+        return Err(illegal(TOO_FEW_MODES));
+    }
     let kind = DecisionKind::ChooseMode {
         min: modes.min,
-        max: modes.max,
-        options: modes
-            .options
+        max: modes.max.min(offered_count),
+        options: offered
             .iter()
+            .filter_map(|index| modes.options.get(*index as usize))
             .map(|mode| mode.label.clone())
             .collect(),
     };
-    let choice = CastChoice::Modes;
-    ask(state, player_id, request, choice, kind, MODE_PROMPT.into())
+    let choice = CastChoice::OfferedModes { offered };
+    ask(state, player_id, request, choice, kind, MODE_PROMPT.into());
+    Ok(())
 }
 
 pub(super) fn ask_optional_costs(
@@ -216,3 +226,6 @@ pub(super) fn ask(
         })),
     });
 }
+
+#[cfg(test)]
+mod tests_offered_modes;

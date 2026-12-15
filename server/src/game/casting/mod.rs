@@ -374,9 +374,18 @@ pub struct CastRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CastChoice {
-    Way { ways: Vec<CastWay> },
+    Way {
+        ways: Vec<CastWay>,
+    },
     Modes,
-    OptionalCosts { indexes: Vec<u32> },
+    /// CR 700.2a: the answer indexes `offered`, the modes the caster can
+    /// choose.
+    OfferedModes {
+        offered: Vec<u32>,
+    },
+    OptionalCosts {
+        indexes: Vec<u32>,
+    },
     CostObjects,
     X,
     ModeTargets,

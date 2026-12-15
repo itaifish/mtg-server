@@ -27,6 +27,11 @@ impl GameState {
     /// last step, and performs the turn-based actions of the new step.
     pub fn advance_phase(&mut self) {
         self.empty_mana_pools();
+        // CR 511.3: creatures stop being attacking and blocking creatures
+        // as the end of combat step ends.
+        if self.phase == Phase::Combat(CombatStep::EndOfCombat) {
+            self.combat = None;
+        }
         if self.phase == Phase::Ending(EndingStep::Cleanup) {
             // CR 514.3a: the players had priority in this cleanup step, so
             // another cleanup step begins.
@@ -188,10 +193,6 @@ impl GameState {
             | Phase::Combat(CombatStep::CombatDamage) => {
                 self.deal_combat_damage();
             }
-            // CR 511.3
-            Phase::Combat(CombatStep::EndOfCombat) => {
-                self.combat = None;
-            }
             // CR 714.3b
             Phase::PrecombatMain => self.add_precombat_lore_counters(),
             // CR 514.1, 514.2
@@ -232,3 +233,6 @@ impl GameState {
         self.reset_priority_to_active();
     }
 }
+
+#[cfg(test)]
+mod tests_end_of_combat;

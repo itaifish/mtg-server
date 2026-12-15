@@ -1,6 +1,7 @@
 use crate::engine::state_based::{answer_cleanup_discard, answer_legend_rule};
 use crate::engine::triggers::{
-    apply_trigger_modes, is_target_decision, put_trigger_on_stack, NOT_A_MODAL_TRIGGER,
+    apply_trigger_modes, apply_trigger_order, is_target_decision, put_trigger_on_stack,
+    NOT_A_MODAL_TRIGGER,
 };
 use crate::game::ability::AbilityCost;
 use crate::game::card::{CardType, ObjectId};
@@ -184,6 +185,11 @@ fn apply_answer(
             apply_trigger_modes(state, *trigger_index, &chosen)
                 .ok_or_else(|| illegal(NOT_A_MODAL_TRIGGER))?;
             state.pending_decision = None;
+            finish_decision(state)
+        }
+        (AnswerContinuation::TriggerOrder, DecisionAnswer::Order(order)) => {
+            state.pending_decision = None;
+            apply_trigger_order(state, &decision.player_id, &order);
             finish_decision(state)
         }
         (

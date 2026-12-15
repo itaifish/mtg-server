@@ -1,7 +1,7 @@
 use crate::engine::state_based::check_new_step;
 use crate::game::card::PlayerId;
 use crate::game::phases_and_steps::{CombatStep, Phase};
-use crate::game::state::{AutoPassMode, GameState, GameStatus};
+use crate::game::state::{AutoPassMode, CombatState, GameState, GameStatus};
 
 use super::legality::{check_priority, illegal, validate_player};
 use super::resolve::resolve_top_of_stack;
@@ -23,6 +23,18 @@ fn waiting_for_blockers(state: &GameState) -> bool {
             .is_some_and(|combat| !combat.attackers.is_empty() && !combat.blockers_declared)
 }
 
+/// CR 508.1, 508.8: the active player who passes in the declare attackers
+/// step without declaring attackers declares none, so the other players
+/// may then cast spells in that step.
+fn declare_no_attackers_on_pass(state: &mut GameState, player_id: &str) {
+    let declares = matches!(state.phase, Phase::Combat(CombatStep::DeclareAttackers))
+        && state.combat.is_none()
+        && state.active_player().id == player_id;
+    if declares {
+        state.combat = Some(CombatState::default());
+    }
+}
+
 /// CR 117.4: when every player passes in succession, the top of the stack
 /// resolves, or the step ends if the stack is empty. Then passes for each
 /// player whose auto-pass mode is on.
@@ -36,6 +48,7 @@ fn pass_priority_once(state: &mut GameState, player_id: &str) -> Result<(), Acti
     check_priority(state, player_id)?;
 
     state.record_action();
+    declare_no_attackers_on_pass(state, player_id);
 
     let all_passed = state.pass_priority_to_next(player_id);
     tracing::info!(player_id, all_passed, "passed priority");

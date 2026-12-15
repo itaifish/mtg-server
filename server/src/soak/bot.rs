@@ -238,6 +238,19 @@ impl Bot {
                 Some(DecisionAnswer::Modes(all))
             }
             CastChoice::Modes => self.mode_answer(state, &decision.player_id, request.object_id),
+            CastChoice::OfferedModes { offered } => {
+                let Some(DecisionAnswer::Modes(modes)) =
+                    self.mode_answer(state, &decision.player_id, request.object_id)
+                else {
+                    return None;
+                };
+                let positions = modes
+                    .iter()
+                    .filter_map(|mode| offered.iter().position(|index| index == mode))
+                    .filter_map(|position| u32::try_from(position).ok())
+                    .collect();
+                Some(DecisionAnswer::Modes(positions))
+            }
             CastChoice::ModeTargets => self.mode_targets_answer(state, decision, request),
             _ => None,
         }

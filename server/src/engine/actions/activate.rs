@@ -16,8 +16,8 @@ use super::ability_cost::{
     can_pay_costs, check_mana_payment, cost_choices, pay_costs, NOT_ENOUGH_OBJECTS,
 };
 use super::legality::{
-    check_activation_condition, check_priority, check_sorcery_speed, check_targets_from, illegal,
-    validate_player, NOT_YOUR_PERMANENT,
+    check_activation_condition, check_priority_action, check_sorcery_speed, check_targets_from,
+    illegal, validate_player, NOT_YOUR_PERMANENT,
 };
 use super::selector::condition_holds;
 use super::{check_state_and_triggers, ActionError};
@@ -196,10 +196,12 @@ fn finish_activation(
     if ability.is_loyalty_ability() {
         // CR 606.3: the permanent's loyalty ability can be activated only
         // once each turn.
-        state
-            .turn_trackers
-            .loyalty_activated
-            .insert(activation.source_id);
+        if let Some(timestamp) = zone_timestamp(state, activation.source_id) {
+            state
+                .turn_trackers
+                .loyalty_activated_at
+                .insert(activation.source_id, timestamp);
+        }
     }
 
     let source_id = activation.source_id;
@@ -253,7 +255,7 @@ pub(crate) fn check_activation(
     source_id: ObjectId,
     ability: &ActivatedAbility,
 ) -> Result<(), ActionError> {
-    check_priority(state, player_id)?;
+    check_priority_action(state, player_id)?;
     let (zone, _) = state
         .find_zone(source_id)
         .ok_or_else(|| illegal(NO_ABILITY_HERE))?;
@@ -279,10 +281,24 @@ pub(crate) fn check_activation(
     if ability.is_sorcery_speed() {
         check_sorcery_speed(state, player_id)?;
     }
-    if ability.is_loyalty_ability() && state.turn_trackers.loyalty_activated.contains(&source_id) {
+    if ability.is_loyalty_ability() && loyalty_activated_this_turn(state, source_id) {
         return Err(illegal(LOYALTY_ALREADY_ACTIVATED));
     }
     Ok(())
+}
+
+fn zone_timestamp(state: &GameState, object_id: ObjectId) -> Option<u64> {
+    state
+        .objects
+        .get(&object_id)
+        .map(|card| card.zone_timestamp)
+}
+
+/// CR 400.7, 606.3: a planeswalker that changed zones is a new object, so
+/// an activation by the object it was does not count.
+fn loyalty_activated_this_turn(state: &GameState, source_id: ObjectId) -> bool {
+    let activated_at = state.turn_trackers.loyalty_activated_at.get(&source_id);
+    activated_at.is_some() && activated_at.copied() == zone_timestamp(state, source_id)
 }
 
 /// The effect of an activated ability has to have a legal target before it
@@ -387,3 +403,6 @@ pub(crate) fn ability_controller(state: &GameState, source_id: ObjectId) -> Opti
         card.owner.clone()
     })
 }
+
+#[cfg(test)]
+mod tests_loyalty_new_object;
