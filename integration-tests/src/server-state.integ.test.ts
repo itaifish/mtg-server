@@ -78,6 +78,12 @@ function createGameWith(overrides: Partial<ConstructorParameters<typeof CreateGa
 	);
 }
 
+/// Runs a race in several games at once. Each game is separate, so running the
+/// rounds together tries the race as often as running them one by one.
+async function inRounds(round: () => Promise<void>): Promise<void> {
+	await Promise.all(Array.from({ length: CONCURRENT_ROUNDS }, round));
+}
+
 function distinctEntries(count: number): DecklistEntry[] {
 	return Array.from({ length: count }, (_, i) => ({ cardName: `Card ${i}`, count: 1 }));
 }
@@ -110,7 +116,7 @@ describe('Concurrent requests', () => {
 	});
 
 	it('both players readying at once both count', async () => {
-		for (let round = 0; round < CONCURRENT_ROUNDS; round++) {
+		await inRounds(async () => {
 			const lobby = await createFullLobby();
 			lobbies.push(lobby);
 
@@ -123,11 +129,11 @@ describe('Concurrent requests', () => {
 			const state = await getState(lobby.gameId);
 			expect(state.status).toBe('CHOOSING_PLAY_ORDER');
 			expect(state.players!.every((p) => p.ready)).toBe(true);
-		}
+		});
 	});
 
 	it('both players keeping at once both count', async () => {
-		for (let round = 0; round < CONCURRENT_ROUNDS; round++) {
+		await inRounds(async () => {
 			const lobby = await createFullLobby();
 			lobbies.push(lobby);
 			await setReady(lobby.gameId, lobby.aliceId);
@@ -147,7 +153,7 @@ describe('Concurrent requests', () => {
 			expect(state.status).toBe('IN_PROGRESS');
 			expect(state.players!.every((p) => p.hasKept)).toBe(true);
 			expect(state.actionCount!).toBeGreaterThanOrEqual(before + MAX_PLAYERS_PER_GAME);
-		}
+		});
 	});
 });
 

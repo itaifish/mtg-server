@@ -9,14 +9,17 @@ import {
 } from '@mtg-server/client';
 import type {
 	GetGameStateCommandOutput,
+	GetLegalActionsCommandOutput,
 	SubmitActionCommandOutput,
 	LegalAction,
 	ActionInput,
 	DecklistEntry,
+	SpellTarget,
 } from '@mtg-server/client';
 
 import { defaultAnswer } from './decision-answers';
 import type { Deck } from './decks';
+import type { ManaPlan } from './mana-plan';
 import { createClient } from './test-helpers';
 
 const client = createClient();
@@ -30,6 +33,7 @@ export interface GameSetup {
 /// The server's reason for refusing any action while a decision is open.
 const CHOICE_PENDING = 'a choice must be answered first';
 const ILLEGAL_ACTION_ERROR = 'IllegalActionError';
+const FINISHED = 'FINISHED';
 /// An answer can open the next decision (one per attacker that divides its
 /// damage), so this only stops a loop that makes no progress.
 const MAX_CHAINED_DECISIONS = 50;
@@ -65,11 +69,50 @@ export async function getState(
 	return client.send(new GetGameStateCommand({ gameId, playerToken }));
 }
 
-export async function getLegalActions(gameId: string, playerId: string): Promise<LegalAction[]> {
-	const result = await client.send(
+/// The player's legal actions and the decision waiting on them, if any.
+export async function getPlayerOptions(
+	gameId: string,
+	playerId: string,
+): Promise<GetLegalActionsCommandOutput> {
+	return client.send(
 		new GetLegalActionsCommand({ gameId, playerId, playerToken: playerTokenOf(playerId) }),
 	);
-	return result.actions ?? [];
+}
+
+export async function getLegalActions(gameId: string, playerId: string): Promise<LegalAction[]> {
+	return (await getPlayerOptions(gameId, playerId)).actions ?? [];
+}
+
+export interface GameView {
+	/// The state as a spectator sees it, without any hand.
+	state: GetGameStateCommandOutput;
+	/// Each listed player's options, by player id.
+	options: Map<string, GetLegalActionsCommandOutput>;
+}
+
+/// Reads the state and every listed player's options in parallel, so a
+/// driver loop waits for one round trip per step instead of one per read.
+export async function viewGame(gameId: string, playerIds: string[]): Promise<GameView> {
+	const [state, ...options] = await Promise.all([
+		getState(gameId),
+		...playerIds.map((playerId) => getPlayerOptions(gameId, playerId)),
+	]);
+	return { state, options: new Map(playerIds.map((playerId, i) => [playerId, options[i]])) };
+}
+
+/// The player who must answer the open decision, from a view of the game.
+export function decidingPlayer(view: GameView): string | undefined {
+	return [...view.options].find(([, options]) => options.pendingDecision?.decision)?.[0];
+}
+
+/// Sends the default answer to the decision the view shows open.
+export async function answerDecisionIn(
+	gameId: string,
+	view: GameView,
+	playerId: string,
+): Promise<SubmitActionCommandOutput> {
+	const decision = view.options.get(playerId)!.pendingDecision!.decision!;
+	return submitAction(gameId, playerId, { makeChoice: defaultAnswer(decision) });
 }
 
 export async function submitAction(
@@ -82,17 +125,6 @@ export async function submitAction(
 	);
 }
 
-/// Answers the decision waiting on this player with the default answer from
-/// decision-answers.ts. Returns undefined when no decision waits on them.
-export async function answerPendingDecision(
-	gameId: string,
-	playerId: string,
-): Promise<SubmitActionCommandOutput | undefined> {
-	const decision = (await getState(gameId, playerId)).pendingDecision;
-	if (decision?.playerId !== playerId || !decision.decision) return undefined;
-	return submitAction(gameId, playerId, { makeChoice: defaultAnswer(decision.decision) });
-}
-
 /// Answers decisions for every player of the game until none is open.
 async function answerAllPendingDecisions(
 	gameId: string,
@@ -100,12 +132,10 @@ async function answerAllPendingDecisions(
 ): Promise<SubmitActionCommandOutput | undefined> {
 	let last: SubmitActionCommandOutput | undefined;
 	for (let i = 0; i < MAX_CHAINED_DECISIONS; i++) {
-		let answered: SubmitActionCommandOutput | undefined;
-		for (const playerId of playerIds) {
-			answered = (await answerPendingDecision(gameId, playerId)) ?? answered;
-		}
-		if (!answered) return last;
-		last = answered;
+		const view = await viewGame(gameId, playerIds);
+		const decider = decidingPlayer(view);
+		if (!decider) return last;
+		last = await answerDecisionIn(gameId, view, decider);
 	}
 	throw new Error(
 		`decisions in game ${gameId} kept opening after ${MAX_CHAINED_DECISIONS} answers`,
@@ -136,6 +166,31 @@ export async function passPriority(
 		if (!answered) throw error;
 		return answered;
 	}
+}
+
+/// Activates the planned mana abilities in order, then casts the spell with
+/// the planned payment. A mana ability can cost life (a painland deals 1
+/// damage), so a tap can end the game, and the cast stops there.
+export async function castWithPlan(
+	gameId: string,
+	playerId: string,
+	spell: LegalAction,
+	plan: ManaPlan,
+	targets: SpellTarget[],
+): Promise<SubmitActionCommandOutput> {
+	for (const tap of plan.taps) {
+		const tapped = await submitAction(gameId, playerId, {
+			activateManaAbility: { objectId: tap.objectId, abilityIndex: tap.abilityIndex },
+		});
+		if (tapped.status === FINISHED) return tapped;
+	}
+	return submitAction(gameId, playerId, {
+		castSpell: {
+			objectId: spell.objectId!,
+			manaPayment: plan.payment.map((paidWith) => ({ paidWith })),
+			targets,
+		},
+	});
 }
 
 export async function setupGame(decklist: DecklistEntry[]): Promise<GameSetup> {

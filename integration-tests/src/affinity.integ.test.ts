@@ -1,9 +1,8 @@
 import { cardCount, ELDRAZI_TRON, PINNACLE_AFFINITY } from './decks';
 import { cleanupGame, setupMatch } from './game-helpers';
-import { playGreedyGame } from './greedy-player';
+import { greedyGameTimeout, playGreedyGame } from './greedy-player';
 
 const TURN_CAP = 40;
-const TEST_TIMEOUT_MS = 600_000;
 const MAIN_DECK_SIZE = 60;
 const SIDEBOARD_SIZE = 15;
 
@@ -42,6 +41,6 @@ describe('Pinnacle Affinity versus Eldrazi Tron', () => {
 			}
 			expect(spellsCast).toBeGreaterThan(0);
 		},
-		TEST_TIMEOUT_MS,
+		greedyGameTimeout(TURN_CAP),
 	);
 });

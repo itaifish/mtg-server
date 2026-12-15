@@ -16,6 +16,9 @@ const LAND_DECK = [
 	{ cardName: 'Mountain', count: 10 },
 ];
 
+/// Far more passes than reaching the next step takes.
+const MAX_PASSES = 20;
+
 describe('Mana pool', () => {
 	let gameId: string;
 	let aliceId: string;
@@ -71,9 +74,11 @@ describe('Mana pool', () => {
 		);
 
 		// Pass through phases until mana empties (both players pass)
-		for (let i = 0; i < 20; i++) {
+		for (let i = 0; i < MAX_PASSES; i++) {
 			state = await getState(gameId);
 			if (state.status === 'FINISHED') break;
+			const mana = state.players!.find((p) => p.playerId === aliceId)!.manaPool!;
+			if (Object.values(mana).every((slot) => (slot?.unrestricted ?? 0) === 0)) break;
 			const pid = state.priorityPlayerId;
 			if (!pid) break;
 			await passPriority(gameId, pid);
@@ -92,5 +97,5 @@ describe('Mana pool', () => {
 			poolAfter.colorless!.unrestricted!;
 		expect(totalAfter).toBe(0);
 		console.log(`Mana pool after phase pass: empty=${totalAfter === 0}`);
-	}, 30000);
+	});
 });

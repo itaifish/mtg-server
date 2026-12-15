@@ -64,8 +64,10 @@ for i in $(seq 1 30); do
 done
 
 # --- Server ---
+# A debug build answers a request several times slower, and on a loaded
+# machine that is what pushes the long game tests past their timeouts.
 echo "Building server..."
-cargo build --bin mtg-server --manifest-path "$SCRIPT_DIR/server/Cargo.toml"
+cargo build --release --bin mtg-server --manifest-path "$SCRIPT_DIR/server/Cargo.toml"
 
 # Clear stale test data
 echo "Clearing old test games..."
@@ -81,7 +83,7 @@ fi
 echo "Starting server..."
 DATABASE_URL="host=localhost port=${PG_PORT} user=${PG_USER} password=${PG_PASS} dbname=${PG_DB}" \
   RUST_LOG=info \
-  cargo run --bin mtg-server --manifest-path "$SCRIPT_DIR/server/Cargo.toml" > "$SERVER_LOG" 2>&1 &
+  cargo run --release --bin mtg-server --manifest-path "$SCRIPT_DIR/server/Cargo.toml" > "$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 
 echo -n "Waiting for server..."
@@ -102,8 +104,8 @@ done
 # --- Tests ---
 echo "Running integration tests..."
 cd "$SCRIPT_DIR/integration-tests"
-API_URL=http://localhost:13734 npm test
-TEST_EXIT=$?
+TEST_EXIT=0
+API_URL=http://localhost:13734 npm test || TEST_EXIT=$?
 
 if [ $TEST_EXIT -ne 0 ]; then
     echo ""

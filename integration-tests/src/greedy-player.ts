@@ -6,13 +6,16 @@ import type {
 } from '@mtg-server/client';
 
 import {
-	answerPendingDecision,
-	getLegalActions,
-	getState,
+	answerDecisionIn,
+	castWithPlan,
+	decidingPlayer,
 	passPriority,
 	submitAction,
+	viewGame,
+	type GameView,
 } from './game-helpers';
-import { planPayment, unrestrictedCounts, type ManaSource } from './mana-plan';
+import { manaSourcesIn, planPayment, unrestrictedCounts } from './mana-plan';
+import { timeoutForRoundTrips } from './test-helpers';
 
 const MAIN_PHASES = new Set(['PRECOMBAT_MAIN', 'POSTCOMBAT_MAIN']);
 const CREATURE = 'Creature';
@@ -23,9 +26,16 @@ const LOYALTY_COST = 'LOYALTY';
 /// A creature-only slot can take an opponent's creature. Other kinds need
 /// legality checks this driver does not make, so it skips those spells.
 const CREATURE_TARGET_KINDS = new Set(['CREATURE', 'PERMANENT']);
-/// Far more requests than a 40-turn game takes, so a game that stops making
+/// Far more steps than a 40-turn game takes, so a game that stops making
 /// progress fails instead of hanging.
 const MAX_STEPS = 20_000;
+/// A game took about 60 round trips a turn.
+const ROUND_TRIPS_PER_TURN = 75;
+
+/// The timeout for a test that plays one greedy game to `turnCap`.
+export function greedyGameTimeout(turnCap: number): number {
+	return timeoutForRoundTrips(turnCap * ROUND_TRIPS_PER_TURN);
+}
 
 export interface GreedyOutcome {
 	finalState: GetGameStateCommandOutput;
@@ -56,12 +66,17 @@ export async function playGreedyGame(
 	const loyaltyUsed = new Set<string>();
 	const castsTried = new Set<string>();
 	for (let step = 0; step < MAX_STEPS; step++) {
-		const state = await getState(gameId);
+		const view = await viewGame(gameId, players);
+		const { state } = view;
 		if (state.status === 'FINISHED' || (state.turnNumber ?? 0) > turnCap) {
 			return { finalState: state, ...outcome };
 		}
-		if (await answerDecisions(gameId, players)) continue;
-		if (state.phase === 'DECLARE_BLOCKERS' && (await declareNoBlocks(gameId, players))) continue;
+		const decider = decidingPlayer(view);
+		if (decider) {
+			await answerDecisionIn(gameId, view, decider);
+			continue;
+		}
+		if (state.phase === 'DECLARE_BLOCKERS' && (await declareNoBlocks(gameId, view))) continue;
 
 		const player = state.priorityPlayerId;
 		if (!player) throw new Error(`nobody has priority: ${JSON.stringify(state.phase)}`);
@@ -69,8 +84,8 @@ export async function playGreedyGame(
 		const turn: Turn = {
 			player,
 			opponent,
-			state: await getState(gameId, player),
-			actions: await getLegalActions(gameId, player),
+			state,
+			actions: view.options.get(player)?.actions ?? [],
 		};
 		const isActive = state.activePlayerId === player;
 		const stackIsEmpty = (state.stack ?? []).length === 0;
@@ -97,18 +112,9 @@ function hasAction(turn: Turn, type: string): boolean {
 	return turn.actions.some((action) => action.actionType === type);
 }
 
-async function answerDecisions(gameId: string, players: string[]): Promise<boolean> {
-	let answered = false;
-	for (const player of players) {
-		answered = (await answerPendingDecision(gameId, player)) !== undefined || answered;
-	}
-	return answered;
-}
-
-async function declareNoBlocks(gameId: string, players: string[]): Promise<boolean> {
-	for (const player of players) {
-		const actions = await getLegalActions(gameId, player);
-		if (actions.some((action) => action.actionType === 'DECLARE_BLOCKERS')) {
+async function declareNoBlocks(gameId: string, view: GameView): Promise<boolean> {
+	for (const [player, options] of view.options) {
+		if ((options.actions ?? []).some((action) => action.actionType === 'DECLARE_BLOCKERS')) {
 			await submitAction(gameId, player, { declareBlockers: { blockers: [] } });
 			return true;
 		}
@@ -170,28 +176,12 @@ function chooseTargets(turn: Turn, action: LegalAction): SpellTarget[] | undefin
 	return targets;
 }
 
-function manaSources(turn: Turn): ManaSource[] {
-	return turn.actions
-		.filter((action) => action.actionType === 'ACTIVATE_MANA_ABILITY')
-		.filter((action) =>
-			Object.values(action.manaProduced ?? {}).every(
-				(slot) => (slot?.restricted ?? []).length === 0,
-			),
-		)
-		.map((action) => ({
-			objectId: action.objectId!,
-			abilityIndex: action.abilityIndex!,
-			produced: unrestrictedCounts(action.manaProduced),
-		}))
-		.filter((source) => Object.values(source.produced).some((amount) => amount > 0));
-}
-
 /// A cast can be abandoned by a decision on the way (CR 730.1), and the card
 /// stays in hand, so each card is tried once per turn.
 async function castSpell(gameId: string, turn: Turn, tried: Set<string>): Promise<boolean> {
 	const me = (turn.state.players ?? []).find((player) => player.playerId === turn.player);
 	const pool = unrestrictedCounts(me?.manaPool);
-	const sources = manaSources(turn);
+	const sources = manaSourcesIn(turn.actions);
 	for (const spell of turn.actions.filter((action) => action.actionType === 'CAST_SPELL')) {
 		const key = `${turn.state.turnNumber}:${spell.objectId}`;
 		if (tried.has(key)) continue;
@@ -199,18 +189,7 @@ async function castSpell(gameId: string, turn: Turn, tried: Set<string>): Promis
 		const plan = targets && planPayment(spell.manaCost ?? [], pool, sources);
 		if (!targets || !plan) continue;
 		tried.add(key);
-		for (const tap of plan.taps) {
-			await submitAction(gameId, turn.player, {
-				activateManaAbility: { objectId: tap.objectId, abilityIndex: tap.abilityIndex },
-			});
-		}
-		await submitAction(gameId, turn.player, {
-			castSpell: {
-				objectId: spell.objectId!,
-				manaPayment: plan.payment.map((paidWith) => ({ paidWith })),
-				targets,
-			},
-		});
+		await castWithPlan(gameId, turn.player, spell, plan, targets);
 		return true;
 	}
 	return false;

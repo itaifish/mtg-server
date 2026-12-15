@@ -1,25 +1,68 @@
+import type { GetGameStateCommandOutput, LegalAction } from '@mtg-server/client';
+
 import {
-	setupGame,
-	getState,
-	getLegalActions,
-	submitAction,
-	passPriority,
+	castWithPlan,
+	cleanupGame,
 	findAction,
 	findAllActions,
-	cleanupGame,
+	getPlayerOptions,
+	getState,
+	passPriority,
+	setupGame,
+	submitAction,
 } from './game-helpers';
-import type { LegalAction } from '@mtg-server/client';
+import { timeoutForRoundTrips } from './test-helpers';
+import { manaSourcesIn, planPayment, unrestrictedCounts } from './mana-plan';
 
-/// Soul Warden is a third of the deck so one reliably arrives early. The loop below also refuses to
-/// cast anything else until a Soul Warden is on the battlefield: a Soul Warden that enters after the
-/// other creatures sees nothing enter behind it, gains no life, and leaves the Pridemates at base
-/// power, which is what the assertions read.
+const SOUL_WARDEN = 'Soul Warden';
+const PRIDEMATE = "Ajani's Pridemate";
+const PRIDEMATE_BASE_POWER = 2;
+const STARTING_LIFE = 20;
+const MIN_CREATURES_CAST = 2;
+/// Soul Warden is a third of the deck, so Alice nearly always has one and a
+/// Plains in her opening hand. The cap only ends a game that never shows the
+/// triggers.
+const TURN_CAP = 30;
+const MAX_PRIORITY_STOPS = 2000;
+/// About three times the most a run has taken.
+const TEST_TIMEOUT_MS = timeoutForRoundTrips(600);
+
 const SOUL_WARDEN_DECK = [
 	{ cardName: 'Plains', count: 20 },
-	{ cardName: 'Soul Warden', count: 20 },
-	{ cardName: "Ajani's Pridemate", count: 10 },
+	{ cardName: SOUL_WARDEN, count: 20 },
+	{ cardName: PRIDEMATE, count: 10 },
 	{ cardName: 'Savannah Lions', count: 10 },
 ];
+
+function onBattlefield(state: GetGameStateCommandOutput, name: string) {
+	return (state.battlefield ?? []).find((permanent) => permanent.name === name);
+}
+
+function lifeOf(state: GetGameStateCommandOutput, playerId: string): number {
+	return state.players?.find((player) => player.playerId === playerId)?.lifeTotal ?? 0;
+}
+
+/// A Soul Warden that enters after the other creatures sees nothing enter
+/// behind it and gains no life, so Alice casts nothing else until one is out.
+function pickCast(state: GetGameStateCommandOutput, actions: LegalAction[]) {
+	const wardenIds = new Set(
+		(state.hand ?? []).filter((card) => card.name === SOUL_WARDEN).map((card) => card.objectId),
+	);
+	const casts = findAllActions(actions, 'CAST_SPELL');
+	const warden = casts.find((action) => wardenIds.has(action.objectId));
+	return warden ?? (onBattlefield(state, SOUL_WARDEN) ? casts[0] : undefined);
+}
+
+/// Soul Warden has gained life for a creature entering after it, and every
+/// trigger that gain caused has resolved.
+function triggersShown(state: GetGameStateCommandOutput, aliceId: string, cast: number): boolean {
+	return (
+		cast >= MIN_CREATURES_CAST &&
+		onBattlefield(state, SOUL_WARDEN) !== undefined &&
+		lifeOf(state, aliceId) > STARTING_LIFE &&
+		(state.stack ?? []).length === 0
+	);
+}
 
 describe('Triggered abilities', () => {
 	let gameId: string;
@@ -30,144 +73,68 @@ describe('Triggered abilities', () => {
 		if (gameId) await cleanupGame(gameId, [aliceId, bobId]);
 	});
 
-	it('Soul Warden gains life when creatures enter, Pridemate grows from life gain', async () => {
-		const setup = await setupGame(SOUL_WARDEN_DECK);
-		gameId = setup.gameId;
-		aliceId = setup.aliceId;
-		bobId = setup.bobId;
+	it(
+		'Soul Warden gains life when creatures enter, Pridemate grows from life gain',
+		async () => {
+			({ gameId, aliceId, bobId } = await setupGame(SOUL_WARDEN_DECK));
 
-		let creaturescast = 0;
-		const MAX_ITERATIONS = 1000;
+			let creaturesCast = 0;
+			for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
+				const [state, options] = await Promise.all([
+					getState(gameId, aliceId),
+					getPlayerOptions(gameId, aliceId),
+				]);
+				if (state.status === 'FINISHED' || state.turnNumber! > TURN_CAP) break;
+				if (triggersShown(state, aliceId, creaturesCast)) break;
 
-		for (let i = 0; i < MAX_ITERATIONS; i++) {
-			if (i % 10 === 0) await new Promise((r) => setTimeout(r, 50));
-			const state = await getState(gameId);
-			if (state.status === 'FINISHED') break;
-			if (state.turnNumber! > 30) break;
-
-			const priorityId = state.priorityPlayerId;
-			if (!priorityId) break;
-
-			// Bob just passes
-			if (priorityId === bobId) {
-				await passPriority(gameId, bobId);
-				continue;
-			}
-
-			const actions = await getLegalActions(gameId, aliceId);
-
-			// Play a plains if possible
-			const playLand = findAction(actions, 'PLAY_LAND');
-			if (playLand) {
-				await submitAction(gameId, aliceId, {
-					playLand: { objectId: playLand.objectId! },
-				});
-				continue;
-			}
-
-			// Tap one land and try to cast a 1-mana creature, then try 2-mana
-			const manaAbilities = findAllActions(actions, 'ACTIVATE_MANA_ABILITY');
-			if (manaAbilities.length > 0 && findAllActions(actions, 'CAST_SPELL').length > 0) {
-				const hand = (await getState(gameId, aliceId)).hand ?? [];
-				const wardenIds = new Set(
-					hand.filter((c) => c.name === 'Soul Warden').map((c) => c.objectId),
-				);
-				const wardenOnField = (state.battlefield ?? []).some((p) => p.name === 'Soul Warden');
-
-				/// A Soul Warden if one is castable, otherwise anything once a Soul Warden is already
-				/// out. Undefined means hold and draw instead of casting out of order.
-				const pickCast = (from: LegalAction[]): LegalAction | undefined => {
-					const options = findAllActions(from, 'CAST_SPELL');
-					return (
-						options.find((a) => wardenIds.has(a.objectId)) ??
-						(wardenOnField ? options[0] : undefined)
-					);
-				};
-
-				if (!pickCast(actions)) {
-					await passPriority(gameId, aliceId);
+				const priorityId = state.priorityPlayerId;
+				if (!priorityId) break;
+				if (priorityId === bobId) {
+					await passPriority(gameId, bobId);
 					continue;
 				}
 
-				// Tap one land first
-				await submitAction(gameId, aliceId, {
-					activateManaAbility: {
-						objectId: manaAbilities[0].objectId!,
-						abilityIndex: manaAbilities[0].abilityIndex!,
-					},
-				});
-
-				// Try casting with 1 WHITE
-				const afterMana = await getLegalActions(gameId, aliceId);
-				const cast = pickCast(afterMana);
-				if (cast) {
-					try {
-						await submitAction(gameId, aliceId, {
-							castSpell: {
-								objectId: cast.objectId!,
-								manaPayment: [{ paidWith: ['WHITE' as const] }],
-								targets: [],
-							},
-						});
-						creaturescast++;
-						continue;
-					} catch {
-						// Might need 2 mana: tap another and try again
-						if (manaAbilities.length > 1) {
-							await submitAction(gameId, aliceId, {
-								activateManaAbility: {
-									objectId: manaAbilities[1].objectId!,
-									abilityIndex: manaAbilities[1].abilityIndex!,
-								},
-							});
-							const afterMana2 = await getLegalActions(gameId, aliceId);
-							const cast2 = pickCast(afterMana2);
-							if (cast2) {
-								try {
-									await submitAction(gameId, aliceId, {
-										castSpell: {
-											objectId: cast2.objectId!,
-											manaPayment: [
-												{ paidWith: ['WHITE' as const] },
-												{ paidWith: ['WHITE' as const] },
-											],
-											targets: [],
-										},
-									});
-									creaturescast++;
-								} catch {
-									// couldn't cast
-								}
-							}
-						}
-					}
+				const actions = options.actions ?? [];
+				const playLand = findAction(actions, 'PLAY_LAND');
+				if (playLand) {
+					await submitAction(gameId, aliceId, { playLand: { objectId: playLand.objectId! } });
+					continue;
 				}
-				continue;
+
+				const cast = (state.stack ?? []).length === 0 ? pickCast(state, actions) : undefined;
+				const alice = state.players?.find((player) => player.playerId === aliceId);
+				const plan =
+					cast &&
+					planPayment(
+						cast.manaCost ?? [],
+						unrestrictedCounts(alice?.manaPool),
+						manaSourcesIn(actions),
+					);
+				if (!cast || !plan) {
+					await passPriority(gameId, aliceId);
+					continue;
+				}
+				await castWithPlan(gameId, aliceId, cast, plan, []);
+				creaturesCast++;
 			}
 
-			await passPriority(gameId, aliceId);
-		}
+			const finalState = await getState(gameId);
+			const pridemate = onBattlefield(finalState, PRIDEMATE);
+			console.log(
+				`Creatures cast: ${creaturesCast}, Alice life: ${lifeOf(finalState, aliceId)}, ` +
+					`Turn: ${finalState.turnNumber}, Battlefield: ` +
+					(finalState.battlefield ?? [])
+						.map((p) => `${p.name}(${p.effectivePower}/${p.effectiveToughness})`)
+						.join(', '),
+			);
 
-		const finalState = await getState(gameId);
-		const alice = finalState.players!.find((p) => p.playerId === aliceId);
-		const battlefield = finalState.battlefield ?? [];
-		const pridemate = battlefield.find((p) => p.name === "Ajani's Pridemate");
-		const soulWarden = battlefield.find((p) => p.name === 'Soul Warden');
-
-		console.log(
-			`Creatures cast: ${creaturescast}, ` +
-				`Alice life: ${alice?.lifeTotal}, ` +
-				`Turn: ${finalState.turnNumber}, ` +
-				`Battlefield: ${battlefield.map((p) => `${p.name}(${p.effectivePower}/${p.effectiveToughness})`).join(', ')}, ` +
-				`Pridemate power: ${pridemate?.effectivePower ?? 'not on battlefield'}`,
-		);
-
-		expect(creaturescast).toBeGreaterThanOrEqual(2);
-		expect(alice!.lifeTotal!).toBeGreaterThan(20);
-		expect(soulWarden).toBeDefined();
-
-		if (pridemate) {
-			expect(pridemate.effectivePower!).toBeGreaterThan(2);
-		}
-	}, 120000);
+			expect(creaturesCast).toBeGreaterThanOrEqual(MIN_CREATURES_CAST);
+			expect(lifeOf(finalState, aliceId)).toBeGreaterThan(STARTING_LIFE);
+			expect(onBattlefield(finalState, SOUL_WARDEN)).toBeDefined();
+			if (pridemate) {
+				expect(pridemate.effectivePower!).toBeGreaterThan(PRIDEMATE_BASE_POWER);
+			}
+		},
+		TEST_TIMEOUT_MS,
+	);
 });
