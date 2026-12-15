@@ -32,3 +32,5 @@ mod tests_list_games_search;
 mod tests_lobby;
 #[cfg(test)]
 mod tests_lobby_seating;
+#[cfg(test)]
+mod tests_lobby_validation;

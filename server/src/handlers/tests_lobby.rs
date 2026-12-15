@@ -1,6 +1,7 @@
 use mtg_server_sdk::model::{DeckCardCount, DeckCardName, DecklistEntry};
 
 use super::lobby::{list_page, load_decklist};
+use crate::deck::format::Format;
 use crate::game::state::{GameState, Player};
 
 const ALICE: &str = "alice";
@@ -27,7 +28,13 @@ fn entry(card_name: &str, count: i32) -> DecklistEntry {
 fn decklist_fills_the_library() {
     let mut state = lobby();
 
-    let result = load_decklist(&mut state, ALICE, &[entry("Forest", LAND_COUNT)], None);
+    let result = load_decklist(
+        &mut state,
+        ALICE,
+        Format::Standard,
+        &[entry("Forest", LAND_COUNT)],
+        None,
+    );
 
     assert!(result.is_ok());
     assert_eq!(state.player_zones[ALICE].library.len(), 17);
@@ -37,7 +44,13 @@ fn decklist_fills_the_library() {
 fn unknown_card_is_reported_to_the_client() {
     let mut state = lobby();
 
-    let result = load_decklist(&mut state, ALICE, &[entry("Nonexistent Card", 1)], None);
+    let result = load_decklist(
+        &mut state,
+        ALICE,
+        Format::Standard,
+        &[entry("Nonexistent Card", 1)],
+        None,
+    );
 
     let message = result.expect_err("unknown card is an error").0;
     assert!(message.contains("Nonexistent Card"), "{message}");
@@ -50,6 +63,7 @@ fn an_invalid_sideboard_loads_no_cards_at_all() {
     let result = load_decklist(
         &mut state,
         ALICE,
+        Format::Standard,
         &[entry("Forest", LAND_COUNT)],
         Some(&[entry("Forest", 16)]),
     );
@@ -99,6 +113,7 @@ fn sideboard_cards_are_loaded_outside_the_library() {
     let result = load_decklist(
         &mut state,
         ALICE,
+        Format::Standard,
         &[entry("Forest", LAND_COUNT)],
         Some(&sideboard),
     );
@@ -114,6 +129,7 @@ fn an_oversized_sideboard_is_rejected_before_it_loads() {
     let result = load_decklist(
         &mut state,
         ALICE,
+        Format::Standard,
         &[entry("Forest", LAND_COUNT)],
         Some(&[entry("Forest", 16)]),
     );

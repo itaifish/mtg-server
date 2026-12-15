@@ -10,7 +10,9 @@ use mtg_server_sdk::{input, output};
 use uuid::Uuid;
 
 use crate::conversions::{deck_entries, entry_parts, sideboard_entries};
+use crate::deck::format::Format;
 use crate::deck::loader::{load_deck, load_sideboard};
+use crate::deck::validation::validate_deck;
 use crate::engine::actions::pregame;
 use crate::game::state::{GameState, GameStatus, Player};
 use crate::game_seed::GameSeed;
@@ -27,17 +29,23 @@ const MAX_LIST_LIMIT: i32 = 100;
 pub(super) const MAX_PLAYERS_PER_GAME: usize = 2;
 const GAME_NOT_ACCEPTING_MESSAGE: &str = "game is not accepting players";
 const GAME_FULL_MESSAGE: &str = "game is full";
+/// The store does not record the format of a game yet, so a joining player's
+/// deck is checked against the rules of this format.
+const JOIN_FORMAT: Format = Format::Standard;
 
-/// Puts the cards of a client's decklist into the player's library.
+/// Checks a client's decklist against the rules of `format`, then puts its
+/// cards into the player's library.
 pub(super) fn load_decklist(
     state: &mut GameState,
     player_id: &str,
+    format: Format,
     decklist: &[DecklistEntry],
     sideboard: Option<&[DecklistEntry]>,
 ) -> Result<(), InvalidInput> {
     let entries = deck_entries(decklist.iter().map(entry_parts)).map_err(InvalidInput)?;
     let sideboard = sideboard_entries(sideboard.unwrap_or_default().iter().map(entry_parts))
         .map_err(InvalidInput)?;
+    validate_deck(format, &entries, &sideboard).map_err(|error| InvalidInput(error.to_string()))?;
     load_deck(state, player_id, &entries).map_err(InvalidInput)?;
     load_sideboard(state, player_id, &sideboard).map_err(InvalidInput)
 }
@@ -81,6 +89,7 @@ pub async fn create_game(
     load_decklist(
         &mut state,
         &player_id,
+        input.format.clone().into(),
         input.decklist.inner(),
         input
             .sideboard
@@ -124,6 +133,7 @@ pub async fn join_game(
             load_decklist(
                 &mut game.state,
                 &player_id,
+                JOIN_FORMAT,
                 input.decklist.inner(),
                 input
                     .sideboard

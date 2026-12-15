@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Button, Input, Select } from '@/components/shared';
 import { storage } from '@/services/storage';
 import { parseDeckText, countCards } from '@/utils/decklist';
+import { modernDeckProblems } from '@/utils/deckValidation';
 import { PRESET_DECKS } from '@/utils/presetDecks';
 import { cardsMissingFromRegistry } from '@/utils/registryCardNames';
 
@@ -85,6 +86,7 @@ export function DeckBuilderPage() {
   const missing = cardsMissingFromRegistry([...parsed.main, ...parsed.sideboard]);
   const mainCount = countCards(parsed.main);
   const sideboardCount = countCards(parsed.sideboard);
+  const problems = deckText.trim() ? modernDeckProblems(parsed) : [];
 
   return (
     <div className="page-container" style={{ maxWidth: '600px', margin: '0 auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -119,6 +121,25 @@ export function DeckBuilderPage() {
           }}
         >
           <strong>The server cannot play these cards yet ({missing.length}):</strong> {missing.join(', ')}
+        </div>
+      )}
+      {problems.length > 0 && (
+        <div
+          role="status"
+          aria-label="Modern deck problems"
+          style={{
+            padding: '10px 12px',
+            borderRadius: 'var(--radius)',
+            border: '1px solid var(--color-gold)',
+            background: 'var(--color-bg-secondary)',
+            fontSize: '0.8rem',
+            lineHeight: 1.45,
+          }}
+        >
+          <strong>The server will not accept this deck for a Modern game:</strong>
+          <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+            {problems.map((problem) => <li key={problem}>{problem}</li>)}
+          </ul>
         </div>
       )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

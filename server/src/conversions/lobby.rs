@@ -1,5 +1,6 @@
 use mtg_server_sdk::model as api;
 
+use crate::deck::format::Format;
 use crate::deck::loader::DeckEntry;
 use crate::game::state::GameStatus;
 use crate::store::GameListItem;
@@ -33,6 +34,36 @@ impl From<api::GameStatus> for GameStatus {
             api::GameStatus::Mulligan => Self::ResolvingMulligans,
             api::GameStatus::InProgress => Self::InProgress,
             api::GameStatus::Finished => Self::Finished,
+        }
+    }
+}
+
+impl From<api::GameFormat> for Format {
+    fn from(format: api::GameFormat) -> Self {
+        match format {
+            api::GameFormat::Standard => Self::Standard,
+            api::GameFormat::Modern => Self::Modern,
+            api::GameFormat::Legacy => Self::Legacy,
+            api::GameFormat::Vintage => Self::Vintage,
+            api::GameFormat::Commander => Self::Commander,
+            api::GameFormat::Pioneer => Self::Pioneer,
+            api::GameFormat::Pauper => Self::Pauper,
+            api::GameFormat::Draft => Self::Draft,
+        }
+    }
+}
+
+impl From<Format> for api::GameFormat {
+    fn from(format: Format) -> Self {
+        match format {
+            Format::Standard => Self::Standard,
+            Format::Modern => Self::Modern,
+            Format::Legacy => Self::Legacy,
+            Format::Vintage => Self::Vintage,
+            Format::Commander => Self::Commander,
+            Format::Pioneer => Self::Pioneer,
+            Format::Pauper => Self::Pauper,
+            Format::Draft => Self::Draft,
         }
     }
 }
