@@ -196,3 +196,32 @@ mod tests;
 mod tests_keep_hand;
 #[cfg(test)]
 mod tests_set_ready;
+
+/// CR 103.6: reveals a card from the opening hand for cards such as
+/// Devourer of Destiny. It must happen before that player's first upkeep.
+pub fn reveal_opening_hand_card(
+    state: &mut GameState,
+    player_id: &str,
+    object_id: ObjectId,
+) -> Result<(), ActionError> {
+    validate_player(state, player_id)?;
+    if !matches!(
+        state.status,
+        GameStatus::ResolvingMulligans | GameStatus::InProgress
+    ) {
+        return Err(ActionError::Illegal(
+            "an opening hand can only be revealed before the game starts".into(),
+        ));
+    }
+    if state.first_upkeeps_started.contains(player_id) {
+        return Err(ActionError::Illegal(
+            "the first upkeep has already started".into(),
+        ));
+    }
+    if !state.is_in_hand(player_id, object_id) {
+        return Err(ActionError::Illegal("card is not in your hand".into()));
+    }
+    state.opening_hand_revealed.insert(object_id);
+    state.record_action();
+    Ok(())
+}

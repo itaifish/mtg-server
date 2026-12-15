@@ -22,6 +22,8 @@ pub(crate) const ATTACKER_TAPPED: &str = "tapped creatures can't attack";
 pub(crate) const ATTACKER_SUMMONING_SICK: &str = "creature has summoning sickness";
 pub(crate) const ATTACKER_HAS_DEFENDER: &str = "creatures with defender can't attack";
 pub(crate) const CREATURES_CANT_ATTACK: &str = "an effect says creatures can't attack this turn";
+pub(crate) const CREATURE_POWER_EXCEEDS_HAND_SIZE: &str =
+    "that creature's power is greater than the number of cards in hand";
 pub(crate) const CANNOT_ATTACK_SELF: &str = "a player can't attack themself";
 pub(crate) const INVALID_ATTACK_TARGET: &str = "invalid attack target";
 pub(crate) const ATTACK_TARGET_NOT_ON_BATTLEFIELD: &str =
@@ -160,6 +162,9 @@ fn validate_attacker(
     // CR 508.1c
     if state.creatures_cant_attack() {
         return Err(illegal(CREATURES_CANT_ATTACK));
+    }
+    if state.attack_prohibited_by_hand_size(object_id) {
+        return Err(illegal(CREATURE_POWER_EXCEEDS_HAND_SIZE));
     }
     Ok(())
 }

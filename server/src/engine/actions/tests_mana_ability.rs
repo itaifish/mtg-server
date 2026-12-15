@@ -153,6 +153,8 @@ fn a_mana_ability_with_another_effect_pays_nothing() {
             player: PlayerSpec::Controller,
         })),
         is_mana_ability: true,
+        activate_only_as_sorcery: false,
+        target_optional: false,
     };
     let source = on_battlefield(&mut state, ALICE, with_ability(land(), ability));
 

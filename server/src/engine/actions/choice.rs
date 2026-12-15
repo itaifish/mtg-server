@@ -193,7 +193,9 @@ fn apply_answer(
                 .get(*trigger_index)
                 .ok_or_else(|| illegal(NOT_A_TARGET_CHOICE))?;
             let requirements = target_requirements(&trigger.effect);
-            check_targets(state, &decision.player_id, &requirements, &targets)?;
+            if !targets.is_empty() || !trigger.target_optional {
+                check_targets(state, &decision.player_id, &requirements, &targets)?;
+            }
 
             state.pending_decision = None;
             put_trigger_on_stack(state, *trigger_index, targets);

@@ -88,6 +88,12 @@ pub struct GameState {
     /// Games saved before the event log start with an empty log.
     #[serde(default)]
     pub event_log: EventLog,
+    /// Devourer of Destiny: cards revealed from opening hands.
+    #[serde(default)]
+    pub opening_hand_revealed: BTreeSet<ObjectId>,
+    /// Players whose first upkeep has started.
+    #[serde(default)]
+    pub first_upkeeps_started: BTreeSet<PlayerId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,6 +141,8 @@ impl GameState {
             play_order_chooser: None,
             pending_decision: None,
             event_log: EventLog::default(),
+            opening_hand_revealed: BTreeSet::new(),
+            first_upkeeps_started: BTreeSet::new(),
         };
         for player in players {
             state.add_player(player);

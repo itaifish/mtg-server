@@ -5,7 +5,7 @@ import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { Button, Input, Select } from '@/components/shared';
 import { DeckPicker } from './DeckPicker';
-import { parseMainDeck } from '@/utils/decklist';
+import { parseDeckText } from '@/utils/decklist';
 
 const formatOptions = Object.values(GameFormat).map((f) => ({ value: f, label: f }));
 
@@ -16,10 +16,16 @@ export function CreateGameForm() {
   const [gameName, setGameName] = useState('');
   const [deckText, setDeckText] = useState('');
   const [decklist, setDecklist] = useState<DecklistEntry[]>([]);
+  const [sideboard, setSideboard] = useState<DecklistEntry[]>([]);
   const [error, setError] = useState('');
 
-  const handleDeckPick = (entries: DecklistEntry[], text: string) => {
+  const handleDeckPick = (
+    entries: DecklistEntry[],
+    sideboardEntries: DecklistEntry[],
+    text: string,
+  ) => {
     setDecklist(entries);
+    setSideboard(sideboardEntries);
     setDeckText(text);
   };
 
@@ -27,11 +33,12 @@ export function CreateGameForm() {
     e.preventDefault();
     if (!gameName.trim()) { setError('Game name is required'); return; }
     if (!playerName.trim()) { setError('Player name is required'); return; }
-    // Use decklist from picker, or parse from textarea
-    const finalDecklist = decklist.length > 0 ? decklist : parseMainDeck(deckText);
+    const parsed = decklist.length > 0 ? null : parseDeckText(deckText);
+    const finalDecklist = decklist.length > 0 ? decklist : parsed!.main;
+    const finalSideboard = parsed ? parsed.sideboard : sideboard;
     if (finalDecklist.length === 0) { setError('Decklist must have at least one card'); return; }
     setError('');
-    createGame(client, format, gameName.trim(), playerName.trim(), finalDecklist);
+    createGame(client, format, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard);
   };
 
   return (
@@ -46,7 +53,7 @@ export function CreateGameForm() {
         <textarea
           id="decklist"
           value={deckText}
-          onChange={(e) => { setDeckText(e.target.value); setDecklist([]); }}
+          onChange={(e) => { setDeckText(e.target.value); setDecklist([]); setSideboard([]); }}
           placeholder={'4 Lightning Bolt\n4 Mountain'}
           rows={6}
           style={{ padding: '8px 12px', borderRadius: 'var(--radius)', border: 'var(--border-width) var(--border-style) var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text)', resize: 'vertical' }}

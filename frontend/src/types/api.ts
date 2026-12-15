@@ -7,6 +7,7 @@ export interface CreateGameRequest {
   gameName: string;
   playerName: string;
   decklist: DecklistEntry[];
+  sideboard?: DecklistEntry[];
 }
 
 export interface CreateGameResponse {
@@ -20,6 +21,7 @@ export interface JoinGameRequest {
   gameId: string;
   playerName: string;
   decklist: DecklistEntry[];
+  sideboard?: DecklistEntry[];
 }
 
 export interface JoinGameResponse {

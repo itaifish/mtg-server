@@ -9,7 +9,9 @@ use crate::game::effect::extended::{
     EffectMode, ExtendedAnswer, ExtendedEffect, ExtendedValue, ObjectAction, ObjectEpoch,
     ObjectRef, PlayerCost, PlayerRef,
 };
-use crate::game::effect::{target_requirements, Effect, TokenDefinition};
+use crate::game::effect::{
+    target_requirements, Effect, LibraryFilter, PlayerSpec, SearchState, TokenDefinition,
+};
 use crate::game::event::{object_matches_filters, DamageTarget, PendingTrigger, TriggerEvent};
 use crate::game::mana::Color;
 use crate::game::phases_and_steps::{EndingStep, Phase};
@@ -20,7 +22,7 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::{eval_value, referenced_objects, referenced_players};
+use super::{eval_value, referenced_objects, referenced_players, search_step};
 
 pub(crate) const MOBILIZE_SACRIFICE: &str =
     "Mobilize: sacrifice the Warrior tokens at the beginning of the next end step.";
@@ -108,6 +110,7 @@ pub(super) fn resolve(
                     controller: controller.clone(),
                     effect: then.clone(),
                     needs_targets: !target_requirements(then).is_empty(),
+                    target_optional: false,
                     description: description.clone(),
                 });
             }
@@ -277,6 +280,230 @@ pub(super) fn resolve(
             }
         }
         ExtendedEffect::DeclareTarget { .. } => {}
+        ExtendedEffect::AnimateArtifact { target } => {
+            for object_id in referenced_objects(state, target, context)? {
+                let duration = Duration::UntilNextTurn(controller.clone());
+                let affected = AffectedSelector::Objects(vec![object_id]);
+                state.add_continuous_effect(ContinuousEffect::new(
+                    context.source_id,
+                    Layer::Type,
+                    duration.clone(),
+                    affected.clone(),
+                    Modification::AddTypes {
+                        card_types: vec![CardType::Creature],
+                        subtypes: vec![],
+                        supertypes: vec![],
+                    },
+                ));
+                state.add_continuous_effect(ContinuousEffect::new(
+                    context.source_id,
+                    Layer::PowerToughnessB,
+                    duration,
+                    affected,
+                    Modification::SetPTToManaValue,
+                ));
+            }
+        }
+        ExtendedEffect::WishForArtifact => {
+            let artifact = LibraryFilter {
+                card_types: vec![CardType::Artifact],
+                ..Default::default()
+            };
+            let mut legal: Vec<SpellTarget> = state
+                .player_zones
+                .get(controller)
+                .map(|zones| {
+                    zones
+                        .sideboard
+                        .iter()
+                        .copied()
+                        .filter(|id| {
+                            state.objects.get(id).is_some_and(|card| {
+                                card.owner == *controller && artifact.matches(&card.definition)
+                            })
+                        })
+                        .map(SpellTarget::Object)
+                        .collect()
+                })
+                .unwrap_or_default();
+            legal.extend(
+                state
+                    .exile
+                    .iter()
+                    .copied()
+                    .filter(|id| {
+                        state.objects.get(id).is_some_and(|card| {
+                            card.owner == *controller && artifact.matches(&card.definition)
+                        })
+                    })
+                    .map(SpellTarget::Object),
+            );
+            if !legal.is_empty() {
+                state.pending_decision = Some(PendingDecision {
+                    player_id: controller.clone(),
+                    kind: DecisionKind::ChooseObjects {
+                        min: 0,
+                        max: 1,
+                        legal,
+                        reveal_hidden: true,
+                        allow_repeats: false,
+                    },
+                    prompt: "Reveal an artifact card from outside the game or choose one in exile"
+                        .into(),
+                    continuation: continuation(AnswerContinuation::Extended(
+                        ExtendedAnswer::WishForArtifact,
+                    )),
+                });
+            }
+        }
+        ExtendedEffect::SearchLibraryForFreeCast { filter } => {
+            let search = SearchState {
+                player: PlayerSpec::Controller,
+                filter: filter.clone(),
+                destination: ZoneType::Exile,
+                remaining: u32::MAX,
+                reveal: false,
+                tapped: false,
+                shuffle: true,
+                found: vec![],
+                may_cast_free: true,
+            };
+            search_step(state, search, context, work, completion)?;
+        }
+        ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { counter } => {
+            let amount = state
+                .objects
+                .get(&context.source_id)
+                .map_or(0, |card| card.counter_count(counter));
+            let victims: Vec<ObjectId> = state
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|id| {
+                    state.effective_card(*id).is_some_and(|card| {
+                        !card.card_types.contains(&CardType::Land)
+                            && state.mana_value(*id) == amount
+                    }) && !state
+                        .has_effective_keyword(*id, &crate::game::keyword::Keyword::Indestructible)
+                })
+                .collect();
+            for object_id in victims {
+                state.send_to_graveyard(object_id);
+            }
+        }
+        ExtendedEffect::DestroyOneBasicLandOfEachType => {
+            let types = basic_land_types_present(state);
+            let legal: Vec<SpellTarget> = state
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|id| {
+                    state.effective_card(*id).is_some_and(|card| {
+                        card.card_types.contains(&CardType::Land)
+                            && card
+                                .subtypes
+                                .iter()
+                                .any(|subtype| BASIC_LAND_TYPES.contains(&subtype.as_str()))
+                    })
+                })
+                .map(SpellTarget::Object)
+                .collect();
+            if !types.is_empty() {
+                let count = u32::try_from(types.len()).unwrap_or(u32::MAX);
+                state.pending_decision = Some(PendingDecision {
+                    player_id: controller.clone(),
+                    kind: DecisionKind::ChooseObjects {
+                        min: count,
+                        max: count,
+                        legal,
+                        reveal_hidden: false,
+                        allow_repeats: false,
+                    },
+                    prompt: "Choose a land of each basic land type to destroy".into(),
+                    continuation: continuation(AnswerContinuation::Extended(
+                        ExtendedAnswer::ChooseBasicLands { types },
+                    )),
+                });
+            }
+        }
+        ExtendedEffect::DevourerUpkeep => {
+            let cards: Vec<ObjectId> = state
+                .player_zones
+                .get(controller)
+                .map(|zones| zones.library.iter().rev().take(4).copied().collect())
+                .unwrap_or_default();
+            if !cards.is_empty() {
+                let legal = cards.iter().copied().map(SpellTarget::Object).collect();
+                state.pending_decision = Some(PendingDecision {
+                    player_id: controller.clone(),
+                    kind: DecisionKind::ChooseObjects {
+                        min: 0,
+                        max: 1,
+                        legal,
+                        reveal_hidden: true,
+                        allow_repeats: false,
+                    },
+                    prompt: "Choose a card to put back on top of your library".into(),
+                    continuation: continuation(AnswerContinuation::Extended(
+                        ExtendedAnswer::DevourerKeep {
+                            cards,
+                            player: controller.clone(),
+                        },
+                    )),
+                });
+            }
+        }
+        ExtendedEffect::ExileNamedCards { player } => {
+            let target = referenced_players(state, player, context)
+                .into_iter()
+                .next();
+            if let Some(target) = target {
+                let mut names: Vec<String> = crate::cards::all_card_names()
+                    .into_iter()
+                    .map(str::to_string)
+                    .collect();
+                names.sort();
+                state.pending_decision = Some(PendingDecision {
+                    player_id: controller.clone(),
+                    kind: DecisionKind::ChooseMode {
+                        min: 1,
+                        max: 1,
+                        options: names.clone(),
+                    },
+                    prompt: "Choose a card name".into(),
+                    continuation: continuation(AnswerContinuation::Extended(
+                        ExtendedAnswer::NameChoice {
+                            purpose: crate::game::effect::extended::NameChoicePurpose::StoneBrain {
+                                player: target,
+                            },
+                            names,
+                        },
+                    )),
+                });
+            }
+        }
+        ExtendedEffect::ChooseCardName { purpose } => {
+            let mut names: Vec<String> = crate::cards::all_card_names()
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+            names.sort();
+            state.pending_decision = Some(PendingDecision {
+                player_id: controller.clone(),
+                kind: DecisionKind::ChooseMode {
+                    min: 1,
+                    max: 1,
+                    options: names.clone(),
+                },
+                prompt: "Choose a card name".into(),
+                continuation: continuation(AnswerContinuation::Extended(
+                    ExtendedAnswer::NameChoice {
+                        purpose: purpose.clone(),
+                        names,
+                    },
+                )),
+            });
+        }
         ExtendedEffect::OnObjects { objects, action } => {
             for object in objects {
                 if !state.is_at_epoch(object) {
@@ -306,6 +533,16 @@ pub(super) fn eval(
         ExtendedValue::ColorsOfManaSpent => state
             .cast_record(context.source_id)
             .map_or(0, |record| count(record.colors_spent.len())),
+        ExtendedValue::CountersOnSource(counter) => state
+            .objects
+            .get(&context.source_id)
+            .map_or(0, |card| card.counter_count(counter)),
+        ExtendedValue::PowerOfTappedCostCreature => state
+            .turn_trackers
+            .last_cost_tapped_power
+            .get(&context.source_id)
+            .copied()
+            .unwrap_or(0),
     })
 }
 
@@ -509,4 +746,21 @@ fn warrior() -> TokenDefinition {
         keywords: Default::default(),
         abilities: Abilities::default(),
     }
+}
+
+pub(super) const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+fn basic_land_types_present(state: &GameState) -> Vec<String> {
+    BASIC_LAND_TYPES
+        .iter()
+        .filter(|land_type| {
+            state.battlefield.iter().any(|id| {
+                state.effective_card(*id).is_some_and(|card| {
+                    card.card_types.contains(&CardType::Land)
+                        && card.subtypes.iter().any(|subtype| subtype == *land_type)
+                })
+            })
+        })
+        .map(|land_type| (*land_type).to_string())
+        .collect()
 }

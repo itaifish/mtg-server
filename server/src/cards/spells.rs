@@ -113,6 +113,7 @@ fn blood_moon() -> CardDefinition {
         layer: Layer::Type,
         affected: AffectedSelector::Filter(nonbasic_lands),
         modification: Modification::SetLandTypes(subtypes(&[MOUNTAIN])),
+        condition: None,
     }
     .into();
     CardDefinition {
@@ -236,6 +237,7 @@ fn chalice_of_the_void() -> CardDefinition {
         }
         .into(),
         needs_targets: false,
+        target_optional: false,
         description: "Whenever a player casts a spell with mana value equal to the number of \
                       charge counters on this artifact, counter that spell."
             .into(),
@@ -425,6 +427,7 @@ fn rest_in_peace() -> CardDefinition {
         }
         .into(),
         needs_targets: false,
+        target_optional: false,
         description: "When this enchantment enters, exile all graveyards.".into(),
     };
     CardDefinition {

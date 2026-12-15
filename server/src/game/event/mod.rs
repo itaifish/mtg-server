@@ -121,6 +121,10 @@ pub enum TriggerFilter {
     /// "Whenever one or more": the ability triggers once for the events of
     /// one step, such as one deal of combat damage (CR 510.2).
     OncePerStep,
+    /// The source was revealed from its owner's opening hand.
+    SourceRevealedFromOpeningHand,
+    /// The active player's first upkeep is starting.
+    FirstUpkeep,
     /// The spell that was cast has a mana value equal to the number of
     /// these counters on the source.
     SpellManaValueEqualsSourceCounters(CounterType),
@@ -141,6 +145,8 @@ pub struct PendingTrigger {
     pub controller: PlayerId,
     pub effect: Effect,
     pub needs_targets: bool,
+    #[serde(default)]
+    pub target_optional: bool,
     pub description: String,
 }
 
@@ -240,6 +246,14 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
         }
     }
     for (player_id, zones) in &state.player_zones {
+        for source_id in &zones.hand {
+            if let Some(card) = state.objects.get(source_id) {
+                let abilities = card.definition.abilities.triggered_in(ZoneType::Hand);
+                if !abilities.is_empty() {
+                    sources.push((*source_id, player_id.clone(), abilities.to_vec()));
+                }
+            }
+        }
         for source_id in &zones.graveyard {
             if let Some(card) = state.objects.get(source_id) {
                 sources.push((
@@ -292,6 +306,7 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
                 &ability.effect,
                 &ability.filters,
                 ability.needs_targets,
+                ability.target_optional,
                 &ability.description,
                 event,
             ));
@@ -314,6 +329,7 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
                 &delayed.controller,
                 &delayed.effect,
                 &delayed.filters,
+                false,
                 false,
                 &delayed.description,
                 event,
@@ -347,6 +363,7 @@ fn pending_trigger(
     effect: &Effect,
     filters: &[TriggerFilter],
     needs_targets: bool,
+    target_optional: bool,
     description: &str,
     event: &GameEvent,
 ) -> PendingTrigger {
@@ -366,6 +383,7 @@ fn pending_trigger(
         controller: controller.to_string(),
         effect,
         needs_targets,
+        target_optional,
         description: description.to_string(),
     }
 }
@@ -472,6 +490,19 @@ pub(crate) fn check_filter(
                 if attackers.iter().any(|(attacker, _)| *attacker == source_id)
         ),
         TriggerFilter::OncePerStep => true,
+        TriggerFilter::SourceRevealedFromOpeningHand => {
+            state.opening_hand_revealed.contains(&source_id)
+        }
+        TriggerFilter::FirstUpkeep => match event {
+            GameEvent::PhaseStarted {
+                phase,
+                active_player,
+            } => {
+                *phase == Phase::Beginning(crate::game::phases_and_steps::BeginningStep::Upkeep)
+                    && !state.first_upkeeps_started.contains(active_player)
+            }
+            _ => false,
+        },
         TriggerFilter::SpellManaValueEqualsSourceCounters(counter) => {
             let GameEvent::SpellCast { object_id, .. } = event else {
                 return false;

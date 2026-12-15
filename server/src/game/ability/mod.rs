@@ -23,6 +23,9 @@ const ONE_MANA: u32 = 1;
 /// permanent that exiled it.
 pub const IMPRINT_COUNTER_PREFIX: &str = "Imprint:";
 
+/// The named counter that records a card name chosen for an ability.
+pub const CARD_NAME_COUNTER_PREFIX: &str = "card-name:";
+
 /// CR 105.1
 const COLORS: [Color; 5] = [
     Color::White,
@@ -81,6 +84,12 @@ pub struct ActivatedAbility {
     pub effect: AbilityEffect,
     /// CR 605.3b: a mana ability does not use the stack and resolves immediately.
     pub is_mana_ability: bool,
+    /// CR 602.5d: "Activate only as a sorcery".
+    #[serde(default)]
+    pub activate_only_as_sorcery: bool,
+    /// CR 115.1b: "up to one target" can be activated with no target.
+    #[serde(default)]
+    pub target_optional: bool,
 }
 
 impl ActivatedAbility {
@@ -98,6 +107,8 @@ impl ActivatedAbility {
             costs,
             effect: AbilityEffect::AddMana(produced),
             is_mana_ability: true,
+            activate_only_as_sorcery: false,
+            target_optional: false,
         }
     }
 
@@ -117,6 +128,8 @@ impl ActivatedAbility {
                 condition: Some(condition),
             },
             is_mana_ability: true,
+            activate_only_as_sorcery: false,
+            target_optional: false,
         }
     }
 
@@ -140,6 +153,8 @@ impl ActivatedAbility {
             costs,
             effect: AbilityEffect::Effect(Box::new(effect)),
             is_mana_ability: false,
+            activate_only_as_sorcery: false,
+            target_optional: false,
         }
     }
 
@@ -148,9 +163,22 @@ impl ActivatedAbility {
         Self::on_stack(vec![AbilityCost::Loyalty(change)], effect)
     }
 
-    /// CR 606.3: loyalty abilities can be activated only at sorcery speed.
+    /// CR 606.3, 602.5d: some abilities can be activated only at sorcery
+    /// speed.
     pub fn is_sorcery_speed(&self) -> bool {
-        self.is_loyalty_ability()
+        self.is_loyalty_ability() || self.activate_only_as_sorcery
+    }
+
+    /// Marks this ability as "Activate only as a sorcery".
+    pub fn only_as_sorcery(mut self) -> Self {
+        self.activate_only_as_sorcery = true;
+        self
+    }
+
+    /// Marks this ability's one target as optional.
+    pub fn optional_target(mut self) -> Self {
+        self.target_optional = true;
+        self
     }
 
     /// CR 606.2
@@ -168,6 +196,10 @@ pub struct TriggeredAbility {
     pub filters: Vec<TriggerFilter>,
     pub effect: Effect,
     pub needs_targets: bool,
+    /// CR 115.1b: "up to one target" can be put on the stack with no
+    /// target.
+    #[serde(default)]
+    pub target_optional: bool,
     pub description: String,
 }
 

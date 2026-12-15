@@ -218,6 +218,8 @@ fn a_sacrifice_cost_of_a_mana_ability_puts_the_permanent_in_the_graveyard() {
         costs: vec![AbilityCost::SacrificeSelf],
         effect: AbilityEffect::AddMana(vec![ManaProduction::new(ManaType::Colorless, 1)]),
         is_mana_ability: true,
+        activate_only_as_sorcery: false,
+        target_optional: false,
     };
     let source = on_battlefield(
         &mut state,

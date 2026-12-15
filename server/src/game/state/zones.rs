@@ -18,9 +18,26 @@ pub struct PlayerZones {
     pub hand: BTreeSet<ObjectId>,
     /// CR 404.2: ordered. The top card is the last element.
     pub graveyard: Vec<ObjectId>,
+    /// CR 400.1, 100.4: cards outside the game. Wish effects can bring them
+    /// into the game.
+    #[serde(default)]
+    pub sideboard: BTreeSet<ObjectId>,
 }
 
 impl GameState {
+    /// Moves a card from a player's sideboard to their hand. Returns false
+    /// when that player's sideboard does not hold the card.
+    pub fn move_sideboard_to_hand(&mut self, player_id: &str, object_id: ObjectId) -> bool {
+        let removed = self
+            .player_zones
+            .get_mut(player_id)
+            .is_some_and(|zones| zones.sideboard.remove(&object_id));
+        if removed {
+            self.move_object(object_id, ZoneType::Hand);
+        }
+        removed
+    }
+
     /// Returns the zone an object is in, and whose zone it is for a library,
     /// hand, or graveyard.
     pub fn find_zone(&self, object_id: ObjectId) -> Option<(ZoneType, Option<&PlayerId>)> {

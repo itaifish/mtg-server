@@ -24,12 +24,19 @@ describe('preset decks', () => {
     },
   );
 
-  it.each(PRESET_DECKS.map((deck) => [deck.name, deck] as const))(
-    '%s names at least one card the registry does not have',
-    (_name, deck) => {
-      const parsed = parseDeckText(deck.text);
+  it('knows every card in the Eldrazi Tron deck', () => {
+    const tron = PRESET_DECKS.find((deck) => deck.id === 'eldrazi-tron')!;
+    const parsed = parseDeckText(tron.text);
 
-      expect(cardsMissingFromRegistry([...parsed.main, ...parsed.sideboard]).length).toBeGreaterThan(0);
-    },
-  );
+    expect(cardsMissingFromRegistry([...parsed.main, ...parsed.sideboard])).toEqual([]);
+  });
+
+  it('still lists Boros cards the server does not have', () => {
+    const boros = PRESET_DECKS.find((deck) => deck.id === 'boros-energy')!;
+    const parsed = parseDeckText(boros.text);
+
+    expect(cardsMissingFromRegistry([...parsed.main, ...parsed.sideboard])).toContain(
+      'Ajani, Nacatl Pariah',
+    );
+  });
 });

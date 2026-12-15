@@ -94,6 +94,7 @@ pub fn watcher_definition(
             player: PlayerSpec::Controller,
         },
         needs_targets: false,
+        target_optional: false,
         description: WATCHER_DESCRIPTION.into(),
     };
     CardDefinition {

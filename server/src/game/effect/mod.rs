@@ -397,6 +397,10 @@ pub struct SearchState {
     pub tapped: bool,
     pub shuffle: bool,
     pub found: Vec<super::card::ObjectId>,
+    /// Ugin's -11: each card placed in exile may be cast without paying
+    /// its mana cost this turn.
+    #[serde(default)]
+    pub may_cast_free: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

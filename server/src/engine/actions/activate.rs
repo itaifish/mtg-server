@@ -72,7 +72,7 @@ pub(crate) fn continue_activation(
             .get(choice_index)
             .cloned()
             .unwrap_or_default();
-        let legal = cost_choices(state, &player_id, cost, &already);
+        let legal = cost_choices(state, &player_id, activation.source_id, cost, &already);
         if (legal.len() as u32) < remaining {
             return Err(illegal(NOT_ENOUGH_OBJECTS));
         }
@@ -124,6 +124,7 @@ fn next_choice(costs: &[AbilityCost], chosen: &[Vec<ObjectId>]) -> Option<(usize
     for (index, cost) in costs.iter().enumerate() {
         let count = match cost {
             AbilityCost::Sacrifice { count, .. } | AbilityCost::Discard(count) => *count,
+            AbilityCost::TapAnotherCreature => 1,
             _ => continue,
         };
         let done = chosen.get(choice_index).map_or(0, Vec::len) as u32;
@@ -258,6 +259,9 @@ pub(crate) fn check_activation(
     if ability.is_mana_ability {
         return Err(illegal(MANA_ABILITY_ACTION));
     }
+    if let Some(reason) = state.activated_ability_prohibited(player_id, source_id, false) {
+        return Err(illegal(reason));
+    }
     // CR 606.3
     if ability.is_sorcery_speed() {
         check_sorcery_speed(state, player_id)?;
@@ -277,6 +281,9 @@ pub(crate) fn check_ability_targets(
     targets: &[SpellTarget],
 ) -> Result<(), ActionError> {
     let requirements = target_kinds(&ability.effect);
+    if ability.target_optional && targets.is_empty() {
+        return Ok(());
+    }
     check_targets(state, player_id, &requirements, targets)
 }
 

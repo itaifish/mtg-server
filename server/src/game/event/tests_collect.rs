@@ -36,6 +36,7 @@ fn ability(trigger: TriggerEvent, filters: Vec<TriggerFilter>, effect: Effect) -
         filters,
         effect,
         needs_targets: false,
+        target_optional: false,
         description: "test trigger".into(),
     }
 }

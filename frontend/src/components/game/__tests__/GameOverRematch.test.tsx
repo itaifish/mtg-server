@@ -33,7 +33,7 @@ describe('GameOverOverlay rematch', () => {
       gameId: 'game-1',
       playerId: 'p1',
       playerName: 'Alice',
-      lastSetup: { format: GameFormat.MODERN, gameName: 'Friday Night', decklist: deck },
+      lastSetup: { format: GameFormat.MODERN, gameName: 'Friday Night', decklist: deck, sideboard: [] },
     });
     sessionStorage.clear();
   });
@@ -65,6 +65,7 @@ describe('GameOverOverlay rematch', () => {
       gameName: 'Friday Night (rematch)',
       playerName: 'Alice',
       decklist: deck,
+      sideboard: [],
     });
     expect(mockNavigate).toHaveBeenCalledWith('/game/new-game');
     expect(useLobbyStore.getState().gameId).toBe('new-game');

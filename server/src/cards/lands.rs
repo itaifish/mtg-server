@@ -27,9 +27,12 @@ const URZAS_TOWER_ORACLE_ID: &str = "32fbb638-ab14-4e8b-a07a-d4c44e3496f2";
 const UGINS_LABYRINTH_ORACLE_ID: &str = "d565cd3d-68d4-4039-9e45-7e69e31d0ffb";
 
 const URZAS_MINE: &str = "Urza's Mine";
-const URZAS_POWER_PLANT: &str = "Urza's Power-Plant";
 const URZAS_POWER_PLANT_NAME: &str = "Urza's Power Plant";
 const URZAS_TOWER: &str = "Urza's Tower";
+const URZAS_SUBTYPE: &str = "Urza's";
+const MINE_SUBTYPE: &str = "Mine";
+const POWER_PLANT_SUBTYPE: &str = "Power-Plant";
+const TOWER_SUBTYPE: &str = "Tower";
 
 const FETCH_LIFE_COST: u32 = 1;
 const SURVEIL_COUNT: u32 = 1;
@@ -120,22 +123,22 @@ fn urza_lands() -> Vec<CardDefinition> {
         urza_land(
             URZAS_MINE,
             URZAS_MINE_ORACLE_ID,
-            URZAS_MINE,
-            [URZAS_POWER_PLANT, URZAS_TOWER],
+            MINE_SUBTYPE,
+            [POWER_PLANT_SUBTYPE, TOWER_SUBTYPE],
             URZA_BONUS_MANA,
         ),
         urza_land(
             URZAS_POWER_PLANT_NAME,
             URZAS_POWER_PLANT_ORACLE_ID,
-            URZAS_POWER_PLANT,
-            [URZAS_MINE, URZAS_TOWER],
+            POWER_PLANT_SUBTYPE,
+            [MINE_SUBTYPE, TOWER_SUBTYPE],
             URZA_BONUS_MANA,
         ),
         urza_land(
             URZAS_TOWER,
             URZAS_TOWER_ORACLE_ID,
-            URZAS_TOWER,
-            [URZAS_MINE, URZAS_POWER_PLANT],
+            TOWER_SUBTYPE,
+            [MINE_SUBTYPE, POWER_PLANT_SUBTYPE],
             TOWER_BONUS_MANA,
         ),
     ]
@@ -170,7 +173,7 @@ fn urza_land(
         name: name.into(),
         oracle_id: oracle_id.into(),
         card_types: vec![CardType::Land],
-        subtypes: subtypes(&[subtype]),
+        subtypes: subtypes(&[URZAS_SUBTYPE, subtype]),
         abilities: Abilities {
             activated: on_battlefield(vec![ability]),
             ..Default::default()
@@ -239,6 +242,7 @@ fn elegant_parlor() -> CardDefinition {
             player: PlayerSpec::Controller,
         },
         needs_targets: false,
+        target_optional: false,
         description: "When this land enters, surveil 1.".into(),
     }]);
     CardDefinition {
@@ -271,6 +275,7 @@ fn ugins_labyrinth() -> CardDefinition {
             },
         },
         needs_targets: false,
+        target_optional: false,
         description: "You may exile a colorless card with mana value 7 or greater from your hand."
             .into(),
     };

@@ -27,9 +27,14 @@ pub fn process_pending_triggers(state: &mut GameState) {
             .collect();
 
         if candidates.iter().any(Vec::is_empty) {
-            // CR 603.3d: an ability with no legal target is removed.
-            state.pending_triggers.remove(index);
-        } else if candidates.iter().all(|options| options.len() == 1) {
+            if trigger.target_optional {
+                // CR 115.1b: "up to one target" can be zero.
+                put_trigger_on_stack(state, index, vec![]);
+            } else {
+                // CR 603.3d: an ability with no legal target is removed.
+                state.pending_triggers.remove(index);
+            }
+        } else if !trigger.target_optional && candidates.iter().all(|options| options.len() == 1) {
             let targets = candidates.into_iter().flatten().collect();
             put_trigger_on_stack(state, index, targets);
         } else {
@@ -90,11 +95,12 @@ fn target_decision(
         .get(&trigger.source_id)
         .map_or("", |card| card.definition.name.as_str());
     let count = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
+    let min = if trigger.target_optional { 0 } else { count };
 
     PendingDecision {
         player_id: trigger.controller.clone(),
         kind: DecisionKind::ChooseObjects {
-            min: count,
+            min,
             max: count,
             legal,
             reveal_hidden: false,

@@ -19,6 +19,7 @@ fn trigger() -> PendingTrigger {
             player: PlayerSpec::Controller,
         },
         needs_targets: false,
+        target_optional: false,
         description: DESCRIPTION.into(),
     }
 }

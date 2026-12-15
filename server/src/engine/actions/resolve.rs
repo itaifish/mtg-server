@@ -318,6 +318,7 @@ fn resolve_effect(
                 tapped: *tapped,
                 shuffle: *shuffle,
                 found: vec![],
+                may_cast_free: false,
             };
             search_step(state, search, context, work, completion)?;
         }
@@ -971,6 +972,15 @@ fn place_found(
         }
         ZoneType::Hand | ZoneType::Graveyard | ZoneType::Exile => {
             state.move_object(object_id, search.destination);
+            if search.destination == ZoneType::Exile && search.may_cast_free {
+                state.add_rule_effect(
+                    crate::game::continuous::RuleEffectKind::MayCastFree {
+                        object_id,
+                        player: player_id.clone(),
+                    },
+                    crate::game::continuous::Duration::UntilEndOfTurn,
+                );
+            }
         }
         ZoneType::Stack | ZoneType::Command | ZoneType::None => {
             return Err(illegal("a search cannot put a card there"));

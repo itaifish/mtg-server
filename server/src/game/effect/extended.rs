@@ -7,6 +7,7 @@ use super::{
 use crate::game::card::{CardType, ObjectId, PlayerId, Supertype};
 use crate::game::casting::{CastChoice, CastRequest};
 use crate::game::continuous::{Duration, Layer, Modification};
+use crate::game::counter::CounterType;
 use crate::game::event::{TriggerEvent, TriggerFilter};
 use crate::game::mana::ManaType;
 use crate::game::zone::ZoneType;
@@ -125,6 +126,39 @@ pub enum ExtendedEffect {
         index: usize,
         kinds: Vec<TargetKind>,
     },
+    /// Karn's +1: the target noncreature artifact becomes an artifact
+    /// creature with power and toughness equal to its mana value until the
+    /// controller's next turn.
+    AnimateArtifact {
+        target: TargetSpec,
+    },
+    /// Karn's -2: reveal an artifact card from the sideboard or take a
+    /// face-up artifact card from exile.
+    WishForArtifact,
+    /// Ugin's -11: search any number of matching cards into exile and let
+    /// the controller cast them without paying mana costs this turn.
+    SearchLibraryForFreeCast {
+        filter: crate::game::effect::LibraryFilter,
+    },
+    /// Destroys each nonland permanent whose mana value equals the number
+    /// of counters on the source.
+    DestroyNonlandWithManaValueOfSourceCounters {
+        counter: CounterType,
+    },
+    /// CR 700.4: choose one land of each basic land type, then destroy them.
+    DestroyOneBasicLandOfEachType,
+    /// Devourer of Destiny's first-upkeep trigger: look at the top four,
+    /// keep one on top, exile the rest.
+    DevourerUpkeep,
+    /// The Stone Brain: choose a name, then search the target opponent's
+    /// graveyard, hand and library for up to four cards with that name.
+    ExileNamedCards {
+        player: PlayerSpec,
+    },
+    /// Disruptor Flute: choose a card name as it enters.
+    ChooseCardName {
+        purpose: NameChoicePurpose,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -186,6 +220,11 @@ pub enum ExtendedValue {
     /// CR 702.146a (converge): the number of colors of mana spent to cast
     /// the source.
     ColorsOfManaSpent,
+    /// The number of `counter` counters on the source of the effect.
+    CountersOnSource(CounterType),
+    /// The power of the creature tapped to pay the most recent cost of the
+    /// source's activated ability.
+    PowerOfTappedCostCreature,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -240,6 +279,28 @@ pub enum ExtendedAnswer {
         request: Box<CastRequest>,
         choice: CastChoice,
     },
+    WishForArtifact,
+    DevourerKeep {
+        cards: Vec<ObjectId>,
+        player: PlayerId,
+    },
+    ChooseBasicLands {
+        types: Vec<String>,
+    },
+    NameChoice {
+        purpose: NameChoicePurpose,
+        names: Vec<String>,
+    },
+    StoneBrainExile {
+        player: PlayerId,
+    },
+}
+
+/// Which ability the chosen card name belongs to.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum NameChoicePurpose {
+    StoneBrain { player: PlayerId },
+    DisruptorFlute,
 }
 
 impl ExtendedEffect {
@@ -265,6 +326,16 @@ impl ExtendedEffect {
             Self::ExileIfManaValueAtMost { .. } => "ExileIfManaValueAtMost",
             Self::OnObjects { .. } => "OnObjects",
             Self::DeclareTarget { .. } => "DeclareTarget",
+            Self::AnimateArtifact { .. } => "AnimateArtifact",
+            Self::WishForArtifact => "WishForArtifact",
+            Self::SearchLibraryForFreeCast { .. } => "SearchLibraryForFreeCast",
+            Self::DestroyNonlandWithManaValueOfSourceCounters { .. } => {
+                "DestroyNonlandWithManaValueOfSourceCounters"
+            }
+            Self::DestroyOneBasicLandOfEachType => "DestroyOneBasicLandOfEachType",
+            Self::DevourerUpkeep => "DevourerUpkeep",
+            Self::ExileNamedCards { .. } => "ExileNamedCards",
+            Self::ChooseCardName { .. } => "ChooseCardName",
         }
     }
 }
@@ -302,6 +373,8 @@ pub(super) fn for_each_target(
             }
         }
         ExtendedEffect::DeclareTarget { index, kinds } => visit(*index, kinds),
+        ExtendedEffect::AnimateArtifact { target } => visit_target_spec(target, visit),
+        ExtendedEffect::ExileNamedCards { player } => visit_player_spec(player, visit),
         ExtendedEffect::PayAnyAmountOfEnergy { then } => for_each_effect_target(then, visit),
         ExtendedEffect::ChooseModes { modes, .. } => {
             for mode in modes {
@@ -319,7 +392,13 @@ pub(super) fn for_each_target(
         | ExtendedEffect::PayAndTrigger { .. }
         | ExtendedEffect::CreaturesCantAttack
         | ExtendedEffect::Mobilize { .. }
-        | ExtendedEffect::OnObjects { .. } => {}
+        | ExtendedEffect::OnObjects { .. }
+        | ExtendedEffect::WishForArtifact
+        | ExtendedEffect::SearchLibraryForFreeCast { .. }
+        | ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { .. }
+        | ExtendedEffect::DestroyOneBasicLandOfEachType
+        | ExtendedEffect::DevourerUpkeep
+        | ExtendedEffect::ChooseCardName { .. } => {}
     }
 }
 
@@ -500,6 +579,8 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         ExtendedEffect::DeclareTarget { index, kinds } => {
             visit(TargetSlot::Object { index, kinds });
         }
+        ExtendedEffect::AnimateArtifact { target } => target_slot(target, visit),
+        ExtendedEffect::ExileNamedCards { player } => player_slot(player, visit),
         ExtendedEffect::PayAnyAmountOfEnergy { then } => for_each_target_slot(then, visit),
         ExtendedEffect::ChooseModes { modes, .. } => {
             for mode in modes {
@@ -517,7 +598,13 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         | ExtendedEffect::PayAndTrigger { .. }
         | ExtendedEffect::CreaturesCantAttack
         | ExtendedEffect::Mobilize { .. }
-        | ExtendedEffect::OnObjects { .. } => {}
+        | ExtendedEffect::OnObjects { .. }
+        | ExtendedEffect::WishForArtifact
+        | ExtendedEffect::SearchLibraryForFreeCast { .. }
+        | ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { .. }
+        | ExtendedEffect::DestroyOneBasicLandOfEachType
+        | ExtendedEffect::DevourerUpkeep
+        | ExtendedEffect::ChooseCardName { .. } => {}
     }
 }
 

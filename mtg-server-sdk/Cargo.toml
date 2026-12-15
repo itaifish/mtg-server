@@ -7,19 +7,21 @@ description = "Rust server SDK for the Magic: The Gathering game server"
 edition = "2021"
 
 [package.metadata.smithy]
-codegen-version = "79c924c4462e960ffcec10b98c3f7ef4d7c0b2d5"
+codegen-version = "30247c273f59786f501b6e302edef3423a65c87c"
 protocol = "aws.protocols#restJson1"
 [dependencies.aws-smithy-json]
-version = "0.62.5"
+version = "0.65.2"
 [dependencies.aws-smithy-legacy-http]
-version = "0.62.13"
+version = "0.63.4"
 [dependencies.aws-smithy-legacy-http-server]
-version = "0.65.14"
+version = "0.68.1"
 [dependencies.aws-smithy-runtime-api]
-version = "1.11.6"
+version = "1.23.0"
 features = ["http-02x"]
+[dependencies.aws-smithy-schema]
+version = "1.3.1"
 [dependencies.aws-smithy-types]
-version = "1.4.7"
+version = "1.10.0"
 features = ["http-body-0-4-x"]
 [dependencies.form_urlencoded]
 version = "1"
@@ -27,8 +29,6 @@ version = "1"
 version = "0.3"
 [dependencies.http]
 version = "0.2.9"
-[dependencies.hyper]
-version = "0.14.26"
 [dependencies.mime]
 version = "0.3"
 [dependencies.nom]
@@ -41,6 +41,8 @@ version = "0.2"
 version = "0.4"
 [dependencies.tracing]
 version = "0.1"
+[dev-dependencies.hyper]
+version = "0.14.26"
 [dev-dependencies.tokio]
 version = "1.23.1"
 [features]
