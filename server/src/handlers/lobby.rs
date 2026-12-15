@@ -9,17 +9,24 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 use uuid::Uuid;
 
-use crate::conversions::{deck_entries, sideboard_entries};
+use crate::conversions::{deck_entries, entry_parts, sideboard_entries};
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::engine::actions::pregame;
 use crate::game::state::{GameState, GameStatus, Player};
 use crate::game_seed::GameSeed;
-use crate::handler_helpers::{authorize_player, get_game, server_err, InvalidInput};
+use crate::handler_helpers::{
+    authorize_player, mutate_game, server_err, update_game, Commit, InvalidInput,
+};
 use crate::player_tokens::PlayerTokens;
 use crate::store::{GameStore, StoredGame};
 
 const DEFAULT_LIST_LIMIT: i32 = 20;
 const MAX_LIST_LIMIT: i32 = 100;
+/// The lobby seats two players. The engine can run more, but no format the
+/// lobby offers is multiplayer.
+pub(super) const MAX_PLAYERS_PER_GAME: usize = 2;
+const GAME_NOT_ACCEPTING_MESSAGE: &str = "game is not accepting players";
+const GAME_FULL_MESSAGE: &str = "game is full";
 
 /// Puts the cards of a client's decklist into the player's library.
 pub(super) fn load_decklist(
@@ -28,10 +35,22 @@ pub(super) fn load_decklist(
     decklist: &[DecklistEntry],
     sideboard: Option<&[DecklistEntry]>,
 ) -> Result<(), InvalidInput> {
-    let entries = deck_entries(decklist).map_err(InvalidInput)?;
+    let entries = deck_entries(decklist.iter().map(entry_parts)).map_err(InvalidInput)?;
+    let sideboard = sideboard_entries(sideboard.unwrap_or_default().iter().map(entry_parts))
+        .map_err(InvalidInput)?;
     load_deck(state, player_id, &entries).map_err(InvalidInput)?;
-    let sideboard = sideboard_entries(sideboard.unwrap_or_default()).map_err(InvalidInput)?;
     load_sideboard(state, player_id, &sideboard).map_err(InvalidInput)
+}
+
+/// Why `state` cannot seat another player, if it cannot.
+pub(super) fn seating_refusal(state: &GameState) -> Option<&'static str> {
+    if state.status != GameStatus::WaitingForPlayers {
+        Some(GAME_NOT_ACCEPTING_MESSAGE)
+    } else if state.players.len() >= MAX_PLAYERS_PER_GAME {
+        Some(GAME_FULL_MESSAGE)
+    } else {
+        None
+    }
 }
 
 /// The page of games to read, as `(limit, offset)`. Values outside the
@@ -52,22 +71,28 @@ pub async fn create_game(
 
     let mut state = GameState::new(
         game_id.clone(),
-        input.game_name,
-        vec![Player::new(player_id.clone(), input.player_name)],
+        input.game_name.into_inner(),
+        vec![Player::new(
+            player_id.clone(),
+            input.player_name.into_inner(),
+        )],
         game_seed.next_seed(),
     );
     load_decklist(
         &mut state,
         &player_id,
-        &input.decklist,
-        input.sideboard.as_deref(),
+        input.decklist.inner(),
+        input
+            .sideboard
+            .as_ref()
+            .map(|sideboard| sideboard.inner().as_slice()),
     )?;
 
     let mut tokens = PlayerTokens::default();
     let player_token = tokens.issue(&player_id);
 
     store
-        .create(StoredGame { state, tokens })
+        .create(StoredGame::new(state, tokens))
         .await
         .map_err(server_err::<CreateGameError>)?;
 
@@ -83,31 +108,32 @@ pub async fn join_game(
     input: input::JoinGameInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::JoinGameOutput, JoinGameError> {
-    let StoredGame {
-        mut state,
-        mut tokens,
-    } = get_game::<JoinGameError>(&store, &input.game_id).await?;
+    let (player_id, player_token) =
+        update_game::<_, JoinGameError, _>(&store, &input.game_id, |game| {
+            if let Some(message) = seating_refusal(&game.state) {
+                return Err(JoinGameError::GameFullError(GameFullError {
+                    message: message.into(),
+                }));
+            }
 
-    if state.status != GameStatus::WaitingForPlayers {
-        return Err(JoinGameError::GameFullError(GameFullError {
-            message: "game is not accepting players".into(),
-        }));
-    }
-
-    let player_id = Uuid::new_v4().to_string();
-    state.add_player(Player::new(player_id.clone(), input.player_name));
-    load_decklist(
-        &mut state,
-        &player_id,
-        &input.decklist,
-        input.sideboard.as_deref(),
-    )?;
-    let player_token = tokens.issue(&player_id);
-
-    store
-        .update_with_tokens(StoredGame { state, tokens })
-        .await
-        .map_err(server_err::<JoinGameError>)?;
+            let player_id = Uuid::new_v4().to_string();
+            game.state.add_player(Player::new(
+                player_id.clone(),
+                input.player_name.as_str().to_string(),
+            ));
+            load_decklist(
+                &mut game.state,
+                &player_id,
+                input.decklist.inner(),
+                input
+                    .sideboard
+                    .as_ref()
+                    .map(|sideboard| sideboard.inner().as_slice()),
+            )?;
+            let player_token = game.tokens.issue(&player_id);
+            Ok((player_id, player_token))
+        })
+        .await?;
 
     tracing::info!(game_id = %input.game_id, %player_id, "player joined");
     Ok(output::JoinGameOutput {
@@ -120,28 +146,25 @@ pub async fn leave_game(
     input: input::LeaveGameInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::LeaveGameOutput, LeaveGameError> {
-    let StoredGame {
-        mut state,
-        mut tokens,
-    } = get_game::<LeaveGameError>(&store, &input.game_id).await?;
-    authorize_player::<LeaveGameError>(&tokens, &input.player_id, &input.player_token)?;
+    let players_remaining = mutate_game::<_, LeaveGameError, _>(&store, &input.game_id, |game| {
+        authorize_player::<LeaveGameError>(&game.tokens, &input.player_id, &input.player_token)?;
 
-    if state.status != GameStatus::WaitingForPlayers {
-        return Err(LeaveGameError::IllegalActionError(IllegalActionError {
-            message: "can only leave during lobby phase".into(),
-        }));
-    }
+        if game.state.status != GameStatus::WaitingForPlayers {
+            return Err(LeaveGameError::IllegalActionError(IllegalActionError {
+                message: "can only leave during lobby phase".into(),
+            }));
+        }
 
-    state.remove_player(&input.player_id);
-    tokens.revoke(&input.player_id);
-    let players_remaining = state.players.len() as i32;
-
-    let saved = if state.players.is_empty() {
-        store.delete(&input.game_id).await
-    } else {
-        store.update_with_tokens(StoredGame { state, tokens }).await
-    };
-    saved.map_err(server_err::<LeaveGameError>)?;
+        game.state.remove_player(&input.player_id);
+        game.tokens.revoke(&input.player_id);
+        let commit = if game.state.players.is_empty() {
+            Commit::Delete
+        } else {
+            Commit::Save
+        };
+        Ok((game.state.players.len() as i32, commit))
+    })
+    .await?;
 
     tracing::info!(game_id = %input.game_id, player_id = %input.player_id, "player left");
     Ok(output::LeaveGameOutput {
@@ -175,17 +198,12 @@ pub async fn set_ready(
     input: input::SetReadyInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::SetReadyOutput, SetReadyError> {
-    let StoredGame { mut state, tokens } =
-        get_game::<SetReadyError>(&store, &input.game_id).await?;
-    authorize_player::<SetReadyError>(&tokens, &input.player_id, &input.player_token)?;
-
-    let all_ready = pregame::set_ready(&mut state, &input.player_id, input.ready)?;
-    let status = state.status;
-
-    store
-        .update(state)
-        .await
-        .map_err(server_err::<SetReadyError>)?;
+    let (all_ready, status) = update_game::<_, SetReadyError, _>(&store, &input.game_id, |game| {
+        authorize_player::<SetReadyError>(&game.tokens, &input.player_id, &input.player_token)?;
+        let all_ready = pregame::set_ready(&mut game.state, &input.player_id, input.ready)?;
+        Ok((all_ready, game.state.status))
+    })
+    .await?;
 
     Ok(output::SetReadyOutput {
         game_id: input.game_id,

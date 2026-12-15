@@ -1,4 +1,4 @@
-use mtg_server_sdk::model::DecklistEntry;
+use mtg_server_sdk::model::{DeckCardCount, DeckCardName, DecklistEntry};
 
 use super::lobby::{list_page, load_decklist};
 use crate::game::state::{GameState, Player};
@@ -18,8 +18,8 @@ fn lobby() -> GameState {
 
 fn entry(card_name: &str, count: i32) -> DecklistEntry {
     DecklistEntry {
-        card_name: card_name.into(),
-        count,
+        card_name: DeckCardName::try_from(card_name.to_string()).unwrap(),
+        count: DeckCardCount::try_from(count).unwrap(),
     }
 }
 
@@ -44,10 +44,15 @@ fn unknown_card_is_reported_to_the_client() {
 }
 
 #[test]
-fn negative_count_creates_no_cards() {
+fn an_invalid_sideboard_loads_no_cards_at_all() {
     let mut state = lobby();
 
-    let result = load_decklist(&mut state, ALICE, &[entry("Forest", -1)], None);
+    let result = load_decklist(
+        &mut state,
+        ALICE,
+        &[entry("Forest", LAND_COUNT)],
+        Some(&[entry("Forest", 16)]),
+    );
 
     assert!(result.is_err());
     assert!(state.objects.is_empty());

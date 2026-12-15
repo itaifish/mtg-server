@@ -1,11 +1,16 @@
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
-use tokio::sync::RwLock;
 use tokio_postgres::Client;
 
 use crate::game::state::{GameState, GameStatus};
 use crate::player_tokens::PlayerTokens;
+
+use self::cache::GameCache;
+use self::locks::{GameGuard, GameLocks};
+
+mod cache;
+mod locks;
 
 const ALL_STATUSES: [GameStatus; 5] = [
     GameStatus::WaitingForPlayers,
@@ -17,6 +22,11 @@ const ALL_STATUSES: [GameStatus; 5] = [
 
 /// Every game is stored as this format until the engine supports more.
 const STORED_FORMAT: &str = "STANDARD";
+
+/// A game nobody has touched for this long is read again from the DB.
+const CACHE_TTL: Duration = Duration::from_secs(30 * 60);
+const CACHE_CAPACITY: usize = 1000;
+const INITIAL_VERSION: i64 = 0;
 
 /// The text in the `status` column. Existing rows hold these values, so a
 /// change here needs a data migration.
@@ -42,13 +52,44 @@ fn status_from_name(name: &str) -> Option<GameStatus> {
 pub struct StoredGame {
     pub state: GameState,
     pub tokens: PlayerTokens,
+    /// Counts the saves of this game. A save succeeds only against the
+    /// version it read, so two writers can never both win.
+    pub version: i64,
+}
+
+impl StoredGame {
+    pub fn new(state: GameState, tokens: PlayerTokens) -> Self {
+        Self {
+            state,
+            tokens,
+            version: INITIAL_VERSION,
+        }
+    }
+}
+
+/// Whether a conditional write found the version it expected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteOutcome {
+    Written,
+    Conflict,
+}
+
+impl WriteOutcome {
+    fn from_rows(rows: u64) -> Self {
+        if rows == 0 {
+            Self::Conflict
+        } else {
+            Self::Written
+        }
+    }
 }
 
 /// In-memory game store backed by Postgres.
 /// Games live in memory for the sticky-session host. The DB is written on
 /// every mutation so that games survive crashes and rebalances.
 pub struct GameStore {
-    games: RwLock<HashMap<String, StoredGame>>,
+    cache: Mutex<GameCache>,
+    locks: GameLocks,
     db: Client,
 }
 
@@ -81,13 +122,15 @@ impl GameStore {
             let _ = db.execute(*col, &[]).await;
         }
 
-        // Without this column no player can prove who they are, so a failure
-        // here must stop the server.
-        db.execute(
+        // Without these columns no player can prove who they are and
+        // concurrent saves overwrite each other, so a failure here must stop
+        // the server.
+        for col in &[
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS player_tokens JSONB NOT NULL DEFAULT '{}'",
-            &[],
-        )
-        .await?;
+            "ALTER TABLE games ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0",
+        ] {
+            db.execute(*col, &[]).await?;
+        }
 
         let _ = db.execute(
             "CREATE INDEX IF NOT EXISTS idx_games_status_created ON games (status, created_at DESC)",
@@ -95,9 +138,24 @@ impl GameStore {
         ).await;
 
         Ok(Arc::new(Self {
-            games: RwLock::new(HashMap::new()),
+            cache: Mutex::new(GameCache::new(CACHE_TTL, CACHE_CAPACITY)),
+            locks: GameLocks::default(),
             db,
         }))
+    }
+
+    /// Waits until no other request on this server is changing the game.
+    pub async fn lock(&self, game_id: &str) -> GameGuard {
+        self.locks.lock(game_id).await
+    }
+
+    fn cache(&self) -> MutexGuard<'_, GameCache> {
+        self.cache.lock().expect("game cache poisoned")
+    }
+
+    /// Drops the cached copy, so that the next read comes from the DB.
+    pub fn forget(&self, game_id: &str) {
+        self.cache().remove(game_id);
     }
 
     pub async fn create(&self, game: StoredGame) -> Result<(), anyhow::Error> {
@@ -107,8 +165,9 @@ impl GameStore {
         let player_count = state.players.len() as i32;
         self.db
             .execute(
-                "INSERT INTO games (game_id, name, status, player_count, format, state, player_tokens)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                "INSERT INTO games
+                 (game_id, name, status, player_count, format, state, player_tokens, version)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
                 &[
                     &state.game_id,
                     &state.name,
@@ -117,26 +176,24 @@ impl GameStore {
                     &STORED_FORMAT,
                     &state_json,
                     &tokens_json,
+                    &game.version,
                 ],
             )
             .await?;
-        self.games
-            .write()
-            .await
-            .insert(game.state.game_id.clone(), game);
+        self.cache().put(game, Instant::now());
         Ok(())
     }
 
     /// Reads from memory, or from the DB when the game is not cached.
     pub async fn get(&self, game_id: &str) -> Result<Option<StoredGame>, anyhow::Error> {
-        if let Some(game) = self.games.read().await.get(game_id) {
-            return Ok(Some(game.clone()));
+        if let Some(game) = self.cache().get(game_id, Instant::now()) {
+            return Ok(Some(game));
         }
 
         let row = self
             .db
             .query_opt(
-                "SELECT state, player_tokens FROM games WHERE game_id = $1",
+                "SELECT state, player_tokens, version FROM games WHERE game_id = $1",
                 &[&game_id],
             )
             .await?;
@@ -146,17 +203,19 @@ impl GameStore {
 
         let state_json: serde_json::Value = row.get(0);
         let tokens_json: serde_json::Value = row.get(1);
+        let version: i64 = row.get(2);
         let stored = serde_json::from_value::<GameState>(state_json).and_then(|state| {
             let tokens = serde_json::from_value::<PlayerTokens>(tokens_json)?;
-            Ok(StoredGame { state, tokens })
+            Ok(StoredGame {
+                state,
+                tokens,
+                version,
+            })
         });
 
         match stored {
             Ok(game) => {
-                self.games
-                    .write()
-                    .await
-                    .insert(game_id.to_string(), game.clone());
+                self.cache().put(game.clone(), Instant::now());
                 Ok(Some(game))
             }
             Err(e) => {
@@ -169,62 +228,55 @@ impl GameStore {
         }
     }
 
-    /// Saves a new game state. The player tokens stay as they are.
-    pub async fn update(&self, state: GameState) -> Result<(), anyhow::Error> {
-        let state_json = serde_json::to_value(&state)?;
-        let player_count = state.players.len() as i32;
-        self.db
-            .execute(
-                "UPDATE games SET state = $2, status = $3, player_count = $4, updated_at = NOW()
-                 WHERE game_id = $1",
-                &[
-                    &state.game_id,
-                    &state_json,
-                    &status_name(state.status),
-                    &player_count,
-                ],
-            )
-            .await?;
-        if let Some(game) = self.games.write().await.get_mut(&state.game_id) {
-            game.state = state;
-        }
-        Ok(())
-    }
-
-    /// Saves a new game state and a new set of player tokens, for when a
-    /// player joins or leaves.
-    pub async fn update_with_tokens(&self, game: StoredGame) -> Result<(), anyhow::Error> {
+    /// Saves the state and tokens of `game` if nobody saved it since it was
+    /// read at `game.version`.
+    pub async fn save(&self, game: &StoredGame) -> Result<WriteOutcome, anyhow::Error> {
         let state = &game.state;
         let state_json = serde_json::to_value(state)?;
         let tokens_json = serde_json::to_value(&game.tokens)?;
         let player_count = state.players.len() as i32;
-        self.db
+        let rows = self
+            .db
             .execute(
                 "UPDATE games
-                 SET state = $2, status = $3, player_count = $4, player_tokens = $5, updated_at = NOW()
-                 WHERE game_id = $1",
+                 SET state = $2, status = $3, player_count = $4, player_tokens = $5,
+                     version = version + 1, updated_at = NOW()
+                 WHERE game_id = $1 AND version = $6",
                 &[
                     &state.game_id,
                     &state_json,
                     &status_name(state.status),
                     &player_count,
                     &tokens_json,
+                    &game.version,
                 ],
             )
             .await?;
-        self.games
-            .write()
-            .await
-            .insert(game.state.game_id.clone(), game);
-        Ok(())
+        let outcome = WriteOutcome::from_rows(rows);
+        match outcome {
+            WriteOutcome::Written => {
+                let saved = StoredGame {
+                    version: game.version + 1,
+                    ..game.clone()
+                };
+                self.cache().put(saved, Instant::now());
+            }
+            WriteOutcome::Conflict => self.forget(&state.game_id),
+        }
+        Ok(outcome)
     }
 
-    pub async fn delete(&self, game_id: &str) -> Result<(), anyhow::Error> {
-        self.db
-            .execute("DELETE FROM games WHERE game_id = $1", &[&game_id])
+    /// Deletes the game if nobody saved it since it was read at `version`.
+    pub async fn delete(&self, game_id: &str, version: i64) -> Result<WriteOutcome, anyhow::Error> {
+        let rows = self
+            .db
+            .execute(
+                "DELETE FROM games WHERE game_id = $1 AND version = $2",
+                &[&game_id, &version],
+            )
             .await?;
-        self.games.write().await.remove(game_id);
-        Ok(())
+        self.forget(game_id);
+        Ok(WriteOutcome::from_rows(rows))
     }
 
     /// Lists games, newest first. Without a status filter, finished games
@@ -314,3 +366,7 @@ pub struct GameListItem {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_cache;
+#[cfg(test)]
+mod tests_locks;

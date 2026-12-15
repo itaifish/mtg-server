@@ -81,15 +81,35 @@ enum GamePhase {
 // --- Shared Structures ---
 structure DecklistEntry {
     @required
-    cardName: String
+    cardName: DeckCardName
 
     @required
-    count: Integer
+    count: DeckCardCount
 }
 
+@length(min: 1, max: 150)
+string DeckCardName
+
+/// A deck holds at most 1000 cards, so no entry asks for more.
+@range(min: 1, max: 1000)
+integer DeckCardCount
+
+@length(max: 250)
 list Decklist {
     member: DecklistEntry
 }
+
+/// CR 100.4a: a Constructed sideboard has at most 15 cards.
+@length(max: 15)
+list Sideboard {
+    member: DecklistEntry
+}
+
+@length(min: 1, max: 64)
+string GameName
+
+@length(min: 1, max: 32)
+string PlayerName
 
 structure PlayerInfo {
     @required

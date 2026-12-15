@@ -21,16 +21,16 @@ structure CreateGameInput {
     format: GameFormat
 
     @required
-    gameName: String
+    gameName: GameName
 
     @required
-    playerName: String
+    playerName: PlayerName
 
     @required
     decklist: Decklist
 
     /// Cards outside the game that wish effects can reach. At most 15.
-    sideboard: Decklist
+    sideboard: Sideboard
 }
 
 @output
@@ -66,13 +66,13 @@ structure JoinGameInput {
     gameId: String
 
     @required
-    playerName: String
+    playerName: PlayerName
 
     @required
     decklist: Decklist
 
     /// Cards outside the game that wish effects can reach. At most 15.
-    sideboard: Decklist
+    sideboard: Sideboard
 }
 
 @output

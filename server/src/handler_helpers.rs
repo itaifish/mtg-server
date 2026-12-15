@@ -7,9 +7,12 @@ use mtg_server_sdk::error::{
 use crate::engine::actions::ActionError;
 use crate::game::card::PlayerId;
 use crate::player_tokens::PlayerTokens;
-use crate::store::{GameStore, StoredGame};
+use crate::store::{GameStore, StoredGame, WriteOutcome};
 
-const INTERNAL_ERROR_MESSAGE: &str = "internal error";
+pub const INTERNAL_ERROR_MESSAGE: &str = "internal error";
+/// Each attempt loses only to a write from another server, so a few
+/// attempts are enough.
+const MAX_WRITE_ATTEMPTS: usize = 5;
 const UNAUTHORIZED_MESSAGE: &str = "player token is not valid for this player";
 
 /// Carries the message for the client.
@@ -39,6 +42,53 @@ where
 pub fn server_err<E: From<ServerErr>>(e: anyhow::Error) -> E {
     tracing::error!(%e, "store error");
     E::from(ServerErr)
+}
+
+/// What to do with a game once a change to it succeeds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Commit {
+    Save,
+    Delete,
+}
+
+/// Reads the game, runs `change` on it and writes the result. A write from
+/// another server between the read and the write makes this read the game
+/// again and rerun `change`, so no change is ever lost. Requests on this
+/// server wait for each other instead.
+pub async fn mutate_game<T, E, F>(store: &GameStore, game_id: &str, mut change: F) -> Result<T, E>
+where
+    E: From<NotFound> + From<ServerErr>,
+    F: FnMut(&mut StoredGame) -> Result<(T, Commit), E>,
+{
+    let _guard = store.lock(game_id).await;
+    for _ in 0..MAX_WRITE_ATTEMPTS {
+        let mut game = get_game::<E>(store, game_id).await?;
+        let (value, commit) = change(&mut game)?;
+        let outcome = match commit {
+            Commit::Save => store.save(&game).await,
+            Commit::Delete => store.delete(game_id, game.version).await,
+        }
+        .map_err(server_err::<E>)?;
+        if outcome == WriteOutcome::Written {
+            return Ok(value);
+        }
+        tracing::info!(game_id, "game changed during the request, retrying");
+    }
+    tracing::error!(
+        game_id,
+        MAX_WRITE_ATTEMPTS,
+        "game kept changing during the request"
+    );
+    Err(E::from(ServerErr))
+}
+
+/// Runs `change` on the game with `mutate_game` and saves the result.
+pub async fn update_game<T, E, F>(store: &GameStore, game_id: &str, mut change: F) -> Result<T, E>
+where
+    E: From<NotFound> + From<ServerErr>,
+    F: FnMut(&mut StoredGame) -> Result<T, E>,
+{
+    mutate_game(store, game_id, |game| Ok((change(game)?, Commit::Save))).await
 }
 
 /// The player who holds `token`. The caller cannot choose this value: it
@@ -146,9 +196,12 @@ macro_rules! impl_from_action_error {
                         ActionError::Illegal(message) => {
                             Self::IllegalActionError(IllegalActionError { message })
                         }
-                        ActionError::Unimplemented(_) => Self::ServerError(ServerError {
-                            message: e.to_string(),
-                        }),
+                        ActionError::Unimplemented(_) => {
+                            tracing::error!(error = %e, "action reached an unimplemented path");
+                            Self::ServerError(ServerError {
+                                message: INTERNAL_ERROR_MESSAGE.into(),
+                            })
+                        }
                     }
                 }
             }
@@ -160,3 +213,5 @@ impl_from_action_error!([SubmitActionError, SetReadyError]);
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_unimplemented;

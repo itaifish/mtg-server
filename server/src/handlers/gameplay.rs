@@ -14,14 +14,14 @@ use crate::engine::legal_actions;
 use crate::engine::triggers::is_target_decision;
 use crate::game::casting::CastRequest;
 use crate::game::state::{DecisionAnswer, GameState};
-use crate::handler_helpers::{authenticate, authorize_player, get_game, server_err};
+use crate::handler_helpers::{authenticate, authorize_player, get_game, update_game};
 use crate::store::{GameStore, StoredGame};
 
 pub async fn get_game_state(
     input: input::GetGameStateInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::GetGameStateOutput, GetGameStateError> {
-    let StoredGame { state, tokens } =
+    let StoredGame { state, tokens, .. } =
         get_game::<GetGameStateError>(&store, &input.game_id).await?;
 
     let viewer = input
@@ -169,36 +169,36 @@ pub async fn submit_action(
     input: input::SubmitActionInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::SubmitActionOutput, SubmitActionError> {
-    let StoredGame { mut state, tokens } =
-        get_game::<SubmitActionError>(&store, &input.game_id).await?;
-    authorize_player::<SubmitActionError>(&tokens, &input.player_id, &input.player_token)?;
+    let hold_priority = input.hold_priority.unwrap_or(false);
+    let (action_count, status) =
+        update_game::<_, SubmitActionError, _>(&store, &input.game_id, |game| {
+            authorize_player::<SubmitActionError>(
+                &game.tokens,
+                &input.player_id,
+                &input.player_token,
+            )?;
+            apply_action(
+                &mut game.state,
+                &input.player_id,
+                &input.action,
+                hold_priority,
+            )?;
+            Ok((game.state.action_count as i32, game.state.status))
+        })
+        .await?;
 
-    apply_action(
-        &mut state,
-        &input.player_id,
-        &input.action,
-        input.hold_priority.unwrap_or(false),
-    )?;
-
-    let output = output::SubmitActionOutput {
+    Ok(output::SubmitActionOutput {
         game_id: input.game_id,
-        action_count: state.action_count as i32,
-        status: state.status.into(),
-    };
-
-    store
-        .update(state)
-        .await
-        .map_err(server_err::<SubmitActionError>)?;
-
-    Ok(output)
+        action_count,
+        status: status.into(),
+    })
 }
 
 pub async fn get_legal_actions(
     input: input::GetLegalActionsInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::GetLegalActionsOutput, GetLegalActionsError> {
-    let StoredGame { state, tokens } =
+    let StoredGame { state, tokens, .. } =
         get_game::<GetLegalActionsError>(&store, &input.game_id).await?;
     authorize_player::<GetLegalActionsError>(&tokens, &input.player_id, &input.player_token)?;
 

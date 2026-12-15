@@ -24,3 +24,5 @@ mod tests_cast_choices;
 mod tests_gameplay;
 #[cfg(test)]
 mod tests_lobby;
+#[cfg(test)]
+mod tests_lobby_seating;
