@@ -19,7 +19,7 @@ use crate::game::zone::ZoneType;
 
 use super::activate::{choose_cost_object, continue_activation};
 use super::choice::discard_decision;
-use super::etb::{enter_battlefield_resuming, Entry};
+use super::etb::{enter_battlefield_resuming, enter_battlefield_under, Entry};
 use super::legality::{illegal, is_legal_target, OBJECT_NOT_FOUND};
 use super::selector::{condition_holds, select};
 use super::ActionError;
@@ -959,7 +959,9 @@ fn place_found(
                 index: next,
             });
             let resume = Continuation::effects(context.clone(), resume_effects, completion.clone());
-            if enter_battlefield_resuming(state, object_id, Some(resume))? == Entry::Entered {
+            if enter_battlefield_under(state, object_id, &player_id, Some(resume))?
+                == Entry::Entered
+            {
                 if search.tapped {
                     if let Some(card) = state.objects.get_mut(&object_id) {
                         card.tapped = true;

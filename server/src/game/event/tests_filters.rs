@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use super::{card_matches_filters, object_matches_filters, FILTERED_PLAYERS};
 use crate::game::ability::{Abilities, ActivatedAbility};
 use crate::game::card::{CardDefinition, CardType, ObjectId, Supertype};
@@ -154,7 +152,7 @@ fn the_attacking_filter_reads_the_combat() {
         }],
         blockers: vec![],
         blockers_declared: false,
-        dealt_first_strike: BTreeSet::new(),
+        ..Default::default()
     });
     let attacking = [extended(ExtendedFilter::Attacking)];
 

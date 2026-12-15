@@ -1,16 +1,19 @@
-use std::collections::BTreeSet;
-
 use super::tests_support::{
     attack_and_move_to_blocks, attack_bob, declare_attackers_step, give_keyword, illegal_message,
     ALICE, BOB,
 };
 use super::{declare_attackers, CANNOT_ATTACK_SELF};
-use crate::engine::actions::pass_priority;
+use crate::engine::actions::tests_support::assert_illegal;
+use crate::engine::actions::{pass_priority, resolve_choice};
 use crate::game::card::{CardDefinition, CardType};
 use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{CombatStep, Phase};
+use crate::game::stack::SpellTarget;
 use crate::game::state::tests_helper::{add_creature, add_object, two_player_game};
-use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState};
+use crate::game::state::{
+    AttackTarget, AttackerInfo, BlockerInfo, CombatState, DecisionAnswer, DecisionKind, GameState,
+    TRAMPLE_NEEDS_LETHAL_DAMAGE,
+};
 use crate::game::zone::ZoneType;
 
 fn set_combat(state: &mut GameState, attacker: u64, blockers: &[u64], target: AttackTarget) {
@@ -27,7 +30,7 @@ fn set_combat(state: &mut GameState, attacker: u64, blockers: &[u64], target: At
             })
             .collect(),
         blockers_declared: true,
-        dealt_first_strike: BTreeSet::new(),
+        ..Default::default()
     });
     state.phase = Phase::Combat(CombatStep::CombatDamage);
 }
@@ -124,6 +127,15 @@ fn haste_lets_a_summoning_sick_creature_attack() {
     assert!(state.combat.is_some());
 }
 
+/// CR 510.1c: Alice answers the damage division, one entry per point.
+fn divide(state: &mut GameState, shares: &[(SpellTarget, usize)]) {
+    let division = shares
+        .iter()
+        .flat_map(|(target, amount)| std::iter::repeat_n(target.clone(), *amount))
+        .collect();
+    resolve_choice(state, ALICE, DecisionAnswer::Objects(division)).unwrap();
+}
+
 #[test]
 fn trample_assigns_lethal_to_each_blocker_and_excess_to_the_player() {
     let mut state = two_player_game();
@@ -139,6 +151,19 @@ fn trample_assigns_lethal_to_each_blocker_and_excess_to_the_player() {
     );
 
     state.deal_combat_damage();
+    let decision = state.pending_decision.as_ref().unwrap();
+    assert!(matches!(
+        &decision.kind,
+        DecisionKind::ChooseObjects { legal, .. } if legal.contains(&SpellTarget::Player(BOB.into()))
+    ));
+    divide(
+        &mut state,
+        &[
+            (SpellTarget::Object(first), 2),
+            (SpellTarget::Object(second), 3),
+            (SpellTarget::Player(BOB.into()), 1),
+        ],
+    );
 
     assert_eq!(state.objects[&first].damage_marked, 2);
     assert_eq!(state.objects[&second].damage_marked, 3);
@@ -161,6 +186,14 @@ fn trample_with_deathtouch_assigns_one_damage_to_each_blocker() {
     );
 
     state.deal_combat_damage();
+    divide(
+        &mut state,
+        &[
+            (SpellTarget::Object(first), 1),
+            (SpellTarget::Object(second), 1),
+            (SpellTarget::Player(BOB.into()), 3),
+        ],
+    );
 
     assert_eq!(state.objects[&first].damage_marked, 1);
     assert_eq!(state.objects[&second].damage_marked, 1);
@@ -182,6 +215,22 @@ fn trample_does_not_reach_the_player_when_blockers_take_all_the_damage() {
     );
 
     state.deal_combat_damage();
+    let past_blockers = vec![
+        SpellTarget::Object(first),
+        SpellTarget::Object(first),
+        SpellTarget::Player(BOB.into()),
+    ];
+    assert_illegal(
+        resolve_choice(&mut state, ALICE, DecisionAnswer::Objects(past_blockers)),
+        TRAMPLE_NEEDS_LETHAL_DAMAGE,
+    );
+    divide(
+        &mut state,
+        &[
+            (SpellTarget::Object(first), 2),
+            (SpellTarget::Object(second), 1),
+        ],
+    );
 
     assert_eq!(state.objects[&first].damage_marked, 2);
     assert_eq!(state.objects[&second].damage_marked, 1);

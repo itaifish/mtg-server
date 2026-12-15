@@ -1,18 +1,28 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use crate::game::card::{CardType, ObjectId, PlayerId, Supertype};
+use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::counter::CounterType;
 use crate::game::keyword::Keyword;
 use crate::game::state::{GameState, GameStatus};
 use crate::game::zone::ZoneType;
 
+mod cleanup;
+mod legend;
+
+pub(crate) use cleanup::{answer_cleanup_discard, check_new_step};
+pub(crate) use legend::answer_legend_rule;
+
 /// CR 704.5c
 const LETHAL_POISON_COUNTERS: u32 = 10;
 
 /// CR 704.3: state-based actions are checked whenever a player would receive
-/// priority, and checked again until none apply.
-pub fn check(state: &mut GameState) {
-    while check_once(state) {}
+/// priority, and checked again until none apply. Returns whether any was
+/// performed.
+pub fn check(state: &mut GameState) -> bool {
+    let mut performed = false;
+    while check_once(state) {
+        performed = true;
+    }
 
     // CR 704.5h, 704.5b: these conditions last only until this check.
     for card in state.objects.values_mut() {
@@ -21,6 +31,7 @@ pub fn check(state: &mut GameState) {
     for player in &mut state.players {
         player.drew_from_empty_library = false;
     }
+    performed
 }
 
 /// Returns true if any state-based action was performed.
@@ -62,42 +73,9 @@ fn check_once(state: &mut GameState) -> bool {
         changed = true;
     }
 
-    // CR 704.5j: the legend rule. The pending-choice system is landing in a
-    // parallel branch, so the default keeps the legendary permanent that has
-    // been on the battlefield longest, with the object id breaking ties.
-    let mut legendaries: BTreeMap<(PlayerId, String), Vec<ObjectId>> = BTreeMap::new();
-    for id in &state.battlefield {
-        let Some(card) = state.objects.get(id) else {
-            continue;
-        };
-        let is_legendary = state
-            .effective_card(*id)
-            .is_some_and(|effective| effective.supertypes.contains(&Supertype::Legendary));
-        if is_legendary {
-            legendaries
-                .entry((card.controller().clone(), card.definition.name.clone()))
-                .or_default()
-                .push(*id);
-        }
-    }
-    for (_, mut ids) in legendaries {
-        if ids.len() < 2 {
-            continue;
-        }
-        ids.sort_by_key(|id| {
-            (
-                state
-                    .objects
-                    .get(id)
-                    .map(|card| card.zone_timestamp)
-                    .unwrap_or(0),
-                *id,
-            )
-        });
-        for id in ids.into_iter().skip(1) {
-            state.send_to_graveyard(id);
-            changed = true;
-        }
+    // CR 704.5j: the controller waits on no other decision when it chooses.
+    if state.pending_decision.is_none() {
+        changed |= legend::apply(state);
     }
 
     // CR 704.5i: a planeswalker with 0 loyalty is put into its graveyard.
@@ -171,5 +149,9 @@ fn check_once(state: &mut GameState) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_cleanup;
+#[cfg(test)]
+mod tests_legend;
 #[cfg(test)]
 mod tests_new_rules;

@@ -14,6 +14,7 @@ use super::stack::Stack;
 mod choice;
 mod combat;
 mod damage;
+mod damage_division;
 mod event_log;
 mod events;
 mod player;
@@ -28,6 +29,8 @@ pub use choice::{
     ResolutionCompletion, ResolutionContext,
 };
 pub use combat::{AttackTarget, AttackerInfo, BlockerInfo, CombatState};
+#[cfg(test)]
+pub(crate) use damage_division::TRAMPLE_NEEDS_LETHAL_DAMAGE;
 pub use event_log::{EventLog, LogEntry};
 pub use player::Player;
 pub use priority::AutoPassMode;

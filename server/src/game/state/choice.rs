@@ -158,5 +158,17 @@ pub enum AnswerContinuation {
         costs: Vec<AbilityCost>,
         then: Option<Box<Continuation>>,
     },
+    /// CR 510.1c: the attacking player divides the combat damage of
+    /// `attacker` among its blockers. Each chosen entry is one point of
+    /// damage.
+    CombatDamage {
+        attacker: ObjectId,
+    },
+    /// CR 704.5j: the chosen legendary permanent stays. The other choices
+    /// go to their owners' graveyards.
+    LegendRule,
+    /// CR 514.1: the active player discards the chosen cards, then the
+    /// cleanup step goes on.
+    CleanupDiscard,
     Extended(ExtendedAnswer),
 }
