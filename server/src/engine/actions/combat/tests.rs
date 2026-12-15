@@ -105,9 +105,8 @@ fn unblocked_attacker_deals_damage_to_player() {
     )
     .unwrap();
 
-    // Advance to combat damage — deal_combat_damage runs via on_phase_enter
     state.phase = Phase::Combat(CombatStep::CombatDamage);
-    state.deal_combat_damage_for_test();
+    state.deal_combat_damage();
 
     assert_eq!(state.get_player("bob").unwrap().life_total, 17);
 }
@@ -139,7 +138,7 @@ fn blocked_attacker_and_blocker_deal_damage_to_each_other() {
     .unwrap();
 
     state.phase = Phase::Combat(CombatStep::CombatDamage);
-    state.deal_combat_damage_for_test();
+    state.deal_combat_damage();
 
     assert_eq!(state.objects.get(&10).unwrap().damage_marked, 2);
     assert_eq!(state.objects.get(&20).unwrap().damage_marked, 3);

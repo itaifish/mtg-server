@@ -3,22 +3,24 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::ability::{AbilityCost, TriggeredAbility};
-use super::card::{CardInstance, CardType, ObjectId, PlayerId};
+use super::card::{CardDefinition, CardInstance, ObjectId, PlayerId};
 use super::counter::CounterType;
-use super::effect::{Condition, Effect, Filter, PlayerSpec, Selector};
+use super::effect::{Condition, Effect, Filter};
 use super::mana::ManaType;
 use super::state::AttackTarget;
 use super::zone::ZoneType;
 
-/// A game event that can trigger abilities or be modified by replacement effects.
+/// Something that happened in the game and that abilities can trigger on.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum GameEvent {
     ZoneChange {
         object_id: ObjectId,
-        from: ZoneType,
+        /// `None` for an object that was in no zone, such as a token that is
+        /// being created.
+        from: Option<ZoneType>,
         to: ZoneType,
         owner: PlayerId,
-        controller: Option<PlayerId>,
+        controller: PlayerId,
     },
     DamageDealt {
         source_id: ObjectId,
@@ -50,11 +52,9 @@ pub enum GameEvent {
         phase: String,
         active_player: PlayerId,
     },
-    /// CR 508.2 — One or more creatures are declared as attackers.
+    /// CR 508.1: one or more creatures are declared as attackers.
     Attacking {
-        /// The attacking player.
         player_id: PlayerId,
-        /// Each attacker paired with what it is attacking.
         attackers: Vec<(ObjectId, AttackTarget)>,
     },
 }
@@ -65,51 +65,46 @@ pub enum DamageTarget {
     Object(ObjectId),
 }
 
-/// The type of event that triggers an ability.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TriggerEvent {
-    /// Object enters a zone (usually battlefield).
-    EntersZone { zone: ZoneType },
-    /// Object leaves a zone (usually battlefield).
-    LeavesZone { zone: ZoneType },
-    /// Object moves from one zone to another specific zone (e.g., dies = battlefield → graveyard).
-    ZoneTransition { from: ZoneType, to: ZoneType },
-    /// Damage is dealt.
+    EntersZone {
+        zone: ZoneType,
+    },
+    LeavesZone {
+        zone: ZoneType,
+    },
+    /// CR 700.4: "dies" is a transition from the battlefield to a graveyard.
+    ZoneTransition {
+        from: ZoneType,
+        to: ZoneType,
+    },
     DamageDealt,
-    /// Life is gained.
     LifeGained,
-    /// Life is lost.
     LifeLost,
-    /// A card is drawn.
     CardDrawn,
-    /// A spell is cast.
     SpellCast,
-    /// A phase or step begins.
-    PhaseStarted { phase: String },
-    /// CR 508.2 — A player declares attackers ("whenever you attack").
+    PhaseStarted {
+        phase: String,
+    },
+    /// CR 508.1m: "whenever you attack".
     Attacks,
 }
 
-/// Filters that narrow which events match a trigger.
+/// Narrows which events match a trigger.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TriggerFilter {
-    /// The object involved must match these card filters.
     ObjectMatches(Vec<Filter>),
-    /// The object must be controlled by this player spec.
     ControlledBy(TriggerPlayerRef),
-    /// The object must be the source card itself ("when THIS enters").
+    /// The object of the event is the source of the ability ("when this
+    /// enters").
     IsSelf,
-    /// The player involved must match.
     PlayerIs(TriggerPlayerRef),
-    /// Damage must be combat damage.
     IsCombatDamage,
-    /// Damage target must be a player.
     DamageTargetIsPlayer,
-    /// Negates any filter.
     Not(Box<TriggerFilter>),
 }
 
-/// Who a trigger filter refers to, relative to the source's controller.
+/// A player, relative to the controller of the ability's source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TriggerPlayerRef {
     You,
@@ -117,8 +112,7 @@ pub enum TriggerPlayerRef {
     Any,
 }
 
-/// A pending trigger waiting to be put on the stack.
-/// The controller may need to choose ordering and targets.
+/// CR 603.3: an ability that triggered and waits to go on the stack.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingTrigger {
     pub source_id: ObjectId,
@@ -128,30 +122,28 @@ pub struct PendingTrigger {
     pub description: String,
 }
 
-/// How a replacement effect modifies an event. CR 614.1a
+/// CR 614.1a: how a replacement effect changes an event.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum EventModification {
-    /// Prevent the event entirely.
     Prevent,
-    /// The permanent enters tapped. CR 614.1d
+    /// CR 614.1d
     EntersTapped,
-    /// The permanent enters with counters. CR 614.1c
-    EntersWith { counter: CounterType, count: u32 },
-    /// The permanent enters tapped unless a condition is met.
+    /// CR 614.1c
+    EntersWith {
+        counter: CounterType,
+        count: u32,
+    },
     EntersTappedUnless(Condition),
-    /// The affected player may pay a cost. If they don't, apply the fallback.
-    /// CR 614.12a — choice is made before the permanent enters.
+    /// CR 614.12a: the affected player may pay `cost` before the permanent
+    /// enters. If the player does not pay, `fallback` applies.
     ChooseOrElse {
         cost: Vec<AbilityCost>,
         fallback: Box<EventModification>,
     },
-    /// Redirect to a different zone (e.g., Rest in Peace exiles instead).
     RedirectToZone(ZoneType),
-    /// Replace with a different effect entirely.
     ReplaceWith(Effect),
 }
 
-/// Check if a triggered ability matches a game event.
 pub fn trigger_matches(
     trigger: &TriggeredAbility,
     event: &GameEvent,
@@ -159,14 +151,15 @@ pub fn trigger_matches(
     source_controller: &str,
     objects: &BTreeMap<ObjectId, CardInstance>,
 ) -> bool {
-    // Check event type matches
     let event_matches = match (&trigger.trigger, event) {
         (TriggerEvent::EntersZone { zone }, GameEvent::ZoneChange { to, .. }) => zone == to,
-        (TriggerEvent::LeavesZone { zone }, GameEvent::ZoneChange { from, .. }) => zone == from,
+        (TriggerEvent::LeavesZone { zone }, GameEvent::ZoneChange { from, .. }) => {
+            Some(zone) == from.as_ref()
+        }
         (
             TriggerEvent::ZoneTransition { from: tf, to: tt },
             GameEvent::ZoneChange { from, to, .. },
-        ) => tf == from && tt == to,
+        ) => Some(tf) == from.as_ref() && tt == to,
         (TriggerEvent::DamageDealt, GameEvent::DamageDealt { .. }) => true,
         (TriggerEvent::LifeGained, GameEvent::LifeGained { .. }) => true,
         (TriggerEvent::LifeLost, GameEvent::LifeLost { .. }) => true,
@@ -179,18 +172,11 @@ pub fn trigger_matches(
         _ => false,
     };
 
-    if !event_matches {
-        return false;
-    }
-
-    // Check filters
-    for filter in &trigger.filters {
-        if !check_filter(filter, event, source_id, source_controller, objects) {
-            return false;
-        }
-    }
-
-    true
+    event_matches
+        && trigger
+            .filters
+            .iter()
+            .all(|filter| check_filter(filter, event, source_id, source_controller, objects))
 }
 
 fn check_filter(
@@ -203,24 +189,10 @@ fn check_filter(
     match filter {
         TriggerFilter::IsSelf => event_object_id(event) == Some(source_id),
         TriggerFilter::ControlledBy(player_ref) => {
-            let controller = event_controller(event);
-            match player_ref {
-                TriggerPlayerRef::You => controller.as_deref() == Some(source_controller),
-                TriggerPlayerRef::Opponent => {
-                    controller.as_deref() != Some(source_controller) && controller.is_some()
-                }
-                TriggerPlayerRef::Any => true,
-            }
+            player_ref_matches(player_ref, event_controller(event), source_controller)
         }
         TriggerFilter::PlayerIs(player_ref) => {
-            let player = event_player(event);
-            match player_ref {
-                TriggerPlayerRef::You => player.as_deref() == Some(source_controller),
-                TriggerPlayerRef::Opponent => {
-                    player.as_deref() != Some(source_controller) && player.is_some()
-                }
-                TriggerPlayerRef::Any => true,
-            }
+            player_ref_matches(player_ref, event_player(event), source_controller)
         }
         TriggerFilter::IsCombatDamage => {
             matches!(
@@ -256,6 +228,18 @@ fn check_filter(
     }
 }
 
+fn player_ref_matches(
+    player_ref: &TriggerPlayerRef,
+    player: Option<&str>,
+    source_controller: &str,
+) -> bool {
+    match player_ref {
+        TriggerPlayerRef::You => player == Some(source_controller),
+        TriggerPlayerRef::Opponent => player.is_some_and(|id| id != source_controller),
+        TriggerPlayerRef::Any => true,
+    }
+}
+
 fn event_object_id(event: &GameEvent) -> Option<ObjectId> {
     match event {
         GameEvent::ZoneChange { object_id, .. } => Some(*object_id),
@@ -265,26 +249,27 @@ fn event_object_id(event: &GameEvent) -> Option<ObjectId> {
     }
 }
 
-fn event_controller(event: &GameEvent) -> Option<String> {
+fn event_controller(event: &GameEvent) -> Option<&str> {
     match event {
-        GameEvent::ZoneChange { controller, .. } => controller.clone(),
-        GameEvent::SpellCast { controller, .. } => Some(controller.clone()),
+        GameEvent::ZoneChange { controller, .. } | GameEvent::SpellCast { controller, .. } => {
+            Some(controller)
+        }
         _ => None,
     }
 }
 
-fn event_player(event: &GameEvent) -> Option<String> {
+fn event_player(event: &GameEvent) -> Option<&str> {
     match event {
-        GameEvent::LifeGained { player_id, .. } => Some(player_id.clone()),
-        GameEvent::LifeLost { player_id, .. } => Some(player_id.clone()),
-        GameEvent::CardDrawn { player_id, .. } => Some(player_id.clone()),
-        GameEvent::ManaAdded { player_id, .. } => Some(player_id.clone()),
-        GameEvent::Attacking { player_id, .. } => Some(player_id.clone()),
+        GameEvent::LifeGained { player_id, .. }
+        | GameEvent::LifeLost { player_id, .. }
+        | GameEvent::CardDrawn { player_id }
+        | GameEvent::ManaAdded { player_id, .. }
+        | GameEvent::Attacking { player_id, .. } => Some(player_id),
         _ => None,
     }
 }
 
-pub fn card_matches_filters(def: &super::card::CardDefinition, filters: &[Filter]) -> bool {
+pub fn card_matches_filters(def: &CardDefinition, filters: &[Filter]) -> bool {
     filters.iter().all(|f| match f {
         Filter::HasType(t) => def.card_types.iter().any(|ct| format!("{:?}", ct) == *t),
         Filter::HasSubtype(s) => def.subtypes.contains(s),
@@ -302,3 +287,5 @@ pub fn card_matches_filters(def: &super::card::CardDefinition, filters: &[Filter
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_zone_change;

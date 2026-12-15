@@ -1,0 +1,109 @@
+use crate::game::card::ObjectId;
+use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
+
+use super::GameState;
+
+const FIRST_TURN: u32 = 1;
+const STARTING_PLAYER_INDEX: usize = 0;
+
+impl GameState {
+    /// CR 500: moves to the next step or phase, or to the next turn after the
+    /// last step, and performs the turn-based actions of the new step.
+    pub fn advance_phase(&mut self) {
+        self.empty_mana_pools();
+        if let Some(next) = self.phase.next() {
+            tracing::info!(
+                "Advancing phase from {:#?} to {:#?}",
+                self.phase,
+                self.phase.next()
+            );
+            self.phase = next;
+            self.on_phase_enter();
+        } else {
+            tracing::info!("Advancing turn");
+            self.advance_turn();
+        }
+        self.reset_priority_to_active();
+
+        // CR 514.3: no player receives priority during the cleanup step
+        // unless a triggered ability waits to go on the stack.
+        if matches!(self.phase, Phase::Ending(EndingStep::Cleanup))
+            && self.pending_triggers.is_empty()
+        {
+            self.advance_phase();
+        }
+
+        // CR 510.4: there is a first strike damage step only if a combatant
+        // has first strike or double strike.
+        if matches!(self.phase, Phase::Combat(CombatStep::FirstStrikeDamage))
+            && !self.any_combatant_has_first_strike()
+        {
+            self.advance_phase();
+        }
+    }
+
+    fn on_phase_enter(&mut self) {
+        let active_id = self.active_player().id.clone();
+        match self.phase {
+            // CR 502.3
+            Phase::Beginning(BeginningStep::Untap) => {
+                tracing::info!("Untapping permanents");
+                let to_untap: Vec<ObjectId> = self
+                    .battlefield
+                    .iter()
+                    .filter(|id| {
+                        self.objects
+                            .get(id)
+                            .map(|c| *c.controller() == active_id)
+                            .unwrap_or(false)
+                    })
+                    .copied()
+                    .collect();
+                for id in to_untap {
+                    if let Some(card) = self.objects.get_mut(&id) {
+                        card.tapped = false;
+                        card.summoning_sick = false;
+                    }
+                }
+            }
+            // CR 504.1
+            // CR 103.8a: the player who goes first skips the draw step of
+            // their first turn.
+            Phase::Beginning(BeginningStep::Draw) => {
+                let skip = self.turn_number == FIRST_TURN
+                    && self.active_player_index == STARTING_PLAYER_INDEX;
+                if !skip {
+                    self.draw_card(&active_id);
+                }
+            }
+            // CR 510.2
+            Phase::Combat(CombatStep::FirstStrikeDamage)
+            | Phase::Combat(CombatStep::CombatDamage) => {
+                self.deal_combat_damage();
+            }
+            // CR 511.3
+            Phase::Combat(CombatStep::EndOfCombat) => {
+                self.combat = None;
+            }
+            // CR 514.2
+            Phase::Ending(EndingStep::Cleanup) => {
+                for id in &self.battlefield {
+                    if let Some(card) = self.objects.get_mut(id) {
+                        card.damage_marked = 0;
+                    }
+                }
+                // TODO: end "until end of turn" effects
+            }
+            _ => {}
+        }
+    }
+
+    pub fn advance_turn(&mut self) {
+        self.active_player_index = (self.active_player_index + 1) % self.living_turn_order.len();
+        self.turn_number += 1;
+        self.phase = Phase::Beginning(BeginningStep::Untap);
+        self.lands_played_this_turn = 0;
+        self.on_phase_enter();
+        self.reset_priority_to_active();
+    }
+}

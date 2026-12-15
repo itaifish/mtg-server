@@ -1,12 +1,22 @@
-use super::*;
+use std::collections::HashMap;
+
+use super::{GameState, GameStatus, Player};
 use crate::cards::card_by_name;
+use crate::game::ability::{Abilities, TriggeredAbility};
+use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId};
+use crate::game::effect::{Effect, PlayerSpec, Value};
+use crate::game::event::{TriggerEvent, TriggerFilter};
+use crate::game::zone::ZoneType;
+
+const TEST_RNG_SEED: u64 = 42;
+const WATCHER_DESCRIPTION: &str = "watcher trigger";
 
 pub fn two_player_game() -> GameState {
     let mut state = GameState::new(
         "game1",
         "Test Game",
         vec![Player::new("alice", "Alice"), Player::new("bob", "Bob")],
-        42,
+        TEST_RNG_SEED,
     );
     state.status = GameStatus::InProgress;
     state.turn_number = 1;
@@ -40,4 +50,76 @@ pub fn stack_library(state: &mut GameState, owner: &str, top_to_bottom: &[&str])
     // The top of the library is the last element.
     state.player_zones.get_mut(owner).unwrap().library = ids.iter().rev().copied().collect();
     ids
+}
+
+/// Puts a creature without summoning sickness on the battlefield.
+pub fn add_creature(state: &mut GameState, owner: &str, power: i32, toughness: i32) -> ObjectId {
+    let definition = CardDefinition {
+        name: "Test Creature".into(),
+        card_types: vec![CardType::Creature],
+        power: Some(power),
+        toughness: Some(toughness),
+        ..Default::default()
+    };
+    let id = add_object(state, owner, definition);
+    state.battlefield.insert(id);
+    id
+}
+
+/// Puts a permanent on the battlefield that triggers on `trigger`. Count its
+/// triggers with `triggers_from` to see which events the game emitted.
+pub fn add_watcher(
+    state: &mut GameState,
+    owner: &str,
+    trigger: TriggerEvent,
+    filters: Vec<TriggerFilter>,
+) -> ObjectId {
+    let definition = watcher_definition(ZoneType::Battlefield, trigger, filters);
+    let id = add_object(state, owner, definition);
+    state.battlefield.insert(id);
+    id
+}
+
+/// A card whose one ability functions in `zone` and triggers on `trigger`.
+pub fn watcher_definition(
+    zone: ZoneType,
+    trigger: TriggerEvent,
+    filters: Vec<TriggerFilter>,
+) -> CardDefinition {
+    let ability = TriggeredAbility {
+        trigger,
+        filters,
+        effect: Effect::GainLife {
+            amount: Value::Constant(1),
+            player: PlayerSpec::Controller,
+        },
+        needs_targets: false,
+        description: WATCHER_DESCRIPTION.into(),
+    };
+    CardDefinition {
+        name: "Watcher".into(),
+        card_types: vec![CardType::Enchantment],
+        abilities: Abilities {
+            triggered: HashMap::from([(zone, vec![ability])]),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Creates an object that is in no zone yet.
+pub fn add_object(state: &mut GameState, owner: &str, definition: CardDefinition) -> ObjectId {
+    let id = state.new_object_id();
+    let mut card = CardInstance::new(id, owner, definition);
+    card.summoning_sick = false;
+    state.objects.insert(id, card);
+    id
+}
+
+pub fn triggers_from(state: &GameState, source_id: ObjectId) -> usize {
+    state
+        .pending_triggers
+        .iter()
+        .filter(|trigger| trigger.source_id == source_id)
+        .count()
 }

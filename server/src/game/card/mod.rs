@@ -7,15 +7,31 @@ use super::counter::{CounterEntry, CounterType, PtModifier};
 use super::effect::{Effect, TokenDefinition};
 use super::keyword::Keyword;
 use super::mana::{Color, ManaCost};
-use super::zone::ZoneType;
 
-/// Unique identifier for a card instance within a game.
-/// Different from a card definition — this represents a specific physical card
-/// in a specific game (two copies of Lightning Bolt are two different ObjectIds).
+/// Identifies one object in one game. Two copies of the same card have
+/// different ids.
 pub type ObjectId = u64;
 pub type PlayerId = String;
 
-/// CR 205 — The type line contains the card type(s).
+/// CR 122.1b: each keyword counter and the keyword it grants. Decayed,
+/// exalted, and shadow counters have no entry because `Keyword` has no such
+/// variants.
+static KEYWORD_COUNTERS: [(CounterType, Keyword); 12] = [
+    (CounterType::Flying, Keyword::Flying),
+    (CounterType::FirstStrike, Keyword::FirstStrike),
+    (CounterType::DoubleStrike, Keyword::DoubleStrike),
+    (CounterType::Deathtouch, Keyword::Deathtouch),
+    (CounterType::Haste, Keyword::Haste),
+    (CounterType::Hexproof, Keyword::Hexproof),
+    (CounterType::Indestructible, Keyword::Indestructible),
+    (CounterType::Lifelink, Keyword::Lifelink),
+    (CounterType::Menace, Keyword::Menace),
+    (CounterType::Reach, Keyword::Reach),
+    (CounterType::Trample, Keyword::Trample),
+    (CounterType::Vigilance, Keyword::Vigilance),
+];
+
+/// CR 205
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CardType {
     /// CR 301
@@ -39,8 +55,7 @@ pub enum CardType {
 }
 
 impl CardType {
-    /// CR 110.4 — Permanents are artifacts, battles, creatures, enchantments,
-    /// lands, and planeswalkers.
+    /// CR 110.4
     pub fn is_permanent(self) -> bool {
         matches!(
             self,
@@ -54,7 +69,7 @@ impl CardType {
     }
 }
 
-/// CR 205.4 — Supertypes
+/// CR 205.4
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Supertype {
     Basic,
@@ -63,13 +78,11 @@ pub enum Supertype {
     World,
 }
 
-/// CR 109.3 — An object's characteristics are name, mana cost, color, color
-/// indicator, card type, subtype, supertype, rules text, abilities, power,
-/// toughness, loyalty, defense, hand modifier, and life modifier.
+/// CR 109.3
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CardDefinition {
     pub name: String,
-    /// Scryfall oracle ID for card image lookup.
+    /// The Scryfall oracle id, used to look up the card image.
     pub oracle_id: String,
     pub mana_cost: Option<ManaCost>,
     pub colors: Vec<Color>,
@@ -78,20 +91,19 @@ pub struct CardDefinition {
     pub supertypes: Vec<Supertype>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
-    /// CR 306 — Loyalty (planeswalkers).
+    /// CR 306.5
     pub loyalty: Option<u32>,
-    /// CR 310.4 — Defense (battles).
+    /// CR 310.4
     pub defense: Option<u32>,
     pub rules_text: String,
-    /// CR 113 — All abilities on this card (activated, triggered, static),
-    /// keyed by the zone they function in. Intrinsic abilities (e.g., basic
-    /// land mana abilities) are added at runtime via `ability::all_activated()`.
+    /// CR 113: keyed by the zone each ability functions in. The intrinsic
+    /// mana abilities of basic land types are not stored here.
+    /// `ability::all_activated()` adds them.
     pub abilities: Abilities,
-    /// CR 702 — Keyword abilities printed on the card.
+    /// CR 702: the keyword abilities printed on the card.
     pub keywords: BTreeMap<Keyword, u32>,
-    /// Effect when this spell resolves (instants/sorceries only).
+    /// What an instant or sorcery does when it resolves.
     pub spell_effect: Option<Effect>,
-    /// If this card is a token, the definition it was created from.
     pub token_source: Option<TokenDefinition>,
 }
 
@@ -112,33 +124,26 @@ impl From<TokenDefinition> for CardDefinition {
     }
 }
 
-/// A card instance in a game — a specific object with a definition and
-/// game-specific state.
-/// CR 109.1 — An object is an ability on the stack, a card, a copy of a card,
-/// a token, a spell, a permanent, or an emblem.
+/// CR 109.1: one card or token in one game.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CardInstance {
     pub id: ObjectId,
-    /// CR 108.3 — The owner of a card in the game is the player who started
-    /// the game with it in their deck.
+    /// CR 108.3
     pub owner: PlayerId,
-    /// CR 108.4 / 110.2 — Controller, if applicable.
+    /// CR 108.4, 110.2: always `Some`. Read it through `controller()`.
     pub controller: Option<PlayerId>,
     pub definition: CardDefinition,
     pub tapped: bool,
-    /// CR 302.6 — A creature can't attack or use {T} abilities unless it has
-    /// been under its controller's control since the start of their most
-    /// recent turn. Cleared at start of controller's turn.
+    /// CR 302.6: true until the start of the controller's next turn.
     pub summoning_sick: bool,
-    /// Damage marked on this permanent (creatures only). Resets each cleanup.
-    /// CR 120.3
+    /// CR 120.3e: removed in each cleanup step.
     pub damage_marked: u32,
-    /// CR 122 — Counters on this object, stored as type → count.
+    /// CR 122
     pub counters: Vec<CounterEntry>,
-    /// CR 702 — Current keyword abilities. Starts as a copy of the
-    /// definition's keywords but can be modified by effects.
+    /// CR 702: starts as a copy of the definition's keywords. Effects can
+    /// change it.
     pub keywords: BTreeMap<Keyword, u32>,
-    /// CR 310.8 — Protector of this battle, if it is a battle.
+    /// CR 310.8
     pub protector: Option<PlayerId>,
 }
 
@@ -160,31 +165,38 @@ impl CardInstance {
         }
     }
 
-    /// CR 302.6 — A creature has summoning sickness unless it has haste.
+    /// CR 108.4, 110.2
+    pub fn controller(&self) -> &PlayerId {
+        self.controller.as_ref().unwrap_or(&self.owner)
+    }
+
+    /// CR 302.6: haste removes summoning sickness.
     pub fn is_summoning_sick(&self) -> bool {
         self.summoning_sick && !self.has_keyword(&Keyword::Haste)
     }
 
-    /// Check if this instance currently has a keyword.
+    /// CR 122.1b: a keyword counter grants its keyword.
     pub fn has_keyword(&self, keyword: &Keyword) -> bool {
         self.keywords.get(keyword).copied().unwrap_or(0) > 0
+            || KEYWORD_COUNTERS
+                .iter()
+                .any(|(counter, granted)| granted == keyword && self.counter_count(counter) > 0)
     }
 
-    /// CR 122.1a — Effective power after applying all P/T counter modifications.
+    /// CR 122.1a
     pub fn effective_power(&self) -> Option<i32> {
         self.definition
             .power
             .map(|base| base + self.total_pt_modifier().power)
     }
 
-    /// CR 122.1a — Effective toughness after applying all P/T counter modifications.
+    /// CR 122.1a
     pub fn effective_toughness(&self) -> Option<i32> {
         self.definition
             .toughness
             .map(|base| base + self.total_pt_modifier().toughness)
     }
 
-    /// Sum of all power/toughness modifications from counters.
     fn total_pt_modifier(&self) -> PtModifier {
         self.counters
             .iter()
@@ -206,7 +218,7 @@ impl CardInstance {
             )
     }
 
-    /// CR 122.1b — Collect all keywords granted by keyword counters.
+    /// CR 122.1b
     pub fn keyword_counters(&self) -> Vec<&CounterType> {
         self.counters
             .iter()
@@ -215,7 +227,6 @@ impl CardInstance {
             .collect()
     }
 
-    /// Get the count of a specific counter type on this object.
     pub fn counter_count(&self, counter_type: &CounterType) -> u32 {
         self.counters
             .iter()
@@ -224,7 +235,6 @@ impl CardInstance {
             .unwrap_or(0)
     }
 
-    /// Add counters of a given type.
     pub fn add_counters(&mut self, counter_type: CounterType, amount: u32) {
         if let Some(entry) = self
             .counters
@@ -240,7 +250,8 @@ impl CardInstance {
         }
     }
 
-    /// Remove counters of a given type. Returns how many were actually removed.
+    /// Returns how many counters were removed, which is fewer than `amount`
+    /// if the object has fewer.
     pub fn remove_counters(&mut self, counter_type: &CounterType, amount: u32) -> u32 {
         if let Some(entry) = self
             .counters
@@ -258,3 +269,7 @@ impl CardInstance {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_controller;
+#[cfg(test)]
+mod tests_keyword_counters;

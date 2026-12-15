@@ -2,17 +2,50 @@ use std::collections::BTreeSet;
 
 use crate::game::card::{CardType, ObjectId};
 use crate::game::event::GameEvent;
+use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState};
 
-use super::{validate_player, ActionError};
+use super::{check_state_and_triggers, process_auto_passes, validate_player, ActionError};
 
-/// Declare attackers. CR 508
-/// Must be in the declare attackers step. Each attacker must be an untapped
-/// creature the player controls.
-/// TODO: creatures with summoning sickness can't attack
-/// TODO: creatures with defender can't attack
-/// TODO: vigilance (don't tap)
+pub(crate) const NOT_DECLARE_ATTACKERS_STEP: &str = "not in declare attackers step";
+pub(crate) const NO_PRIORITY: &str = "you don't have priority";
+pub(crate) const NOT_ACTIVE_PLAYER: &str = "only the active player can declare attackers";
+pub(crate) const ATTACKERS_ALREADY_DECLARED: &str = "attackers have already been declared";
+pub(crate) const ATTACKER_NOT_FOUND: &str = "attacker not found";
+pub(crate) const ATTACKER_NOT_ON_BATTLEFIELD: &str = "attacker is not on the battlefield";
+pub(crate) const ATTACKER_DECLARED_TWICE: &str =
+    "a creature can't be declared as an attacker twice";
+pub(crate) const NOT_YOUR_CREATURE: &str = "you don't control this creature";
+pub(crate) const ATTACKER_NOT_CREATURE: &str = "only creatures can attack";
+pub(crate) const ATTACKER_TAPPED: &str = "tapped creatures can't attack";
+pub(crate) const ATTACKER_SUMMONING_SICK: &str = "creature has summoning sickness";
+pub(crate) const ATTACKER_HAS_DEFENDER: &str = "creatures with defender can't attack";
+
+pub(crate) const NOT_DECLARE_BLOCKERS_STEP: &str = "not in declare blockers step";
+pub(crate) const NO_COMBAT: &str = "no combat in progress";
+pub(crate) const NOT_DEFENDING_PLAYER: &str = "you are not a defending player";
+pub(crate) const BLOCKERS_ALREADY_DECLARED: &str = "blockers have already been declared";
+pub(crate) const BLOCKER_NOT_FOUND: &str = "blocker not found";
+pub(crate) const BLOCKER_NOT_ON_BATTLEFIELD: &str = "blocker is not on the battlefield";
+pub(crate) const BLOCKER_DECLARED_TWICE: &str = "a creature can't block more than one attacker";
+pub(crate) const BLOCKER_NOT_CREATURE: &str = "only creatures can block";
+pub(crate) const BLOCKER_TAPPED: &str = "tapped creatures can't block";
+pub(crate) const NOT_AN_ATTACKER: &str = "not blocking a valid attacker";
+pub(crate) const BLOCKER_CANNOT_BLOCK_FLYING: &str =
+    "a creature with flying can only be blocked by creatures with flying or reach";
+pub(crate) const MENACE_NEEDS_TWO_BLOCKERS: &str =
+    "a creature with menace can't be blocked by only one creature";
+
+/// CR 702.111b
+const MENACE_MINIMUM_BLOCKERS: usize = 2;
+
+fn illegal(message: &str) -> ActionError {
+    ActionError::Illegal(message.into())
+}
+
+/// CR 508.1: the active player declares attackers once, as a turn-based
+/// action of the declare attackers step.
 pub fn declare_attackers(
     state: &mut GameState,
     player_id: &str,
@@ -21,53 +54,36 @@ pub fn declare_attackers(
     validate_player(state, player_id)?;
 
     if !matches!(state.phase, Phase::Combat(CombatStep::DeclareAttackers)) {
-        return Err(ActionError::Illegal("not in declare attackers step".into()));
+        return Err(illegal(NOT_DECLARE_ATTACKERS_STEP));
     }
     if !state.has_priority(player_id) {
-        return Err(ActionError::Illegal("you don't have priority".into()));
+        return Err(illegal(NO_PRIORITY));
+    }
+    if state.active_player().id != player_id {
+        return Err(illegal(NOT_ACTIVE_PLAYER));
+    }
+    if state.combat.is_some() {
+        return Err(illegal(ATTACKERS_ALREADY_DECLARED));
     }
 
+    let mut declared = BTreeSet::new();
     for attacker in &attackers {
-        let card = state
-            .objects
-            .get(&attacker.object_id)
-            .ok_or_else(|| ActionError::Illegal("attacker not found".into()))?;
-
-        if !state.battlefield.contains(&attacker.object_id) {
-            return Err(ActionError::Illegal(
-                "attacker is not on the battlefield".into(),
-            ));
+        if !declared.insert(attacker.object_id) {
+            return Err(illegal(ATTACKER_DECLARED_TWICE));
         }
-        if card.controller.as_deref() != Some(player_id) {
-            return Err(ActionError::Illegal(
-                "you don't control this creature".into(),
-            ));
-        }
-        if !card.definition.card_types.contains(&CardType::Creature) {
-            return Err(ActionError::Illegal("only creatures can attack".into()));
-        }
-        if card.tapped {
-            return Err(ActionError::Illegal("tapped creatures can't attack".into()));
-        }
-        // CR 302.6 — Summoning sickness (haste bypasses)
-        if card.is_summoning_sick() {
-            return Err(ActionError::Illegal(
-                "creature has summoning sickness".into(),
-            ));
-        }
+        validate_attacker(state, player_id, attacker.object_id)?;
     }
 
-    // Tap all attackers
-    // TODO: vigilance skips tapping
+    // CR 508.1f
     for attacker in &attackers {
-        state
-            .objects
-            .get_mut(&attacker.object_id)
-            .ok_or_else(|| ActionError::Illegal("attacker not found".into()))?
-            .tapped = true;
+        if let Some(card) = state.objects.get_mut(&attacker.object_id) {
+            // CR 702.20b
+            if !card.has_keyword(&Keyword::Vigilance) {
+                card.tapped = true;
+            }
+        }
     }
 
-    // CR 508.2 — Emit the attack event so "whenever you attack" abilities trigger.
     let attack_pairs: Vec<(ObjectId, AttackTarget)> = attackers
         .iter()
         .map(|a| (a.object_id, a.target.clone()))
@@ -80,20 +96,59 @@ pub fn declare_attackers(
         dealt_first_strike: BTreeSet::new(),
     });
 
-    state.emit_event(&GameEvent::Attacking {
-        player_id: player_id.to_string(),
-        attackers: attack_pairs,
-    });
+    // CR 508.1m: abilities that trigger on attackers being declared trigger
+    // only if a creature attacks.
+    if !attack_pairs.is_empty() {
+        state.emit_event(&GameEvent::Attacking {
+            player_id: player_id.to_string(),
+            attackers: attack_pairs,
+        });
+    }
 
     state.record_action();
-    super::check_state_and_triggers(state);
+    check_state_and_triggers(state);
     Ok(())
 }
 
-/// Declare blockers. CR 509
-/// Must be in the declare blockers step. Each blocker must be an untapped
-/// creature the defending player controls.
-/// TODO: creatures with restrictions on blocking (e.g., can't block, menace)
+/// CR 508.1a: an attacker is an untapped creature that the active player
+/// controls and that has haste or has been under that player's control since
+/// the turn began.
+fn validate_attacker(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+) -> Result<(), ActionError> {
+    let card = state
+        .objects
+        .get(&object_id)
+        .ok_or_else(|| illegal(ATTACKER_NOT_FOUND))?;
+
+    if !state.battlefield.contains(&object_id) {
+        return Err(illegal(ATTACKER_NOT_ON_BATTLEFIELD));
+    }
+    if card.controller() != player_id {
+        return Err(illegal(NOT_YOUR_CREATURE));
+    }
+    if !card.definition.card_types.contains(&CardType::Creature) {
+        return Err(illegal(ATTACKER_NOT_CREATURE));
+    }
+    if card.tapped {
+        return Err(illegal(ATTACKER_TAPPED));
+    }
+    // CR 302.6
+    if card.is_summoning_sick() {
+        return Err(illegal(ATTACKER_SUMMONING_SICK));
+    }
+    // CR 702.3b
+    if card.has_keyword(&Keyword::Defender) {
+        return Err(illegal(ATTACKER_HAS_DEFENDER));
+    }
+    Ok(())
+}
+
+/// CR 509.1: the defending player declares blockers once, as a turn-based
+/// action of the declare blockers step. The defending player does not need
+/// priority to do so.
 pub fn declare_blockers(
     state: &mut GameState,
     player_id: &str,
@@ -102,74 +157,125 @@ pub fn declare_blockers(
     validate_player(state, player_id)?;
 
     if !matches!(state.phase, Phase::Combat(CombatStep::DeclareBlockers)) {
-        return Err(ActionError::Illegal("not in declare blockers step".into()));
+        return Err(illegal(NOT_DECLARE_BLOCKERS_STEP));
     }
 
-    let combat = state
-        .combat
-        .as_ref()
-        .ok_or_else(|| ActionError::Illegal("no combat in progress".into()))?;
+    let combat = state.combat.as_ref().ok_or_else(|| illegal(NO_COMBAT))?;
 
     let is_defending = combat
         .attackers
         .iter()
         .any(|a| matches!(&a.target, AttackTarget::Player(pid) if pid == player_id));
-
     if !is_defending {
-        return Err(ActionError::Illegal(
-            "you are not a defending player".into(),
-        ));
+        return Err(illegal(NOT_DEFENDING_PLAYER));
     }
-
-    // CR 509.1 — Blockers are declared once per combat.
     if combat.blockers_declared {
-        return Err(ActionError::Illegal(
-            "blockers have already been declared".into(),
-        ));
+        return Err(illegal(BLOCKERS_ALREADY_DECLARED));
     }
 
+    // CR 509.1a: each blocker blocks one attacker.
+    let mut declared = BTreeSet::new();
     for blocker in &blockers {
-        let card = state
-            .objects
-            .get(&blocker.object_id)
-            .ok_or_else(|| ActionError::Illegal("blocker not found".into()))?;
-
-        if !state.battlefield.contains(&blocker.object_id) {
-            return Err(ActionError::Illegal(
-                "blocker is not on the battlefield".into(),
-            ));
+        if !declared.insert(blocker.object_id) {
+            return Err(illegal(BLOCKER_DECLARED_TWICE));
         }
-        if card.controller.as_deref() != Some(player_id) {
-            return Err(ActionError::Illegal(
-                "you don't control this creature".into(),
-            ));
-        }
-        if !card.definition.card_types.contains(&CardType::Creature) {
-            return Err(ActionError::Illegal("only creatures can block".into()));
-        }
-        if card.tapped {
-            return Err(ActionError::Illegal("tapped creatures can't block".into()));
-        }
-
-        let valid_attacker = combat
-            .attackers
-            .iter()
-            .any(|a| a.object_id == blocker.blocking);
-        if !valid_attacker {
-            return Err(ActionError::Illegal("not blocking a valid attacker".into()));
-        }
+        validate_blocker(state, combat, player_id, blocker)?;
     }
+    validate_menace(state, combat, &blockers)?;
 
-    let combat = state
-        .combat
-        .as_mut()
-        .ok_or_else(|| ActionError::Illegal("no combat in progress".into()))?;
+    let combat = state.combat.as_mut().ok_or_else(|| illegal(NO_COMBAT))?;
     combat.blockers = blockers;
     combat.blockers_declared = true;
 
     state.record_action();
+
+    // CR 509.2: the active player gets priority after blockers are declared.
+    // CR 117.5: state-based actions are performed and triggered abilities go
+    // on the stack before that player gets it.
+    state.reset_priority_to_active();
+    check_state_and_triggers(state);
+    process_auto_passes(state)
+}
+
+/// CR 509.1a: a blocker is an untapped creature that the defending player
+/// controls, and it blocks an attacking creature.
+/// CR 509.1b: a block that an evasion ability of the attacker forbids is
+/// illegal.
+fn validate_blocker(
+    state: &GameState,
+    combat: &CombatState,
+    player_id: &str,
+    blocker: &BlockerInfo,
+) -> Result<(), ActionError> {
+    let card = state
+        .objects
+        .get(&blocker.object_id)
+        .ok_or_else(|| illegal(BLOCKER_NOT_FOUND))?;
+
+    if !state.battlefield.contains(&blocker.object_id) {
+        return Err(illegal(BLOCKER_NOT_ON_BATTLEFIELD));
+    }
+    if card.controller() != player_id {
+        return Err(illegal(NOT_YOUR_CREATURE));
+    }
+    if !card.definition.card_types.contains(&CardType::Creature) {
+        return Err(illegal(BLOCKER_NOT_CREATURE));
+    }
+    if card.tapped {
+        return Err(illegal(BLOCKER_TAPPED));
+    }
+
+    let is_attacker = combat
+        .attackers
+        .iter()
+        .any(|a| a.object_id == blocker.blocking);
+    if !is_attacker {
+        return Err(illegal(NOT_AN_ATTACKER));
+    }
+
+    // CR 702.9b
+    let attacker_has_flying = attacker_has_keyword(state, blocker.blocking, &Keyword::Flying);
+    let can_block_flying = card.has_keyword(&Keyword::Flying) || card.has_keyword(&Keyword::Reach);
+    if attacker_has_flying && !can_block_flying {
+        return Err(illegal(BLOCKER_CANNOT_BLOCK_FLYING));
+    }
     Ok(())
+}
+
+/// CR 702.111b: a creature with menace is blocked by no creature or by two
+/// or more creatures.
+fn validate_menace(
+    state: &GameState,
+    combat: &CombatState,
+    blockers: &[BlockerInfo],
+) -> Result<(), ActionError> {
+    for attacker in &combat.attackers {
+        let blocker_count = blockers
+            .iter()
+            .filter(|b| b.blocking == attacker.object_id)
+            .count();
+        let too_few_blockers = blocker_count > 0 && blocker_count < MENACE_MINIMUM_BLOCKERS;
+        if too_few_blockers && attacker_has_keyword(state, attacker.object_id, &Keyword::Menace) {
+            return Err(illegal(MENACE_NEEDS_TWO_BLOCKERS));
+        }
+    }
+    Ok(())
+}
+
+fn attacker_has_keyword(state: &GameState, attacker_id: ObjectId, keyword: &Keyword) -> bool {
+    state
+        .objects
+        .get(&attacker_id)
+        .is_some_and(|card| card.has_keyword(keyword))
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_attackers;
+#[cfg(test)]
+mod tests_blockers;
+#[cfg(test)]
+mod tests_blockers_priority;
+#[cfg(test)]
+mod tests_support;

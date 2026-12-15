@@ -1,4 +1,6 @@
 use super::*;
+use crate::game::card::{CardDefinition, CardInstance};
+use crate::game::mana::Color;
 use crate::game::state::tests_helper::two_player_game;
 
 #[test]
@@ -26,10 +28,7 @@ fn healthy_players_unaffected() {
     assert!(!state.players[1].has_lost);
 }
 
-use crate::game::card::{CardDefinition, CardInstance, CardType};
-use crate::game::mana::Color;
-
-fn make_creature(id: u64, owner: &str, power: i32, toughness: i32) -> CardInstance {
+fn make_creature(id: ObjectId, owner: &str, power: i32, toughness: i32) -> CardInstance {
     CardInstance::new(
         id,
         owner,

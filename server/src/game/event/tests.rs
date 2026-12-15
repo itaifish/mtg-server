@@ -1,6 +1,6 @@
 use super::*;
-use crate::game::card::CardDefinition;
-use crate::game::effect::{Effect, PlayerSpec, TargetSpec, Value};
+use crate::game::card::{CardDefinition, CardType};
+use crate::game::effect::{Effect, PlayerSpec, Selector, TargetSpec, Value};
 
 fn empty_objects() -> BTreeMap<ObjectId, CardInstance> {
     BTreeMap::new()
@@ -73,10 +73,10 @@ fn etb_self_matches_own_etb() {
 
     let event = GameEvent::ZoneChange {
         object_id: 42,
-        from: ZoneType::Stack,
+        from: Some(ZoneType::Stack),
         to: ZoneType::Battlefield,
         owner: "alice".into(),
-        controller: Some("alice".into()),
+        controller: "alice".into(),
     };
 
     assert!(trigger_matches(
@@ -97,10 +97,10 @@ fn etb_self_does_not_match_other_object() {
 
     let event = GameEvent::ZoneChange {
         object_id: 99,
-        from: ZoneType::Stack,
+        from: Some(ZoneType::Stack),
         to: ZoneType::Battlefield,
         owner: "alice".into(),
-        controller: Some("alice".into()),
+        controller: "alice".into(),
     };
 
     assert!(!trigger_matches(
@@ -121,10 +121,10 @@ fn your_creature_etb_matches_your_creature() {
 
     let event = GameEvent::ZoneChange {
         object_id: 10,
-        from: ZoneType::Hand,
+        from: Some(ZoneType::Hand),
         to: ZoneType::Battlefield,
         owner: "alice".into(),
-        controller: Some("alice".into()),
+        controller: "alice".into(),
     };
 
     assert!(trigger_matches(
@@ -145,10 +145,10 @@ fn your_creature_etb_does_not_match_opponent_creature() {
 
     let event = GameEvent::ZoneChange {
         object_id: 10,
-        from: ZoneType::Hand,
+        from: Some(ZoneType::Hand),
         to: ZoneType::Battlefield,
         owner: "bob".into(),
-        controller: Some("bob".into()),
+        controller: "bob".into(),
     };
 
     assert!(!trigger_matches(
@@ -164,15 +164,15 @@ fn your_creature_etb_does_not_match_opponent_creature() {
 fn dies_trigger_matches_battlefield_to_graveyard() {
     let trigger = any_creature_dies_trigger(Effect::DealDamage {
         amount: Value::Constant(1),
-        target: TargetSpec::Each(crate::game::effect::Selector::Players { filters: vec![] }),
+        target: TargetSpec::Each(Selector::Players { filters: vec![] }),
     });
 
     let event = GameEvent::ZoneChange {
         object_id: 10,
-        from: ZoneType::Battlefield,
+        from: Some(ZoneType::Battlefield),
         to: ZoneType::Graveyard,
         owner: "bob".into(),
-        controller: Some("bob".into()),
+        controller: "bob".into(),
     };
 
     assert!(trigger_matches(
@@ -193,10 +193,10 @@ fn dies_trigger_does_not_match_hand_to_graveyard() {
 
     let event = GameEvent::ZoneChange {
         object_id: 10,
-        from: ZoneType::Hand,
+        from: Some(ZoneType::Hand),
         to: ZoneType::Graveyard,
         owner: "bob".into(),
-        controller: Some("bob".into()),
+        controller: "bob".into(),
     };
 
     assert!(!trigger_matches(
