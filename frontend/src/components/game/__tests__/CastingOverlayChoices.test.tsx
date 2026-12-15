@@ -24,7 +24,7 @@ vi.mock('@/hooks/useGameActions', () => ({
 
 const THOUGHT_KNOT_ORACLE_ID = 'tks';
 const ORACLES: Record<string, CardOracle> = {
-  [THOUGHT_KNOT_ORACLE_ID]: {
+  'Thought-Knot Seer': {
     name: 'Thought-Knot Seer',
     typeLine: 'Creature \u2014 Eldrazi',
     oracleText: 'When this creature enters, target opponent reveals their hand.',
@@ -32,7 +32,7 @@ const ORACLES: Record<string, CardOracle> = {
 };
 
 vi.mock('../useCardOracle', () => ({
-  useCardOracle: (oracleId?: string) => ({ data: oracleId ? ORACLES[oracleId] ?? null : null, loading: false }),
+  useCardOracle: (cardName?: string) => ({ data: cardName ? ORACLES[cardName] ?? null : null, loading: false }),
 }));
 
 type PoolAmounts = Partial<Record<keyof ManaPoolInfo, number>>;

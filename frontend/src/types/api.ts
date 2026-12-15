@@ -293,3 +293,45 @@ export interface GetGameStateResponse {
   /** Present when the game has a time bank. */
   clock?: GameClockInfo;
 }
+
+export type CardColor = 'WHITE' | 'BLUE' | 'BLACK' | 'RED' | 'GREEN';
+
+export interface CardFace {
+  name: string;
+  typeLine: string;
+  oracleText: string;
+  /** CR 107.4 notation, for example "{1}{R}". Empty for a land. */
+  manaCost: string;
+  colors: CardColor[];
+  power?: string;
+  toughness?: string;
+  loyalty?: string;
+}
+
+export interface CardData extends CardFace {
+  oracleId: string;
+  imageUrl: string;
+  /** Both faces of a split or double-faced card, front face first. */
+  faces: CardFace[];
+}
+
+export interface GetCardResponse {
+  card: CardData;
+}
+
+export interface ImplementedCard {
+  name: string;
+  /** One line: mana cost, type line and power/toughness or loyalty. */
+  summary: string;
+}
+
+export interface ListImplementedCardsRequest {
+  limit?: number;
+  offset?: number;
+}
+
+export interface ListImplementedCardsResponse {
+  cards: ImplementedCard[];
+  totalCount: number;
+  nextOffset?: number;
+}

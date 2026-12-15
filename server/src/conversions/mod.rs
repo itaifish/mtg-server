@@ -3,12 +3,14 @@
 //! with an engine type.
 
 mod actions;
+mod cards;
 mod game_state;
 mod legal_actions;
 mod lobby;
 mod mana;
 
 pub use actions::{ability_index, announced_x, auto_pass_mode, mode_index, object_id, object_ids};
+pub use cards::{card_data, implemented_cards_page, CardRecord};
 #[cfg(test)]
 pub use game_state::game_state_output;
 pub use game_state::{game_state_output_for_format, pending_decision_info};

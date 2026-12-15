@@ -66,6 +66,8 @@ async fn main() {
         .list_games(handlers::list_games)
         .set_ready(handlers::set_ready)
         .get_card_image(handlers::get_card_image)
+        .get_card(handlers::get_card)
+        .list_implemented_cards(handlers::list_implemented_cards)
         .get_game_state(handlers::get_game_state)
         .submit_action(handlers::submit_action)
         .get_legal_actions(handlers::get_legal_actions)

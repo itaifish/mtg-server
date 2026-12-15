@@ -2,6 +2,39 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DeckBuilderPage } from '../DeckBuilderPage';
+import { PRESET_DECKS } from '@/utils/presetDecks';
+import { parseDeckText } from '@/utils/decklist';
+
+const api = vi.hoisted(() => ({
+  listImplementedCards: vi.fn(),
+  getCard: vi.fn(),
+}));
+
+vi.mock('@/api/hooks', () => ({ useApiClient: () => api }));
+
+const PRESET_CARD_NAMES = [
+  ...new Set(
+    PRESET_DECKS.flatMap((deck) => {
+      const parsed = parseDeckText(deck.text);
+      return [...parsed.main, ...parsed.sideboard].map((entry) => entry.cardName);
+    }),
+  ),
+].sort();
+
+api.listImplementedCards.mockImplementation(
+  async (req?: { limit?: number; offset?: number }) => {
+    const { limit = 250, offset = 0 } = req ?? {};
+    const cards = PRESET_CARD_NAMES.slice(offset, offset + limit).map((name) => ({
+      name,
+      summary: '',
+    }));
+    return {
+      cards,
+      totalCount: PRESET_CARD_NAMES.length,
+      nextOffset: offset + limit < PRESET_CARD_NAMES.length ? offset + limit : undefined,
+    };
+  },
+);
 
 vi.mock('@/services/storage', () => ({
   storage: {

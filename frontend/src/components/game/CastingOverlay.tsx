@@ -128,7 +128,9 @@ export function CastingOverlay() {
   const card = gameState?.hand?.find((candidate) => candidate.objectId === pendingCast?.objectId);
   const restrictedManaInPlay = hasRestrictedMana(pool)
     || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
-  const { data: oracle } = useCardOracle(restrictedManaInPlay ? card?.oracleId : undefined);
+  const { data: oracle } = useCardOracle(
+    restrictedManaInPlay && card?.oracleId ? card.name : undefined,
+  );
   const purpose = useMemo(() => spendPurposeFor(card, oracle), [card, oracle]);
 
   const current = pendingCast && announced?.cast === pendingCast ? announced : null;

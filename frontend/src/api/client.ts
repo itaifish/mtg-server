@@ -1,6 +1,7 @@
 import type {
   CreateGameRequest,
   CreateGameResponse,
+  GetCardResponse,
   GetGameStateRequest,
   GetGameStateResponse,
   GetLegalActionsRequest,
@@ -11,6 +12,8 @@ import type {
   LeaveGameResponse,
   ListGamesRequest,
   ListGamesResponse,
+  ListImplementedCardsRequest,
+  ListImplementedCardsResponse,
   PingResponse,
   SetReadyRequest,
   SetReadyResponse,
@@ -245,6 +248,23 @@ export class MtgApiClient {
     if (version) params.set('version', version);
     const qs = params.toString();
     return this.request('GET', `/cards/${encodeURIComponent(oracleId)}/image${qs ? `?${qs}` : ''}`);
+  }
+
+  /** Printed card data by exact name. Public, so no player token is sent. */
+  async getCard(cardName: string): Promise<GetCardResponse> {
+    const params = new URLSearchParams({ name: cardName });
+    return this.request('GET', `/cards/lookup?${params.toString()}`);
+  }
+
+  /** One page of the cards the server can play, sorted by name. */
+  async listImplementedCards(
+    req: ListImplementedCardsRequest = {},
+  ): Promise<ListImplementedCardsResponse> {
+    const params = new URLSearchParams();
+    if (req.limit != null) params.set('limit', String(req.limit));
+    if (req.offset != null) params.set('offset', String(req.offset));
+    const qs = params.toString();
+    return this.request('GET', `/cards${qs ? `?${qs}` : ''}`);
   }
 
   /** Fetches a full URL the same way as API requests: the Tauri HTTP plugin in the Tauri app, browser fetch otherwise. */

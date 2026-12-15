@@ -3,6 +3,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DeckBuilderPage } from '../DeckBuilderPage';
 
+const api = vi.hoisted(() => ({
+  listImplementedCards: vi.fn(async () => ({ cards: [], totalCount: 0 })),
+  getCard: vi.fn(),
+}));
+
+vi.mock('@/api/hooks', () => ({ useApiClient: () => api }));
+
 // Mock the storage service so tests use a simple in-memory store
 const decks = new Map<string, string>();
 
