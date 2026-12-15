@@ -75,10 +75,10 @@ describe('buildManaPayment', () => {
     expect(payment[0].paidWith).toHaveLength(12);
   });
 
-  it('pays {0} and {X} with no mana', () => {
-    expect(buildManaPayment(['{0}', '{X}'], pool({ green: 3 }))).toEqual([
+  it('pays {0} with no mana and {X} with the announced X', () => {
+    expect(buildManaPayment(['{0}', '{X}'], pool({ green: 3 }), { x: 2 })).toEqual([
       { paidWith: [] },
-      { paidWith: [] },
+      { paidWith: [ManaType.GREEN, ManaType.GREEN] },
     ]);
   });
 

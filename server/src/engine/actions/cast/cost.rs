@@ -35,22 +35,32 @@ const MANA_COLORS: [(ManaType, Color); 5] = [
     (ManaType::Green, Color::Green),
 ];
 
-/// CR 107.3a: X is the amount of mana paid for an {X} in the cost. Zero for
-/// a cost with no {X}.
-pub(super) fn x_value(cost: &ManaCost, payment: &[SymbolPayment]) -> Result<u32, ActionError> {
-    let mut paid_for_x = cost
+/// CR 107.3a: X is the amount of mana paid for an {X} in the cost.
+///
+/// `None` when the payment puts no mana on any {X}. A client that sends
+/// such a payment has not announced X, so the caster is asked for it
+/// (CR 601.2b) rather than casting with X=0.
+pub(super) fn x_value(
+    cost: &ManaCost,
+    payment: &[SymbolPayment],
+) -> Result<Option<u32>, ActionError> {
+    let paid_for_x: Vec<usize> = cost
         .symbols
         .iter()
         .zip(payment)
         .filter(|(symbol, _)| **symbol == ManaSymbol::X)
-        .map(|(_, payment)| payment.paid_with.len());
-    let Some(x) = paid_for_x.next() else {
-        return Ok(0);
+        .map(|(_, payment)| payment.paid_with.len())
+        .collect();
+    let Some(&x) = paid_for_x.first() else {
+        return Ok(None);
     };
-    if paid_for_x.any(|other| other != x) {
+    if paid_for_x.iter().any(|&other| other != x) {
         return Err(illegal(UNEQUAL_X));
     }
-    Ok(u32::try_from(x).unwrap_or(u32::MAX))
+    if x == 0 {
+        return Ok(None);
+    }
+    Ok(Some(u32::try_from(x).unwrap_or(u32::MAX)))
 }
 
 /// CR 601.2f: the total cost of a spell. It starts from `base`, the mana

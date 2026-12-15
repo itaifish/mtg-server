@@ -218,8 +218,9 @@ fn cast_chalice(state: &mut GameState, x: usize) -> ObjectId {
         ALICE,
         CastRequest {
             object_id: chalice,
-            payment: Some(vec![for_x.clone(), for_x]),
+            payment: (x > 0).then(|| vec![for_x.clone(), for_x]),
             targets: Some(vec![]),
+            x: Some(x as u32),
             ..Default::default()
         },
     )
@@ -508,8 +509,10 @@ fn cast_prismatic_ending(state: &mut GameState, for_x: &[ManaType], target: Obje
         ALICE,
         CastRequest {
             object_id: ending,
-            payment: Some(vec![paid_with(for_x), paid_with(&[ManaType::White])]),
+            payment: (!for_x.is_empty())
+                .then(|| vec![paid_with(for_x), paid_with(&[ManaType::White])]),
             targets: Some(vec![object(target)]),
+            x: Some(for_x.len() as u32),
             ..Default::default()
         },
     )

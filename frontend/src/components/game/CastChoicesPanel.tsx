@@ -1,0 +1,105 @@
+import { Button } from '@/components/shared';
+import { ManaCost } from './ManaCost';
+import { PHYREXIAN_LIFE } from '@/utils/manaPayment';
+
+interface StepperProps {
+  label: string;
+  value: number;
+  max: number;
+  onChange: (value: number) => void;
+}
+
+function Stepper({ label, value, max, onChange }: StepperProps) {
+  const clamp = (next: number) => Math.min(max, Math.max(0, next));
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem' }}>
+      <span style={{ flex: 1 }}>{label}</span>
+      <Button
+        variant="secondary"
+        aria-label={`Decrease ${label}`}
+        disabled={value <= 0}
+        onClick={() => onChange(clamp(value - 1))}
+        style={{ padding: '2px 8px' }}
+      >
+        −
+      </Button>
+      <span aria-label={`${label} value`} style={{ minWidth: '2ch', textAlign: 'center' }}>{value}</span>
+      <Button
+        variant="secondary"
+        aria-label={`Increase ${label}`}
+        disabled={value >= max}
+        onClick={() => onChange(clamp(value + 1))}
+        style={{ padding: '2px 8px' }}
+      >
+        +
+      </Button>
+    </div>
+  );
+}
+
+export interface CastChoicesPanelProps {
+  cardName: string;
+  manaCost?: string[];
+  /** Present when the cost has {X}: the announced X and the largest X the player can pay. */
+  x?: { value: number; max: number };
+  /** Present when the cost has Phyrexian symbols: how many are paid with life, and how many can be. */
+  phyrexianLife?: { value: number; max: number; total: number };
+  onXChange: (x: number) => void;
+  onPhyrexianLifeChange: (count: number) => void;
+  onContinue: () => void;
+  onCancel: () => void;
+}
+
+/** CR 601.2b: the caster announces X and how each Phyrexian symbol is paid. */
+export function CastChoicesPanel({
+  cardName,
+  manaCost,
+  x,
+  phyrexianLife,
+  onXChange,
+  onPhyrexianLifeChange,
+  onContinue,
+  onCancel,
+}: CastChoicesPanelProps) {
+  const life = (phyrexianLife?.value ?? 0) * PHYREXIAN_LIFE;
+  return (
+    <div
+      role="dialog"
+      aria-label={`Choices for ${cardName}`}
+      style={{
+        position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+        background: 'var(--color-surface)', border: '1px solid var(--color-gold)',
+        borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
+        display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '280px',
+        boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 600 }}>
+        <span>Casting: {cardName}</span>
+        <ManaCost symbols={manaCost} size={18} />
+      </div>
+      {x && <Stepper label="X" value={x.value} max={x.max} onChange={onXChange} />}
+      {phyrexianLife && (
+        <>
+          <Stepper
+            label={`Phyrexian symbols paid with life (of ${phyrexianLife.total})`}
+            value={phyrexianLife.value}
+            max={phyrexianLife.max}
+            onChange={onPhyrexianLifeChange}
+          />
+          <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+            Life cost: {life}
+          </div>
+        </>
+      )}
+      <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+        <Button variant="secondary" onClick={onCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+          Cancel
+        </Button>
+        <Button variant="primary" onClick={onContinue} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+          Continue
+        </Button>
+      </div>
+    </div>
+  );
+}

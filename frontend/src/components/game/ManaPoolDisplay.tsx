@@ -1,4 +1,5 @@
 import type { ManaPoolInfo } from '@/types/models';
+import { slotTotal } from '@/utils/manaPayment';
 
 export const EMPTY_POOL: ManaPoolInfo = {
   white: { unrestricted: 0 },
@@ -24,7 +25,7 @@ interface ManaPoolDisplayProps {
 }
 
 export function ManaPoolDisplay({ pool, compact }: ManaPoolDisplayProps) {
-  const entries = MANA_DISPLAY.filter(({ key }) => pool[key].unrestricted > 0);
+  const entries = MANA_DISPLAY.filter(({ key }) => slotTotal(pool[key]) > 0);
 
   if (entries.length === 0) {
     return <span style={{ color: 'var(--color-text-muted)', fontSize: compact ? '0.7rem' : '0.8rem' }}>No mana</span>;
@@ -33,7 +34,7 @@ export function ManaPoolDisplay({ pool, compact }: ManaPoolDisplayProps) {
   return (
     <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
       {entries.map(({ key, symbol, color, light }) => {
-        const amount = pool[key].unrestricted;
+        const amount = slotTotal(pool[key]);
         return (
           <div key={key} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center',
