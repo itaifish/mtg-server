@@ -247,11 +247,7 @@ pub fn declare_blockers(
 
     let combat = state.combat.as_ref().ok_or_else(|| illegal(NO_COMBAT))?;
 
-    let is_defending = combat
-        .attackers
-        .iter()
-        .any(|a| matches!(&a.target, AttackTarget::Player(pid) if pid == player_id));
-    if !is_defending {
+    if !super::legality::is_defending(state, combat, player_id) {
         return Err(illegal(NOT_DEFENDING_PLAYER));
     }
     if combat.blockers_declared {

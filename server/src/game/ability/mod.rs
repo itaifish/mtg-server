@@ -1,18 +1,35 @@
 mod basic_land;
+mod choice;
+mod cost;
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::card::{CardDefinition, ObjectId};
+use super::card::CardDefinition;
 use super::effect::Effect;
 use super::event::{EventModification, TriggerEvent, TriggerFilter};
-use super::mana::{ManaProduction, ManaType};
+use super::mana::{Color, ManaProduction, ManaType};
 use super::zone::ZoneType;
 
 pub use basic_land::{intrinsic_land_ability, FOREST, ISLAND, MOUNTAIN, PLAINS, SWAMP};
+pub use choice::Activation;
+pub use cost::{costs_text, only_payment, AbilityCost};
 
 const ONE_MANA: u32 = 1;
+
+/// CR 702.61: the named counter that links an imprinted card to the
+/// permanent that exiled it.
+pub const IMPRINT_COUNTER_PREFIX: &str = "Imprint:";
+
+/// CR 105.1
+const COLORS: [Color; 5] = [
+    Color::White,
+    Color::Blue,
+    Color::Black,
+    Color::Red,
+    Color::Green,
+];
 
 /// All abilities on a card, keyed by the zone they function in.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -65,11 +82,78 @@ pub struct ActivatedAbility {
 impl ActivatedAbility {
     /// "{T}: Add one mana of `mana_type`."
     pub fn tap_for(mana_type: ManaType) -> Self {
+        Self::mana(
+            vec![AbilityCost::TapSelf],
+            vec![ManaProduction::new(mana_type, ONE_MANA)],
+        )
+    }
+
+    /// CR 605.1a: an ability that adds `produced` as it is activated.
+    pub fn mana(costs: Vec<AbilityCost>, produced: Vec<ManaProduction>) -> Self {
         Self {
-            costs: vec![AbilityCost::TapSelf],
-            effect: AbilityEffect::AddMana(vec![ManaProduction::new(mana_type, ONE_MANA)]),
+            costs,
+            effect: AbilityEffect::AddMana(produced),
             is_mana_ability: true,
         }
+    }
+
+    /// CR 106: a mana ability whose amount depends on `condition`, such as
+    /// the Urza lands.
+    pub fn mana_conditional(
+        costs: Vec<AbilityCost>,
+        base: Vec<ManaProduction>,
+        bonus: Vec<ManaProduction>,
+        condition: super::effect::Condition,
+    ) -> Self {
+        Self {
+            costs,
+            effect: AbilityEffect::AddManaConditional {
+                base,
+                bonus,
+                condition: Some(condition),
+            },
+            is_mana_ability: true,
+        }
+    }
+
+    /// "Add one mana of any color" at the price of `costs`. The player
+    /// picks the color by picking one of the five abilities.
+    pub fn mana_of_any_color(costs: &[AbilityCost]) -> Vec<Self> {
+        COLORS
+            .iter()
+            .map(|color| {
+                Self::mana(
+                    costs.to_vec(),
+                    vec![ManaProduction::new(ManaType::from(*color), ONE_MANA)],
+                )
+            })
+            .collect()
+    }
+
+    /// CR 602.2: an ability that goes on the stack.
+    pub fn on_stack(costs: Vec<AbilityCost>, effect: Effect) -> Self {
+        Self {
+            costs,
+            effect: AbilityEffect::Effect(Box::new(effect)),
+            is_mana_ability: false,
+        }
+    }
+
+    /// CR 606.2: a loyalty ability whose cost is `change` loyalty counters.
+    pub fn loyalty(change: i32, effect: Effect) -> Self {
+        Self::on_stack(vec![AbilityCost::Loyalty(change)], effect)
+    }
+
+    /// CR 606.3: loyalty abilities can be activated only at sorcery speed.
+    pub fn is_sorcery_speed(&self) -> bool {
+        self.is_loyalty_ability()
+    }
+
+    /// CR 606.2
+    pub fn is_loyalty_ability(&self) -> bool {
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, AbilityCost::Loyalty(_)))
     }
 }
 
@@ -83,21 +167,16 @@ pub struct TriggeredAbility {
     pub description: String,
 }
 
-/// CR 118
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AbilityCost {
-    TapSelf,
-    Mana(Vec<ManaType>),
-    SacrificeSelf,
-    Sacrifice(ObjectId),
-    Exile(ObjectId),
-    PayLife(u32),
-    Discard(ObjectId),
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AbilityEffect {
     AddMana(Vec<ManaProduction>),
+    /// CR 106: mana whose amount depends on the game, such as the Urza
+    /// lands. The bonus applies when `condition` holds.
+    AddManaConditional {
+        base: Vec<ManaProduction>,
+        bonus: Vec<ManaProduction>,
+        condition: Option<super::effect::Condition>,
+    },
     Effect(Box<Effect>),
 }
 
@@ -107,6 +186,9 @@ pub fn all_activated(definition: &CardDefinition, zone: ZoneType) -> Vec<Activat
     let mut result = definition.abilities.activated_in(zone).to_vec();
 
     if zone == ZoneType::Battlefield {
+        result.extend(crate::cards::lands::supplemental_abilities(
+            &definition.name,
+        ));
         result.extend(
             definition
                 .subtypes
@@ -120,5 +202,9 @@ pub fn all_activated(definition: &CardDefinition, zone: ZoneType) -> Vec<Activat
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_constructors;
+#[cfg(test)]
+mod tests_cost;
 #[cfg(test)]
 mod tests_lookup;

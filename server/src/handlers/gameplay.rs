@@ -74,6 +74,36 @@ pub(super) fn apply_action(
             object_id(activate.object_id)?,
             ability_index(activate.ability_index)?,
         ),
+        ActionInput::ActivateAbility(activate) => {
+            let payments: Vec<_> = activate
+                .mana_payment
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .map(Into::into)
+                .collect();
+            let targets = activate
+                .targets
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .map(TryInto::try_into)
+                .collect::<Result<Vec<_>, _>>()?;
+            actions::activate_ability(
+                state,
+                player_id,
+                object_id(activate.object_id)?,
+                ability_index(activate.ability_index)?,
+                targets,
+                &payments,
+            )?;
+            // CR 117.3c: the activator gets priority back unless the
+            // client asked to hold it or a cost still needs a decision.
+            if !hold_priority && state.pending_decision.is_none() && state.has_priority(player_id) {
+                actions::pass_priority(state, player_id)?;
+            }
+            Ok(())
+        }
         ActionInput::DeclareAttackers(declare) => {
             let attackers = declare
                 .attackers

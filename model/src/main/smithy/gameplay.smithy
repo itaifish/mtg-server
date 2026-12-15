@@ -244,6 +244,9 @@ structure PermanentInfo {
     @required
     counters: CounterList
 
+    /// CR 306.5c: the loyalty counters on a planeswalker.
+    loyalty: Integer
+
     @required
     keywords: StringList
 }
@@ -304,6 +307,7 @@ union ActionInput {
     playLand: PlayLandAction
     castSpell: CastSpellAction
     activateManaAbility: ActivateManaAbilityAction
+    activateAbility: ActivateAbilityAction
     declareAttackers: DeclareAttackersAction
     declareBlockers: DeclareBlockersAction
     chooseFirstPlayer: ChooseFirstPlayerAction
@@ -408,6 +412,28 @@ structure ActivateManaAbilityAction {
     abilityIndex: Integer
 }
 
+/// CR 602: Activate an ability that is not a mana ability. The ability goes
+/// on the stack. CR 606: a loyalty ability is activated the same way.
+/// A cost that names another object, such as "Sacrifice a creature", is
+/// answered through a pending decision before the ability goes on the stack.
+structure ActivateAbilityAction {
+    /// The object with the ability. It can be in a zone other than the
+    /// battlefield, such as a card in a graveyard.
+    @required
+    objectId: Long
+
+    /// The abilityIndex of an ACTIVATE_ABILITY legal action.
+    @required
+    abilityIndex: Integer
+
+    /// CR 602.2b: Targets chosen for the ability.
+    targets: TargetList
+
+    /// How each mana symbol in the cost is being paid. Absent for a cost
+    /// with no mana.
+    manaPayment: ManaPaymentList
+}
+
 /// CR 508: Declare which creatures are attacking and what they're attacking.
 structure DeclareAttackersAction {
     @required
@@ -422,10 +448,15 @@ structure AttackerEntry {
     @required
     objectId: Long
 
-    /// The player being attacked.
-    /// TODO: support attacking planeswalkers and battles
+    /// CR 506.2: The defending player. A creature that attacks a
+    /// planeswalker names the player who controls it.
+    /// TODO: support attacking battles
     @required
     targetPlayerId: String
+
+    /// CR 508.1b: The planeswalker being attacked. Absent for a creature
+    /// that attacks the player.
+    targetPlaneswalkerId: Long
 }
 
 /// CR 509: Declare which creatures are blocking and what they're blocking.
@@ -567,22 +598,78 @@ structure LegalAction {
 
     objectId: Long
 
-    /// For ACTIVATE_MANA_ABILITY: the index to send back in
-    /// ActivateManaAbilityAction. It counts every activated ability of the
-    /// permanent, including the ones that are not legal right now.
+    /// For ACTIVATE_MANA_ABILITY and ACTIVATE_ABILITY: the index to send
+    /// back in the action. It counts every activated ability the object has
+    /// in the zone it is in, including the ones that are not legal right now.
     abilityIndex: Integer
 
-    /// For CAST_SPELL: target requirements, one entry per required target.
+    /// For CAST_SPELL and ACTIVATE_ABILITY: target requirements, one entry
+    /// per required target.
     targetRequirements: TargetRequirementList
 
-    /// For CAST_SPELL: mana cost symbols in CR 107.4 notation (e.g., ["{1}", "{R}"]).
+    /// For CAST_SPELL and ACTIVATE_ABILITY: mana cost symbols in CR 107.4
+    /// notation (e.g., ["{1}", "{R}"]).
     manaCost: StringList
+
+    /// For ACTIVATE_ABILITY: every cost of the ability other than mana, in
+    /// printed order.
+    costs: AbilityCostList
+
+    /// For DECLARE_ATTACKERS: every player and planeswalker that a creature
+    /// can attack (CR 508.1b).
+    attackTargets: AttackTargetList
 
     /// For ACTIVATE_MANA_ABILITY: mana that will be produced.
     manaProduced: ManaPoolInfo
 
     /// Human-readable description of the action.
     description: String
+}
+
+list AbilityCostList {
+    member: AbilityCostInfo
+}
+
+/// CR 118: one cost of an activated ability.
+structure AbilityCostInfo {
+    @required
+    kind: AbilityCostKind
+
+    /// How many: the life, energy, counters, cards or permanents. For
+    /// LOYALTY it is the change in loyalty counters and can be negative.
+    amount: Integer
+
+    /// The cost as rules text, such as "Pay 1 life".
+    @required
+    description: String
+}
+
+enum AbilityCostKind {
+    TAP
+    SACRIFICE_SELF
+    SACRIFICE
+    PAY_LIFE
+    EXILE_SELF
+    DISCARD
+    PAY_ENERGY
+    REMOVE_COUNTERS
+    LOYALTY
+    EXERT
+}
+
+list AttackTargetList {
+    member: AttackTargetInfo
+}
+
+/// CR 508.1b: something a creature can attack.
+structure AttackTargetInfo {
+    /// The defending player.
+    @required
+    playerId: String
+
+    /// Present when the creature would attack this planeswalker, which
+    /// playerId controls, instead of the player.
+    planeswalkerId: Long
 }
 
 list TargetRequirementList {
@@ -615,6 +702,7 @@ enum LegalActionType {
     PLAY_LAND
     CAST_SPELL
     ACTIVATE_MANA_ABILITY
+    ACTIVATE_ABILITY
     DECLARE_ATTACKERS
     DECLARE_BLOCKERS
     CHOOSE_FIRST_PLAYER
@@ -670,8 +758,12 @@ structure CombatAttackerInfo {
     @required
     objectId: Long
 
+    /// CR 506.2: The defending player.
     @required
     targetPlayerId: String
+
+    /// Present when the creature attacks this planeswalker.
+    targetPlaneswalkerId: Long
 }
 
 list CombatBlockerList {

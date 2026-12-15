@@ -4,6 +4,7 @@ import {
   createPlayLand,
   createCastSpell,
   createActivateManaAbility,
+  createActivateAbility,
   createDeclareAttackers,
   createDeclareBlockers,
   createChooseFirstPlayer,
@@ -59,6 +60,29 @@ describe('action creators', () => {
   it('createActivateManaAbility', () => {
     expect(createActivateManaAbility(7, 0)).toEqual({
       activateManaAbility: { objectId: 7, abilityIndex: 0 },
+    });
+  });
+
+  it('createActivateAbility', () => {
+    expect(createActivateAbility(7, 2, [playerTarget('p2')], [])).toEqual({
+      activateAbility: {
+        objectId: 7,
+        abilityIndex: 2,
+        targets: [{ player: { playerId: 'p2' } }],
+        manaPayment: [],
+      },
+    });
+  });
+
+  it('createDeclareAttackers with a planeswalker', () => {
+    expect(
+      createDeclareAttackers([
+        { objectId: 1, targetPlayerId: 'p2', targetPlaneswalkerId: 9 },
+      ]),
+    ).toEqual({
+      declareAttackers: {
+        attackers: [{ objectId: 1, targetPlayerId: 'p2', targetPlaneswalkerId: 9 }],
+      },
     });
   });
 

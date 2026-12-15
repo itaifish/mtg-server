@@ -177,7 +177,7 @@ pub(crate) fn check_mana_ability(
     if !ability.is_mana_ability {
         return Err(illegal(NOT_A_MANA_ABILITY));
     }
-    check_costs(state, player_id, object_id, &ability.costs)?;
+    super::activate::can_pay_costs(state, player_id, object_id, &ability.costs)?;
     Ok(ability)
 }
 
@@ -298,7 +298,7 @@ pub(crate) fn check_declare_blockers(
         return Err(illegal(NOT_DECLARE_BLOCKERS_STEP));
     }
     let combat = state.combat.as_ref().ok_or_else(|| illegal(NO_COMBAT))?;
-    if !is_defending(combat, player_id) {
+    if !is_defending(state, combat, player_id) {
         return Err(illegal(NOT_DEFENDING_PLAYER));
     }
     if combat.blockers_declared {
@@ -307,12 +307,23 @@ pub(crate) fn check_declare_blockers(
     Ok(())
 }
 
-/// CR 506.2
-pub(crate) fn is_defending(combat: &CombatState, player_id: &str) -> bool {
+/// CR 506.2: a player is defending when a creature attacks them, a
+/// planeswalker they control, or a battle they protect.
+pub(crate) fn is_defending(state: &GameState, combat: &CombatState, player_id: &str) -> bool {
     combat
         .attackers
         .iter()
-        .any(|attacker| matches!(&attacker.target, AttackTarget::Player(id) if id == player_id))
+        .any(|attacker| match &attacker.target {
+            AttackTarget::Player(id) => id == player_id,
+            AttackTarget::Planeswalker(object_id) => state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.controller() == player_id),
+            AttackTarget::Battle(object_id) => state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.protector.as_deref() == Some(player_id)),
+        })
 }
 
 /// CR 601.2c: one legal target for each requirement, in order.

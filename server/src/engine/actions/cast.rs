@@ -1,7 +1,7 @@
 use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::target_requirements;
 use crate::game::event::GameEvent;
-use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
+use crate::game::mana::{ManaCost, ManaRestriction, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry};
 use crate::game::state::GameState;
 
@@ -23,6 +23,12 @@ pub fn cast_spell(
     let (card, mana_cost) = check_castable(state, player_id, object_id)?;
     let mana_cost = mana_cost.clone();
     let is_creature = card.definition.card_types.contains(&CardType::Creature);
+    let is_colorless_eldrazi = card.definition.colors.is_empty()
+        && card
+            .definition
+            .subtypes
+            .iter()
+            .any(|subtype| subtype == "Eldrazi");
 
     // CR 601.2c
     let requirements = card
@@ -41,7 +47,9 @@ pub fn cast_spell(
         .ok_or_else(|| ActionError::PlayerNotFound(player_id.to_string()))?;
     player
         .mana_pool
-        .try_pay(&mana_cost, mana_payment)
+        .try_pay_for(&mana_cost, mana_payment, &|restriction| {
+            is_colorless_eldrazi && matches!(restriction, ManaRestriction::EldraziSpellOrAbility)
+        })
         .map_err(|error| ActionError::Illegal(error.to_string()))?;
 
     // CR 601.2a

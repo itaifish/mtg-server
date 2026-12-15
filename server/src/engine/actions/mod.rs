@@ -2,6 +2,7 @@ use crate::engine::state_based;
 use crate::engine::triggers::process_pending_triggers;
 use crate::game::state::GameState;
 
+pub(crate) mod activate;
 mod cast;
 mod choice;
 pub mod combat;
@@ -15,6 +16,7 @@ mod priority;
 mod resolve;
 mod selector;
 
+pub use activate::activate_ability;
 pub use cast::cast_spell;
 pub use choice::{choose_trigger_targets, resolve_choice};
 pub use concede::concede;
@@ -48,6 +50,8 @@ pub(crate) fn check_state_and_triggers(state: &mut GameState) {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_activate;
+#[cfg(test)]
 mod tests_auto_pass;
 #[cfg(test)]
 mod tests_cast;
@@ -61,6 +65,8 @@ mod tests_etb;
 mod tests_fizzle;
 #[cfg(test)]
 mod tests_legality;
+#[cfg(test)]
+mod tests_look;
 #[cfg(test)]
 mod tests_mana_ability;
 #[cfg(test)]

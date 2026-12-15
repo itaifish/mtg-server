@@ -1,14 +1,15 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use super::{basics, boros_energy, lifegain, starter};
+use super::{basics, boros_energy, lands, lifegain, starter};
 use crate::game::card::CardDefinition;
 
-pub(super) const CARD_SETS: [fn() -> Vec<CardDefinition>; 4] = [
+pub(super) const CARD_SETS: [fn() -> Vec<CardDefinition>; 5] = [
     basics::cards,
     starter::cards,
     lifegain::cards,
     boros_energy::cards,
+    lands::cards,
 ];
 
 pub(super) fn all_cards() -> Vec<CardDefinition> {

@@ -62,6 +62,11 @@ impl GameState {
                     .collect();
                 for id in to_untap {
                     if let Some(card) = self.objects.get_mut(&id) {
+                        // CR 701.43a: an exerted permanent does not untap
+                        // during this step. Each exert effect ends here.
+                        if self.turn_trackers.exerted.remove(&id) {
+                            continue;
+                        }
                         card.tapped = false;
                         card.summoning_sick = false;
                     }

@@ -155,7 +155,9 @@ impl ManaProduction {
 pub enum ManaRestriction {
     /// e.g., Ancient Ziggurat: "spend this mana only to cast creature spells"
     CreatureSpell,
-    // TODO: add more as needed (e.g., ArtifactSpell, ActivatedAbility, etc.)
+    /// Eldrazi Temple: "spend this mana only to cast colorless Eldrazi
+    /// spells or activate abilities of colorless Eldrazi."
+    EldraziSpellOrAbility,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -255,6 +257,25 @@ impl ManaPool {
         true
     }
 
+    /// Spends one mana, using a restricted slot only when `allow` accepts
+    /// its restriction.
+    fn spend_for(&mut self, mana_type: ManaType, allow: &dyn Fn(&ManaRestriction) -> bool) -> bool {
+        let slot = self.slot_mut(mana_type);
+        if slot.unrestricted > 0 {
+            slot.unrestricted -= 1;
+            return true;
+        }
+        if let Some(index) = slot
+            .restricted
+            .iter()
+            .position(|restricted| restricted.amount > 0 && allow(&restricted.restriction))
+        {
+            slot.restricted[index].amount -= 1;
+            return true;
+        }
+        false
+    }
+
     /// Restricted mana does not count.
     pub fn available(&self, mana_type: ManaType) -> u32 {
         self.slot(mana_type).unrestricted
@@ -271,11 +292,23 @@ impl ManaPool {
     }
 
     /// Pays `cost` with one `SymbolPayment` per symbol, in the order of the
-    /// symbols. The pool is unchanged on failure.
+    /// symbols. The pool is unchanged on failure. Restricted mana is not
+    /// spent; use `try_pay_for` when a restriction applies.
     pub fn try_pay(
         &mut self,
         cost: &ManaCost,
         payments: &[SymbolPayment],
+    ) -> Result<(), PaymentError> {
+        self.try_pay_for(cost, payments, &|_| false)
+    }
+
+    /// Pays `cost`, allowing restricted mana whose restriction `allow`
+    /// accepts. The pool is unchanged on failure.
+    pub fn try_pay_for(
+        &mut self,
+        cost: &ManaCost,
+        payments: &[SymbolPayment],
+        allow: &dyn Fn(&ManaRestriction) -> bool,
     ) -> Result<(), PaymentError> {
         if payments.len() != cost.symbols.len() {
             return Err(PaymentError::WrongPaymentCount);
@@ -289,7 +322,7 @@ impl ManaPool {
 
         for payment in payments {
             for &mana_type in &payment.paid_with {
-                if !self.spend(mana_type, 1) {
+                if !self.spend_for(mana_type, allow) {
                     *self = snapshot;
                     return Err(PaymentError::InsufficientMana);
                 }

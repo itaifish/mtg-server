@@ -84,6 +84,12 @@ pub(crate) fn condition_holds(
         Condition::LifeAtOrAbove(limit) => {
             life_total().is_some_and(|life| life >= i64::from(*limit))
         }
+        Condition::ControlsAll(selectors) => selectors
+            .iter()
+            .all(|selector| select(state, selector, you).is_ok_and(|found| !found.is_empty())),
+        // The ability's source is not part of this check. Mana abilities
+        // evaluate it in `mana_produced`.
+        Condition::SourceHasImprint => false,
         Condition::StackIsEmpty => state.stack.is_empty(),
     })
 }

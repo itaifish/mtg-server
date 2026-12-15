@@ -3,14 +3,19 @@ use std::collections::HashSet;
 use super::registry::{all_cards, CARD_SETS};
 use super::{all_card_names, card_by_name, card_by_oracle_id};
 
-const REGISTERED_CARDS: [&str; 27] = [
+const REGISTERED_CARDS: [&str; 41] = [
     "Ajani's Pridemate",
     "Arena of Glory",
+    "Arid Mesa",
+    "Bloodstained Mire",
     "Centaur Courser",
     "Coral Merfolk",
     "Craw Wurm",
     "Divination",
+    "Eldrazi Temple",
+    "Elegant Parlor",
     "Elvish Mystic",
+    "Flooded Strand",
     "Forest",
     "Goblin Piker",
     "Gray Ogre",
@@ -21,16 +26,25 @@ const REGISTERED_CARDS: [&str; 27] = [
     "Island",
     "Lightning Bolt",
     "Llanowar Elves",
+    "Marsh Flats",
     "Mind Rot",
     "Mountain",
     "Plains",
+    "Polluted Delta",
     "Runeclaw Bear",
     "Sacred Foundry",
     "Savannah Lions",
     "Siege Mastodon",
     "Soul Warden",
     "Swamp",
+    "Ugin's Labyrinth",
+    "Urza's Mine",
+    "Urza's Power Plant",
+    "Urza's Tower",
     "Walking Corpse",
+    "Wastes",
+    "Windswept Heath",
+    "Wooded Foothills",
 ];
 
 #[test]

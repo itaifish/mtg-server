@@ -2,11 +2,13 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::ability::Abilities;
-use super::card::CardType;
+use super::ability::{Abilities, Activation};
+use super::card::{CardDefinition, CardType};
 use super::counter::CounterType;
 use super::keyword::Keyword;
 use super::mana::{Color, ManaType};
+use super::state::AttackTarget;
+use super::zone::ZoneType;
 
 const PLAYER_TARGET: [TargetKind; 1] = [TargetKind::Player];
 
@@ -111,6 +113,107 @@ pub enum Effect {
         player: PlayerSpec,
     },
 
+    /// CR 701.23: search a library for cards that match `filter`, then put
+    /// them in `destination`. The searching player may find fewer cards.
+    SearchLibrary {
+        filter: LibraryFilter,
+        destination: ZoneType,
+        count: u32,
+        reveal: bool,
+        tapped: bool,
+        shuffle: bool,
+    },
+    /// CR 701.22a
+    Scry {
+        count: Value,
+        player: PlayerSpec,
+    },
+    /// CR 701.25a
+    Surveil {
+        count: Value,
+        player: PlayerSpec,
+    },
+    /// CR 508.4: create tokens tapped and attacking a player or
+    /// planeswalker chosen as they enter.
+    CreateTokenAttacking {
+        token: TokenSource,
+        count: Value,
+        player: PlayerSpec,
+    },
+    /// CR 701.47a: amass `subtype` `count`.
+    Amass {
+        subtype: String,
+        count: Value,
+        player: PlayerSpec,
+    },
+
+    /// Internal continuation of a library search. The player picks one
+    /// card at a time so the answer can be carried in the effect.
+    SearchStep(SearchState),
+    /// Internal continuation of scry and surveil.
+    LookStep(LookState),
+    /// Internal continuation of a non-mana activation whose cost needs a
+    /// choice.
+    ActivateStep(Activation),
+    /// Internal: the chosen object pays the next cost of the activation.
+    ActivateChosen {
+        activation: Activation,
+        object_id: super::card::ObjectId,
+    },
+    /// Internal: put one card found by a search in its destination.
+    SearchPlace {
+        search: SearchState,
+        index: usize,
+    },
+    /// Internal: finish a scry or surveil after its ordering decisions.
+    FinishLook(LookState),
+    /// Internal: set the tapped status of an object that just entered.
+    SetTapped {
+        object_id: super::card::ObjectId,
+        tapped: bool,
+    },
+    /// Internal: create one token that enters tapped and attacking
+    /// `target`, then create the tokens that are left.
+    SetAttacking {
+        token: TokenSource,
+        remaining: u32,
+        player: PlayerSpec,
+        target: AttackTarget,
+    },
+    /// Internal: finish putting a token into combat after an entry
+    /// replacement decision.
+    AddAttacker {
+        token: TokenSource,
+        token_id: super::card::ObjectId,
+        remaining: u32,
+        player: PlayerSpec,
+        target: AttackTarget,
+    },
+    /// CR 702.61: you may exile a card from your hand that matches
+    /// `filter`, linked to the source of the ability.
+    Imprint {
+        filter: LibraryFilter,
+    },
+    /// Internal: the card to exile for imprint.
+    ImprintChoose {
+        filter: LibraryFilter,
+        source_id: super::card::ObjectId,
+    },
+    /// Internal: exile the chosen card and link it to the source.
+    ImprintChosen {
+        card_id: super::card::ObjectId,
+        source_id: super::card::ObjectId,
+    },
+    /// CR 702.61: return the card exiled with the source to its owner's
+    /// hand.
+    ReturnImprinted,
+    /// Internal: amass onto the chosen Army.
+    AmassChosen {
+        army_id: super::card::ObjectId,
+        subtype: String,
+        count: Value,
+    },
+
     /// A card that the other nodes cannot describe.
     Custom {
         name: String,
@@ -203,12 +306,117 @@ pub enum Condition {
     LifeAtOrBelow(u32),
     LifeAtOrAbove(u32),
     OpponentControlsPermanent(Selector),
+    /// True when every selector matches at least one permanent.
+    ControlsAll(Vec<Selector>),
+    /// True when the source of the ability has an imprinted card.
+    SourceHasImprint,
     StackIsEmpty,
+}
+
+/// The cards a library search may find. Empty fields match every card.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryFilter {
+    /// The card must have at least one of these types.
+    pub card_types: Vec<CardType>,
+    /// The card must not have any of these types.
+    pub not_card_types: Vec<CardType>,
+    /// The card must have at least one of these subtypes.
+    pub any_subtypes: Vec<String>,
+    /// The card must have every one of these subtypes.
+    pub all_subtypes: Vec<String>,
+    /// The card must have at least one of these colors.
+    pub colors: Vec<Color>,
+    /// The card must have no colors.
+    pub colorless: bool,
+    pub mana_value_at_most: Option<u32>,
+    pub mana_value_at_least: Option<u32>,
+    pub name: Option<String>,
+}
+
+impl LibraryFilter {
+    pub fn matches(&self, card: &CardDefinition) -> bool {
+        let has_required_type = self.card_types.is_empty()
+            || self
+                .card_types
+                .iter()
+                .any(|card_type| card.card_types.contains(card_type));
+        let has_excluded_type = self
+            .not_card_types
+            .iter()
+            .any(|card_type| card.card_types.contains(card_type));
+        let has_required_subtype = self.any_subtypes.is_empty()
+            || self
+                .any_subtypes
+                .iter()
+                .any(|subtype| card.subtypes.contains(subtype));
+        let has_all_subtypes = self
+            .all_subtypes
+            .iter()
+            .all(|subtype| card.subtypes.contains(subtype));
+        let has_color =
+            self.colors.is_empty() || self.colors.iter().any(|color| card.colors.contains(color));
+        // CR 202.3: a card with no mana cost has mana value 0.
+        let mana_value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value());
+        let within_max = self.mana_value_at_most.is_none_or(|max| mana_value <= max);
+        let within_min = self.mana_value_at_least.is_none_or(|min| mana_value >= min);
+        let has_name = self
+            .name
+            .as_ref()
+            .is_none_or(|name| card.name.eq_ignore_ascii_case(name));
+        has_required_type
+            && !has_excluded_type
+            && has_required_subtype
+            && has_all_subtypes
+            && has_color
+            && (!self.colorless || card.colors.is_empty())
+            && within_max
+            && within_min
+            && has_name
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchState {
+    pub player: PlayerSpec,
+    pub filter: LibraryFilter,
+    pub destination: ZoneType,
+    pub remaining: u32,
+    pub reveal: bool,
+    pub tapped: bool,
+    pub shuffle: bool,
+    pub found: Vec<super::card::ObjectId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LookKind {
+    Scry,
+    Surveil,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookState {
+    pub kind: LookKind,
+    pub player: PlayerSpec,
+    pub looked_at: Vec<super::card::ObjectId>,
+    pub index: usize,
+    /// Cards chosen for the bottom of the library, or the graveyard when
+    /// the kind is surveil.
+    pub bottom: Vec<super::card::ObjectId>,
+    /// Cards that stay on top, still to be ordered.
+    pub top: Vec<super::card::ObjectId>,
+    /// The top cards in the order the player chose, top card first.
+    pub ordered_top: Vec<super::card::ObjectId>,
+    /// The bottom cards in the order the player chose, top card first.
+    pub ordered_bottom: Vec<super::card::ObjectId>,
+    pub bottom_ordered: bool,
+    pub top_ordered: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum TokenSource {
     Defined(TokenDefinition),
+    /// A predefined token from the token table, by name.
+    Named(String),
     /// CR 707.2
     CopyOf(TargetSpec),
 }
@@ -252,6 +460,25 @@ impl Effect {
             Self::Choose { .. } => "Choose",
             Self::GainEnergy { .. } => "GainEnergy",
             Self::CreateToken { .. } => "CreateToken",
+            Self::SearchLibrary { .. } => "SearchLibrary",
+            Self::Scry { .. } => "Scry",
+            Self::Surveil { .. } => "Surveil",
+            Self::CreateTokenAttacking { .. } => "CreateTokenAttacking",
+            Self::Amass { .. } => "Amass",
+            Self::SearchStep(_) => "SearchStep",
+            Self::LookStep(_) => "LookStep",
+            Self::ActivateStep(_) => "ActivateStep",
+            Self::ActivateChosen { .. } => "ActivateChosen",
+            Self::SearchPlace { .. } => "SearchPlace",
+            Self::FinishLook(_) => "FinishLook",
+            Self::SetTapped { .. } => "SetTapped",
+            Self::SetAttacking { .. } => "SetAttacking",
+            Self::AddAttacker { .. } => "AddAttacker",
+            Self::Imprint { .. } => "Imprint",
+            Self::ImprintChoose { .. } => "ImprintChoose",
+            Self::ImprintChosen { .. } => "ImprintChosen",
+            Self::ReturnImprinted => "ReturnImprinted",
+            Self::AmassChosen { .. } => "AmassChosen",
             Self::Custom { .. } => "Custom",
         }
     }
@@ -317,7 +544,26 @@ fn for_each_target(effect: &Effect, visit: &mut impl FnMut(usize, &[TargetKind])
                 for_each_target(child, visit);
             }
         }
-        Effect::Custom { .. } => {}
+        Effect::SearchLibrary { .. }
+        | Effect::Scry { .. }
+        | Effect::Surveil { .. }
+        | Effect::CreateTokenAttacking { .. }
+        | Effect::Amass { .. }
+        | Effect::SearchStep(_)
+        | Effect::LookStep(_)
+        | Effect::ActivateStep(_)
+        | Effect::ActivateChosen { .. }
+        | Effect::SearchPlace { .. }
+        | Effect::FinishLook(_)
+        | Effect::SetTapped { .. }
+        | Effect::SetAttacking { .. }
+        | Effect::AddAttacker { .. }
+        | Effect::Imprint { .. }
+        | Effect::ImprintChoose { .. }
+        | Effect::ImprintChosen { .. }
+        | Effect::ReturnImprinted
+        | Effect::AmassChosen { .. }
+        | Effect::Custom { .. } => {}
     }
 }
 

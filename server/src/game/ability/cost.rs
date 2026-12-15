@@ -1,0 +1,110 @@
+use serde::{Deserialize, Serialize};
+
+use crate::game::counter::CounterType;
+use crate::game::effect::Filter;
+use crate::game::mana::{ManaCost, ManaSymbol, ManaType, SymbolPayment};
+
+const TAP_TEXT: &str = "{T}";
+const SACRIFICE_SELF_TEXT: &str = "Sacrifice this permanent";
+const EXILE_SELF_TEXT: &str = "Exile this card";
+const EXERT_SELF_TEXT: &str = "Exert this permanent";
+const ENERGY_SYMBOL: &str = "{E}";
+const COST_SEPARATOR: &str = ", ";
+
+/// CR 118: one cost of an activated ability. "This" is the object the
+/// ability is on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AbilityCost {
+    /// CR 107.5: {T}
+    TapSelf,
+    Mana(ManaCost),
+    /// CR 701.21a
+    SacrificeSelf,
+    /// CR 701.21a: sacrifice `count` permanents that pass every filter. The
+    /// player chooses them as the cost is paid.
+    Sacrifice {
+        count: u32,
+        filters: Vec<Filter>,
+    },
+    /// CR 113.6m: exile this object from the zone the ability functions in.
+    ExileSelf,
+    /// CR 119.4
+    PayLife(u32),
+    /// CR 701.9a: the player chooses the cards as the cost is paid.
+    Discard(u32),
+    /// CR 107.14
+    PayEnergy(u32),
+    /// CR 122.1
+    RemoveCounters {
+        counter: CounterType,
+        count: u32,
+    },
+    /// CR 606.4: put this many loyalty counters on this permanent, or remove
+    /// that many if the number is negative.
+    Loyalty(i32),
+    /// CR 701.43a
+    ExertSelf,
+}
+
+impl AbilityCost {
+    /// The cost as it is printed, for example "Pay 1 life".
+    pub fn text(&self) -> String {
+        match self {
+            Self::TapSelf => TAP_TEXT.into(),
+            Self::Mana(cost) => cost.to_string(),
+            Self::SacrificeSelf => SACRIFICE_SELF_TEXT.into(),
+            Self::Sacrifice { count, filters } => {
+                format!("Sacrifice {count} permanent(s): {}", filters_text(filters))
+            }
+            Self::ExileSelf => EXILE_SELF_TEXT.into(),
+            Self::PayLife(amount) => format!("Pay {amount} life"),
+            Self::Discard(count) => format!("Discard {count} card(s)"),
+            Self::PayEnergy(amount) => format!("Pay {}", ENERGY_SYMBOL.repeat(*amount as usize)),
+            Self::RemoveCounters { counter, count } => {
+                format!("Remove {count} {counter:?} counter(s)")
+            }
+            Self::Loyalty(change) => format!("{change:+}"),
+            Self::ExertSelf => EXERT_SELF_TEXT.into(),
+        }
+    }
+
+    /// CR 601.2b: whether the player chooses objects to pay this cost.
+    pub fn needs_choice(&self) -> bool {
+        matches!(self, Self::Sacrifice { .. } | Self::Discard(_))
+    }
+}
+
+/// Every cost in printed order, for example "{T}, Pay 1 life".
+pub fn costs_text(costs: &[AbilityCost]) -> String {
+    costs
+        .iter()
+        .map(AbilityCost::text)
+        .collect::<Vec<_>>()
+        .join(COST_SEPARATOR)
+}
+
+fn filters_text(filters: &[Filter]) -> String {
+    filters
+        .iter()
+        .map(|filter| format!("{filter:?}"))
+        .collect::<Vec<_>>()
+        .join(COST_SEPARATOR)
+}
+
+/// The one payment that pays `cost`, when every symbol names its mana type.
+/// `None` for a cost with a symbol that more than one type can pay.
+pub fn only_payment(cost: &ManaCost) -> Option<Vec<SymbolPayment>> {
+    cost.symbols
+        .iter()
+        .map(|symbol| {
+            let mana_type = match symbol {
+                ManaSymbol::Colored(color) => ManaType::from(*color),
+                ManaSymbol::Colorless => ManaType::Colorless,
+                _ => return None,
+            };
+            Some(SymbolPayment {
+                paid_with: vec![mana_type],
+            })
+        })
+        .collect()
+}

@@ -97,18 +97,17 @@ fn a_player_cannot_use_a_permanent_of_another_player() {
 }
 
 #[test]
-fn no_cost_is_paid_when_one_cost_cannot_be_paid() {
+fn a_mana_ability_pays_a_sacrifice_cost() {
     let mut state = main_phase_game();
     let mut ability = ActivatedAbility::tap_for(ManaType::Red);
     ability.costs.push(AbilityCost::SacrificeSelf);
     let source = on_battlefield(&mut state, ALICE, with_ability(land(), ability));
 
-    assert_unimplemented(
-        activate_mana_ability(&mut state, ALICE, source, FIRST_ABILITY),
-        "the cost SacrificeSelf",
-    );
-    assert!(!state.objects[&source].tapped);
-    assert_eq!(red_mana(&state, ALICE), 0);
+    activate_mana_ability(&mut state, ALICE, source, FIRST_ABILITY).unwrap();
+
+    assert!(state.objects[&source].tapped);
+    assert!(state.player_zones[ALICE].graveyard.contains(&source));
+    assert_eq!(red_mana(&state, ALICE), 1);
 }
 
 #[test]
