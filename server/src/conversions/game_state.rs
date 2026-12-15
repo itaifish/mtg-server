@@ -1,6 +1,7 @@
 use mtg_server_sdk::model as api;
 use mtg_server_sdk::output::GetGameStateOutput;
 
+use crate::deck::format::Format;
 use crate::game::card::{CardInstance, CardType, ObjectId};
 use crate::game::keyword::Keyword;
 use crate::game::mana::ManaCost;
@@ -19,11 +20,22 @@ const UNKNOWN_SOURCE_NAME: &str = "Unknown";
 /// `viewer` is the player the caller proved to be, or `None` for a caller
 /// with no player token. A hand is hidden information (CR 400.2), so the
 /// response holds the hand of `viewer` and of nobody else.
+#[cfg(test)]
 pub fn game_state_output(state: &GameState, viewer: Option<&str>) -> GetGameStateOutput {
+    game_state_output_for_format(state, viewer, Format::Standard)
+}
+
+/// Builds the view of the game with the format the lobby stored.
+pub fn game_state_output_for_format(
+    state: &GameState,
+    viewer: Option<&str>,
+    format: Format,
+) -> GetGameStateOutput {
     let in_progress = state.status == GameStatus::InProgress;
 
     GetGameStateOutput {
         game_id: state.game_id.clone(),
+        format: format.into(),
         status: state.status.into(),
         players: state
             .players

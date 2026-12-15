@@ -9,7 +9,9 @@ mod lobby;
 mod mana;
 
 pub use actions::{ability_index, announced_x, auto_pass_mode, mode_index, object_id, object_ids};
-pub use game_state::{game_state_output, pending_decision_info};
+#[cfg(test)]
+pub use game_state::game_state_output;
+pub use game_state::{game_state_output_for_format, pending_decision_info};
 pub use legal_actions::legal_action_info;
 pub use lobby::{deck_entries, entry_parts, sideboard_entries};
 

@@ -1,4 +1,11 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use mtg_server_sdk::error::{PingError, ServerError};
+use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
+
+use crate::store::GameStore;
 
 mod cards;
 mod gameplay;
@@ -9,11 +16,27 @@ pub use gameplay::{get_game_state, get_legal_actions, submit_action};
 pub use lobby::{create_game, join_game, leave_game, list_games, set_ready};
 
 const PING_STATUS_OK: &str = "ok";
+const DB_UNAVAILABLE_MESSAGE: &str = "database unavailable";
+const DB_HEALTH_TIMEOUT: Duration = Duration::from_secs(1);
 
-pub async fn ping(_input: input::PingInput) -> output::PingOutput {
-    output::PingOutput {
-        status: PING_STATUS_OK.to_string(),
+pub async fn ping(
+    _input: input::PingInput,
+    Extension(store): Extension<Arc<GameStore>>,
+) -> Result<output::PingOutput, PingError> {
+    let healthy = matches!(
+        tokio::time::timeout(DB_HEALTH_TIMEOUT, store.health_check()).await,
+        Ok(Ok(()))
+    );
+    if !healthy {
+        tracing::error!("database health check failed");
+        return Err(PingError::ServerError(ServerError {
+            message: DB_UNAVAILABLE_MESSAGE.into(),
+        }));
     }
+
+    Ok(output::PingOutput {
+        status: PING_STATUS_OK.to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -30,6 +53,8 @@ mod tests_gameplay;
 mod tests_list_games_search;
 #[cfg(test)]
 mod tests_lobby;
+#[cfg(test)]
+mod tests_lobby_format;
 #[cfg(test)]
 mod tests_lobby_seating;
 #[cfg(test)]

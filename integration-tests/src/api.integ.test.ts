@@ -58,6 +58,7 @@ describe('Game lifecycle', () => {
 			new GetGameStateCommand({ gameId: createResponse.gameId }),
 		);
 		expect(getResponse.gameId).toBe(createResponse.gameId);
+		expect(getResponse.format).toBe('STANDARD');
 		expect(getResponse.players).toHaveLength(1);
 		expect(getResponse.players![0].name).toBe('Alice');
 	});

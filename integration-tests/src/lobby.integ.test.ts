@@ -7,12 +7,18 @@ import {
 	SetReadyCommand,
 } from '@mtg-server/client';
 import { createClient, isLocal } from './test-helpers';
+import { BOROS_ENERGY } from './decks';
 
 const client = createClient();
 
 const SIMPLE_DECK = [
 	{ cardName: 'Forest', count: 17 },
 	{ cardName: 'Grizzly Bears', count: 13 },
+];
+
+const BANNED_MODERN_DECK = [
+	{ cardName: 'Mountain', count: 59 },
+	{ cardName: 'Simian Spirit Guide', count: 1 },
 ];
 
 describe('ListGames', () => {
@@ -48,6 +54,50 @@ describe('ListGames', () => {
 		for (const game of waiting.games!) {
 			expect(game.status).toBe('WAITING_FOR_PLAYERS');
 		}
+	});
+});
+
+describe('Game formats', () => {
+	it('stores the format and checks a joining deck against it', async () => {
+		const create = await client.send(
+			new CreateGameCommand({
+				format: 'MODERN',
+				gameName: 'Modern Game',
+				playerName: 'Alice',
+				decklist: BOROS_ENERGY.decklist,
+				sideboard: BOROS_ENERGY.sideboard,
+			}),
+		);
+
+		const list = await client.send(new ListGamesCommand({}));
+		const found = list.games!.find((game) => game.gameId === create.gameId);
+		expect(found!.format).toBe('MODERN');
+
+		const state = await client.send(new GetGameStateCommand({ gameId: create.gameId! }));
+		expect(state.format).toBe('MODERN');
+
+		await expect(
+			client.send(
+				new JoinGameCommand({
+					gameId: create.gameId!,
+					playerName: 'Bob',
+					decklist: BANNED_MODERN_DECK,
+				}),
+			),
+		).rejects.toMatchObject({
+			name: 'ValidationException',
+			message: 'Simian Spirit Guide is banned in Modern',
+		});
+
+		const join = await client.send(
+			new JoinGameCommand({
+				gameId: create.gameId!,
+				playerName: 'Bob',
+				decklist: BOROS_ENERGY.decklist,
+				sideboard: BOROS_ENERGY.sideboard,
+			}),
+		);
+		expect(join.playerId).toBeDefined();
 	});
 });
 

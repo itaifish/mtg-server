@@ -2,10 +2,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use thiserror::Error;
-use tokio_postgres::Client;
 
+use crate::deck::format::Format;
 use crate::game::state::{GameState, GameStatus};
 use crate::player_tokens::PlayerTokens;
+use crate::reconnect::Db;
 
 use self::action::LoggedAction;
 use self::cache::GameCache;
@@ -26,9 +27,6 @@ const ALL_STATUSES: [GameStatus; 5] = [
     GameStatus::InProgress,
     GameStatus::Finished,
 ];
-
-/// Every game is stored as this format until the engine supports more.
-const STORED_FORMAT: &str = "STANDARD";
 
 /// A game nobody has touched for this long is read again from the DB.
 const CACHE_TTL: Duration = Duration::from_secs(30 * 60);
@@ -59,16 +57,18 @@ fn status_from_name(name: &str) -> Option<GameStatus> {
 pub struct StoredGame {
     pub state: GameState,
     pub tokens: PlayerTokens,
+    pub format: Format,
     /// Counts the saves of this game. A save succeeds only against the
     /// version it read, so two writers can never both win.
     pub version: i64,
 }
 
 impl StoredGame {
-    pub fn new(state: GameState, tokens: PlayerTokens) -> Self {
+    pub fn new(state: GameState, tokens: PlayerTokens, format: Format) -> Self {
         Self {
             state,
             tokens,
+            format,
             version: INITIAL_VERSION,
         }
     }
@@ -97,11 +97,11 @@ impl WriteOutcome {
 pub struct GameStore {
     cache: Mutex<GameCache>,
     locks: GameLocks,
-    db: Client,
+    db: Db,
 }
 
 impl GameStore {
-    pub async fn new(db: Client) -> Result<Arc<Self>, anyhow::Error> {
+    pub async fn new(db: Db) -> Result<Arc<Self>, anyhow::Error> {
         db.execute(
             "CREATE TABLE IF NOT EXISTS games (
                 game_id TEXT PRIMARY KEY,
@@ -123,20 +123,20 @@ impl GameStore {
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'WaitingForPlayers'",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS player_count INTEGER NOT NULL DEFAULT 0",
-            "ALTER TABLE games ADD COLUMN IF NOT EXISTS format TEXT NOT NULL DEFAULT 'STANDARD'",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
         ] {
-            let _ = db.execute(*col, &[]).await;
+            let _ = db.execute(col, &[]).await;
         }
 
-        // Without these columns no player can prove who they are and
-        // concurrent saves overwrite each other, so a failure here must stop
-        // the server.
+        // Without these columns no player can prove who they are, the format
+        // cannot be checked, and concurrent saves overwrite each other, so a
+        // failure here must stop the server.
         for col in &[
+            "ALTER TABLE games ADD COLUMN IF NOT EXISTS format TEXT NOT NULL DEFAULT 'STANDARD'",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS player_tokens JSONB NOT NULL DEFAULT '{}'",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0",
         ] {
-            db.execute(*col, &[]).await?;
+            db.execute(col, &[]).await?;
         }
 
         // A save that cannot record its action would let the log and the
@@ -153,7 +153,7 @@ impl GameStore {
                 PRIMARY KEY (game_id, sequence)
             )",
         ] {
-            db.execute(*statement, &[]).await?;
+            db.execute(statement, &[]).await?;
         }
 
         let _ = db.execute(
@@ -199,7 +199,7 @@ impl GameStore {
                     &state.name,
                     &status_name(state.status),
                     &player_count,
-                    &STORED_FORMAT,
+                    &game.format.stored_name(),
                     &state_json,
                     &tokens_json,
                     &game.version,
@@ -242,7 +242,7 @@ impl GameStore {
         let row = self
             .db
             .query_opt(
-                "SELECT state, player_tokens, version FROM games WHERE game_id = $1",
+                "SELECT state, player_tokens, version, format FROM games WHERE game_id = $1",
                 &[&game_id],
             )
             .await?;
@@ -254,14 +254,19 @@ impl GameStore {
         let state_json: serde_json::Value = row.get(0);
         let tokens_json: serde_json::Value = row.get(1);
         let version: i64 = row.get(2);
-        let stored = serde_json::from_value::<GameState>(state_json).and_then(|state| {
+        let stored_format: String = row.get(3);
+        let stored: Result<StoredGame, anyhow::Error> = (|| {
+            let format = Format::from_stored_name(&stored_format)
+                .ok_or_else(|| anyhow::anyhow!("unknown stored format {stored_format:?}"))?;
+            let state = serde_json::from_value::<GameState>(state_json)?;
             let tokens = serde_json::from_value::<PlayerTokens>(tokens_json)?;
             Ok(StoredGame {
                 state,
                 tokens,
+                format,
                 version,
             })
-        });
+        })();
 
         match stored {
             Ok(game) => {
@@ -478,15 +483,27 @@ impl GameStore {
         Ok(rows
             .iter()
             .map(|row| {
-                let status: String = row.get(2);
-                GameListItem {
-                    game_id: row.get(0),
+                let game_id: String = row.get(0);
+                let format_name: String = row.get(4);
+                let format =
+                    Format::from_stored_name(&format_name).ok_or_else(|| UnknownStoredFormat {
+                        game_id: game_id.clone(),
+                        format: format_name.clone(),
+                    })?;
+                Ok(GameListItem {
+                    game_id,
                     name: row.get(1),
-                    status: status_from_name(&status).unwrap_or(GameStatus::WaitingForPlayers),
+                    status: status_from_name(&row.get::<_, String>(2))
+                        .unwrap_or(GameStatus::WaitingForPlayers),
                     player_count: row.get(3),
-                }
+                    format,
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, UnknownStoredFormat>>()?)
+    }
+
+    pub async fn health_check(&self) -> Result<(), anyhow::Error> {
+        self.db.health_check().await
     }
 }
 
@@ -496,7 +513,7 @@ impl GameStore {
 pub struct UnreadableGame {
     game_id: String,
     #[source]
-    source: serde_json::Error,
+    source: anyhow::Error,
 }
 
 /// What the lobby list shows for one game. Built without reading the JSONB
@@ -506,6 +523,15 @@ pub struct GameListItem {
     pub name: String,
     pub status: GameStatus,
     pub player_count: i32,
+    pub format: Format,
+}
+
+/// A row whose format name is not one this server can validate.
+#[derive(Debug, Error)]
+#[error("game {game_id} has unknown stored format {format:?}")]
+pub struct UnknownStoredFormat {
+    game_id: String,
+    format: String,
 }
 
 #[cfg(test)]
@@ -513,11 +539,15 @@ mod tests;
 #[cfg(test)]
 mod tests_cache;
 #[cfg(test)]
+mod tests_format;
+#[cfg(test)]
 mod tests_locks;
 #[cfg(test)]
 mod tests_postgres;
 #[cfg(test)]
 mod tests_postgres_log;
+#[cfg(test)]
+mod tests_postgres_reconnect;
 #[cfg(test)]
 mod tests_replay;
 #[cfg(test)]
