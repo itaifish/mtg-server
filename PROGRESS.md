@@ -1,0 +1,17 @@
+# Autonomous loop progress
+
+Branch: `autoloop/stack-the-deck` (never push to `main`).
+
+## Loop (every stage)
+1. Review code for improvements (reuse, smells, splits, side effects, comment hygiene).
+2. Run unit and integration tests locally; fix breakage.
+3. Verify the pipeline is clean; fix it if not.
+4. If 1-3 are clean, plan and build the next feature (backend and frontend stories).
+
+## Goal
+Two popular modern decks playable end to end against each other with every card and rule implemented.
+
+## Status log
+- 2026-12-15 04:40 UTC: Started. Wave 1: deterministic tests, pipeline audit, code and card-coverage audit.
+- 2026-12-15 04:58 UTC: Wave 1 done. Commit 188d841 (BTree zones, blockers CR 509.1 fix, stacked-deck helpers, determinism tests): unit 30/30, integ 10/10, frontend 10/10. Audit and roadmap saved in ~/.kiro/crew/workspace/mtg/. Wave 2 running in worktrees on branches autoloop/pipeline-fixes, autoloop/engine-state, autoloop/cards-registry, plus a read-only live decklist fetch (DECKS.md). Next: merge branches into autoloop/stack-the-deck, run full tests, then batches A1 engine, A3 API, A5/A6 frontend, then roadmap stories.
+- 2026-12-15 05:20 UTC: Merged autoloop/pipeline-fixes (ae209f1): allowlist .dockerignore, gamma/prod stages removed, npm test in Synth, minHealthyPercent 100, react-spring 10, asset-hash-masked snapshots. Decks frozen (DECKS.md): Deck A Boros Energy (caquaa, 12/12/26), Deck B Eldrazi Tron (Jumba, 12/12/26). Decision: implement both main decks first; Karn sideboard targets last. Open: cargo test not in Synth (CodeBuild image has no Rust); frontend lint 3 errors at src/types/actions.ts:11,45,47; README.md:136 stale pipeline stages.
