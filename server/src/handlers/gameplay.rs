@@ -136,6 +136,9 @@ pub(super) fn apply_action(
             pregame::choose_first_player(state, player_id, &choose.first_player_id)
         }
         ActionInput::Mulligan(_) => pregame::mulligan(state, player_id),
+        ActionInput::RevealOpeningHand(reveal) => {
+            pregame::reveal_opening_hand_card(state, player_id, object_id(reveal.object_id)?)
+        }
         ActionInput::KeepHand(keep) => {
             let cards_to_bottom = object_ids(keep.cards_to_bottom.as_deref().unwrap_or_default())?;
             pregame::keep_hand(state, player_id, &cards_to_bottom)

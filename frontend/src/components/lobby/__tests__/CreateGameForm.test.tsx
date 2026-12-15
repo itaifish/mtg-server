@@ -53,6 +53,7 @@ describe('CreateGameForm', () => {
       'My Game',
       'Test Player',
       [{ count: 4, cardName: 'Lightning Bolt' }],
+      [],
     );
   });
 });

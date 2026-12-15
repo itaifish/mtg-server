@@ -28,9 +28,14 @@ export function parseDeckText(text: string): ParsedDeck {
   return deck;
 }
 
-/** The cards a game is played with. The server has no sideboard, so that part is left out. */
+/** The cards a game is played with. */
 export function parseMainDeck(text: string): DecklistEntry[] {
   return parseDeckText(text).main;
+}
+
+/** The cards outside the game that wish effects can reach. */
+export function parseSideboard(text: string): DecklistEntry[] {
+  return parseDeckText(text).sideboard;
 }
 
 export function countCards(entries: DecklistEntry[]): number {

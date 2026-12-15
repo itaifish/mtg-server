@@ -6,7 +6,7 @@ use super::counter::CounterType;
 use super::effect::extended::bind_event_subjects;
 use super::effect::{Condition, Effect, Filter, Value};
 use super::mana::ManaType;
-use super::phases_and_steps::Phase;
+use super::phases_and_steps::{BeginningStep, Phase};
 use super::stack::StackEntryKind;
 use super::state::{AttackTarget, GameState};
 use super::zone::ZoneType;
@@ -125,6 +125,10 @@ pub enum TriggerFilter {
     /// CR 603.2: the ability triggers once for all matching events of the
     /// current action, such as several creatures dying at once.
     OncePerBatch,
+    /// The source was revealed from its owner's opening hand.
+    SourceRevealedFromOpeningHand,
+    /// The active player's first upkeep is starting.
+    FirstUpkeep,
     /// The spell that was cast has a mana value equal to the number of
     /// these counters on the source.
     SpellManaValueEqualsSourceCounters(CounterType),
@@ -145,6 +149,8 @@ pub struct PendingTrigger {
     pub controller: PlayerId,
     pub effect: Effect,
     pub needs_targets: bool,
+    #[serde(default)]
+    pub target_optional: bool,
     pub description: String,
 }
 
@@ -246,6 +252,14 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
         }
     }
     for (player_id, zones) in &state.player_zones {
+        for source_id in &zones.hand {
+            if let Some(card) = state.objects.get(source_id) {
+                let abilities = card.definition.abilities.triggered_in(ZoneType::Hand);
+                if !abilities.is_empty() {
+                    sources.push((*source_id, player_id.clone(), abilities.to_vec()));
+                }
+            }
+        }
         for source_id in &zones.graveyard {
             if let Some(card) = state.objects.get(source_id) {
                 sources.push((
@@ -303,15 +317,18 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
                 }
                 collected.batch.push((source_id, index));
             }
-            collected.triggers.push(pending_trigger(
-                source_id,
-                &controller,
-                &ability.effect,
-                &ability.filters,
-                ability.needs_targets,
-                &ability.description,
-                event,
-            ));
+            collected.triggers.push(PendingTrigger {
+                needs_targets: ability.needs_targets,
+                target_optional: ability.target_optional,
+                ..pending_trigger(
+                    source_id,
+                    &controller,
+                    &ability.effect,
+                    &ability.filters,
+                    &ability.description,
+                    event,
+                )
+            });
         }
     }
 
@@ -331,7 +348,6 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
                 &delayed.controller,
                 &delayed.effect,
                 &delayed.filters,
-                false,
                 &delayed.description,
                 event,
             ));
@@ -363,7 +379,6 @@ fn pending_trigger(
     controller: &str,
     effect: &Effect,
     filters: &[TriggerFilter],
-    needs_targets: bool,
     description: &str,
     event: &GameEvent,
 ) -> PendingTrigger {
@@ -382,7 +397,8 @@ fn pending_trigger(
         source_id,
         controller: controller.to_string(),
         effect,
-        needs_targets,
+        needs_targets: false,
+        target_optional: false,
         description: description.to_string(),
     }
 }
@@ -490,6 +506,19 @@ pub(crate) fn check_filter(
         ),
         TriggerFilter::OncePerStep => true,
         TriggerFilter::OncePerBatch => true,
+        TriggerFilter::SourceRevealedFromOpeningHand => {
+            state.opening_hand_revealed.contains(&source_id)
+        }
+        TriggerFilter::FirstUpkeep => match event {
+            GameEvent::PhaseStarted {
+                phase,
+                active_player,
+            } => {
+                *phase == Phase::Beginning(BeginningStep::Upkeep)
+                    && !state.first_upkeeps_started.contains(active_player)
+            }
+            _ => false,
+        },
         TriggerFilter::SpellManaValueEqualsSourceCounters(counter) => {
             let GameEvent::SpellCast { object_id, .. } = event else {
                 return false;

@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::ability::{Abilities, StaticAbility};
+use crate::game::card::ObjectId;
+use crate::game::counter::CounterType;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -14,6 +16,15 @@ pub struct StaticContinuous {
     /// fixed.
     pub affected: AffectedSelector,
     pub modification: Modification,
+    /// CR 604.1: a condition the source must meet for the ability to
+    /// function.
+    #[serde(default)]
+    pub condition: Option<StaticCondition>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StaticCondition {
+    SourceCounterAtLeast { counter: CounterType, count: u32 },
 }
 
 impl From<StaticContinuous> for StaticAbility {
@@ -45,19 +56,37 @@ impl GameState {
                     .static_in(ZoneType::Battlefield)
                     .iter()
                     .filter_map(|ability| match ability {
-                        StaticAbility::Continuous(ability) => Some(ContinuousEffect {
-                            timestamp: source.zone_timestamp,
-                            ..ContinuousEffect::new(
-                                source.id,
-                                ability.layer,
-                                Duration::WhileSourceOnBattlefield,
-                                ability.affected.clone(),
-                                ability.modification.clone(),
-                            )
-                        }),
+                        StaticAbility::Continuous(ability)
+                            if condition_holds(self, source.id, &ability.condition) =>
+                        {
+                            Some(ContinuousEffect {
+                                timestamp: source.zone_timestamp,
+                                ..ContinuousEffect::new(
+                                    source.id,
+                                    ability.layer,
+                                    Duration::WhileSourceOnBattlefield,
+                                    ability.affected.clone(),
+                                    ability.modification.clone(),
+                                )
+                            })
+                        }
                         _ => None,
                     })
             })
             .collect()
+    }
+}
+
+fn condition_holds(
+    state: &GameState,
+    source_id: ObjectId,
+    condition: &Option<StaticCondition>,
+) -> bool {
+    match condition {
+        None => true,
+        Some(StaticCondition::SourceCounterAtLeast { counter, count }) => state
+            .objects
+            .get(&source_id)
+            .is_some_and(|source| source.counter_count(counter) >= *count),
     }
 }

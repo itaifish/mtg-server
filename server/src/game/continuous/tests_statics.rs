@@ -56,6 +56,7 @@ fn anthem() -> StaticContinuous {
             power: 1,
             toughness: 1,
         },
+        condition: None,
     }
 }
 
@@ -72,6 +73,7 @@ fn blood_moon() -> StaticContinuous {
             exclude_source: false,
         }),
         modification: Modification::SetLandTypes(vec![MOUNTAIN.into()]),
+        condition: None,
     }
 }
 
@@ -171,11 +173,13 @@ fn a_lord_changes_the_other_creatures_of_its_type() {
                 power: 1,
                 toughness: 1,
             },
+            condition: None,
         },
         StaticContinuous {
             layer: Layer::Ability,
             affected: AffectedSelector::Filter(other_elves),
             modification: Modification::AddKeyword(Keyword::Trample),
+            condition: None,
         },
     ];
     let follower = permanent(&mut state, ALICE, elf("Follower"));
@@ -200,6 +204,7 @@ fn an_aura_like_effect_changes_its_source_only() {
             power: 2,
             toughness: 0,
         },
+        condition: None,
     };
     let definition = CardDefinition {
         card_types: vec![CardType::Creature],

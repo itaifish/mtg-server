@@ -10,6 +10,7 @@ use super::actions::activate::{
     ability_controller, ability_description, check_activation, mana_produced, target_kinds,
 };
 use super::actions::cast::cost_to_cast;
+use super::actions::concede::check_concede;
 use super::actions::legality::{
     castable_ways, check_declare_attackers, check_declare_blockers, check_land_play,
     check_mana_ability, check_priority, legal_targets,
@@ -57,6 +58,9 @@ pub enum LegalAction {
 /// a concession, and the player who has to answer reads the choice from the
 /// game state.
 pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
+    if check_concede(state, player_id).is_err() {
+        return vec![];
+    }
     let mut actions = vec![LegalAction::Concede];
 
     if let Some(decision) = &state.pending_decision {

@@ -186,7 +186,8 @@ pub(crate) fn castable_ways(
         .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
 
     let mut ways = vec![];
-    if zone != ZoneType::Graveyard && card.definition.mana_cost.is_some() {
+    let free_from_exile = state.may_cast_free_from_exile(player_id, object_id);
+    if (zone != ZoneType::Graveyard && card.definition.mana_cost.is_some()) || free_from_exile {
         ways.push(CastWay::Normal);
     }
     let alternatives = &card.definition.casting.alternative_costs;
@@ -270,6 +271,9 @@ pub(crate) fn check_mana_ability(
         .ok_or_else(|| illegal(INVALID_ABILITY_INDEX))?;
     if !ability.is_mana_ability {
         return Err(illegal(NOT_A_MANA_ABILITY));
+    }
+    if let Some(reason) = state.activated_ability_prohibited(player_id, object_id, true) {
+        return Err(illegal(reason));
     }
     can_pay_costs(state, player_id, object_id, &ability.costs)?;
     Ok(ability)

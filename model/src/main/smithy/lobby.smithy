@@ -28,6 +28,9 @@ structure CreateGameInput {
 
     @required
     decklist: Decklist
+
+    /// Cards outside the game that wish effects can reach. At most 15.
+    sideboard: Decklist
 }
 
 @output
@@ -67,6 +70,9 @@ structure JoinGameInput {
 
     @required
     decklist: Decklist
+
+    /// Cards outside the game that wish effects can reach. At most 15.
+    sideboard: Decklist
 }
 
 @output

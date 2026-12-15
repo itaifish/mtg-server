@@ -1,7 +1,7 @@
 use rand::seq::SliceRandom;
 
 use crate::cards::card_by_name;
-use crate::game::card::CardInstance;
+use crate::game::card::{CardInstance, ObjectId};
 use crate::game::state::GameState;
 
 /// A decklist entry from the client.
@@ -17,27 +17,54 @@ pub fn load_deck(
     player_id: &str,
     entries: &[DeckEntry],
 ) -> Result<(), String> {
+    let ids = create_cards(state, player_id, entries)?;
+    let zones = state
+        .player_zones
+        .get_mut(player_id)
+        .ok_or_else(|| format!("unknown player: {player_id}"))?;
+    zones.library.extend(ids);
+    zones.library.shuffle(&mut state.rng);
+    Ok(())
+}
+
+/// CR 100.4: puts the sideboard cards outside the game. They are not part
+/// of the library and are not shuffled.
+pub fn load_sideboard(
+    state: &mut GameState,
+    player_id: &str,
+    entries: &[DeckEntry],
+) -> Result<(), String> {
+    let ids = create_cards(state, player_id, entries)?;
+    let zones = state
+        .player_zones
+        .get_mut(player_id)
+        .ok_or_else(|| format!("unknown player: {player_id}"))?;
+    zones.sideboard.extend(ids);
+    Ok(())
+}
+
+fn create_cards(
+    state: &mut GameState,
+    player_id: &str,
+    entries: &[DeckEntry],
+) -> Result<Vec<ObjectId>, String> {
+    if !state.player_zones.contains_key(player_id) {
+        return Err(format!("unknown player: {player_id}"));
+    }
+    let mut ids = Vec::new();
     for entry in entries {
         let definition = card_by_name(&entry.card_name)
             .ok_or_else(|| format!("unknown card: {}", entry.card_name))?
             .clone();
-
         for _ in 0..entry.count {
             let id = state.new_object_id();
-            let instance = CardInstance::new(id, player_id, definition.clone());
-            state.objects.insert(id, instance);
-            if let Some(zones) = state.player_zones.get_mut(player_id) {
-                zones.library.push(id);
-            }
+            ids.push(id);
+            state
+                .objects
+                .insert(id, CardInstance::new(id, player_id, definition.clone()));
         }
     }
-
-    // Shuffle library with the game's deterministic RNG
-    if let Some(zones) = state.player_zones.get_mut(player_id) {
-        zones.library.shuffle(&mut state.rng);
-    }
-
-    Ok(())
+    Ok(ids)
 }
 
 #[cfg(test)]

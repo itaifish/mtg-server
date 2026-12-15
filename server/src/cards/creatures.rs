@@ -20,7 +20,7 @@ use crate::game::effect::{
 use crate::game::event::{TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::keyword::Keyword;
 use crate::game::mana::{Color, ManaProduction, ManaSymbol, ManaType};
-use crate::game::phases_and_steps::{EndingStep, Phase};
+use crate::game::phases_and_steps::{BeginningStep, EndingStep, Phase};
 use crate::game::zone::ZoneType;
 
 pub(super) const C: ManaSymbol = ManaSymbol::Colorless;
@@ -62,6 +62,7 @@ fn triggered(
         trigger,
         filters,
         needs_targets: !target_requirements(&effect).is_empty(),
+        target_optional: false,
         effect,
         description: description.into(),
     }
@@ -188,6 +189,8 @@ pub(super) fn eldrazi_spawn() -> TokenDefinition {
         costs: vec![AbilityCost::SacrificeSelf],
         effect: AbilityEffect::AddMana(vec![ManaProduction::new(ManaType::Colorless, 1)]),
         is_mana_ability: true,
+        activate_only_as_sorcery: false,
+        target_optional: false,
     };
     TokenDefinition {
         abilities: Abilities {
@@ -629,6 +632,30 @@ fn thought_knot_seer() -> CardDefinition {
 fn devourer_of_destiny() -> CardDefinition {
     const CAST_TRIGGER: &str =
         "When you cast this spell, exile target permanent that's one or more colors.";
+    let opening_hand = TriggeredAbility {
+        trigger: TriggerEvent::PhaseStarted {
+            phase: Phase::Beginning(BeginningStep::Upkeep),
+        },
+        filters: vec![
+            TriggerFilter::PlayerIs(TriggerPlayerRef::You),
+            TriggerFilter::FirstUpkeep,
+            TriggerFilter::SourceRevealedFromOpeningHand,
+        ],
+        effect: ExtendedEffect::DevourerUpkeep.into(),
+        needs_targets: false,
+        target_optional: false,
+        description: "At the beginning of your first upkeep, look at the top four cards of \
+                      your library. You may put one of those cards back on top of your \
+                      library. Exile the rest."
+            .into(),
+    };
+    let mut triggered = when_cast(
+        Effect::Exile {
+            target: chosen(FIRST_TARGET, colored_permanent()),
+        },
+        CAST_TRIGGER,
+    );
+    triggered.insert(ZoneType::Hand, vec![opening_hand]);
     CardDefinition {
         rules_text: format!(
             "You may reveal this card from your opening hand. If you do, at the beginning of \
@@ -636,12 +663,7 @@ fn devourer_of_destiny() -> CardDefinition {
              those cards back on top of your library. Exile the rest.\n{CAST_TRIGGER}"
         ),
         abilities: Abilities {
-            triggered: when_cast(
-                Effect::Exile {
-                    target: chosen(FIRST_TARGET, colored_permanent()),
-                },
-                CAST_TRIGGER,
-            ),
+            triggered,
             ..Default::default()
         },
         ..vanilla(

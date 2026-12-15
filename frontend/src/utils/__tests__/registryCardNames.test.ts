@@ -10,13 +10,13 @@ describe('card registry check', () => {
   it('lists the missing names once, in deck order', () => {
     const missing = cardsMissingFromRegistry([
       { cardName: 'Lightning Bolt', count: 4 },
-      { cardName: 'Karn, the Great Creator', count: 4 },
+      { cardName: 'Black Lotus', count: 4 },
       { cardName: 'Mountain', count: 20 },
-      { cardName: 'Karn, the Great Creator', count: 1 },
-      { cardName: 'Ugin, Eye of the Storms', count: 1 },
+      { cardName: 'Black Lotus', count: 1 },
+      { cardName: 'Ancestral Recall', count: 1 },
     ]);
 
-    expect(missing).toEqual(['Karn, the Great Creator', 'Ugin, Eye of the Storms']);
+    expect(missing).toEqual(['Black Lotus', 'Ancestral Recall']);
   });
 
   it('reports nothing for a deck of registered cards', () => {

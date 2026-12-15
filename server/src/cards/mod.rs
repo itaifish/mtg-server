@@ -3,6 +3,7 @@ mod boros_energy;
 mod builders;
 mod creatures;
 mod deck_boros;
+mod deck_tron;
 pub(crate) mod lands;
 mod lifegain;
 mod registry;
@@ -13,7 +14,11 @@ pub(crate) mod tokens;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_boros_vs_tron_game;
+#[cfg(test)]
 mod tests_builders;
+#[cfg(test)]
+mod tests_card_json;
 #[cfg(test)]
 mod tests_completeness;
 #[cfg(test)]
@@ -21,12 +26,20 @@ mod tests_creatures;
 #[cfg(test)]
 mod tests_deck_boros;
 #[cfg(test)]
+mod tests_deck_tron;
+#[cfg(test)]
+mod tests_deck_tron_game;
+#[cfg(test)]
+mod tests_deck_tron_rules;
+#[cfg(test)]
+mod tests_decklists;
+#[cfg(test)]
+mod tests_greedy_player;
+#[cfg(test)]
 mod tests_land_mana;
 #[cfg(test)]
 mod tests_spells;
 #[cfg(test)]
 mod tests_support;
 
-#[cfg(test)]
-pub use registry::all_card_names;
-pub use registry::{card_by_name, card_by_oracle_id};
+pub use registry::{all_card_names, card_by_name, card_by_oracle_id};

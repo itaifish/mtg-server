@@ -52,6 +52,7 @@ describe('lobby seat restore and rematch', () => {
         format: GameFormat.MODERN,
         gameName: 'Friday Night',
         decklist: DECK,
+        sideboard: [],
       },
     });
 
@@ -62,6 +63,7 @@ describe('lobby seat restore and rematch', () => {
       gameName: 'Friday Night (rematch)',
       playerName: 'Alice',
       decklist: DECK,
+      sideboard: [],
     });
     expect(useLobbyStore.getState().gameId).toBe('new-game');
     expect(useLobbyStore.getState().lastSetup?.gameName).toBe('Friday Night (rematch)');
@@ -75,6 +77,7 @@ describe('lobby seat restore and rematch', () => {
         format: GameFormat.MODERN,
         gameName: 'Friday Night (rematch)',
         decklist: DECK,
+        sideboard: [],
       },
     });
 

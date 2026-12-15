@@ -54,6 +54,7 @@ fn triggered(
         trigger,
         filters,
         needs_targets: !target_requirements(&effect).is_empty(),
+        target_optional: false,
         effect,
         description: description.into(),
     }

@@ -1,3 +1,4 @@
+use super::tests_decklists::{BOROS_MAIN, BOROS_SIDEBOARD};
 use super::tests_support::{
     add_mana, answer, cast, game, graveyard, hand, in_graveyard, in_hand, in_library, life, object,
     permanent, player, power_toughness, resolve, tokens_named, ALICE, BOB,
@@ -17,50 +18,14 @@ use crate::game::state::{DecisionAnswer, DecisionKind, GameState};
 
 const AVENGER_LOYALTY: u32 = 3;
 
-const DECK_A_MAIN: [(&str, u32); 20] = [
-    ("Ajani, Nacatl Pariah", 4),
-    ("Arena of Glory", 3),
-    ("Elegant Parlor", 2),
-    ("Blood Moon", 1),
-    ("Captain James T. Kirk", 3),
-    ("Flooded Strand", 3),
-    ("Galvanic Discharge", 4),
-    ("Goblin Bombardment", 3),
-    ("Guide of Souls", 4),
-    ("Lightning Bolt", 2),
-    ("Marsh Flats", 4),
-    ("Ragavan, Nimble Pilferer", 4),
-    ("Ocelot Pride", 4),
-    ("Sacred Foundry", 3),
-    ("Plains", 3),
-    ("Seasoned Pyromancer", 3),
-    ("Thraben Charm", 1),
-    ("Voice of Victory", 4),
-    ("Mountain", 1),
-    ("Arid Mesa", 4),
-];
-
-const DECK_A_SIDEBOARD: [(&str, u32); 10] = [
-    ("Blood Moon", 2),
-    ("Sanctifier en-Vec", 2),
-    ("Celestial Purge", 1),
-    ("High Noon", 2),
-    ("Obsidian Charmaw", 2),
-    ("Prismatic Ending", 1),
-    ("Rest in Peace", 1),
-    ("Wrath of the Skies", 2),
-    ("Wear // Tear", 1),
-    ("Orim's Chant", 1),
-];
-
 #[test]
 fn deck_a_list_is_sixty_cards_and_every_name_is_registered() {
-    let main: u32 = DECK_A_MAIN.iter().map(|(_, count)| count).sum();
-    let sideboard: u32 = DECK_A_SIDEBOARD.iter().map(|(_, count)| count).sum();
+    let main: u32 = BOROS_MAIN.iter().map(|(_, count)| count).sum();
+    let sideboard: u32 = BOROS_SIDEBOARD.iter().map(|(_, count)| count).sum();
     assert_eq!(main, 60);
     assert_eq!(sideboard, 15);
 
-    for (name, _) in DECK_A_MAIN.iter().chain(&DECK_A_SIDEBOARD) {
+    for (name, _) in BOROS_MAIN.iter().chain(&BOROS_SIDEBOARD) {
         let definition = card_by_name(name).unwrap_or_else(|| panic!("{name} is not registered"));
         assert_eq!(definition.name, *name);
     }

@@ -121,7 +121,14 @@ pub(crate) fn enter_battlefield_resuming(
 pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tapped: bool) {
     // CR 608.3: a resolving permanent spell is in no zone. So is a token
     // that is being created, and a token has no cast record.
-    let was_spell = state.find_zone(object_id).is_none();
+    let from_zone = state.find_zone(object_id).map(|(zone, _)| zone);
+    let was_spell = from_zone.is_none();
+    // CR 603.6d: an effect can stop a card from entering the battlefield.
+    if let Some(from_zone) = from_zone {
+        if state.entry_from_zone_prohibited(object_id, from_zone) {
+            return;
+        }
+    }
     let counters = entering_counters(state, object_id);
     let Some(controller) = state
         .objects
@@ -245,6 +252,7 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
                     controller,
                     effect: on_this_permanent(ObjectAction::Sacrifice),
                     needs_targets: false,
+                    target_optional: false,
                     description: EVOKE_SACRIFICE.into(),
                 });
             }

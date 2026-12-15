@@ -16,6 +16,7 @@ import type {
 } from '@mtg-server/client';
 
 import { defaultAnswer } from './decision-answers';
+import type { Deck } from './decks';
 import { createClient } from './test-helpers';
 
 const client = createClient();
@@ -138,16 +139,22 @@ export async function passPriority(
 }
 
 export async function setupGame(decklist: DecklistEntry[]): Promise<GameSetup> {
+	return setupMatch({ decklist, sideboard: [] }, { decklist, sideboard: [] });
+}
+
+/// Creates a game where Alice and Bob bring different decks and sideboards,
+/// readies both, lets Alice go first, and keeps both opening hands.
+export async function setupMatch(aliceDeck: Deck, bobDeck: Deck): Promise<GameSetup> {
 	const create = await client.send(
 		new CreateGameCommand({
 			format: 'STANDARD',
 			gameName: 'Test Game',
 			playerName: 'Alice',
-			decklist,
+			...deckInput(aliceDeck),
 		}),
 	);
 	const join = await client.send(
-		new JoinGameCommand({ gameId: create.gameId!, playerName: 'Bob', decklist }),
+		new JoinGameCommand({ gameId: create.gameId!, playerName: 'Bob', ...deckInput(bobDeck) }),
 	);
 	const gameId = create.gameId!;
 	const aliceId = create.playerId!;
@@ -177,6 +184,15 @@ export async function setupGame(decklist: DecklistEntry[]): Promise<GameSetup> {
 	await submitAction(gameId, bobId, { keepHand: {} });
 
 	return { gameId, aliceId, bobId };
+}
+
+/// An empty sideboard is left out of the request, as a client without one
+/// would send it.
+function deckInput({ decklist, sideboard }: Deck): {
+	decklist: DecklistEntry[];
+	sideboard?: DecklistEntry[];
+} {
+	return sideboard.length > 0 ? { decklist, sideboard } : { decklist };
 }
 
 export function findAction(actions: LegalAction[], type: string): LegalAction | undefined {

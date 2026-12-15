@@ -82,7 +82,7 @@ pub(crate) fn total_cost(
     x: u32,
     life_symbols: u32,
 ) -> ManaCost {
-    let changes = state.spell_cost_changes(caster, &definition.card_types);
+    let changes = state.spell_cost_changes_for_card(caster, definition);
     let own_reduction = definition
         .casting
         .generic_reduction

@@ -79,6 +79,7 @@ pub(crate) fn with_trigger(trigger: TriggerEvent, effect: Effect) -> CardDefinit
         filters: vec![],
         effect,
         needs_targets: false,
+        target_optional: false,
         description: TRIGGER_DESCRIPTION.into(),
     };
     CardDefinition {
@@ -194,6 +195,7 @@ pub(crate) fn pending_trigger(
         controller: controller.into(),
         effect,
         needs_targets: false,
+        target_optional: false,
         description: TRIGGER_DESCRIPTION.into(),
     }
 }

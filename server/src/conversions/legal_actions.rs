@@ -58,6 +58,10 @@ fn ability_cost_info(cost: &AbilityCost) -> Option<api::AbilityCostInfo> {
         }
         AbilityCost::Loyalty(change) => (api::AbilityCostKind::Loyalty, Some(*change)),
         AbilityCost::ExertSelf => (api::AbilityCostKind::Exert, None),
+        AbilityCost::TapAnotherCreature => (api::AbilityCostKind::Tap, None),
+        AbilityCost::RemoveCountersAmong { count, .. } => {
+            (api::AbilityCostKind::RemoveCounters, Some(*count as i32))
+        }
     };
     Some(api::AbilityCostInfo {
         kind,

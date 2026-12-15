@@ -50,7 +50,7 @@ describe('DeckBuilderPage presets', () => {
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent('Not in the card registry yet');
     expect(warning).toHaveTextContent('Ajani, Nacatl Pariah');
-    expect(warning).toHaveTextContent('Ragavan, Nimble Pilferer');
+    expect(warning).toHaveTextContent('Sanctifier en-Vec');
   });
 
   it('does not warn for a deck of registered cards', async () => {

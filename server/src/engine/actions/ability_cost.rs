@@ -52,7 +52,7 @@ fn check_cost(
         AbilityCost::ExertSelf => (state.battlefield.contains(&source_id), NOT_ON_BATTLEFIELD),
         AbilityCost::ExileSelf => (state.find_zone(source_id).is_some(), OBJECT_NOT_FOUND),
         AbilityCost::Sacrifice { count, .. } | AbilityCost::Discard(count) => (
-            cost_choices(state, player_id, cost, &[]).len() >= *count as usize,
+            cost_choices(state, player_id, source_id, cost, &[]).len() >= *count as usize,
             NOT_ENOUGH_OBJECTS,
         ),
         AbilityCost::PayEnergy(amount) => (
@@ -63,6 +63,14 @@ fn check_cost(
         ),
         AbilityCost::RemoveCounters { counter, count } => (
             source.is_some_and(|card| card.counter_count(counter) >= *count),
+            NOT_ENOUGH_COUNTERS,
+        ),
+        AbilityCost::TapAnotherCreature => (
+            !cost_choices(state, player_id, source_id, cost, &[]).is_empty(),
+            NOT_ENOUGH_OBJECTS,
+        ),
+        AbilityCost::RemoveCountersAmong { counter, count } => (
+            counters_among(state, player_id, counter) >= *count,
             NOT_ENOUGH_COUNTERS,
         ),
         // CR 606.4: a cost that adds counters can always be paid.
@@ -121,6 +129,7 @@ fn check_mana(
 pub(crate) fn cost_choices(
     state: &GameState,
     player_id: &str,
+    source_id: ObjectId,
     cost: &AbilityCost,
     already: &[ObjectId],
 ) -> Vec<ObjectId> {
@@ -139,6 +148,21 @@ pub(crate) fn cost_choices(
                     .get(object_id)
                     .is_some_and(|card| card.controller() == player_id)
                     && object_matches_filters(state, **object_id, filters)
+            })
+            .copied()
+            .collect(),
+        AbilityCost::TapAnotherCreature => state
+            .battlefield
+            .iter()
+            .filter(|object_id| {
+                **object_id != source_id
+                    && state.objects.get(object_id).is_some_and(|card| {
+                        card.controller() == player_id
+                            && !card.tapped
+                            && state
+                                .effective_card(**object_id)
+                                .is_some_and(|effective| effective.is_creature())
+                    })
             })
             .copied()
             .collect(),
@@ -219,6 +243,45 @@ pub(crate) fn pay_costs(
                     card.remove_counters(counter, *count);
                 }
             }
+            AbilityCost::TapAnotherCreature => {
+                let chosen_id = choices.next().and_then(|chosen| chosen.first()).copied();
+                if let Some(chosen_id) = chosen_id {
+                    let power = state
+                        .effective_card(chosen_id)
+                        .and_then(|card| card.power)
+                        .unwrap_or(0)
+                        .max(0) as u32;
+                    if let Some(card) = state.objects.get_mut(&chosen_id) {
+                        card.tapped = true;
+                    }
+                    state
+                        .turn_trackers
+                        .last_cost_tapped_power
+                        .insert(source_id, power);
+                }
+            }
+            AbilityCost::RemoveCountersAmong { counter, count } => {
+                let mut remaining = *count;
+                let candidates: Vec<ObjectId> = state
+                    .battlefield
+                    .iter()
+                    .filter(|object_id| {
+                        state
+                            .objects
+                            .get(object_id)
+                            .is_some_and(|card| card.controller() == player_id)
+                    })
+                    .copied()
+                    .collect();
+                for object_id in candidates {
+                    if remaining == 0 {
+                        break;
+                    }
+                    if let Some(card) = state.objects.get_mut(&object_id) {
+                        remaining -= card.remove_counters(counter, remaining);
+                    }
+                }
+            }
             // CR 606.4
             AbilityCost::Loyalty(change) => {
                 if let Some(card) = state.objects.get_mut(&source_id) {
@@ -264,4 +327,14 @@ pub(crate) fn mana_costs(costs: &[AbilityCost]) -> Vec<ManaCost> {
             _ => None,
         })
         .collect()
+}
+
+fn counters_among(state: &GameState, player_id: &str, counter: &CounterType) -> u32 {
+    state
+        .battlefield
+        .iter()
+        .filter_map(|object_id| state.objects.get(object_id))
+        .filter(|card| card.controller() == player_id)
+        .map(|card| card.counter_count(counter))
+        .sum()
 }

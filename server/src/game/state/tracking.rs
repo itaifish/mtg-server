@@ -32,6 +32,10 @@ pub struct TurnTrackers {
     /// new object (CR 400.7).
     #[serde(default)]
     pub permanents_entered_battlefield: BTreeMap<ObjectId, u64>,
+    /// CR 601.2h: the power of the creature tapped for the most recent
+    /// ability cost, by the source of that ability.
+    #[serde(default)]
+    pub last_cost_tapped_power: BTreeMap<ObjectId, u32>,
 }
 
 impl TurnTrackers {
@@ -45,6 +49,7 @@ impl TurnTrackers {
         self.cards_drawn_this_step.clear();
         self.loyalty_activated.clear();
         self.permanents_entered_battlefield.clear();
+        self.last_cost_tapped_power.clear();
     }
 
     pub fn start_step(&mut self) {

@@ -9,8 +9,8 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 use uuid::Uuid;
 
-use crate::conversions::deck_entries;
-use crate::deck::loader::load_deck;
+use crate::conversions::{deck_entries, sideboard_entries};
+use crate::deck::loader::{load_deck, load_sideboard};
 use crate::engine::actions::pregame;
 use crate::game::state::{GameState, GameStatus, Player};
 use crate::game_seed::GameSeed;
@@ -26,9 +26,12 @@ pub(super) fn load_decklist(
     state: &mut GameState,
     player_id: &str,
     decklist: &[DecklistEntry],
+    sideboard: Option<&[DecklistEntry]>,
 ) -> Result<(), InvalidInput> {
     let entries = deck_entries(decklist).map_err(InvalidInput)?;
-    load_deck(state, player_id, &entries).map_err(InvalidInput)
+    load_deck(state, player_id, &entries).map_err(InvalidInput)?;
+    let sideboard = sideboard_entries(sideboard.unwrap_or_default()).map_err(InvalidInput)?;
+    load_sideboard(state, player_id, &sideboard).map_err(InvalidInput)
 }
 
 /// The page of games to read, as `(limit, offset)`. Values outside the
@@ -53,7 +56,12 @@ pub async fn create_game(
         vec![Player::new(player_id.clone(), input.player_name)],
         game_seed.next_seed(),
     );
-    load_decklist(&mut state, &player_id, &input.decklist)?;
+    load_decklist(
+        &mut state,
+        &player_id,
+        &input.decklist,
+        input.sideboard.as_deref(),
+    )?;
 
     let mut tokens = PlayerTokens::default();
     let player_token = tokens.issue(&player_id);
@@ -88,7 +96,12 @@ pub async fn join_game(
 
     let player_id = Uuid::new_v4().to_string();
     state.add_player(Player::new(player_id.clone(), input.player_name));
-    load_decklist(&mut state, &player_id, &input.decklist)?;
+    load_decklist(
+        &mut state,
+        &player_id,
+        &input.decklist,
+        input.sideboard.as_deref(),
+    )?;
     let player_token = tokens.issue(&player_id);
 
     store

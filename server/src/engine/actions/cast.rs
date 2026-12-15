@@ -230,11 +230,16 @@ pub(crate) fn advance_cast(
         None => return ask_cost_objects(state, player_id, request, exiled_count),
     };
 
-    let mut base = match alternative {
-        Some(cost) => cost.mana.clone(),
-        None => mode_cost(rules, &chosen_modes)
-            .or_else(|| definition.mana_cost.clone())
-            .ok_or_else(|| illegal(NO_MANA_COST))?,
+    let free_from_exile = state.may_cast_free_from_exile(player_id, object_id);
+    let mut base = if free_from_exile {
+        ManaCost { symbols: vec![] }
+    } else {
+        match alternative {
+            Some(cost) => cost.mana.clone(),
+            None => mode_cost(rules, &chosen_modes)
+                .or_else(|| definition.mana_cost.clone())
+                .ok_or_else(|| illegal(NO_MANA_COST))?,
+        }
     };
     for cost in &paid_costs {
         if let Some(mana) = &cost.mana {
@@ -374,14 +379,18 @@ pub(crate) fn cost_to_cast(
     way: CastWay,
 ) -> Option<ManaCost> {
     let definition = &state.objects.get(&object_id)?.definition;
-    let mut base = match way {
-        CastWay::Normal => definition.mana_cost.clone()?,
-        CastWay::Alternative(index) => definition
-            .casting
-            .alternative_costs
-            .get(index)?
-            .mana
-            .clone(),
+    let mut base = if state.may_cast_free_from_exile(player_id, object_id) {
+        ManaCost { symbols: vec![] }
+    } else {
+        match way {
+            CastWay::Normal => definition.mana_cost.clone()?,
+            CastWay::Alternative(index) => definition
+                .casting
+                .alternative_costs
+                .get(index)?
+                .mana
+                .clone(),
+        }
     };
     for cost in &definition.casting.additional_costs {
         if let (false, Some(mana)) = (cost.optional, &cost.mana) {

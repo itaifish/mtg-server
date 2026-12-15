@@ -8,6 +8,7 @@ const TAP_TEXT: &str = "{T}";
 const SACRIFICE_SELF_TEXT: &str = "Sacrifice this permanent";
 const EXILE_SELF_TEXT: &str = "Exile this card";
 const EXERT_SELF_TEXT: &str = "Exert this permanent";
+const TAP_ANOTHER_CREATURE_TEXT: &str = "Tap another creature you control";
 const ENERGY_SYMBOL: &str = "{E}";
 const COST_SEPARATOR: &str = ", ";
 
@@ -44,6 +45,13 @@ pub enum AbilityCost {
     Loyalty(i32),
     /// CR 701.43a
     ExertSelf,
+    /// Tap another creature you control, chosen as the cost is paid.
+    TapAnotherCreature,
+    /// Remove counters from among permanents you control.
+    RemoveCountersAmong {
+        counter: CounterType,
+        count: u32,
+    },
 }
 
 impl AbilityCost {
@@ -65,12 +73,19 @@ impl AbilityCost {
             }
             Self::Loyalty(change) => format!("{change:+}"),
             Self::ExertSelf => EXERT_SELF_TEXT.into(),
+            Self::TapAnotherCreature => TAP_ANOTHER_CREATURE_TEXT.into(),
+            Self::RemoveCountersAmong { counter, count } => {
+                format!("Remove {count} {counter:?} counter(s) from among permanents you control")
+            }
         }
     }
 
     /// CR 601.2b: whether the player chooses objects to pay this cost.
     pub fn needs_choice(&self) -> bool {
-        matches!(self, Self::Sacrifice { .. } | Self::Discard(_))
+        matches!(
+            self,
+            Self::Sacrifice { .. } | Self::Discard(_) | Self::TapAnotherCreature
+        )
     }
 }
 

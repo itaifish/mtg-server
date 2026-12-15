@@ -104,6 +104,8 @@ fn remove_abilities_clears_printed_keywords_and_type_change_adds_mountain_mana()
             player: PlayerSpec::Controller,
         })),
         is_mana_ability: false,
+        activate_only_as_sorcery: false,
+        target_optional: false,
     };
     let mut definition = CardDefinition {
         name: "Nonbasic".into(),

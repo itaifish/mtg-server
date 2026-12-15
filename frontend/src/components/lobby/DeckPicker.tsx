@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { storage } from '@/services/storage';
 import { Select } from '@/components/shared';
-import { parseMainDeck } from '@/utils/decklist';
+import { parseDeckText } from '@/utils/decklist';
 import type { DecklistEntry } from '@/types/models';
 
 interface DeckPickerProps {
-  onSelect: (decklist: DecklistEntry[], deckText: string) => void;
+  onSelect: (decklist: DecklistEntry[], sideboard: DecklistEntry[], deckText: string) => void;
 }
 
 export function DeckPicker({ onSelect }: DeckPickerProps) {
@@ -20,7 +20,10 @@ export function DeckPicker({ onSelect }: DeckPickerProps) {
     setSelected(name);
     if (!name) return;
     const content = await storage.loadDeck(name);
-    if (content) onSelect(parseMainDeck(content), content);
+    if (content) {
+      const deck = parseDeckText(content);
+      onSelect(deck.main, deck.sideboard, content);
+    }
   };
 
   const options = [

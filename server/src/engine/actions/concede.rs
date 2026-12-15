@@ -5,11 +5,37 @@ use super::legality::validate_player;
 use super::{check_state_and_triggers, ActionError};
 
 const LAST_PLAYER_STANDING: usize = 1;
+pub(crate) const GAME_IS_OVER: &str = "the game is over";
+pub(crate) const ALREADY_LOST: &str = "the player has already lost";
+
+/// A player still in a game that has not ended can concede.
+pub(crate) fn check_concede(state: &GameState, player_id: &str) -> Result<(), ActionError> {
+    validate_player(state, player_id)?;
+    if state.status == GameStatus::Finished {
+        return Err(ActionError::Illegal(GAME_IS_OVER.into()));
+    }
+    if state
+        .get_player(player_id)
+        .is_some_and(|player| player.has_lost)
+    {
+        return Err(ActionError::Illegal(ALREADY_LOST.into()));
+    }
+    Ok(())
+}
 
 /// CR 104.3a: a player can concede at any time, even while the game waits
 /// on a choice.
 pub fn concede(state: &mut GameState, player_id: &str) -> Result<(), ActionError> {
     validate_player(state, player_id)?;
+    if state.status == GameStatus::Finished {
+        return Err(ActionError::Illegal(GAME_IS_OVER.into()));
+    }
+    if state
+        .get_player(player_id)
+        .is_some_and(|player| player.has_lost)
+    {
+        return Err(ActionError::Illegal(ALREADY_LOST.into()));
+    }
 
     // A choice that the player who leaves had to make has no one to answer
     // it. A choice of targets is asked again, because the abilities that

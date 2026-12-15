@@ -141,6 +141,7 @@ export class MtgApiClient {
         gameName: req.gameName,
         playerName: req.playerName,
         decklist: req.decklist,
+        sideboard: req.sideboard ?? [],
       },
     });
     rememberPlayerToken(res.gameId, res.playerId, res.playerToken);
@@ -149,7 +150,11 @@ export class MtgApiClient {
 
   async joinGame(req: JoinGameRequest): Promise<JoinGameResponse> {
     const res = await this.request<JoinGameResponse>('POST', gamePath(req.gameId, '/join'), {
-      body: { playerName: req.playerName, decklist: req.decklist },
+      body: {
+        playerName: req.playerName,
+        decklist: req.decklist,
+        sideboard: req.sideboard ?? [],
+      },
     });
     rememberPlayerToken(req.gameId, res.playerId, res.playerToken);
     return res;

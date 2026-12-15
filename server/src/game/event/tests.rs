@@ -32,6 +32,7 @@ fn etb_self_trigger(effect: Effect) -> TriggeredAbility {
         filters: vec![TriggerFilter::IsSelf],
         effect,
         needs_targets: false,
+        target_optional: false,
         description: "when this enters the battlefield".into(),
     }
 }
@@ -47,6 +48,7 @@ fn any_creature_dies_trigger(effect: Effect) -> TriggeredAbility {
         )])],
         effect,
         needs_targets: false,
+        target_optional: false,
         description: "whenever a creature dies".into(),
     }
 }
@@ -62,6 +64,7 @@ fn your_creature_etb_trigger(effect: Effect) -> TriggeredAbility {
         ],
         effect,
         needs_targets: false,
+        target_optional: false,
         description: "whenever a creature enters the battlefield under your control".into(),
     }
 }
@@ -224,6 +227,7 @@ fn combat_damage_filter_works() {
             player: PlayerSpec::Controller,
         },
         needs_targets: false,
+        target_optional: false,
         description: "whenever this deals combat damage to a player".into(),
     };
 

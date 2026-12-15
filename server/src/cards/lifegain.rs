@@ -25,6 +25,7 @@ fn soul_warden() -> CardDefinition {
             player: PlayerSpec::Controller,
         },
         needs_targets: false,
+        target_optional: false,
         description: "Whenever another creature enters the battlefield, you gain 1 life.".into(),
     }]);
     CardDefinition {
@@ -54,6 +55,7 @@ fn ajanis_pridemate() -> CardDefinition {
             count: Value::Constant(1),
         },
         needs_targets: false,
+        target_optional: false,
         description: "Whenever you gain life, put a +1/+1 counter on Ajani's Pridemate.".into(),
     }]);
     CardDefinition {

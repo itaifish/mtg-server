@@ -1,6 +1,6 @@
 use mtg_server_sdk::model as api;
 
-use super::deck_entries;
+use super::{deck_entries, sideboard_entries};
 use crate::game::state::GameStatus;
 use crate::store::GameListItem;
 
@@ -82,4 +82,12 @@ fn list_item_keeps_its_status_in_the_summary() {
     assert_eq!(summary.status, api::GameStatus::Mulligan);
     assert_eq!(summary.name, "Friday Night");
     assert_eq!(summary.player_count, 2);
+}
+
+#[test]
+fn sideboard_accepts_fifteen_cards_and_rejects_sixteen() {
+    let fifteen = sideboard_entries(&[entry("Forest", 15)]).unwrap();
+    assert_eq!(fifteen[0].count, 15);
+    assert!(sideboard_entries(&[entry("Forest", 16)]).is_err());
+    assert!(sideboard_entries(&[entry("Forest", 10), entry("Mountain", 6),]).is_err());
 }

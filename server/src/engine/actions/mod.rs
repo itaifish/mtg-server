@@ -7,7 +7,7 @@ pub(crate) mod activate;
 pub(crate) mod cast;
 mod choice;
 pub mod combat;
-mod concede;
+pub(crate) mod concede;
 pub(crate) mod etb;
 mod land;
 pub(crate) mod legality;
@@ -66,6 +66,8 @@ mod tests_cast_costs;
 mod tests_cast_ways;
 #[cfg(test)]
 mod tests_choice;
+#[cfg(test)]
+mod tests_concede;
 #[cfg(test)]
 mod tests_effective;
 #[cfg(test)]

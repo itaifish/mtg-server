@@ -18,6 +18,7 @@ fn trigger(trigger: TriggerEvent, filters: Vec<TriggerFilter>) -> TriggeredAbili
             player: PlayerSpec::Controller,
         },
         needs_targets: false,
+        target_optional: false,
         description: "test trigger".into(),
     }
 }

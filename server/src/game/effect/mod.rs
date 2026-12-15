@@ -7,6 +7,7 @@ use super::card::{CardDefinition, CardType};
 use super::counter::CounterType;
 use super::keyword::Keyword;
 use super::mana::{Color, ManaType};
+use super::map_as_pairs;
 use super::state::AttackTarget;
 use super::zone::ZoneType;
 
@@ -397,6 +398,10 @@ pub struct SearchState {
     pub tapped: bool,
     pub shuffle: bool,
     pub found: Vec<super::card::ObjectId>,
+    /// Ugin's -11: each card placed in exile may be cast without paying
+    /// its mana cost this turn.
+    #[serde(default)]
+    pub may_cast_free: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -442,6 +447,7 @@ pub struct TokenDefinition {
     pub colors: Vec<Color>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    #[serde(with = "map_as_pairs")]
     pub keywords: BTreeMap<Keyword, u32>,
     pub abilities: Abilities,
 }

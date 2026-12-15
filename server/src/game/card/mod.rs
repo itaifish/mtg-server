@@ -9,6 +9,7 @@ use super::counter::{CounterEntry, CounterType, PtModifier};
 use super::effect::{Effect, TokenDefinition};
 use super::keyword::Keyword;
 use super::mana::{Color, ManaCost};
+use super::map_as_pairs;
 
 /// Identifies one object in one game. Two copies of the same card have
 /// different ids.
@@ -103,6 +104,7 @@ pub struct CardDefinition {
     /// `ability::all_activated()` adds them.
     pub abilities: Abilities,
     /// CR 702: the keyword abilities printed on the card.
+    #[serde(with = "map_as_pairs")]
     pub keywords: BTreeMap<Keyword, u32>,
     /// What an instant or sorcery does when it resolves.
     pub spell_effect: Option<Effect>,
@@ -151,6 +153,7 @@ pub struct CardInstance {
     pub counters: Vec<CounterEntry>,
     /// CR 702: starts as a copy of the definition's keywords. Effects can
     /// change it.
+    #[serde(with = "map_as_pairs")]
     pub keywords: BTreeMap<Keyword, u32>,
     /// CR 306.5b: loyalty counters on a planeswalker.
     #[serde(default)]

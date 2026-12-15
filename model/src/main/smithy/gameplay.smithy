@@ -331,6 +331,7 @@ union ActionInput {
     chooseFirstPlayer: ChooseFirstPlayerAction
     keepHand: KeepHandAction
     mulligan: MulliganAction
+    revealOpeningHand: RevealOpeningHandAction
     concede: ConcedeAction
     setAutoPass: SetAutoPassAction
     makeChoice: MakeChoiceAction
@@ -511,6 +512,13 @@ structure KeepHandAction {
 
 /// Mulligan: shuffle hand back into library and draw 7 new cards.
 structure MulliganAction {}
+
+/// Reveal a card from the opening hand for an ability such as Devourer of
+/// Destiny. It must happen before the player's first upkeep.
+structure RevealOpeningHandAction {
+    @required
+    objectId: Long
+}
 
 structure ConcedeAction {}
 

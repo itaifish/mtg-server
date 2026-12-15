@@ -201,6 +201,7 @@ fn push_reflexive(
         controller: context.controller.clone(),
         effect,
         needs_targets,
+        target_optional: false,
         description: description.into(),
     });
 }

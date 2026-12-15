@@ -19,6 +19,7 @@ export interface GameSetup {
   format: GameFormat;
   gameName: string;
   decklist: DecklistEntry[];
+  sideboard: DecklistEntry[];
 }
 
 export interface LobbyState {
@@ -41,12 +42,14 @@ export interface LobbyActions {
     gameName: string,
     playerName: string,
     decklist: DecklistEntry[],
+    sideboard?: DecklistEntry[],
   ) => Promise<void>;
   joinGame: (
     client: MtgApiClient,
     gameId: string,
     playerName: string,
     decklist: DecklistEntry[],
+    sideboard?: DecklistEntry[],
   ) => Promise<void>;
   leaveGame: (client: MtgApiClient) => Promise<void>;
   setReady: (client: MtgApiClient, ready: boolean) => Promise<void>;
@@ -94,33 +97,35 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
     }
   },
 
-  createGame: async (client, format, gameName, playerName, decklist) => {
+  createGame: async (client, format, gameName, playerName, decklist, sideboard = []) => {
     set({ isCreating: true, error: null });
     try {
-      const res = await client.createGame({ format, gameName, playerName, decklist });
+      const res = await client.createGame({ format, gameName, playerName, decklist, sideboard });
       set({
         gameId: res.gameId,
         playerId: res.playerId,
         playerName,
         isCreating: false,
-        lastSetup: { format, gameName, decklist },
+        lastSetup: { format, gameName, decklist, sideboard },
       });
     } catch (e) {
       set({ isCreating: false, error: e instanceof Error ? e.message : 'Failed to create game' });
     }
   },
 
-  joinGame: async (client, gameId, playerName, decklist) => {
+  joinGame: async (client, gameId, playerName, decklist, sideboard = []) => {
     set({ isJoining: true, error: null });
     try {
-      const res = await client.joinGame({ gameId, playerName, decklist });
+      const res = await client.joinGame({ gameId, playerName, decklist, sideboard });
       const listed = get().games.find((game) => game.gameId === gameId);
       set({
         gameId,
         playerId: res.playerId,
         playerName,
         isJoining: false,
-        lastSetup: listed ? { format: listed.format, gameName: listed.name, decklist } : null,
+        lastSetup: listed
+          ? { format: listed.format, gameName: listed.name, decklist, sideboard }
+          : null,
       });
     } catch (e) {
       set({ isJoining: false, error: e instanceof Error ? e.message : 'Failed to join game' });
@@ -165,6 +170,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
       rematchName(lastSetup.gameName),
       playerName,
       lastSetup.decklist,
+      lastSetup.sideboard,
     );
     const { gameId, error } = get();
     return error === null && gameId !== null && gameId !== finishedGameId;

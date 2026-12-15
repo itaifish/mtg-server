@@ -3,10 +3,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::game::ability::{all_activated, Abilities, ActivatedAbility};
-use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId, Supertype};
+use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId, PlayerId, Supertype};
 use crate::game::effect::ControllerFilter;
 use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
+use crate::game::map_as_pairs;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -22,7 +23,7 @@ pub use rules::{CastWindow, RuleAbility, RuleEffect, RuleEffectKind};
 pub use rules::{
     CostChanges, SpellFilter, CANT_CAST_FROM_ZONE, CANT_CAST_SPELLS, SPELL_LIMIT_REACHED,
 };
-pub use statics::StaticContinuous;
+pub use statics::{StaticCondition, StaticContinuous};
 
 use delayed::StepBatches;
 use statics::has_static_continuous;
@@ -106,6 +107,8 @@ pub enum Duration {
     /// CR 611.2a: an effect with no stated end lasts while the affected
     /// permanent stays the same object.
     Indefinite,
+    /// "Until your next turn" for the player who created the effect.
+    UntilNextTurn(PlayerId),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,6 +181,8 @@ pub enum Modification {
         power: i32,
         toughness: i32,
     },
+    /// CR 613.4b: set both values to the object's mana value.
+    SetPTToManaValue,
     ModifyPT {
         power: i32,
         toughness: i32,
@@ -237,7 +242,7 @@ impl ContinuousEffect {
 
     pub fn applies(&self, battlefield: &BTreeSet<ObjectId>) -> bool {
         match self.duration {
-            Duration::UntilEndOfTurn | Duration::Indefinite => true,
+            Duration::UntilEndOfTurn | Duration::Indefinite | Duration::UntilNextTurn(_) => true,
             Duration::WhileSourceOnBattlefield => battlefield.contains(&self.source),
         }
     }
@@ -273,6 +278,7 @@ pub struct EffectiveCard {
     pub subtypes: Vec<String>,
     pub supertypes: Vec<Supertype>,
     pub colors: Vec<Color>,
+    #[serde(with = "map_as_pairs")]
     pub keywords: BTreeMap<Keyword, u32>,
     pub abilities: Abilities,
 }
@@ -368,6 +374,13 @@ impl ContinuousEffects {
         self.step_batches = StepBatches::default();
     }
 
+    /// CR 611.2b: "until your next turn" effects end as that turn starts.
+    pub fn expire_until_next_turn(&mut self, active_player: &str) {
+        self.effects.retain(|effect| {
+            !matches!(&effect.duration, Duration::UntilNextTurn(player) if player == active_player)
+        });
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.effects.len()
@@ -453,7 +466,7 @@ impl GameState {
                 in_layer.sort_by_key(|effect| (effect.timestamp, effect.source));
                 for effect in in_layer {
                     if self.effect_affects(effect, card, &effective) {
-                        apply(effect, layer, &mut effective);
+                        apply(self, card.id, effect, layer, &mut effective);
                     }
                 }
             }
@@ -515,7 +528,13 @@ impl EffectiveCard {
     }
 }
 
-fn apply(effect: &ContinuousEffect, layer: Layer, effective: &mut EffectiveCard) {
+fn apply(
+    state: &GameState,
+    object_id: ObjectId,
+    effect: &ContinuousEffect,
+    layer: Layer,
+    effective: &mut EffectiveCard,
+) {
     match (layer, &effect.modification) {
         (
             Layer::Type,
@@ -586,6 +605,11 @@ fn apply(effect: &ContinuousEffect, layer: Layer, effective: &mut EffectiveCard)
         ) => {
             effective.power = Some(*power);
             effective.toughness = Some(*toughness);
+        }
+        (Layer::PowerToughnessB, Modification::SetPTToManaValue) => {
+            let mana_value = i32::try_from(state.mana_value(object_id)).unwrap_or(i32::MAX);
+            effective.power = Some(mana_value);
+            effective.toughness = Some(mana_value);
         }
         (Layer::PowerToughnessC, Modification::ModifyPT { power, toughness }) => {
             if let Some(current) = effective.power {
