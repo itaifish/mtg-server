@@ -197,7 +197,7 @@ fn finish_activation(
     state.stack.push(StackEntry {
         kind: StackEntryKind::Ability {
             source_id,
-            effect,
+            effect: Box::new(effect),
             description: ability_description(&ability),
         },
         controller: player_id.to_string(),

@@ -171,7 +171,7 @@ pub enum EventModification {
         count: u32,
     },
     /// CR 614.1c: "enters with X counters", where the count is read as the
-    /// permanent enters. `Value::XValue` is the X the spell was cast with.
+    /// permanent enters. `Value::X` is the X the spell was cast with.
     EntersWithValue {
         counter: CounterType,
         count: Value,

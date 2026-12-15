@@ -22,7 +22,7 @@ fn double_x_spell() -> CardDefinition {
         ..free_spell(
             CardType::Instant,
             Effect::GainLife {
-                amount: Value::XValue,
+                amount: Value::X,
                 player: PlayerSpec::Controller,
             },
         )

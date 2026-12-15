@@ -70,7 +70,7 @@ fn fireball() -> CardDefinition {
         ..free_spell(
             CardType::Instant,
             Effect::LoseLife {
-                amount: Value::XValue,
+                amount: Value::X,
                 player: PlayerSpec::TargetPlayer(0),
             },
         )

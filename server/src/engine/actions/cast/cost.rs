@@ -106,7 +106,7 @@ fn cast_time_value(state: &GameState, caster: &str, value: &Value) -> u32 {
         Value::Count(selector) => state.select(selector, caster).map_or(0, |matched| {
             u32::try_from(matched.len()).unwrap_or(u32::MAX)
         }),
-        Value::XValue | Value::Extended(_) => 0,
+        Value::X | Value::Extended(_) => 0,
     }
 }
 

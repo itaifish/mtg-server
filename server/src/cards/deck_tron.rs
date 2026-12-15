@@ -270,7 +270,7 @@ fn walking_ballista() -> CardDefinition {
             activated: on_battlefield(vec![add_counter, ping]),
             static_abilities: on_battlefield(vec![enters_with(
                 CounterType::plus_one_plus_one(),
-                Value::XValue,
+                Value::X,
             )]),
             ..Default::default()
         },

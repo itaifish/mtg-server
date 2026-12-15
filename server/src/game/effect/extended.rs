@@ -54,7 +54,7 @@ pub enum ExtendedEffect {
         description: String,
     },
     /// CR 107.14: the player pays any amount of {E}. `then` reads the
-    /// amount as `Value::XValue`.
+    /// amount as `Value::X`.
     PayAnyAmountOfEnergy {
         then: Effect,
     },

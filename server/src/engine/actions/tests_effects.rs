@@ -237,7 +237,7 @@ fn x_is_the_mana_paid_for_the_x_symbol() {
     let mut definition = free_spell(
         CardType::Instant,
         Effect::GainLife {
-            amount: Value::XValue,
+            amount: Value::X,
             player: PlayerSpec::Controller,
         },
     );

@@ -67,7 +67,7 @@ fn token_definition(
     context: &ResolutionContext,
 ) -> Result<CardDefinition, ActionError> {
     match source {
-        TokenSource::Defined(token) => Ok(token.clone().into()),
+        TokenSource::Defined(token) => Ok(token.as_ref().clone().into()),
         TokenSource::Named(name) => named_token(name)
             .map(Into::into)
             .ok_or_else(|| illegal(TOKEN_COPY)),
