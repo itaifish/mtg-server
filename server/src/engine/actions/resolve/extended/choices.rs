@@ -196,6 +196,9 @@ fn wish_for_artifact(
         .get(controller)
         .map(|zones| zones.sideboard.clone())
         .unwrap_or_default();
+    // CR 406.3: an exiled card is face up unless an effect exiles it face
+    // down. No effect in the engine does, so every card in exile is a
+    // "face-up card in exile".
     let legal: Vec<SpellTarget> = sideboard
         .iter()
         .chain(state.exile.iter())

@@ -1,10 +1,11 @@
 //! Seeds that failed before an engine fix. The bot and the shuffles are
-//! seeded, so a seed and the step the failure showed at replay the same
-//! actions up to it. Each test replays that prefix, including the failing
-//! step, and expects no failure.
+//! seeded, so a seed, a style and the step the failure showed at replay the
+//! same actions up to it. Each test replays that prefix, including the
+//! failing step, and expects no failure.
 
 use super::matchup::{Deck, Matchup};
 use super::runner::{play, Outcome};
+use super::style::Style;
 
 const BOROS_MIRROR: Matchup = Matchup {
     first: Deck::BorosEnergy,
@@ -20,7 +21,7 @@ const TRON_FIRST: Matchup = Matchup {
 };
 
 fn replays_cleanly(matchup: Matchup, seed: u64, failing_step: u32) {
-    let report = play(matchup, seed, Some(failing_step));
+    let report = play(matchup, seed, Style::Classic, Some(failing_step));
     assert_eq!(report.failure(), None, "{matchup:?} seed {seed}");
     assert!(
         matches!(report.outcome, Outcome::Stopped | Outcome::Won { .. }),

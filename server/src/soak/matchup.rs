@@ -1,8 +1,24 @@
+use std::collections::BTreeSet;
+
+use rand::{Rng, SeedableRng};
+use rand_chacha::ChaCha8Rng;
+
 use crate::cards::tests_decklists::{
     entries, BOROS_MAIN, BOROS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
+
+use super::coverage::Line;
+use super::guests::add_guests;
+use super::sideboarding::sideboarded;
+use super::style::Style;
+
+/// Mixed into the game seed so the deck changes, the bot and the shuffles
+/// draw from different streams.
+const SETUP_STREAM: u64 = 0x5E70_0DEC;
+const SIDEBOARDED_CHANCE: f64 = 0.5;
+const GUEST_CHANCE: f64 = 0.5;
 
 pub(crate) const FIRST_SEAT: &str = "seat-1";
 pub(crate) const SECOND_SEAT: &str = "seat-2";
@@ -53,15 +69,48 @@ pub(crate) const MATCHUPS: [Matchup; 4] = [
     },
 ];
 
+/// Every card name of the frozen lists, sideboards included.
+pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
+    [
+        &BOROS_MAIN[..],
+        &BOROS_SIDEBOARD[..],
+        &TRON_MAIN[..],
+        &TRON_SIDEBOARD[..],
+    ]
+    .into_iter()
+    .flatten()
+    .map(|(name, _)| *name)
+    .collect()
+}
+
+/// A lobby and what the extended style changed in its decks.
+pub(crate) struct Lobby {
+    pub(crate) state: GameState,
+    pub(crate) lines: Vec<Line>,
+}
+
 /// A lobby with both decks loaded through the deck loader, as `create_game`
 /// and `join_game` load them. The game RNG starts from `seed`.
-pub(crate) fn new_lobby(matchup: Matchup, seed: u64) -> GameState {
+pub(crate) fn new_lobby(matchup: Matchup, seed: u64, style: Style) -> Lobby {
     let players = SEATS.iter().map(|seat| Player::new(*seat, *seat)).collect();
     let mut state = GameState::new(format!("soak-{seed}"), "soak", players, seed);
+    let mut setup = ChaCha8Rng::seed_from_u64(seed ^ SETUP_STREAM);
+    let mut lines = vec![];
     for (seat, deck) in SEATS.into_iter().zip([matchup.first, matchup.second]) {
         let (main, sideboard) = deck.lists();
-        load_deck(&mut state, seat, &entries(main)).expect("the frozen main deck loads");
-        load_sideboard(&mut state, seat, &entries(sideboard)).expect("the frozen sideboard loads");
+        let extended = style == Style::Extended;
+        let (main, sideboard) = if extended && setup.gen_bool(SIDEBOARDED_CHANCE) {
+            lines.push(Line::SideboardedDeck);
+            sideboarded(&mut setup, main, sideboard)
+        } else {
+            (entries(main), entries(sideboard))
+        };
+        load_deck(&mut state, seat, &main).expect("the main deck loads");
+        load_sideboard(&mut state, seat, &sideboard).expect("the sideboard loads");
+        if extended && setup.gen_bool(GUEST_CHANCE) {
+            lines.push(Line::GuestCards);
+            add_guests(&mut state, seat);
+        }
     }
-    state
+    Lobby { state, lines }
 }

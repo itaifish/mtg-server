@@ -3,7 +3,9 @@ use crate::game::event::GameEvent;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::SpellTarget;
 
-use super::{AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision};
+use super::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, GameStatus, PendingDecision,
+};
 
 pub(crate) const WRONG_DISCARD_COUNT: &str = "discard exactly the cards over the maximum hand size";
 pub(crate) const DISCARD_NOT_IN_HAND: &str = "the chosen card is not in your hand";
@@ -12,6 +14,15 @@ const FIRST_TURN: u32 = 1;
 const STARTING_PLAYER_INDEX: usize = 0;
 
 impl GameState {
+    /// CR 103.6: the time between the mulligans and the first turn. The
+    /// engine has no step before the first turn, so the untap step of the
+    /// first turn, which has nothing to untap, stands for it.
+    pub fn is_before_first_turn(&self) -> bool {
+        self.status == GameStatus::InProgress
+            && self.turn_number == FIRST_TURN
+            && self.phase == Phase::Beginning(BeginningStep::Untap)
+    }
+
     /// CR 500: moves to the next step or phase, or to the next turn after the
     /// last step, and performs the turn-based actions of the new step.
     pub fn advance_phase(&mut self) {

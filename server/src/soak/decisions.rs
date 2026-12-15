@@ -3,7 +3,10 @@ use rand::Rng;
 
 use crate::engine::actions::{choose_trigger_targets, resolve_choice, ActionError};
 use crate::engine::triggers::is_target_decision;
-use crate::game::state::{DecisionAnswer, DecisionKind, GameState, PendingDecision};
+use crate::game::effect::extended::ExtendedAnswer;
+use crate::game::state::{
+    AnswerContinuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
+};
 
 /// A seeded answer within the bounds the decision states.
 pub(crate) fn random_answer(rng: &mut impl Rng, decision: &PendingDecision) -> DecisionAnswer {
@@ -42,6 +45,26 @@ pub(crate) fn random_answer(rng: &mut impl Rng, decision: &PendingDecision) -> D
             DecisionAnswer::Order(order)
         }
     }
+}
+
+/// Whether the decision is the card choice of Karn's wish.
+pub(crate) fn is_wish(decision: &PendingDecision) -> bool {
+    matches!(
+        decision.continuation.answer,
+        AnswerContinuation::Extended(ExtendedAnswer::WishForArtifact)
+    )
+}
+
+/// One of the cards the wish offers. `None` when it offers nothing.
+pub(crate) fn wish_answer(
+    rng: &mut impl Rng,
+    decision: &PendingDecision,
+) -> Option<DecisionAnswer> {
+    let DecisionKind::ChooseObjects { legal, .. } = &decision.kind else {
+        return None;
+    };
+    let card = legal.choose(rng)?.clone();
+    Some(DecisionAnswer::Objects(vec![card]))
 }
 
 /// The smallest answer: the first `min` choices in the engine's order.

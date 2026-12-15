@@ -213,6 +213,8 @@ mod tests;
 #[cfg(test)]
 mod tests_cleanup;
 #[cfg(test)]
+mod tests_cleanup_discard;
+#[cfg(test)]
 mod tests_legend;
 #[cfg(test)]
 mod tests_new_rules;

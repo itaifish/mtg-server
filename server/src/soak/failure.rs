@@ -30,7 +30,8 @@ pub(crate) enum FailureKind {
     DecisionRejected,
     /// Nobody could act for `STALL_LIMIT` steps.
     SoftLock,
-    /// The turn cap came after `STALLED_TURNS` turns with no life change.
+    /// The turn cap came after `STALLED_TURNS` turns in which no life total,
+    /// library or poison count changed.
     TurnCap,
     StepCap,
     Invariant(Invariant),

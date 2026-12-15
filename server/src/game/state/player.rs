@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::game::card::{ObjectId, PlayerId};
@@ -50,6 +52,9 @@ pub struct PregameInfo {
     pub ready: bool,
     pub mulligan_count: u32,
     pub has_kept: bool,
+    /// CR 103.5: the cards that were in the hand when the player kept it.
+    #[serde(default)]
+    pub opening_hand: BTreeSet<ObjectId>,
 }
 
 impl Player {

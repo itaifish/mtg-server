@@ -1,6 +1,7 @@
 use super::failure::{FailureKind, Invariant};
 use super::invariants::{check, step_mark, Baseline};
 use super::matchup::{new_lobby, FIRST_SEAT, MATCHUPS};
+use super::style::Style;
 use crate::game::mana::ManaType;
 use crate::game::phases_and_steps::Phase;
 use crate::game::state::{GameState, GameStatus};
@@ -8,7 +9,7 @@ use crate::game::state::{GameState, GameStatus};
 const SEED: u64 = 7;
 
 fn lobby() -> GameState {
-    new_lobby(MATCHUPS[0], SEED)
+    new_lobby(MATCHUPS[0], SEED, Style::Classic).state
 }
 
 fn violation(state: &GameState, baseline: &Baseline) -> Option<FailureKind> {

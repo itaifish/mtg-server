@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
+use std::mem;
 
 use rand::seq::SliceRandom;
 use rand::Rng;
 
 use crate::game::card::ObjectId;
+use crate::game::event::TriggerFilter;
 use crate::game::state::{GameState, GameStatus};
+use crate::game::zone::ZoneType;
 
 use super::{validate_player, ActionError};
 
@@ -107,7 +110,10 @@ pub fn mulligan(state: &mut GameState, player_id: &str) -> Result<(), ActionErro
         .player_zones
         .get_mut(player_id)
         .ok_or_else(|| player_not_found(player_id))?;
-    let hand = std::mem::take(&mut zones.hand);
+    let hand = mem::take(&mut zones.hand);
+    // CR 103.6b: a hand that goes back is not an opening hand, so none of
+    // its cards stays revealed.
+    state.opening_hand_revealed.retain(|id| !hand.contains(id));
     zones.library.extend(hand);
     zones.library.shuffle(&mut state.rng);
 
@@ -169,11 +175,13 @@ pub fn keep_hand(
         zones.library.insert(0, card_id);
     }
 
-    state
+    let opening_hand = zones.hand.clone();
+    let pregame = &mut state
         .get_player_mut(player_id)
         .ok_or_else(|| player_not_found(player_id))?
-        .pregame
-        .has_kept = true;
+        .pregame;
+    pregame.has_kept = true;
+    pregame.opening_hand = opening_hand;
 
     if state.players.iter().all(|p| p.pregame.has_kept) {
         state.status = GameStatus::InProgress;
@@ -190,38 +198,93 @@ fn draw_opening_hand(state: &mut GameState, player_id: &str) {
     }
 }
 
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod tests_keep_hand;
-#[cfg(test)]
-mod tests_set_ready;
+const REVEAL_TOO_LATE: &str = "a card is revealed from the opening hand before the first turn";
+const NOT_IN_OPENING_HAND: &str = "the card is not in your opening hand";
+const NO_REVEAL_ABILITY: &str = "the card cannot be revealed from the opening hand";
+const ALREADY_REVEALED: &str = "the card is already revealed";
 
-/// CR 103.6: reveals a card from the opening hand for cards such as
-/// Devourer of Destiny. It must happen before that player's first upkeep.
+/// CR 103.6b: whether the card says it may be revealed from the opening
+/// hand.
+fn has_opening_hand_reveal(state: &GameState, object_id: ObjectId) -> bool {
+    state.objects.get(&object_id).is_some_and(|card| {
+        card.definition
+            .abilities
+            .triggered
+            .get(&ZoneType::Hand)
+            .into_iter()
+            .flatten()
+            .flat_map(|ability| &ability.filters)
+            .any(|filter| matches!(filter, TriggerFilter::SourceRevealedFromOpeningHand))
+    })
+}
+
+/// CR 103.5: the cards in the hand the player kept. A game saved before
+/// the kept hand was recorded falls back to the hand it has now. Such a
+/// game is still in the pre-first-turn window, where no card is drawn.
+fn opening_hand(state: &GameState, player_id: &str) -> BTreeSet<ObjectId> {
+    let Some(player) = state.get_player(player_id) else {
+        return BTreeSet::new();
+    };
+    if !player.pregame.opening_hand.is_empty() {
+        return player.pregame.opening_hand.clone();
+    }
+    if !player.pregame.has_kept {
+        return BTreeSet::new();
+    }
+    state
+        .player_zones
+        .get(player_id)
+        .map(|zones| zones.hand.clone())
+        .unwrap_or_default()
+}
+
+/// CR 103.6b: the cards the player may reveal from the opening hand now.
+#[cfg(test)]
+pub fn revealable_opening_hand_cards(state: &GameState, player_id: &str) -> Vec<ObjectId> {
+    if !state.is_before_first_turn() {
+        return vec![];
+    }
+    opening_hand(state, player_id)
+        .into_iter()
+        .filter(|id| {
+            state.is_in_hand(player_id, *id)
+                && has_opening_hand_reveal(state, *id)
+                && !state.opening_hand_revealed.contains(id)
+        })
+        .collect()
+}
+
+/// CR 103.6, 103.6b: once every player has kept, a player may reveal a card
+/// that says so from the opening hand. Each card is revealed only once.
 pub fn reveal_opening_hand_card(
     state: &mut GameState,
     player_id: &str,
     object_id: ObjectId,
 ) -> Result<(), ActionError> {
     validate_player(state, player_id)?;
-    if !matches!(
-        state.status,
-        GameStatus::ResolvingMulligans | GameStatus::InProgress
-    ) {
-        return Err(ActionError::Illegal(
-            "an opening hand can only be revealed before the game starts".into(),
-        ));
+    if !state.is_before_first_turn() {
+        return Err(ActionError::Illegal(REVEAL_TOO_LATE.into()));
     }
-    if state.first_upkeeps_started.contains(player_id) {
-        return Err(ActionError::Illegal(
-            "the first upkeep has already started".into(),
-        ));
+    let in_opening_hand = opening_hand(state, player_id).contains(&object_id)
+        && state.is_in_hand(player_id, object_id);
+    if !in_opening_hand {
+        return Err(ActionError::Illegal(NOT_IN_OPENING_HAND.into()));
     }
-    if !state.is_in_hand(player_id, object_id) {
-        return Err(ActionError::Illegal("card is not in your hand".into()));
+    if !has_opening_hand_reveal(state, object_id) {
+        return Err(ActionError::Illegal(NO_REVEAL_ABILITY.into()));
     }
-    state.opening_hand_revealed.insert(object_id);
+    if !state.opening_hand_revealed.insert(object_id) {
+        return Err(ActionError::Illegal(ALREADY_REVEALED.into()));
+    }
     state.record_action();
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_keep_hand;
+#[cfg(test)]
+mod tests_reveal;
+#[cfg(test)]
+mod tests_set_ready;

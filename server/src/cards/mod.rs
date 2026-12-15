@@ -54,6 +54,8 @@ mod tests_flute_as_enters;
 #[cfg(test)]
 mod tests_greedy_player;
 #[cfg(test)]
+mod tests_karn_wish_exile;
+#[cfg(test)]
 mod tests_land_mana;
 #[cfg(test)]
 mod tests_spells;

@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fmt;
 
+use super::coverage_totals::CoverageTotals;
 use super::failure::FailureKind;
 use super::matchup::{Matchup, FIRST_SEAT};
 use super::runner::{GameReport, Outcome};
@@ -30,6 +31,7 @@ pub(crate) struct Summary {
     turn_buckets: BTreeMap<u32, u32>,
     failing: Vec<String>,
     anomalies: BTreeMap<String, u32>,
+    pub(crate) coverage: CoverageTotals,
 }
 
 impl Summary {
@@ -62,6 +64,7 @@ impl Summary {
         for anomaly in &report.anomalies {
             *self.anomalies.entry(anomaly.clone()).or_default() += 1;
         }
+        self.coverage.add(&report.coverage);
     }
 
     pub(crate) fn failure_count(&self) -> u32 {
@@ -106,6 +109,6 @@ impl fmt::Display for Summary {
         for (anomaly, count) in anomalies.into_iter().take(LISTED_ANOMALIES) {
             writeln!(out, "  anomaly x{count}: {anomaly}")?;
         }
-        Ok(())
+        write!(out, "{}", self.coverage)
     }
 }

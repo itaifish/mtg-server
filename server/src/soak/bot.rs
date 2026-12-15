@@ -6,24 +6,30 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::engine::actions::legality::legal_targets_from;
+use crate::engine::actions::pregame::{reveal_opening_hand_card, revealable_opening_hand_cards};
 use crate::engine::actions::{
     activate_ability, activate_mana_ability, cast_spell_with, pass_priority, play_land, ActionError,
 };
 use crate::engine::legal_actions::{for_player, LegalAction};
 use crate::game::ability::AbilityCost;
 use crate::game::card::ObjectId;
-use crate::game::casting::CastRequest;
-use crate::game::effect::TargetKind;
+use crate::game::casting::{CastChoice, CastRequest};
+use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, SymbolPayment};
 use crate::game::phases_and_steps::Phase;
 use crate::game::stack::SpellTarget;
-use crate::game::state::{AttackTarget, DecisionAnswer, GameState, GameStatus};
+use crate::game::state::{
+    AnswerContinuation, AttackTarget, DecisionAnswer, DecisionKind, GameState, GameStatus,
+    PendingDecision,
+};
 
 use super::combat::{attack, block};
-use super::decisions::{minimal_answer, random_answer, submit};
+use super::coverage::{Coverage, Line};
+use super::decisions::{is_wish, minimal_answer, random_answer, submit, wish_answer};
 use super::failure::{Failure, FailureKind};
 use super::mana::{is_payment_refusal, mana_sources, payment_from_pool, tapping_order, ManaSource};
 use super::pregame;
+use super::style::Style;
 
 /// Mixed into the game seed so the bot and the shuffles draw from
 /// different streams.
@@ -38,11 +44,21 @@ const RANDOM_ANSWER_ATTEMPTS: usize = 8;
 /// opponent's side this often when it can. Random aim makes Goblin
 /// Bombardment shoot its controller and stalls the game.
 const AIM_AT_OPPONENT: f64 = 0.9;
+/// The extended bot takes a card with Karn's wish this often. A random
+/// answer takes none half of the time.
+const WISH_CHANCE: f64 = 0.9;
+/// The extended bot casts both halves of a split card, when it can, this
+/// often rather than one half.
+const FUSED_CHANCE: f64 = 0.75;
 
 /// One engine action the bot took.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum BotAction {
     Pregame(String),
+    Reveal {
+        player: String,
+        card: String,
+    },
     Answer {
         player: String,
         answer: DecisionAnswer,
@@ -80,12 +96,14 @@ pub(crate) type Anomaly = String;
 
 pub(crate) struct Bot {
     rng: ChaCha8Rng,
+    style: Style,
     activations: BTreeMap<(u32, ObjectId, usize), u32>,
     /// Spells whose cast opened a decision this turn. A cast that cannot be
     /// paid after its choices goes back to the hand, and casting it again
     /// would loop.
     asked: BTreeSet<(u32, ObjectId)>,
     pub(crate) anomalies: Vec<Anomaly>,
+    pub(crate) coverage: Coverage,
 }
 
 fn rejected(action: &str, error: &ActionError) -> Failure {
@@ -110,19 +128,24 @@ fn is_main_phase(state: &GameState) -> bool {
 /// What `attempt_with_mana` runs after tapping.
 type Attempt<'a> = dyn Fn(&mut GameState) -> Result<(), ActionError> + 'a;
 
+/// A legal activated ability and whether it is a loyalty ability.
+type AbilityOption = (ObjectId, usize, Vec<Vec<TargetKind>>, ManaCost, bool);
+
 impl Bot {
-    pub(crate) fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64, style: Style) -> Self {
         Self {
             rng: ChaCha8Rng::seed_from_u64(seed ^ BOT_STREAM),
+            style,
             activations: BTreeMap::new(),
             asked: BTreeSet::new(),
             anomalies: vec![],
+            coverage: Coverage::default(),
         }
     }
 
     /// Takes one engine action. `Ok(None)` means nobody could act.
     pub(crate) fn step(&mut self, state: &mut GameState) -> Result<Option<BotAction>, Failure> {
-        match state.status {
+        let action = match state.status {
             GameStatus::WaitingForPlayers
             | GameStatus::ChoosingPlayOrder
             | GameStatus::ResolvingMulligans => {
@@ -130,12 +153,19 @@ impl Bot {
             }
             GameStatus::InProgress => self.play(state),
             GameStatus::Finished => Ok(None),
-        }
+        }?;
+        self.coverage.observe_stack(state);
+        Ok(action)
     }
 
     fn play(&mut self, state: &mut GameState) -> Result<Option<BotAction>, Failure> {
         if state.pending_decision.is_some() {
             return self.answer(state).map(Some);
+        }
+        if self.style == Style::Extended {
+            if let Some(action) = self.reveal_from_opening_hand(state)? {
+                return Ok(Some(action));
+            }
         }
         for player in state.living_turn_order.clone() {
             if for_player(state, &player).contains(&LegalAction::DeclareBlockers) {
@@ -152,6 +182,131 @@ impl Bot {
         self.act_with_priority(state, &player, &actions).map(Some)
     }
 
+    /// CR 103.6b: reveals one card that a player may reveal from the
+    /// opening hand.
+    fn reveal_from_opening_hand(
+        &mut self,
+        state: &mut GameState,
+    ) -> Result<Option<BotAction>, Failure> {
+        for player in state.living_turn_order.clone() {
+            let Some(&object_id) = revealable_opening_hand_cards(state, &player).first() else {
+                continue;
+            };
+            let card = card_name(state, object_id);
+            reveal_opening_hand_card(state, &player, object_id)
+                .map_err(|error| rejected(&format!("revealing {card}"), &error))?;
+            self.coverage.count(Line::OpeningHandReveal);
+            return Ok(Some(BotAction::Reveal { player, card }));
+        }
+        Ok(None)
+    }
+
+    /// The choices the extended bot makes on purpose: every optional
+    /// cost, and a mode of a split card that the opponent's board allows.
+    pub(crate) fn cast_answer(
+        &mut self,
+        state: &GameState,
+        decision: &PendingDecision,
+    ) -> Option<DecisionAnswer> {
+        let AnswerContinuation::Extended(crate::game::effect::extended::ExtendedAnswer::Cast {
+            request,
+            choice,
+        }) = &decision.continuation.answer
+        else {
+            return None;
+        };
+        match choice {
+            CastChoice::OptionalCosts { indexes } if !indexes.is_empty() => {
+                let all: Vec<u32> = (0..u32::try_from(indexes.len()).unwrap_or(u32::MAX)).collect();
+                Some(DecisionAnswer::Modes(all))
+            }
+            CastChoice::Modes => self.mode_answer(state, &decision.player_id, request.object_id),
+            CastChoice::ModeTargets => self.mode_targets_answer(state, decision, request),
+            _ => None,
+        }
+    }
+
+    /// The targets of the mode a cast is asking for, one for each
+    /// requirement in printed order. A fused split card needs an artifact
+    /// and an enchantment, so a random pair from the union of both lists is
+    /// usually illegal.
+    fn mode_targets_answer(
+        &mut self,
+        state: &GameState,
+        decision: &PendingDecision,
+        request: &CastRequest,
+    ) -> Option<DecisionAnswer> {
+        let DecisionKind::ChooseObjects { legal, .. } = &decision.kind else {
+            return None;
+        };
+        let casting = &state.objects.get(&request.object_id)?.definition.casting;
+        let mode_index = *request.modes.as_ref()?.get(request.mode_targets.len())?;
+        let mode = casting
+            .modes
+            .as_ref()?
+            .options
+            .get(usize::try_from(mode_index).ok()?)?;
+        let effect = match &mode.effect {
+            crate::game::casting::ModeEffect::Fixed(effect)
+            | crate::game::casting::ModeEffect::PerTarget { effect, .. } => effect,
+        };
+        let requirements = target_requirements(effect);
+        let mut chosen: Vec<SpellTarget> = vec![];
+        for kinds in &requirements {
+            let mut candidates: Vec<SpellTarget> =
+                legal_targets_from(state, &decision.player_id, Some(request.object_id), kinds)
+                    .into_iter()
+                    .filter(|target| legal.contains(target))
+                    .collect();
+            let fresh: Vec<SpellTarget> = candidates
+                .iter()
+                .filter(|target| !chosen.contains(target))
+                .cloned()
+                .collect();
+            if !fresh.is_empty() {
+                candidates = fresh;
+            }
+            chosen.push(candidates.choose(&mut self.rng)?.clone());
+        }
+        Some(DecisionAnswer::Objects(chosen))
+    }
+
+    /// Picks a mode of a split card whose targets exist, and prefers the
+    /// fused mode. `None` leaves the choice to chance.
+    fn mode_answer(
+        &mut self,
+        state: &GameState,
+        player_id: &str,
+        object_id: ObjectId,
+    ) -> Option<DecisionAnswer> {
+        let casting = &state.objects.get(&object_id)?.definition.casting;
+        let modes = casting.modes.as_ref()?;
+        if modes.min != modes.max || modes.min != 1 {
+            return None;
+        }
+        let legal: Vec<u32> = modes
+            .options
+            .iter()
+            .enumerate()
+            .filter(|(_, mode)| {
+                let effect = match &mode.effect {
+                    crate::game::casting::ModeEffect::Fixed(effect)
+                    | crate::game::casting::ModeEffect::PerTarget { effect, .. } => effect,
+                };
+                target_requirements(effect).iter().all(|kinds| {
+                    !legal_targets_from(state, player_id, Some(object_id), kinds).is_empty()
+                })
+            })
+            .filter_map(|(index, _)| u32::try_from(index).ok())
+            .collect();
+        let fused = casting
+            .fused_mode
+            .filter(|mode| legal.contains(mode))
+            .filter(|_| self.rng.gen_bool(FUSED_CHANCE));
+        let pick = fused.or_else(|| legal.choose(&mut self.rng).copied())?;
+        Some(DecisionAnswer::Modes(vec![pick]))
+    }
+
     fn answer(&mut self, state: &mut GameState) -> Result<BotAction, Failure> {
         let Some(decision) = state.pending_decision.clone() else {
             return Err(Failure::new(FailureKind::DecisionRejected, "no decision"));
@@ -166,15 +321,27 @@ impl Bot {
                 ),
             ));
         }
-        let mut answers: Vec<DecisionAnswer> = (0..RANDOM_ANSWER_ATTEMPTS)
-            .map(|_| random_answer(&mut self.rng, &decision))
-            .collect();
+        let wish = is_wish(&decision);
+        let mut answers: Vec<DecisionAnswer> = vec![];
+        if self.style == Style::Extended {
+            if wish && self.rng.gen_bool(WISH_CHANCE) {
+                answers.extend(wish_answer(&mut self.rng, &decision));
+            }
+            if let Some(choice) = self.cast_answer(state, &decision) {
+                answers.push(choice);
+            }
+        }
+        answers
+            .extend((0..RANDOM_ANSWER_ATTEMPTS).map(|_| random_answer(&mut self.rng, &decision)));
         answers.push(minimal_answer(&decision));
         let mut refusals: Vec<String> = vec![];
         for answer in answers {
             let mut trial = state.clone();
             match submit(&mut trial, &decision, answer.clone()) {
                 Ok(()) => {
+                    if wish {
+                        self.coverage.observe_wish(state, &answer);
+                    }
                     *state = trial;
                     if let Some(refusal) = refusals.first() {
                         self.anomalies.push(format!(
@@ -267,6 +434,7 @@ impl Bot {
         let card = card_name(state, land);
         play_land(state, player, land)
             .map_err(|error| rejected(&format!("playing {card}"), &error))?;
+        self.coverage.played.insert(card.clone());
         Ok(Some(BotAction::PlayLand {
             player: player.to_string(),
             card,
@@ -309,6 +477,11 @@ impl Bot {
                 continue;
             };
             let sources = sources_apart_from(&sources, object_id, &targets);
+            let cost = if self.style == Style::Extended {
+                cost_with_optional_costs(state, object_id, &cost)
+            } else {
+                cost
+            };
             let request = CastRequest {
                 object_id,
                 targets: Some(targets),
@@ -347,7 +520,7 @@ impl Bot {
         actions: &[LegalAction],
     ) -> Result<Option<BotAction>, Failure> {
         let turn = state.turn_number;
-        let mut abilities: Vec<(ObjectId, usize, Vec<Vec<TargetKind>>, ManaCost)> = actions
+        let mut abilities: Vec<AbilityOption> = actions
             .iter()
             .filter_map(|action| match action {
                 LegalAction::ActivateAbility {
@@ -361,17 +534,20 @@ impl Bot {
                     *ability_index,
                     target_requirements.clone(),
                     mana_cost_of(costs),
+                    costs
+                        .iter()
+                        .any(|cost| matches!(cost, AbilityCost::Loyalty(_))),
                 )),
                 _ => None,
             })
-            .filter(|(object_id, index, _, _)| {
+            .filter(|(object_id, index, _, _, _)| {
                 self.activations
                     .get(&(turn, *object_id, *index))
                     .is_none_or(|count| *count < MAX_ACTIVATIONS_PER_TURN)
             })
             .collect();
         abilities.shuffle(&mut self.rng);
-        for (object_id, ability_index, requirements, cost) in abilities {
+        for (object_id, ability_index, requirements, cost, is_loyalty) in abilities {
             let card = card_name(state, object_id);
             let Some(targets) = self.choose_targets(state, player, object_id, &requirements) else {
                 self.anomalies.push(format!(
@@ -414,6 +590,10 @@ impl Bot {
                     .activations
                     .entry((turn, object_id, ability_index))
                     .or_default() += 1;
+                self.coverage.activated.insert(card.clone());
+                if is_loyalty {
+                    self.coverage.count(Line::LoyaltyAbility);
+                }
                 return Ok(Some(BotAction::Activate {
                     player: player.to_string(),
                     card,
@@ -459,6 +639,9 @@ impl Bot {
                 Ok(())
                     if trial.pending_decision.is_none() || !needs_mana || count == taps.len() =>
                 {
+                    for source in &taps[..count] {
+                        self.coverage.activated(state, source.object_id);
+                    }
                     *state = trial;
                     return Ok(Some(count));
                 }
@@ -538,6 +721,26 @@ fn sources_apart_from(
         })
         .cloned()
         .collect()
+}
+
+/// The bot pays every optional cost, so it taps for the base cost and
+/// every optional cost together.
+fn cost_with_optional_costs(state: &GameState, object_id: ObjectId, base: &ManaCost) -> ManaCost {
+    let mut cost = base.clone();
+    if let Some(casting) = state
+        .objects
+        .get(&object_id)
+        .map(|card| &card.definition.casting)
+    {
+        for optional in &casting.additional_costs {
+            if optional.optional {
+                if let Some(mana) = &optional.mana {
+                    cost.symbols.extend(mana.symbols.iter().copied());
+                }
+            }
+        }
+    }
+    cost
 }
 
 fn targets_of(request: &CastRequest) -> Vec<SpellTarget> {

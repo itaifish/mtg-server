@@ -211,8 +211,10 @@ fn devourer_of_destiny_reveals_and_exiles_the_other_three_cards() {
         ALICE,
         &["Forest", "Mountain", "Swamp", "Plains", "Island"],
     );
-    reveal_opening_hand_card(&mut state, ALICE, devourer).unwrap();
+    let pregame = &mut state.get_player_mut(ALICE).unwrap().pregame;
+    pregame.opening_hand.insert(devourer);
     state.phase = Phase::Beginning(BeginningStep::Untap);
+    reveal_opening_hand_card(&mut state, ALICE, devourer).unwrap();
     state.advance_phase();
     process_pending_triggers(&mut state);
     resolve(&mut state);

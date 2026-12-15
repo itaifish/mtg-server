@@ -3,30 +3,44 @@
 
 mod bot;
 mod combat;
+mod coverage;
+mod coverage_totals;
 mod decisions;
 mod failure;
+mod guests;
 mod invariants;
 mod mana;
 mod matchup;
 mod pregame;
 mod runner;
+mod sideboarding;
+mod style;
 mod summary;
 
 mod tests_bot;
+mod tests_coverage;
+mod tests_extended_bot;
 mod tests_invariants;
 mod tests_regressions;
+mod tests_sideboarding;
 mod tests_soak;
+mod tests_turn_cap;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use matchup::{Matchup, MATCHUPS};
 use runner::{play, GameReport};
+use style::Style;
 use summary::Summary;
 
 /// Plays `seeds_per_matchup` games of every matchup, seeds starting at
 /// `first_seed`, spread over the machine's cores.
-pub(crate) fn soak(first_seed: u64, seeds_per_matchup: u64) -> (Summary, Vec<GameReport>) {
+pub(crate) fn soak(
+    first_seed: u64,
+    seeds_per_matchup: u64,
+    style: Style,
+) -> (Summary, Vec<GameReport>) {
     let games: Vec<(Matchup, u64)> = MATCHUPS
         .iter()
         .flat_map(|matchup| {
@@ -43,7 +57,7 @@ pub(crate) fn soak(first_seed: u64, seeds_per_matchup: u64) -> (Summary, Vec<Gam
                     while let Some((matchup, seed)) =
                         games.get(next.fetch_add(1, Ordering::Relaxed))
                     {
-                        played.push(play(*matchup, *seed, None));
+                        played.push(play(*matchup, *seed, style, None));
                     }
                     played
                 })

@@ -6,6 +6,7 @@ use super::decisions::{minimal_answer, random_answer};
 use super::mana::{is_payment_refusal, payment_from_pool};
 use super::matchup::{new_lobby, MATCHUPS, SEATS};
 use super::runner::{play, Outcome};
+use super::style::Style;
 use crate::engine::actions::ActionError;
 use crate::game::mana::{Color, ManaCost, ManaPool, ManaSymbol, ManaType};
 use crate::game::stack::SpellTarget;
@@ -29,8 +30,8 @@ fn decision(kind: DecisionKind) -> PendingDecision {
 
 #[test]
 fn the_same_seed_plays_the_same_game() {
-    let first = play(MATCHUPS[0], SEED, None);
-    let second = play(MATCHUPS[0], SEED, None);
+    let first = play(MATCHUPS[0], SEED, Style::Classic, None);
+    let second = play(MATCHUPS[0], SEED, Style::Classic, None);
 
     assert_eq!(first.outcome, second.outcome);
     assert_eq!(first.steps, second.steps);
@@ -40,7 +41,12 @@ fn the_same_seed_plays_the_same_game() {
 
 #[test]
 fn a_step_limit_stops_the_replay() {
-    let report = play(MATCHUPS[0], SEED, Some(MAX_PREGAME_STEPS as u32));
+    let report = play(
+        MATCHUPS[0],
+        SEED,
+        Style::Classic,
+        Some(MAX_PREGAME_STEPS as u32),
+    );
 
     assert_eq!(report.outcome, Outcome::Stopped);
     assert_eq!(report.steps, MAX_PREGAME_STEPS as u32);
@@ -48,8 +54,8 @@ fn a_step_limit_stops_the_replay() {
 
 #[test]
 fn the_bot_starts_the_game_through_the_pregame_actions() {
-    let mut state = new_lobby(MATCHUPS[1], SEED);
-    let mut bot = Bot::new(SEED);
+    let mut state = new_lobby(MATCHUPS[1], SEED, Style::Classic).state;
+    let mut bot = Bot::new(SEED, Style::Classic);
     for _ in 0..MAX_PREGAME_STEPS {
         if state.status == GameStatus::InProgress {
             break;

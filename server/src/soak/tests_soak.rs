@@ -1,6 +1,7 @@
 use std::env;
 
 use super::soak;
+use super::style::Style;
 
 /// Seeds per matchup in the test that runs on every build: 20 games in all.
 const SAMPLE_SEEDS_PER_MATCHUP: u64 = 5;
@@ -11,6 +12,9 @@ const SEEDS_ENV_VAR: &str = "MTG_SOAK_SEEDS";
 /// Overrides the first seed of the ignored soak.
 const FIRST_SEED_ENV_VAR: &str = "MTG_SOAK_FIRST_SEED";
 const FIRST_SEED: u64 = 1;
+/// Set to `classic` to play the frozen lists with the bot of the first soak.
+const STYLE_ENV_VAR: &str = "MTG_SOAK_STYLE";
+const CLASSIC_STYLE: &str = "classic";
 
 fn env_or(name: &str, default: u64) -> u64 {
     env::var(name)
@@ -19,9 +23,16 @@ fn env_or(name: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
+fn style_from_env() -> Style {
+    match env::var(STYLE_ENV_VAR).as_deref() {
+        Ok(CLASSIC_STYLE) => Style::Classic,
+        _ => Style::Extended,
+    }
+}
+
 #[test]
 fn soak_sample_plays_every_matchup_cleanly() {
-    let (summary, _) = soak(FIRST_SEED, SAMPLE_SEEDS_PER_MATCHUP);
+    let (summary, _) = soak(FIRST_SEED, SAMPLE_SEEDS_PER_MATCHUP, Style::Extended);
     println!("{summary}");
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }
@@ -32,7 +43,7 @@ fn soak_sample_plays_every_matchup_cleanly() {
 fn soak_full_plays_every_matchup_cleanly() {
     let seeds = env_or(SEEDS_ENV_VAR, FULL_SEEDS_PER_MATCHUP);
     let first = env_or(FIRST_SEED_ENV_VAR, FIRST_SEED);
-    let (summary, _) = soak(first, seeds);
+    let (summary, _) = soak(first, seeds, style_from_env());
     println!("{summary}");
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }
