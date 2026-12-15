@@ -1,4 +1,5 @@
 use super::*;
+use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::mana::{ManaProduction, ManaType};
 
 fn expect_mana(ability: &ActivatedAbility, mana_type: ManaType) {
@@ -47,8 +48,6 @@ fn nonbasic_subtype_returns_none() {
 
 #[test]
 fn all_activated_includes_intrinsic() {
-    use crate::game::card::{CardDefinition, CardType, Supertype};
-
     let def = CardDefinition {
         name: "Forest".into(),
         card_types: vec![CardType::Land],

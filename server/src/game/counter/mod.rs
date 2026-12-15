@@ -1,22 +1,21 @@
 use serde::{Deserialize, Serialize};
 
-/// CR 208 — Power and toughness modification, used by counters and effects.
+/// CR 208: a change to power and toughness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PtModifier {
     pub power: i32,
     pub toughness: i32,
 }
 
-/// CR 122 — A counter is a marker placed on an object or player that modifies
-/// its characteristics and/or interacts with a rule, ability, or effect.
-/// Counters are not objects and have no characteristics.
+/// CR 122.1: a counter is a marker placed on an object or player that modifies
+/// its characteristics or interacts with a rule, ability, or effect. Counters
+/// are not objects and have no characteristics.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CounterType {
-    /// CR 122.1a — +X/+Y and -X/-Y counters modify power and toughness.
+    /// CR 122.1a
     PowerToughness(PtModifier),
 
-    // --- Keyword counters (CR 122.1b) ---
-    /// CR 122.1b — A keyword counter causes the object to gain that keyword.
+    // CR 122.1b: the keyword counters, from Flying to Vigilance.
     Flying,
     FirstStrike,
     DoubleStrike,
@@ -33,41 +32,40 @@ pub enum CounterType {
     Trample,
     Vigilance,
 
-    // --- Special counters ---
-    /// CR 122.1c — Shield counters prevent destruction and damage.
+    /// CR 122.1c
     Shield,
-    /// CR 122.1d — Stun counters prevent untapping.
+    /// CR 122.1d
     Stun,
-    /// CR 122.1e — Loyalty counters on planeswalkers.
+    /// CR 122.1e
     Loyalty,
-    /// CR 122.1g — Defense counters on battles. CR 310.4
+    /// CR 122.1g, 310.4
     Defense,
-    /// CR 122.1h — Finality counters exile instead of going to graveyard.
+    /// CR 122.1h
     Finality,
 
-    /// Any other named counter (e.g., charge, lore, time, fade, etc.)
+    /// Any other counter, such as charge, lore or time.
     Named(String),
 }
 
+const PLUS_ONE_PLUS_ONE: PtModifier = PtModifier {
+    power: 1,
+    toughness: 1,
+};
+const MINUS_ONE_MINUS_ONE: PtModifier = PtModifier {
+    power: -1,
+    toughness: -1,
+};
+
 impl CounterType {
-    /// Shorthand for a +1/+1 counter.
     pub fn plus_one_plus_one() -> Self {
-        CounterType::PowerToughness(PtModifier {
-            power: 1,
-            toughness: 1,
-        })
+        CounterType::PowerToughness(PLUS_ONE_PLUS_ONE)
     }
 
-    /// Shorthand for a -1/-1 counter.
     pub fn minus_one_minus_one() -> Self {
-        CounterType::PowerToughness(PtModifier {
-            power: -1,
-            toughness: -1,
-        })
+        CounterType::PowerToughness(MINUS_ONE_MINUS_ONE)
     }
 
-    /// CR 122.1a — Returns the power/toughness modification this counter
-    /// applies to a creature, if any.
+    /// CR 122.1a
     pub fn pt_modifier(&self) -> Option<PtModifier> {
         match self {
             CounterType::PowerToughness(m) => Some(*m),
@@ -75,7 +73,7 @@ impl CounterType {
         }
     }
 
-    /// CR 122.1b — Returns true if this counter grants a keyword.
+    /// CR 122.1b
     pub fn grants_keyword(&self) -> bool {
         matches!(
             self,
@@ -97,26 +95,18 @@ impl CounterType {
         )
     }
 
-    /// CR 122.3 — Returns true if this counter type annihilates with the given
-    /// other type (e.g., +1/+1 and -1/-1 cancel out as a state-based action).
+    /// CR 122.3: +1/+1 and -1/-1 counters on the same permanent remove each
+    /// other as a state-based action.
     pub fn annihilates_with(&self, other: &CounterType) -> bool {
-        let plus = PtModifier {
-            power: 1,
-            toughness: 1,
-        };
-        let minus = PtModifier {
-            power: -1,
-            toughness: -1,
-        };
         matches!(
             (self, other),
             (CounterType::PowerToughness(a), CounterType::PowerToughness(b))
-                if (*a == plus && *b == minus) || (*a == minus && *b == plus)
+                if (*a == PLUS_ONE_PLUS_ONE && *b == MINUS_ONE_MINUS_ONE)
+                    || (*a == MINUS_ONE_MINUS_ONE && *b == PLUS_ONE_PLUS_ONE)
         )
     }
 }
 
-/// A counter entry on an object: a type and how many of that type.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CounterEntry {
     pub counter_type: CounterType,
