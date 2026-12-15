@@ -7,9 +7,11 @@ import {
 	SetReadyCommand,
 	SubmitActionCommand,
 } from '@mtg-server/client';
+import type { GetGameStateCommandOutput } from '@mtg-server/client';
 
 import {
 	setupGame,
+	setupMatch,
 	getState,
 	getLegalActions,
 	submitAction,
@@ -32,9 +34,30 @@ const LAND_DECK = [
 /// One spell only, so that every card in hand has the same known mana cost.
 const BOLT_DECK = [{ cardName: 'Lightning Bolt', count: 30 }];
 
+const HIDDEN_CARD = 'Lightning Bolt';
+const SIDEBOARD = [
+	{ cardName: 'Torpor Orb', count: 1 },
+	{ cardName: 'Trinisphere', count: 1 },
+];
+
 const OPENING_HAND_SIZE = 7;
 const FORGED_TOKEN = 'not-a-player-token';
 const UNAUTHORIZED = { name: 'UnauthorizedError' };
+/// Bob's first cleanup comes within two turns, far fewer stops than this.
+const MAX_PRIORITY_STOPS = 100;
+const HIDDEN_INFO_TIMEOUT_MS = 60000;
+
+/// Passes priority without answering any decision, until one waits on
+/// `deciderId`. Returns false if none comes.
+async function passUntilDecisionFor(gameId: string, deciderId: string): Promise<boolean> {
+	for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
+		if ((await getState(gameId, deciderId)).pendingDecision?.playerId === deciderId) return true;
+		const { status, priorityPlayerId } = await getState(gameId);
+		if (status === 'FINISHED' || !priorityPlayerId) return false;
+		await submitAction(gameId, priorityPlayerId, { passPriority: {} });
+	}
+	return false;
+}
 
 describe('Hidden hands', () => {
 	let gameId: string;
@@ -75,6 +98,78 @@ describe('Hidden hands', () => {
 		await expect(
 			client.send(new GetGameStateCommand({ gameId, playerToken: aliceId })),
 		).rejects.toMatchObject(UNAUTHORIZED);
+	});
+});
+
+describe('Hidden events, decisions and sideboards', () => {
+	let gameId: string;
+	let aliceId: string;
+	let bobId: string;
+	let views: Record<'anonymous' | 'alice' | 'bob', GetGameStateCommandOutput>;
+
+	/// Bob holds only spells and never casts one, so none of them ever
+	/// reaches a public zone, and his turn ends with eight cards in hand.
+	beforeAll(async () => {
+		({ gameId, aliceId, bobId } = await setupMatch(
+			{ decklist: LAND_DECK, sideboard: [] },
+			{ decklist: BOLT_DECK, sideboard: SIDEBOARD },
+		));
+		expect(await passUntilDecisionFor(gameId, bobId)).toBe(true);
+		views = {
+			anonymous: await getState(gameId),
+			alice: await getState(gameId, aliceId),
+			bob: await getState(gameId, bobId),
+		};
+	}, HIDDEN_INFO_TIMEOUT_MS);
+
+	afterAll(async () => {
+		if (gameId) await cleanupGame(gameId, [aliceId, bobId]);
+	});
+
+	it('the deciding player sees the decision and its cards from the hand', () => {
+		const decision = views.bob.pendingDecision!;
+		const handIds = views.bob.hand!.map((card) => card.objectId);
+		const candidates = (decision.decision!.chooseObjects!.legalTargets ?? []).map(
+			(target) => target.object!.objectId,
+		);
+
+		expect(decision.playerId).toBe(bobId);
+		expect(candidates.length).toBeGreaterThan(0);
+		expect(candidates.every((id) => handIds.includes(id))).toBe(true);
+	});
+
+	it('the other player and an anonymous viewer get no decision', async () => {
+		expect(views.alice.pendingDecision).toBeUndefined();
+		expect(views.anonymous.pendingDecision).toBeUndefined();
+		const aliceLegal = await client.send(
+			new GetLegalActionsCommand({
+				gameId,
+				playerId: aliceId,
+				playerToken: playerTokenOf(aliceId),
+			}),
+		);
+		expect(aliceLegal.pendingDecision).toBeUndefined();
+	});
+
+	it('no viewer but Bob sees a card in his hand', () => {
+		expect(JSON.stringify(views.alice)).not.toContain(HIDDEN_CARD);
+		expect(JSON.stringify(views.anonymous)).not.toContain(HIDDEN_CARD);
+		expect(views.anonymous.hand).toBeUndefined();
+	});
+
+	it('recent events never name a hidden card', () => {
+		for (const view of Object.values(views)) {
+			expect(view.recentEvents?.length).toBeGreaterThan(0);
+			expect(JSON.stringify(view.recentEvents)).not.toContain(HIDDEN_CARD);
+		}
+	});
+
+	it('no viewer sees a sideboard card', () => {
+		for (const view of Object.values(views)) {
+			for (const { cardName } of SIDEBOARD) {
+				expect(JSON.stringify(view)).not.toContain(cardName);
+			}
+		}
 	});
 });
 
