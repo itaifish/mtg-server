@@ -8,9 +8,10 @@ use self::args::{
     Command, ReplayCheckArgs, Selection, ALL_FLAG, DATABASE_URL_FLAG, DEFAULT_STATEMENT_TIMEOUT,
     GAME_ID_FLAG, LIMIT_FLAG, REPLAY_CHECK, SINCE_FLAG, STATEMENT_TIMEOUT_FLAG, TLS_FLAG,
 };
-use self::check::{check, guarded};
+use self::check::{check, guarded, GameRow};
 use self::report::Report;
-use self::source::{Lookup, Source, DATABASE_ENV_VARS};
+use self::source::{Games, Lookup, Source, DATABASE_ENV_VARS};
+use crate::store::saved_by::THIS_BUILD;
 
 pub mod args;
 pub mod check;
@@ -72,7 +73,12 @@ pub fn usage() -> String {
 Replays the action log of each started game from its starting state and
 compares the result with the stored state. It only reads the database.
 
-Exit code: {EXIT_MATCH} when every game matches, {EXIT_MISMATCH} when a game does not, {EXIT_ERROR} on any other error.
+It compares only the games that this build saved last, and counts the rest
+as skipped: a row that an earlier build saved lacks the state fields added
+since. This build is {THIS_BUILD}.
+
+Exit code: {EXIT_MATCH} when every compared game matches, {EXIT_MISMATCH} when a game does not, {EXIT_ERROR} on any other error.
+With {ALL_FLAG} and no {SINCE_FLAG}, a database with no started game is an error.
 
 "
     );
@@ -82,30 +88,90 @@ Exit code: {EXIT_MATCH} when every game matches, {EXIT_MISMATCH} when a game doe
     text
 }
 
-async fn replay_check(args: &ReplayCheckArgs) -> Result<Report, anyhow::Error> {
-    let source = Source::connect(&args.database, args.statement_timeout).await?;
-    let mut report = Report::default();
-    match &args.selection {
-        Selection::Game(game_id) => match source.game(game_id).await? {
-            Lookup::Missing => return Err(anyhow!("game {game_id} does not exist")),
-            Lookup::NotStarted => {
-                return Err(anyhow!("game {game_id} has not started, so it has no log"));
+fn examine(report: &mut Report, game_id: &str, row: &GameRow, build: &str) {
+    if row.was_saved_by(build) {
+        report.record(game_id, guarded(|| check(row)));
+    } else {
+        report.skip(1);
+    }
+}
+
+/// Checks the selected games that `build` saved and adds what it finds to
+/// `report`. After an error the report still holds the games checked
+/// before it.
+async fn check_games(
+    games: &impl Games,
+    selection: &Selection,
+    build: &str,
+    report: &mut Report,
+) -> Result<(), anyhow::Error> {
+    match selection {
+        Selection::Game(game_id) => match games.game(game_id).await? {
+            Lookup::Missing => Err(anyhow!("game {game_id} does not exist")),
+            Lookup::NotStarted => Err(anyhow!("game {game_id} has not started, so it has no log")),
+            Lookup::Started(row) => {
+                examine(report, game_id, &row, build);
+                Ok(())
             }
-            Lookup::Started(row) => report.record(game_id, guarded(|| check(&row))),
         },
         Selection::All { since, limit } => {
-            let listing = source.started_games(since.as_deref(), *limit).await?;
+            let listing = games.started_games(since.as_deref(), *limit, build).await?;
+            let started = listing.saved_by_asker + listing.saved_by_another_build;
+            if started == 0 && since.is_none() {
+                return Err(anyhow!(
+                    "the database holds no started game, as a copy that lost its games would \
+                     (pass {SINCE_FLAG} if none is expected)"
+                ));
+            }
+            report.skip(listing.saved_by_another_build);
             let listed = i64::try_from(listing.game_ids.len()).unwrap_or(i64::MAX);
-            report.leave_unchecked(listing.total.saturating_sub(listed));
-            for game_id in &listing.game_ids {
-                // A game deleted since the listing has nothing to check.
-                if let Lookup::Started(row) = source.game(game_id).await? {
-                    report.record(game_id, guarded(|| check(&row)));
+            report.leave_unchecked(listing.saved_by_asker.saturating_sub(listed));
+            for (index, game_id) in listing.game_ids.iter().enumerate() {
+                match games.game(game_id).await {
+                    Ok(Lookup::Started(row)) => examine(report, game_id, &row, build),
+                    // A game deleted since the listing has nothing to check.
+                    Ok(Lookup::Missing | Lookup::NotStarted) => {}
+                    Err(error) => {
+                        report.stop_before(listing.game_ids.len() - index);
+                        return Err(error);
+                    }
                 }
             }
+            Ok(())
         }
     }
-    Ok(report)
+}
+
+async fn replay_check(args: &ReplayCheckArgs, report: &mut Report) -> Result<(), anyhow::Error> {
+    let source = Source::connect(&args.database, args.statement_timeout).await?;
+    check_games(&source, &args.selection, THIS_BUILD, report).await
+}
+
+/// Writes what the run found, then the error that ended it, and returns
+/// the exit code of the process. A run that ended in an error before it
+/// looked at a game writes only the error.
+fn conclude(
+    report: &Report,
+    outcome: Result<(), anyhow::Error>,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> u8 {
+    let mut exit_code = if report.passed() {
+        EXIT_MATCH
+    } else {
+        EXIT_MISMATCH
+    };
+    if outcome.is_ok() || !report.is_empty() {
+        if let Err(error) = report.write(out) {
+            let _ = writeln!(err, "error: could not write the report: {error}");
+            exit_code = EXIT_ERROR;
+        }
+    }
+    if let Err(error) = outcome {
+        let _ = writeln!(err, "error: {error:#}");
+        exit_code = EXIT_ERROR;
+    }
+    exit_code
 }
 
 /// Runs the command in `args`, which excludes the program name, and returns
@@ -125,24 +191,13 @@ pub async fn run(args: &[String], out: &mut impl Write, err: &mut impl Write) ->
         }
         Command::ReplayCheck(args) => args,
     };
-    let report = match replay_check(&args).await {
-        Ok(report) => report,
-        Err(error) => {
-            let _ = writeln!(err, "error: {error:#}");
-            return EXIT_ERROR;
-        }
-    };
-    if let Err(error) = report.write(out) {
-        let _ = writeln!(err, "error: could not write the report: {error}");
-        return EXIT_ERROR;
-    }
-    if report.passed() {
-        EXIT_MATCH
-    } else {
-        EXIT_MISMATCH
-    }
+    let mut report = Report::default();
+    let outcome = replay_check(&args, &mut report).await;
+    conclude(&report, outcome, out, err)
 }
 
+#[cfg(test)]
+mod test_games;
 #[cfg(test)]
 mod tests_args;
 #[cfg(test)]
@@ -152,6 +207,12 @@ mod tests_diff;
 #[cfg(test)]
 mod tests_postgres;
 #[cfg(test)]
+mod tests_postgres_saved_by;
+#[cfg(test)]
 mod tests_report;
 #[cfg(test)]
 mod tests_run;
+#[cfg(test)]
+mod tests_saved_by;
+#[cfg(test)]
+mod tests_stopped_run;

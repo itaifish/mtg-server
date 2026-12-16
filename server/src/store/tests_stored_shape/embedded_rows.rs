@@ -1,7 +1,13 @@
 //! Rows in the shape the server saved before definitions were stored by
 //! name: each card embeds its definition and writes every field. Each row
-//! holds one kind of object that is more than a card in a zone. The engine
-//! played each game, and `embedded_row` wrote it.
+//! holds one kind of object that is more than a card in a zone.
+//!
+//! No build from before the change wrote these files. The engine of a
+//! build that stores cards by name played each game, and `embedded_row`
+//! of that build wrote it. So the tests here pin the embedded shape
+//! against the build that made the fixtures, and do not prove that an
+//! older build reads them. `older_build_row` compares their field names
+//! with a row that an older build did write.
 
 use std::collections::BTreeSet;
 
@@ -22,8 +28,8 @@ const URZAS_SAGA: &str = "Urza's Saga";
 const KAITO_LOYALTY: u32 = 5;
 const AVENGER_LOYALTY: u32 = 3;
 const LORE_COUNTERS: u32 = 2;
-const DEFINITION_FIELD: &str = "definition";
-const OBJECTS_FIELD: &str = "objects";
+pub(super) const DEFINITION_FIELD: &str = "definition";
+pub(super) const OBJECTS_FIELD: &str = "objects";
 
 /// A row, and what the game in it must still hold once it is loaded.
 pub(super) struct EmbeddedRow {
@@ -219,12 +225,8 @@ fn holds_a_saga(state: &GameState) {
     assert_eq!(chapters_on_stack, 1);
 }
 
-fn fields(object: &Value) -> BTreeSet<&String> {
-    object
-        .as_object()
-        .expect("a card is an object")
-        .keys()
-        .collect()
+pub(super) fn fields(object: &Value) -> BTreeSet<&String> {
+    object.as_object().expect("an object").keys().collect()
 }
 
 #[test]

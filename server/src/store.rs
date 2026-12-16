@@ -13,6 +13,7 @@ use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
 use self::matches::{delete_games_with_matches, DELETE_ORPHAN_MATCHES, MATCH_SCHEMA};
 use self::replay::{has_started, GameLog};
+use self::saved_by::THIS_BUILD;
 use self::search::contains_pattern;
 use self::write::{Base, Landed, Reply, WriteId};
 
@@ -22,6 +23,7 @@ mod cards;
 mod locks;
 pub mod matches;
 pub mod replay;
+pub mod saved_by;
 mod search;
 mod write;
 
@@ -162,6 +164,15 @@ impl GameStore {
             db.execute(statement, &[]).await?;
         }
 
+        // Every save names this column, so a failure here must stop the
+        // server. The column is NULL in a row until a build that has the
+        // column saves it.
+        db.execute(
+            "ALTER TABLE games ADD COLUMN IF NOT EXISTS saved_by TEXT",
+            &[],
+        )
+        .await?;
+
         for statement in &MATCH_SCHEMA {
             db.execute(statement, &[]).await?;
         }
@@ -209,8 +220,8 @@ impl GameStore {
             .send_write(
                 "INSERT INTO games
                  (game_id, name, status, player_count, format, state, player_tokens, version,
-                  starting_state, last_write_id)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::uuid)
+                  starting_state, last_write_id, saved_by)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::uuid, $11)
                  ON CONFLICT (game_id) DO NOTHING",
                 &[
                     &state.game_id,
@@ -223,6 +234,7 @@ impl GameStore {
                     &game.version,
                     &starting_state,
                     &write_id.as_str(),
+                    &THIS_BUILD,
                 ],
                 Reply::RowsAffected,
                 Landed::GameWrite {
@@ -361,7 +373,7 @@ impl GameStore {
                      UPDATE games
                      SET state = $2, status = $3, player_count = $4, player_tokens = $5,
                          version = version + 1, updated_at = NOW(),
-                         last_write_id = $10::text::uuid,
+                         last_write_id = $10::text::uuid, saved_by = $11,
                          starting_state = COALESCE(starting_state, $7),
                          logged_actions = logged_actions
                              + CASE WHEN starting_state IS NOT NULL AND $8::jsonb IS NOT NULL
@@ -386,6 +398,7 @@ impl GameStore {
                     &action_json,
                     &player_id,
                     &write_id.as_str(),
+                    &THIS_BUILD,
                 ],
                 Reply::CountColumn,
                 Landed::GameWrite {
@@ -625,6 +638,8 @@ mod tests_postgres_match_seats;
 mod tests_postgres_matches;
 #[cfg(test)]
 mod tests_postgres_reconnect;
+#[cfg(test)]
+mod tests_postgres_saved_by;
 #[cfg(test)]
 mod tests_postgres_unconfirmed;
 #[cfg(test)]

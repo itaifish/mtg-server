@@ -12,6 +12,7 @@ use crate::game::state::tests_helper::{add_creature, add_object, add_to_hand, tw
 use crate::game::state::GameState;
 
 mod embedded_rows;
+mod older_build_row;
 mod write_switch;
 
 const ALICE: &str = "alice";
@@ -22,7 +23,8 @@ const CHANGED_CARD: &str = "Grizzly Bears";
 const CHANGED_POWER: i32 = 5;
 const COUNTERS: u32 = 2;
 const DAMAGE: u32 = 1;
-/// A row saved before definitions were stored by name.
+/// The row a build from before definitions were stored by name writes for
+/// the game of `fixture`. `older_build_row` says how the file was made.
 const EMBEDDED_ROW: &str = include_str!("fixtures/embedded_definitions.json");
 
 struct Fixture {

@@ -52,7 +52,7 @@ pub(super) async fn store() -> Arc<GameStore> {
     GameStore::new(db().await).await.expect("create the store")
 }
 
-fn new_game(name: &str) -> StoredGame {
+pub(super) fn new_game(name: &str) -> StoredGame {
     let state = GameState::new(
         Uuid::new_v4().to_string(),
         name,

@@ -32,7 +32,7 @@ const BOB: &str = "bob";
 const TEST_RNG_SEED: u64 = 23;
 const CHANGED_TURN: i32 = 99;
 const FIRST_SEQUENCE: i64 = 0;
-const LONG_AGO: &str = "2000-01-01";
+pub(super) const LONG_AGO: &str = "2000-01-01";
 const FAR_AHEAD: &str = "2999-01-01T00:00:00Z";
 const NOT_A_DATE: &str = "yesterday-ish";
 const UNKNOWN_GAME: &str = "no-such-game";
@@ -58,7 +58,7 @@ async fn client(url: &str) -> Client {
 }
 
 /// A schema with the tables of the server and nothing in them.
-struct Seeded {
+pub(super) struct Seeded {
     schema: String,
     url: String,
     client: Client,
@@ -66,7 +66,7 @@ struct Seeded {
 }
 
 impl Seeded {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         let base = env::var(DATABASE_URL_ENV_VAR)
             .unwrap_or_else(|_| panic!("{DATABASE_URL_ENV_VAR} must be set"));
         let schema = format!("{SCHEMA_PREFIX}{}", Uuid::new_v4().simple());
@@ -100,7 +100,7 @@ impl Seeded {
         game
     }
 
-    async fn lobby(&self) -> String {
+    pub(super) async fn lobby(&self) -> String {
         self.create(GameStatus::WaitingForPlayers)
             .await
             .state
@@ -108,7 +108,7 @@ impl Seeded {
     }
 
     /// A game the server played to the end through two logged actions.
-    async fn played_game(&self) -> String {
+    pub(super) async fn played_game(&self) -> String {
         let mut game = self.create(GameStatus::InProgress).await;
         let actions = [
             LoggedAction::new(
@@ -130,7 +130,7 @@ impl Seeded {
         game.state.game_id
     }
 
-    async fn change_stored_turn(&self, game_id: &str) {
+    pub(super) async fn change_stored_turn(&self, game_id: &str) {
         self.client
             .execute(
                 "UPDATE games SET state = jsonb_set(state, '{turn_number}', to_jsonb($2::int))
@@ -139,6 +139,18 @@ impl Seeded {
             )
             .await
             .expect("change the stored state");
+    }
+
+    /// Makes the row look as a save by `build` leaves it. `None` is a row
+    /// last saved before the column existed.
+    pub(super) async fn set_saved_by(&self, game_id: &str, build: Option<&str>) {
+        self.client
+            .execute(
+                "UPDATE games SET saved_by = $2 WHERE game_id = $1",
+                &[&game_id, &build],
+            )
+            .await
+            .expect("change the build that saved the row");
     }
 
     async fn lose_first_action(&self, game_id: &str) {
@@ -151,7 +163,7 @@ impl Seeded {
             .expect("delete the action");
     }
 
-    async fn replay_check(&self, words: &[&str]) -> Ran {
+    pub(super) async fn replay_check(&self, words: &[&str]) -> Ran {
         let mut all = vec![REPLAY_CHECK, DATABASE_URL_FLAG, &self.url];
         all.extend_from_slice(words);
         ran(&all).await
@@ -165,7 +177,7 @@ impl Seeded {
             .get(0)
     }
 
-    async fn drop(self) {
+    pub(super) async fn drop(self) {
         self.client
             .batch_execute(&format!("DROP SCHEMA {} CASCADE", self.schema))
             .await
