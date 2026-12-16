@@ -1,16 +1,19 @@
 use std::time::Instant;
 
+use thiserror::Error;
+
 use crate::deck::format::Format;
 use crate::game::match_state::MatchState;
 use crate::player_tokens::PlayerTokens;
 use crate::reconnect::Db;
 
 use super::replay::has_started;
+use super::write::{Landed, Reply, WriteId};
 use super::{status_name, GameStore, StoredGame, WriteOutcome, INITIAL_VERSION};
 
 /// The schema of the match table. A failure here must stop the server,
 /// because no match could be saved.
-pub(super) const MATCH_SCHEMA: [&str; 2] = [
+pub(super) const MATCH_SCHEMA: [&str; 3] = [
     "CREATE TABLE IF NOT EXISTS matches (
         match_id TEXT PRIMARY KEY,
         format TEXT NOT NULL,
@@ -22,19 +25,28 @@ pub(super) const MATCH_SCHEMA: [&str; 2] = [
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )",
     "CREATE INDEX IF NOT EXISTS idx_matches_game_ids ON matches USING GIN (game_ids)",
+    "ALTER TABLE matches ADD COLUMN IF NOT EXISTS last_write_id UUID",
 ];
 
 /// Inserts a game row with the same columns as `GameStore::create`, after
-/// the match statement before it succeeds. `$1` to `$9` are the game.
+/// the match statement before it succeeds. `$1` to `$9` are the game and
+/// `$15` is the write id.
 const INSERT_GAME_AFTER_MATCH: &str = "INSERT INTO games
      (game_id, name, status, player_count, format, state, player_tokens, version,
-      starting_state)
-     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 FROM written";
+      starting_state, last_write_id)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $15::text::uuid FROM written";
 
 const SELECT_MATCH: &str =
     "SELECT state, player_tokens, version, format FROM matches WHERE match_id = $1";
 const SELECT_MATCH_FOR_GAME: &str =
     "SELECT state, player_tokens, version, format FROM matches WHERE game_ids @> ARRAY[$1::text]";
+
+/// A create found a different match already stored under its id.
+#[derive(Debug, Error)]
+#[error("match {match_id} already exists")]
+pub struct DuplicateMatch {
+    match_id: String,
+}
 
 /// A match and the tokens of its players, which every game of the match
 /// shares.
@@ -99,7 +111,8 @@ impl GameRow {
 
 impl GameStore {
     /// Creates the match and its first game in one statement, so neither
-    /// exists without the other.
+    /// exists without the other. A send whose reply was lost is sent again,
+    /// and a match the lost send inserted counts as this match.
     pub async fn create_match(
         &self,
         game: &StoredGame,
@@ -109,15 +122,18 @@ impl GameStore {
         let match_json = serde_json::to_value(&stored.state)?;
         let match_tokens = serde_json::to_value(&stored.tokens)?;
         let game_ids = stored.game_ids();
+        let write_id = WriteId::new();
         let sql = format!(
             "WITH written AS (
-                 INSERT INTO matches (match_id, format, state, player_tokens, game_ids, version)
-                 VALUES ($10, $5, $11, $12, $13, $14)
+                 INSERT INTO matches
+                 (match_id, format, state, player_tokens, game_ids, version, last_write_id)
+                 VALUES ($10, $5, $11, $12, $13, $14, $15::text::uuid)
+                 ON CONFLICT (match_id) DO NOTHING
                  RETURNING match_id
              ) {INSERT_GAME_AFTER_MATCH}"
         );
-        self.db
-            .execute(
+        let outcome = self
+            .send_write(
                 sql.as_str(),
                 &[
                     &row.game_id,
@@ -134,9 +150,21 @@ impl GameStore {
                     &match_tokens,
                     &game_ids,
                     &stored.version,
+                    &write_id.as_str(),
                 ],
+                Reply::RowsAffected,
+                Landed::MatchWrite {
+                    match_id: &stored.state.match_id,
+                    write_id: &write_id,
+                },
             )
             .await?;
+        if outcome == WriteOutcome::Conflict {
+            return Err(DuplicateMatch {
+                match_id: stored.state.match_id.clone(),
+            }
+            .into());
+        }
         self.cache().put(game.clone(), Instant::now());
         Ok(())
     }
@@ -159,23 +187,27 @@ impl GameStore {
         let match_json = serde_json::to_value(&stored.state)?;
         let match_tokens = serde_json::to_value(&stored.tokens)?;
         let game_ids = stored.game_ids();
-        let rows = self
-            .db
-            .execute(
-                "UPDATE matches
-                 SET state = $2, player_tokens = $3, game_ids = $4,
-                     version = version + 1, updated_at = NOW()
-                 WHERE match_id = $1 AND version = $5",
-                &[
-                    &stored.state.match_id,
-                    &match_json,
-                    &match_tokens,
-                    &game_ids,
-                    &stored.version,
-                ],
-            )
-            .await?;
-        Ok(WriteOutcome::from_rows(rows))
+        let write_id = WriteId::new();
+        self.send_write(
+            "UPDATE matches
+             SET state = $2, player_tokens = $3, game_ids = $4,
+                 version = version + 1, updated_at = NOW(), last_write_id = $6::text::uuid
+             WHERE match_id = $1 AND version = $5",
+            &[
+                &stored.state.match_id,
+                &match_json,
+                &match_tokens,
+                &game_ids,
+                &stored.version,
+                &write_id.as_str(),
+            ],
+            Reply::RowsAffected,
+            Landed::MatchWrite {
+                match_id: &stored.state.match_id,
+                write_id: &write_id,
+            },
+        )
+        .await
     }
 
     /// Saves the match like `save_match` and inserts its next game in the
@@ -189,19 +221,19 @@ impl GameStore {
         let match_json = serde_json::to_value(&stored.state)?;
         let match_tokens = serde_json::to_value(&stored.tokens)?;
         let game_ids = stored.game_ids();
+        let write_id = WriteId::new();
         let sql = format!(
             "WITH written AS (
                  UPDATE matches
                  SET state = $11, player_tokens = $12, game_ids = $13,
-                     version = version + 1, updated_at = NOW()
+                     version = version + 1, updated_at = NOW(), last_write_id = $15::text::uuid
                  WHERE match_id = $10 AND version = $14
                  RETURNING match_id
              ), inserted AS ({INSERT_GAME_AFTER_MATCH} RETURNING game_id)
              SELECT COUNT(*) FROM inserted"
         );
-        let result = self
-            .db
-            .query_one(
+        let outcome = self
+            .send_write(
                 sql.as_str(),
                 &[
                     &row.game_id,
@@ -218,11 +250,15 @@ impl GameStore {
                     &match_tokens,
                     &game_ids,
                     &stored.version,
+                    &write_id.as_str(),
                 ],
+                Reply::CountColumn,
+                Landed::MatchWrite {
+                    match_id: &stored.state.match_id,
+                    write_id: &write_id,
+                },
             )
             .await?;
-        let rows: i64 = result.get(0);
-        let outcome = WriteOutcome::from_rows(rows.unsigned_abs());
         if outcome == WriteOutcome::Written {
             self.cache().put(game.clone(), Instant::now());
         }

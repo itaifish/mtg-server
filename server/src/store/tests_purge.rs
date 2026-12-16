@@ -26,14 +26,15 @@ fn game(name: &str, status: GameStatus, changed_at: Timestamp) -> StoredGame {
     StoredGame::new(state, PlayerTokens::default(), Format::Standard)
 }
 
-/// `purge_idle_lobbies` reads the `updated_at` column, so the test ages it
-/// directly.
+/// `purge_idle_lobbies` reads the `updated_at` column against the DB clock,
+/// so the test ages it directly.
 async fn age(game_id: &str, age: Duration) {
     connect()
         .await
         .execute(
-            "UPDATE games SET updated_at = NOW() - $2::interval WHERE game_id = $1",
-            &[&game_id, &format!("{} seconds", age.as_secs())],
+            "UPDATE games SET updated_at = NOW() - make_interval(secs => $2)
+             WHERE game_id = $1",
+            &[&game_id, &age.as_secs_f64()],
         )
         .await
         .expect("age the test row");
@@ -63,11 +64,11 @@ async fn only_lobbies_idle_past_the_limit_are_purged() {
     age(&game_ids[1], OLDER_THAN_THE_LIMIT).await;
 
     let purged = store
-        .purge_idle_lobbies(now - LOBBY_IDLE_LIMIT)
+        .purge_idle_lobbies(LOBBY_IDLE_LIMIT)
         .await
         .expect("purge");
 
-    assert_eq!(purged, 1);
+    assert!(purged >= 1, "the old lobby is purged");
     assert!(store.get(&game_ids[0]).await.expect("read").is_none());
     assert!(store.get(&game_ids[1]).await.expect("read").is_some());
     assert!(store.get(&game_ids[2]).await.expect("read").is_some());

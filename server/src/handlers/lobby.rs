@@ -262,14 +262,12 @@ pub async fn list_games(
 ) -> Result<output::ListGamesOutput, ListGamesError> {
     let (limit, offset) = list_page(input.limit, input.offset);
 
-    if let Some(idle_since) = SystemTime::now().checked_sub(LOBBY_IDLE_LIMIT) {
-        let expired = store
-            .purge_idle_lobbies(idle_since)
-            .await
-            .map_err(server_err::<ListGamesError>)?;
-        if expired > 0 {
-            tracing::info!(expired, "idle lobbies expired");
-        }
+    let expired = store
+        .purge_idle_lobbies(LOBBY_IDLE_LIMIT)
+        .await
+        .map_err(server_err::<ListGamesError>)?;
+    if expired > 0 {
+        tracing::info!(expired, "idle lobbies expired");
     }
 
     let games = store
