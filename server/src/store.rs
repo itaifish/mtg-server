@@ -621,4 +621,8 @@ mod tests_replay_soak;
 #[cfg(test)]
 mod tests_search;
 #[cfg(test)]
+mod tests_state_size;
+#[cfg(test)]
+mod tests_stored_shape;
+#[cfg(test)]
 mod tests_write;
