@@ -84,23 +84,3 @@ fn a_soak_report_counts_every_game_it_checked() {
     assert!(report.tally.listed_targets > 0);
     assert!(report.tally.unlisted_targets > 0);
 }
-
-/// Prismatic Ending has an X cost and a nonland permanent target. A
-/// Sanctum Prelate can forbid the mana value that X gives, so the check
-/// has to try an X that the engine accepts.
-#[test]
-fn a_listed_target_of_an_x_spell_survives_a_mana_value_prohibition() {
-    let checked = play_checked(
-        Matchup {
-            first: Deck::AzoriusControl,
-            second: Deck::RakdosDelirium,
-        },
-        174,
-        Style::Extended,
-        SAMPLE_PERIOD,
-    );
-
-    assert_eq!(checked.report.failure(), None);
-    assert_eq!(checked.findings.len(), 0, "{:?}", checked.findings);
-    assert!(checked.tally.filled_pools > 0);
-}

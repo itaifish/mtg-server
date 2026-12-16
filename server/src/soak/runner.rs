@@ -240,8 +240,7 @@ fn end_cause(state: &GameState, marks: &[ProgressMark]) -> Option<EndCause> {
 }
 
 /// Plays one game from the lobby with the bot driving both seats. With
-/// `step_limit`, the game stops after that many steps, so a regression test
-/// replays the actions before a failure and then checks the failing step.
+/// `step_limit`, the game stops after that many steps.
 pub(crate) fn play(
     matchup: Matchup,
     seed: u64,

@@ -27,6 +27,8 @@ mod tests_choices;
 mod tests_modes;
 #[cfg(test)]
 mod tests_ways;
+#[cfg(test)]
+mod tests_x_values;
 
 pub(crate) use report::{play_checked, soak_legal_sets};
 

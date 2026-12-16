@@ -1,16 +1,12 @@
-use super::matchup::{Deck, Matchup};
-use super::runner::{play, progress_marks, stalled_at_turn_cap, Outcome};
-use super::style::Style;
+use super::runner::{
+    past_the_cap, progress_marks, stalled_at_turn_cap, Lows, PastTheCap, ProgressMark, TURN_CAP,
+};
 use crate::game::state::tests_helper::{add_object, two_player_game};
 
 const ALICE: &str = "alice";
-const TRON_MIRROR: Matchup = Matchup {
-    first: Deck::EldraziTron,
-    second: Deck::EldraziTron,
-};
-/// The seed that ended turn 61 with no life change since turn 50, after
-/// ten turns of both libraries still being drawn down.
-const STALLED_SEED: u64 = 2785;
+const LIFE: i32 = 20;
+const LIBRARY: usize = 100;
+const NO_POISON: u32 = 0;
 
 #[test]
 fn the_stall_rule_gives_a_game_ten_turns_to_make_progress() {
@@ -41,11 +37,20 @@ fn the_progress_mark_sees_a_player_draw_a_card() {
 /// stall.
 #[test]
 fn a_game_that_draws_toward_an_empty_library_is_not_a_stall() {
-    let report = play(TRON_MIRROR, STALLED_SEED, Style::Classic, None);
+    let start: [ProgressMark; 2] = [(LIFE, LIBRARY, NO_POISON); 2];
+    let mut lows = Lows::of(&start);
+    let mut last_progress = 0;
+    let first_turn_past = TURN_CAP + 1;
+    for turn in 1..=first_turn_past {
+        let drawn = LIBRARY - turn as usize;
+        if lows.lower(&[(LIFE, drawn, NO_POISON), (LIFE, drawn, NO_POISON)]) {
+            last_progress = turn;
+        }
+    }
 
-    assert_eq!(report.failure(), None, "{:?}", report.outcome);
-    assert!(matches!(
-        report.outcome,
-        Outcome::Capped | Outcome::Won { .. }
-    ));
+    assert_eq!(last_progress, first_turn_past);
+    assert_eq!(
+        past_the_cap(first_turn_past, TURN_CAP, last_progress),
+        PastTheCap::Capped
+    );
 }

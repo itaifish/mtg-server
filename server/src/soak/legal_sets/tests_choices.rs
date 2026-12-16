@@ -1,6 +1,4 @@
-use super::super::matchup::{Deck, Matchup};
-use super::super::runner::{play_observed, Limits};
-use super::super::style::Style;
+use super::super::tests_support_trample::waiting_for_a_trample_division;
 use super::{check_state, Mismatch, Tally};
 use crate::engine::actions::tests_support::{
     chosen, creature, land, main_phase_game, on_battlefield, pending_trigger, ALICE, BOB,
@@ -12,10 +10,6 @@ use crate::game::stack::SpellTarget;
 use crate::game::state::{DecisionKind, GameState};
 
 const CREATURES: u64 = 2;
-/// A Pinnacle Affinity attacker with trample divides its damage between a
-/// Ruby Storm blocker and the defending player at this step.
-const TRAMPLE_SEED: u64 = 25;
-const TRAMPLE_STEP: u32 = 773;
 
 struct Waiting {
     state: GameState,
@@ -96,33 +90,17 @@ fn the_check_reports_a_listed_choice_that_the_answer_refuses() {
 }
 
 /// CR 702.19b: the division of trample damage lists the defending player,
-/// and no division of the 3 damage gives the blocker lethal damage and the
+/// and no division of the 3 damage gives the blockers lethal damage and the
 /// player some. The decision's bounds do not state that rule, so the check
 /// counts the player as unsettled and reports nothing.
 #[test]
 fn a_trample_division_that_cannot_reach_the_player_is_unsettled() {
-    let matchup = Matchup {
-        first: Deck::PinnacleAffinity,
-        second: Deck::RubyStorm,
-    };
-    let mut found = None;
-    let mut observe = |state: &GameState, step: u32| {
-        if step == TRAMPLE_STEP {
-            let mut tally = Tally::default();
-            found = Some(check_state(state, &mut tally));
-            assert_eq!(tally.choice_decisions, 1);
-            assert_eq!(tally.unsettled_choices, 1);
-        }
-    };
+    let state = waiting_for_a_trample_division();
+    let mut tally = Tally::default();
 
-    play_observed(
-        matchup,
-        TRAMPLE_SEED,
-        Style::Purposeful,
-        Limits::default(),
-        None,
-        &mut observe,
-    );
+    let found = check_state(&state, &mut tally);
 
-    assert_eq!(found, Some(vec![]));
+    assert_eq!(found, vec![]);
+    assert_eq!(tally.choice_decisions, 1);
+    assert_eq!(tally.unsettled_choices, 1);
 }
