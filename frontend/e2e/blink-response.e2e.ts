@@ -19,6 +19,7 @@ import {
   stopSkippingIdleSteps,
   startCast,
   startSeededGame,
+  type OpeningHands,
 } from './support/game';
 
 /**
@@ -34,6 +35,12 @@ const STARTING_LIFE = 20;
 const BOLT_IN_GRAVEYARD = 1;
 const STACK_WITH_BOLT_ONLY = /^Stack \(1\)/;
 
+const OPENING_HANDS: OpeningHands = {
+  seed: GAME_SEED,
+  alice: ['Plains', 'Ephemerate'],
+  bob: ['Mountain', 'Lightning Bolt'],
+};
+
 requireGameSeed(GAME_SEED);
 
 test('Ephemerate flickers a creature in response to Lightning Bolt', async ({ browser }) => {
@@ -42,6 +49,7 @@ test('Ephemerate flickers a creature in response to Lightning Bolt', async ({ br
     `${GAME_NAME_PREFIX} ${Date.now()}`,
     PRESETS.esperBlink,
     PRESETS.borosEnergy,
+    OPENING_HANDS,
   );
 
   await playLand(alice, 'Plains');

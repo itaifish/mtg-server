@@ -74,6 +74,12 @@ export interface LegalAction {
   abilityIndex?: number;
   targetRequirements?: TargetRequirement[];
   /**
+   * CR 601.2c: the fewest of `targetRequirements` the player must
+   * choose, for "up to" and "one or two targets". Absent when every target
+   * is required.
+   */
+  fewestTargets?: number;
+  /**
    * For CAST_SPELL: CR 702.103a, the creature a spell cast with bestow
    * targets. `targetRequirements` lists the targets of the other casts.
    */

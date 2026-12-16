@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { requireGameSeed } from './support/game';
+import { expectOpeningHands, requireGameSeed, type OpeningHands } from './support/game';
 
-/** The seed the CI job runs the server with. */
+/** The seed the CI job runs the server with. Alice opens game 1 with Sacred Foundry. */
 const GAME_SEED = 4;
 const GAME_NAME_PREFIX = 'Match e2e';
 const ALICE = 'Alice';
@@ -13,6 +13,8 @@ const PREGAME_TIMEOUT_MS = 60_000;
 const MATCH_TIMEOUT_MS = 120_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
 const CLICK_TIMEOUT_MS = 2_000;
+
+const GAME_ONE_HANDS: OpeningHands = { seed: GAME_SEED, alice: ['Sacred Foundry'] };
 
 requireGameSeed(GAME_SEED);
 
@@ -52,7 +54,7 @@ async function chooseDeck(scope: Page | Locator, preset: string): Promise<void> 
   await expect(scope.getByText(/cards, \d+ in the sideboard/)).toBeVisible();
 }
 
-async function reachMainPhase(alice: Page, bob: Page): Promise<void> {
+async function reachMainPhase(alice: Page, bob: Page, hands: OpeningHands): Promise<void> {
   const players = [alice, bob];
   const openingHand = alice.getByRole('heading', { name: 'Opening Hand' });
   await clickUntil(
@@ -63,6 +65,7 @@ async function reachMainPhase(alice: Page, bob: Page): Promise<void> {
     ],
     PREGAME_TIMEOUT_MS,
   );
+  await expectOpeningHands(alice, bob, hands);
   await clickUntil(
     alice.locator('.turn-guide').getByText(MAIN_PHASE_HINT),
     players.map((page) => page.getByRole('button', { name: 'Keep', exact: true })),
@@ -102,7 +105,7 @@ test('best-of-three game 1 goes through sideboarding into a seeded game 2', asyn
   for (const page of players) {
     await page.getByRole('button', { name: 'I am ready', exact: true }).click();
   }
-  await reachMainPhase(alice, bob);
+  await reachMainPhase(alice, bob, GAME_ONE_HANDS);
   await expect(gameLog(alice)).toContainText('Turn 1, Alice: precombat main phase');
   await expect(matchScore(alice, 'Alice 0 - Bob 0')).toBeVisible();
 

@@ -9,6 +9,7 @@ import { ChooseModeView } from './ChooseModeView';
 import { ChooseNumberView } from './ChooseNumberView';
 import { ChooseObjectsView } from './ChooseObjectsView';
 import { DECISION_DIALOG_PADDING_PX } from './ConfirmBar';
+import { decisionNote } from './decisionNotes';
 import { OrderObjectsView } from './OrderObjectsView';
 import { tidyPrompt } from './promptText';
 import { YesNoView } from './YesNoView';
@@ -51,6 +52,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
   };
 
   const decision = mine.decision;
+  const note = decisionNote(mine.prompt);
 
   return (
     <div
@@ -78,6 +80,9 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
       }}
     >
       <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{tidyPrompt(mine.prompt)}</p>
+      {note && (
+        <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>{note}</p>
+      )}
       {error && (
         <p role="alert" style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-danger)' }}>
           <span aria-hidden="true">⚠ </span>{error}

@@ -10,6 +10,7 @@ const CARD_TYPE_BY_KIND: Partial<Record<TargetKind, string>> = {
   [TargetKind.ARTIFACT]: 'Artifact',
   [TargetKind.ENCHANTMENT]: 'Enchantment',
   [TargetKind.LAND]: 'Land',
+  [TargetKind.BATTLE]: 'Battle',
 };
 
 function permanentMatches(permanent: PermanentInfo, kinds: readonly TargetKind[]): boolean {

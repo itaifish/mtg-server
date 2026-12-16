@@ -32,6 +32,8 @@ export interface PendingCast {
   manaValue: number;
   manaCost?: string[];
   targetRequirements?: TargetRequirement[];
+  /** The fewest of `targetRequirements` the player must choose. Absent when every target is required. */
+  fewestTargets?: number;
   /** CR 601.2f: the costs that only some targets give. The player then chooses targets before paying. */
   targetCosts?: TargetCost[];
   /** The server's sentence about `targetCosts`, shown while the player chooses targets. */
