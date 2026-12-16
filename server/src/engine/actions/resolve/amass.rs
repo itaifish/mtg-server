@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::cards::tokens::army;
 use crate::game::card::ObjectId;
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
@@ -73,13 +75,46 @@ fn amass(
         return Ok(());
     }
 
-    let options = object_names(state, &armies);
+    let options = army_option_labels(state, &armies);
     let effects = armies
         .into_iter()
         .map(|army_id| amass_chosen(army_id, subtype, count))
         .collect();
     state.pending_decision = Some(choose_one(player_id, AMASS_PROMPT, options, effects));
     Ok(())
+}
+
+/// The options for the Army choice. Two Armies can share a name and a
+/// counter count, so a repeated label gets `#n`.
+fn army_option_labels(state: &GameState, armies: &[ObjectId]) -> Vec<String> {
+    let bases: Vec<String> = object_names(state, armies)
+        .into_iter()
+        .zip(armies)
+        .map(|(name, army_id)| {
+            let counters = state
+                .objects
+                .get(army_id)
+                .map(|card| card.counter_count(&CounterType::plus_one_plus_one()))
+                .unwrap_or(0);
+            format!("{name} ({counters} +1/+1 counters)")
+        })
+        .collect();
+    let mut totals: BTreeMap<&str, usize> = BTreeMap::new();
+    for base in &bases {
+        *totals.entry(base).or_default() += 1;
+    }
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    bases
+        .iter()
+        .map(|base| {
+            if totals[base.as_str()] == 1 {
+                return base.clone();
+            }
+            let number = seen.entry(base.as_str()).or_default();
+            *number += 1;
+            format!("{base} #{number}")
+        })
+        .collect()
 }
 
 fn armies_of(state: &GameState, player_id: &str) -> Vec<ObjectId> {
@@ -130,3 +165,7 @@ fn finish_amass(state: &mut GameState, army_id: ObjectId, subtype: &str, count: 
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "amass/tests_review8_labels.rs"]
+mod tests_review8_labels;

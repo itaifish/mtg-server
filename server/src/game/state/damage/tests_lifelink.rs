@@ -27,6 +27,7 @@ fn blocked_by_two(state: &mut GameState) -> (ObjectId, ObjectId, ObjectId) {
             .map(|object_id| BlockerInfo {
                 object_id,
                 blocking: attacker,
+                removed: false,
             })
             .collect(),
         blockers_declared: true,

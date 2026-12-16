@@ -1,5 +1,5 @@
 use crate::engine::actions::cast::{advance_cast, CastProgress};
-use crate::engine::actions::etb::{enter_battlefield_under, Entry};
+use crate::engine::actions::etb::enter_battlefield_under;
 use crate::engine::actions::legality::legal_targets_from;
 use crate::engine::actions::ActionError;
 use crate::game::ability::EXILED_WITH_COUNTER_PREFIX;
@@ -89,28 +89,17 @@ pub(super) fn resolve(
             };
             let entered_under_controller = owner == context.controller;
             let reward = reward.filter(|_| entered_under_controller);
-            let resume = Continuation::effects(context.clone(), work.to_vec(), completion.clone());
-            let entered = enter_battlefield_under(state, card.object_id, &owner, Some(resume))?;
             if let Some(reward) = reward {
-                let counter = BlinkEffect::RewardReturn {
-                    card_id: card.object_id,
-                    reward,
-                };
-                if matches!(entered, Entry::Entered) {
-                    work.push(counter.into());
-                } else {
-                    state
-                        .pending_triggers
-                        .push(crate::game::event::PendingTrigger {
-                            source_id: context.source_id,
-                            controller: context.controller.clone(),
-                            effect: counter.into(),
-                            needs_targets: false,
-                            target_optional: false,
-                            description: "Put a +1/+1 counter on the source.".into(),
-                        });
-                }
+                work.push(
+                    BlinkEffect::RewardReturn {
+                        card_id: card.object_id,
+                        reward,
+                    }
+                    .into(),
+                );
             }
+            let resume = Continuation::effects(context.clone(), work.to_vec(), completion.clone());
+            enter_battlefield_under(state, card.object_id, &owner, Some(resume))?;
             return Ok(());
         }
         BlinkEffect::RewardReturn { card_id, reward } => {
@@ -304,9 +293,12 @@ fn cast_exiled_free(
         return Ok(());
     }
 
+    let Some(object) = state.object_epoch(card_id) else {
+        return Ok(());
+    };
     state.add_rule_effect(
         RuleEffectKind::MayCastFree {
-            object_id: card_id,
+            object,
             player: controller.clone(),
         },
         Duration::UntilEndOfTurn,
@@ -479,3 +471,7 @@ fn bind_returned_creature(state: &mut GameState, card_id: ObjectId, context: &Re
         SACRIFICE_AT_END_STEP,
     );
 }
+
+#[cfg(test)]
+#[path = "blink/tests_review8_phelia.rs"]
+mod tests_review8_phelia;

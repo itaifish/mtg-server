@@ -31,6 +31,10 @@ mod refs;
 mod search;
 mod tokens;
 
+#[cfg(test)]
+#[path = "resolve/tests_review8_targets.rs"]
+mod tests_review8_targets;
+
 const STACK_EMPTY: &str = "stack is empty";
 
 /// CR 608
@@ -161,19 +165,34 @@ fn resolution_targets(
         .enumerate()
         .map(|(index, target)| {
             let kinds = requirements.get(index)?;
-            is_legal_target_from(
-                state,
-                &entry.controller,
-                Some(entry.source_id()),
-                kinds,
-                target,
-            )
+            let epoch = entry.target_epochs.get(index).copied().flatten();
+            (target_is_same_object(state, target, epoch)
+                && is_legal_target_from(
+                    state,
+                    &entry.controller,
+                    Some(entry.source_id()),
+                    kinds,
+                    target,
+                ))
             .then(|| target.clone())
         })
         .collect();
 
     let all_targets_illegal = !targets.is_empty() && targets.iter().all(Option::is_none);
     (!all_targets_illegal).then_some(targets)
+}
+
+/// CR 400.7: an object that changed zones is a new object. An empty
+/// `epoch` is a target saved before epochs were recorded, or a player.
+fn target_is_same_object(state: &GameState, target: &SpellTarget, epoch: Option<u64>) -> bool {
+    match (target, epoch) {
+        (_, None) => true,
+        (SpellTarget::Object(object_id), Some(timestamp)) => state
+            .objects
+            .get(object_id)
+            .is_some_and(|card| card.zone_timestamp == timestamp),
+        (SpellTarget::Player(_), Some(_)) => false,
+    }
 }
 
 /// CR 605.3b: resolves the effect of a mana ability, which does not use

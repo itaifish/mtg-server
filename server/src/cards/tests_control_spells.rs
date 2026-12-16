@@ -208,6 +208,7 @@ fn razorgrass_ambush_can_target_a_blocking_creature() {
     let blocks = vec![BlockerInfo {
         object_id: blocker,
         blocking: attacker,
+        removed: false,
     }];
     declare_blockers(&mut state, BOB, blocks).unwrap();
     add_mana(&mut state, ALICE, ManaType::White, 2);

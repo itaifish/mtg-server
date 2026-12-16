@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::event::GameEvent;
-use crate::game::stack::{StackEntry, StackEntryKind};
+use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::zone::ZoneType;
 
 use super::GameState;
@@ -186,6 +186,7 @@ impl GameState {
     }
 
     fn record_leaving_battlefield(&mut self, object_id: ObjectId) {
+        self.remove_from_combat(object_id);
         if let Some(controller) = self.objects.get(&object_id).map(|card| card.controller()) {
             let controller = controller.clone();
             self.turn_trackers.record_permanent_left(&controller);
@@ -279,6 +280,7 @@ impl GameState {
         if matches!(entry.kind, StackEntryKind::Ability { .. }) {
             entry.id = self.new_object_id();
         }
+        entry.target_epochs = self.target_epochs(&entry.targets);
         if let StackEntryKind::Spell { object_id } = &entry.kind {
             self.remove_from_current_zone(*object_id);
             if let Some(card) = self.objects.get_mut(object_id) {
@@ -288,6 +290,20 @@ impl GameState {
         let id = entry.id;
         self.stack.push(entry);
         id
+    }
+
+    /// CR 400.7: the zone timestamps of the object targets, in target
+    /// order. A player target has none.
+    pub(crate) fn target_epochs(&self, targets: &[SpellTarget]) -> Vec<Option<u64>> {
+        targets
+            .iter()
+            .map(|target| match target {
+                SpellTarget::Object(object_id) => {
+                    self.objects.get(object_id).map(|card| card.zone_timestamp)
+                }
+                SpellTarget::Player(_) => None,
+            })
+            .collect()
     }
 
     pub fn battlefield_of_type(&self, card_type: CardType) -> Vec<ObjectId> {

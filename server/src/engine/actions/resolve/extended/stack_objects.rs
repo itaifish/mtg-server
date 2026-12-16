@@ -188,18 +188,25 @@ fn put_copy_on_stack(
     controller: &PlayerId,
 ) -> Option<ObjectId> {
     let definition = state.objects.get(&original.spell)?.definition.clone();
+    let original_epochs = state
+        .stack
+        .entry(original.spell)
+        .map(|entry| entry.target_epochs.clone());
     let copy_id = state.new_object_id();
     let mut copy = CardInstance::new(copy_id, controller.clone(), definition);
     copy.is_copy = true;
     copy.zone_timestamp = state.continuous_effects.take_timestamp();
     state.objects.insert(copy_id, copy);
     let targets = original.targets.to_vec();
-    state.push_to_stack(StackEntry::spell(
+    let copy_id = state.push_to_stack(StackEntry::spell(
         copy_id,
         controller.clone(),
         targets,
         original.x,
     ));
+    if let (Some(entry), Some(epochs)) = (state.stack.entry_mut(copy_id), original_epochs) {
+        entry.target_epochs = epochs;
+    }
     Some(copy_id)
 }
 
@@ -215,6 +222,10 @@ pub(super) fn casualty_copy_on_stack(
     power: u32,
 ) -> Option<ObjectId> {
     let mut definition = state.objects.get(&spell)?.definition.clone();
+    let original_epochs = state
+        .stack
+        .entry(spell)
+        .map(|entry| entry.target_epochs.clone());
     definition
         .supertypes
         .retain(|supertype| *supertype != crate::game::card::Supertype::Legendary);
@@ -224,12 +235,15 @@ pub(super) fn casualty_copy_on_stack(
     copy.is_copy = true;
     copy.zone_timestamp = state.continuous_effects.take_timestamp();
     state.objects.insert(copy_id, copy);
-    state.push_to_stack(StackEntry::spell(
+    let copy_id = state.push_to_stack(StackEntry::spell(
         copy_id,
         controller.clone(),
         targets.to_vec(),
         x,
     ));
+    if let (Some(entry), Some(epochs)) = (state.stack.entry_mut(copy_id), original_epochs) {
+        entry.target_epochs = epochs;
+    }
     Some(copy_id)
 }
 
@@ -239,8 +253,14 @@ pub(crate) fn set_copy_targets(
     copy_id: ObjectId,
     targets: Vec<SpellTarget>,
 ) {
+    let epochs = state.target_epochs(&targets);
     if let Some(entry) = state.stack.entry_mut(copy_id) {
+        entry.target_epochs = epochs;
         entry.targets = targets;
     }
     state.announce_targets(copy_id);
 }
+
+#[cfg(test)]
+#[path = "stack_objects/tests_review8_copy_epochs.rs"]
+mod tests_review8_copy_epochs;

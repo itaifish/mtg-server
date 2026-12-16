@@ -11,6 +11,11 @@ pub struct StackEntry {
     pub controller: PlayerId,
     /// CR 601.2c, 603.3d: chosen as the entry goes on the stack.
     pub targets: Vec<SpellTarget>,
+    /// CR 400.7, 608.2b: the zone timestamp of each object target when
+    /// `targets` was set. A target that changed zones since is illegal. A
+    /// game saved before this field existed checks no timestamps.
+    #[serde(default)]
+    pub target_epochs: Vec<Option<u64>>,
     /// CR 601.2b
     pub mode_choices: Vec<u32>,
     /// CR 107.3: the value of X. Zero for a cost with no {X}. A game saved
@@ -35,6 +40,7 @@ impl StackEntry {
             kind: StackEntryKind::Spell { object_id },
             controller: controller.into(),
             targets,
+            target_epochs: vec![],
             mode_choices: vec![],
             x,
             id: object_id,
@@ -52,6 +58,7 @@ impl StackEntry {
             },
             controller: trigger.controller,
             targets,
+            target_epochs: vec![],
             mode_choices: vec![],
             x: 0,
             id: 0,

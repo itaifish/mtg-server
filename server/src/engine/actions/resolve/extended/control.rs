@@ -319,13 +319,15 @@ fn cast_imprinted_copy(
     copy.is_copy = true;
     state.objects.insert(copy_id, copy);
     state.exile.insert(copy_id);
-    state.add_rule_effect(
-        RuleEffectKind::MayCastFree {
-            object_id: copy_id,
-            player: controller.clone(),
-        },
-        Duration::UntilEndOfTurn,
-    );
+    if let Some(object) = state.object_epoch(copy_id) {
+        state.add_rule_effect(
+            RuleEffectKind::MayCastFree {
+                object,
+                player: controller.clone(),
+            },
+            Duration::UntilEndOfTurn,
+        );
+    }
     let request = CastRequest {
         object_id: copy_id,
         targets: (!is_modal).then(|| targets.to_vec()),

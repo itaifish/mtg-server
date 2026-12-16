@@ -81,6 +81,7 @@ fn declare_blockers_assigns_correctly() {
         vec![BlockerInfo {
             object_id: 20,
             blocking: 10,
+            removed: false,
         }],
     )
     .unwrap();
@@ -133,6 +134,7 @@ fn blocked_attacker_and_blocker_deal_damage_to_each_other() {
         vec![BlockerInfo {
             object_id: 20,
             blocking: 10,
+            removed: false,
         }],
     )
     .unwrap();

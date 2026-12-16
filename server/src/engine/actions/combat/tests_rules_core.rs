@@ -28,6 +28,7 @@ fn set_combat(state: &mut GameState, attacker: u64, blockers: &[u64], target: At
             .map(|&object_id| BlockerInfo {
                 object_id,
                 blocking: attacker,
+                removed: false,
             })
             .collect(),
         blockers_declared: true,
@@ -107,6 +108,7 @@ fn priority_cannot_skip_blockers_before_the_defender_declares() {
         vec![BlockerInfo {
             object_id: blocker,
             blocking: attacker,
+            removed: false,
         }],
     )
     .unwrap();

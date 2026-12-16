@@ -150,9 +150,10 @@ fn ephemerate_goes_to_the_graveyard_when_it_was_not_cast_from_hand() {
     cast(&mut state, ALICE, ephemerate, vec![object(bear)]).unwrap();
     resolve_all(&mut state);
     // Cast it again from exile with a one-off permission, as a rebound does.
+    let epoch = state.object_epoch(ephemerate).unwrap();
     state.add_rule_effect(
         crate::game::continuous::RuleEffectKind::MayCastFree {
-            object_id: ephemerate,
+            object: epoch,
             player: ALICE.into(),
         },
         crate::game::continuous::Duration::UntilEndOfTurn,
