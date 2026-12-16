@@ -10,6 +10,8 @@ use crate::engine::actions::resolve::set_copy_targets;
 use crate::engine::actions::ActionError;
 use crate::game::ability::chosen_name_counter;
 use crate::game::card::{ObjectId, PlayerId};
+use crate::game::continuous::chosen_number_counter;
+use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
 use crate::game::effect::supplemental::SupplementalEffect;
@@ -65,6 +67,41 @@ pub(super) fn apply(
         }
         (ExtendedAnswer::NameChoice { purpose, names }, DecisionAnswer::Modes(indices)) => {
             name_choice(state, purpose, &names, &indices, continuation, decision)
+        }
+        (
+            ExtendedAnswer::NumberAsEnters {
+                object_id,
+                tapped,
+                then,
+            },
+            DecisionAnswer::Number(number),
+        ) => {
+            state.pending_decision = None;
+            let entry = WaitingEntry {
+                object_id,
+                tapped,
+                then: then.map(|then| *then),
+            };
+            enter_after_choice(state, entry, decision, |state| {
+                if let Some(card) = state.objects.get_mut(&object_id) {
+                    card.add_counters(chosen_number_counter(number), 1);
+                }
+            })
+        }
+        (
+            ExtendedAnswer::CopyCastTarget {
+                card_id,
+                targets: mut chosen,
+            },
+            DecisionAnswer::Objects(targets),
+        ) => {
+            chosen.extend(targets);
+            state.pending_decision = None;
+            let cast = ControlEffect::CastImprintedCopy {
+                card_id,
+                targets: chosen,
+            };
+            resume_with_effects(state, continuation, decision, vec![cast.into()])
         }
         (ExtendedAnswer::CopyTargets { copy_id }, DecisionAnswer::Objects(targets)) => {
             state.pending_decision = None;

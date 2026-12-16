@@ -7,13 +7,16 @@ use crate::game::effect::extended::{bind_x, shift_target_indices};
 use crate::game::effect::{
     target_requirements, ControllerFilter, Effect, Filter, Selector, TargetKind, Value,
 };
-use crate::game::mana::{ManaCost, SymbolPayment};
+use crate::game::mana::{Color, ManaCost, SymbolPayment};
 use crate::game::stack::SpellTarget;
 use crate::game::zone::ZoneType;
 
 const TEXT_SEPARATOR: &str = " ";
 const SACRIFICE_PREFIX: &str = "Sacrifice ";
 const COLLECT_EVIDENCE: &str = "Collect evidence";
+const EXILE_FROM_HAND_PREFIX: &str = "Exile a ";
+const EXILE_FROM_HAND_SUFFIX: &str = " card from your hand";
+const COLOR_SEPARATOR: &str = " or ";
 pub const WRONG_TARGET_COUNT: &str = "the targets do not fit the chosen modes";
 pub const AMBIGUOUS_TARGETS: &str =
     "two chosen modes take a variable number of targets, so the targets must be chosen per mode";
@@ -56,6 +59,29 @@ pub struct CastingRules {
     /// CR 702.56a: an additional cost the caster may pay any number of
     /// times. The spell is copied once for each payment.
     pub replicate: Option<ManaCost>,
+    /// CR 101.2: "This spell can't be countered."
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cant_be_countered: bool,
+    /// "This spell costs {N} less to cast if it targets ...".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_reduction: Option<TargetReduction>,
+    /// CR 602.2b: "This ability costs {1} less to activate for each ...",
+    /// for the abilities of the card that function in its owner's hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand_ability_reduction: Option<Value>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
+/// CR 601.2f: a cost reduction that depends on what the spell targets.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TargetReduction {
+    /// The generic mana the spell costs less.
+    pub amount: u32,
+    /// What one of the targets must match.
+    pub filters: Vec<Filter>,
 }
 
 impl CastingRules {
@@ -93,6 +119,17 @@ impl AlternativeCost {
     /// CR 702.74a
     pub fn evoke(mana: ManaCost) -> Self {
         Self::from_hand(AlternativeCostKind::Evoke, mana)
+    }
+
+    /// CR 702.74a: evoke whose cost is a card with one of `colors` exiled
+    /// from the caster's hand.
+    pub fn evoke_by_exiling(colors: Vec<Color>) -> Self {
+        Self {
+            kind: AlternativeCostKind::Evoke,
+            mana: ManaCost { symbols: vec![] },
+            from_zone: ZoneType::Hand,
+            components: vec![CostComponent::ExileFromHand { colors }],
+        }
     }
 
     /// CR 702.185a
@@ -232,6 +269,9 @@ pub enum CostComponent {
     /// CR 701.59a: collect evidence N. Exile any number of cards from your
     /// graveyard with total mana value N or greater.
     CollectEvidence(u32),
+    /// "Exile a [color] card from your hand": one other card with one of
+    /// `colors`, chosen as the cost is paid.
+    ExileFromHand { colors: Vec<Color> },
 }
 
 impl CostComponent {
@@ -248,6 +288,16 @@ impl CostComponent {
                 text.strip_prefix(SACRIFICE_PREFIX).map(str::to_string)
             }
             Self::CollectEvidence(amount) => Some(format!("{COLLECT_EVIDENCE} {amount}")),
+            Self::ExileFromHand { colors } => {
+                let colors: Vec<String> = colors
+                    .iter()
+                    .map(|color| format!("{color:?}").to_lowercase())
+                    .collect();
+                Some(format!(
+                    "{EXILE_FROM_HAND_PREFIX}{}{EXILE_FROM_HAND_SUFFIX}",
+                    colors.join(COLOR_SEPARATOR)
+                ))
+            }
             Self::PayLife(_)
             | Self::ExileOtherCardsFromGraveyard(_)
             | Self::ExileOtherCardsWithCardTypes(_) => None,
@@ -261,7 +311,7 @@ impl CostComponent {
             Self::ExileOtherCardsFromGraveyard(count) => Some(ExileRequirement::Count(*count)),
             Self::ExileOtherCardsWithCardTypes(count) => Some(ExileRequirement::CardTypes(*count)),
             Self::CollectEvidence(amount) => Some(ExileRequirement::TotalManaValue(*amount)),
-            Self::PayLife(_) | Self::Sacrifice { .. } => None,
+            Self::PayLife(_) | Self::Sacrifice { .. } | Self::ExileFromHand { .. } => None,
         }
     }
 }
@@ -479,7 +529,7 @@ pub struct CastRequest {
     pub way: Option<CastWay>,
     /// Indexes of the optional additional costs that are paid.
     pub optional_costs: Option<Vec<u32>>,
-    /// The cards that a cost exiles.
+    /// The cards that a cost exiles from the graveyard or the hand.
     pub cost_objects: Option<Vec<ObjectId>>,
     /// CR 107.3a: read from the payment when there is one.
     pub x: Option<u32>,
@@ -502,6 +552,10 @@ pub struct CastRequest {
     /// CR 702.153a: the caster declined casualty, or chose a creature.
     #[serde(default)]
     pub casualty_considered: bool,
+    /// CR 608.2g: the spell is cast while a spell or ability resolves, so
+    /// the caster needs no priority and the card type sets no timing.
+    #[serde(default)]
+    pub in_resolution: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -529,5 +583,7 @@ pub enum CastChoice {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_hand_exile;
 #[cfg(test)]
 mod tests_text;

@@ -23,6 +23,7 @@ struct Subject<'a> {
     mana_value: u32,
     activated: Vec<ActivatedAbility>,
     attacking: bool,
+    blocking: bool,
     token: bool,
     entered_this_turn: bool,
     source_id: Option<ObjectId>,
@@ -55,6 +56,7 @@ impl Subject<'_> {
             ExtendedFilter::Supertype(supertype) => self.supertypes.contains(supertype),
             ExtendedFilter::CardType(card_type) => self.card_types.contains(card_type),
             ExtendedFilter::Attacking => self.attacking,
+            ExtendedFilter::Blocking => self.blocking,
             ExtendedFilter::ProducesMana(mana_type) => self.produces(*mana_type),
             ExtendedFilter::Token => self.token,
             ExtendedFilter::EnteredThisTurn => self.entered_this_turn,
@@ -99,6 +101,7 @@ pub fn card_matches_filters(definition: &CardDefinition, filters: &[Filter]) -> 
         mana_value: mana_value_of(definition),
         activated: all_activated(definition, ZoneType::Battlefield),
         attacking: false,
+        blocking: false,
         token: definition.token_source.is_some(),
         entered_this_turn: false,
         source_id: None,
@@ -145,6 +148,13 @@ pub(crate) fn effective_matches_filters(
                 .iter()
                 .any(|attacker| attacker.object_id == object_id)
         });
+    let blocking = on_battlefield
+        && state.combat.as_ref().is_some_and(|combat| {
+            combat
+                .blockers
+                .iter()
+                .any(|blocker| blocker.object_id == object_id)
+        });
     let activated = if on_battlefield {
         effective.activated_abilities(ZoneType::Battlefield)
     } else {
@@ -160,6 +170,7 @@ pub(crate) fn effective_matches_filters(
         mana_value: state.mana_value(object_id),
         activated,
         attacking,
+        blocking,
         token: state
             .objects
             .get(&object_id)

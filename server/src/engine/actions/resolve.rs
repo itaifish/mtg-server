@@ -1,4 +1,6 @@
 use crate::game::casting::{bestow_target_requirements, AlternativeCostKind, CastWay};
+use crate::game::effect::control::ControlEffect;
+use crate::game::effect::extended::ExtendedEffect;
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{Continuation, GameState, ResolutionCompletion, ResolutionContext};
@@ -204,6 +206,7 @@ fn run_work(
     work: &mut Vec<Effect>,
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
+    let mut context = context.clone();
     while state.pending_decision.is_none() {
         // CR 616.1: the resolution waits while a player chooses how a zone
         // change of the last effect is replaced.
@@ -215,14 +218,58 @@ fn run_work(
             complete_resolution(state, completion);
             return Ok(());
         };
-        resolve_effect(state, &effect, context, work, completion)?;
+        if switch_controller(&effect, &mut context, work) {
+            continue;
+        }
+        resolve_effect(state, &effect, &context, work, completion)?;
     }
     Ok(())
 }
 
+/// "Its controller may ...": the effects that follow resolve with another
+/// player as "you", and then the first controller takes the resolution
+/// back. Returns whether `effect` was such a switch.
+fn switch_controller(
+    effect: &Effect,
+    context: &mut ResolutionContext,
+    work: &mut Vec<Effect>,
+) -> bool {
+    let Effect::Extended(extended) = effect else {
+        return false;
+    };
+    let ExtendedEffect::Control(control) = extended.as_ref() else {
+        return false;
+    };
+    match control {
+        ControlEffect::AsPlayer { player, x, effect } => {
+            work.push(
+                ControlEffect::SetController {
+                    player: context.controller.clone(),
+                    x: context.x,
+                }
+                .into(),
+            );
+            work.push((**effect).clone());
+            context.controller = player.clone();
+            context.x = *x;
+            true
+        }
+        ControlEffect::SetController { player, x } => {
+            context.controller = player.clone();
+            context.x = *x;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// CR 608.2n: the spell goes to its owner's graveyard as the last step of
+/// its resolution, if an effect has not moved it from the stack already.
 fn complete_resolution(state: &mut GameState, completion: &ResolutionCompletion) {
     if let ResolutionCompletion::SendToGraveyard(object_id) = completion {
-        state.send_to_graveyard(*object_id);
+        if state.stack.contains(object_id) {
+            state.send_to_graveyard(*object_id);
+        }
     }
 }
 

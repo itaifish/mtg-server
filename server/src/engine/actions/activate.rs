@@ -3,8 +3,8 @@ use crate::game::ability::{
 };
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::counter::CounterType;
-use crate::game::effect::{target_requirements, Condition, Effect, TargetKind};
-use crate::game::mana::{ManaProduction, SymbolPayment};
+use crate::game::effect::{target_requirements, Condition, Effect, TargetKind, Value};
+use crate::game::mana::{ManaProduction, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
@@ -246,7 +246,47 @@ pub(crate) fn ability_at(
         .into_iter()
         .nth(ability_index)
         .ok_or_else(|| illegal(NOT_AN_ACTIVATED_ABILITY))?;
-    Ok((zone, ability))
+    Ok((zone, reduce_hand_ability(state, source_id, zone, ability)))
+}
+
+/// CR 602.2b, 601.2f: "This ability costs {1} less to activate for each
+/// ..." lowers the generic mana of an ability that functions in the hand,
+/// such as a channel ability.
+fn reduce_hand_ability(
+    state: &GameState,
+    source_id: ObjectId,
+    zone: ZoneType,
+    mut ability: ActivatedAbility,
+) -> ActivatedAbility {
+    if zone != ZoneType::Hand {
+        return ability;
+    }
+    let Some(card) = state.objects.get(&source_id) else {
+        return ability;
+    };
+    let reduction = match &card.definition.casting.hand_ability_reduction {
+        Some(Value::Constant(amount)) => *amount,
+        Some(Value::Count(selector)) => state
+            .select(selector, card.controller())
+            .map_or(0, |matched| {
+                u32::try_from(matched.len()).unwrap_or(u32::MAX)
+            }),
+        Some(Value::X | Value::Extended(_)) | None => 0,
+    };
+    let mut remaining = reduction;
+    for cost in &mut ability.costs {
+        let AbilityCost::Mana(mana) = cost else {
+            continue;
+        };
+        for symbol in &mut mana.symbols {
+            if let ManaSymbol::Generic(generic) = symbol {
+                let reduced = remaining.min(*generic);
+                *generic -= reduced;
+                remaining -= reduced;
+            }
+        }
+    }
+    ability
 }
 
 /// CR 602.2: whether the player can start to activate the ability now. The

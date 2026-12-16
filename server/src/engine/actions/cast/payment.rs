@@ -3,7 +3,7 @@ use crate::game::casting::{
     AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent, ExileRequirement,
 };
 use crate::game::effect::Filter;
-use crate::game::mana::{ManaCost, SpendPurpose, SymbolPayment};
+use crate::game::mana::{Color, ManaCost, SpendPurpose, SymbolPayment};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -59,6 +59,17 @@ impl<'a> ChosenCosts<'a> {
             .iter()
             .find_map(|component| match component {
                 CostComponent::Sacrifice { count, filters } => Some((*count, filters.as_slice())),
+                _ => None,
+            })
+    }
+
+    /// The colors a card exiled from the hand for the cost must have one
+    /// of.
+    pub(super) fn hand_exile(&self) -> Option<&'a [Color]> {
+        self.components
+            .iter()
+            .find_map(|component| match component {
+                CostComponent::ExileFromHand { colors } => Some(colors.as_slice()),
                 _ => None,
             })
     }
@@ -124,7 +135,8 @@ pub(super) struct Payment<'a> {
 
 /// The objects that pay the parts of a cost that are not mana or life.
 pub(super) struct CostObjects {
-    /// CR 702.138a: the cards exiled from the graveyard.
+    /// CR 702.138a: the cards exiled from the graveyard, or from the hand
+    /// for a cost such as "exile a white card from your hand".
     pub(super) exiled: Vec<ObjectId>,
     /// CR 702.126a: the artifacts tapped for improvise.
     pub(super) tapped: Vec<ObjectId>,

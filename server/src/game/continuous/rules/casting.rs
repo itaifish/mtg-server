@@ -60,7 +60,8 @@ impl GameState {
                 | RuleAbility::CantAttackIfPowerGreaterThanControllersHand
                 | RuleAbility::CreaturesEnteringDontTrigger
                 | RuleAbility::LandManaBecomesOneColorless
-                | RuleAbility::SpellsCostMorePerSpellThisTurn { .. } => {}
+                | RuleAbility::SpellsCostMorePerSpellThisTurn { .. }
+                | RuleAbility::Control(_) => {}
             }
         }
         None
@@ -105,7 +106,8 @@ impl GameState {
                 | RuleAbility::NamedSpellsCostMore { .. }
                 | RuleAbility::CantEnterFrom { .. }
                 | RuleAbility::CantAttackIfPowerGreaterThanControllersHand
-                | RuleAbility::CreaturesEnteringDontTrigger => {}
+                | RuleAbility::CreaturesEnteringDontTrigger
+                | RuleAbility::Control(_) => {}
             }
         }
         changes

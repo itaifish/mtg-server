@@ -149,6 +149,11 @@ impl GameState {
 
     /// CR 121.1: returns false if the library is empty.
     pub fn draw_card(&mut self, player_id: &str) -> bool {
+        // CR 101.2, 121.2b: a player who can't draw does not draw, and
+        // does not lose for a draw that did not happen.
+        if self.draw_limit_reached(player_id) {
+            return false;
+        }
         let zones = match self.player_zones.get_mut(player_id) {
             Some(z) => z,
             None => return false,

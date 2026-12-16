@@ -1,17 +1,20 @@
 use std::ops::ControlFlow;
 
 use crate::game::card::{CardDefinition, CardType, ObjectId};
-use crate::game::casting::{effect_as_cast, CastChoice, CastRequest, CastWay, Modes};
+use crate::game::casting::{
+    effect_as_cast, AdditionalCost, CastChoice, CastRequest, CastWay, Modes,
+};
 use crate::game::continuous::CastRecord;
 use crate::game::effect::extended::ExtendedEffect;
 use crate::game::effect::{target_requirements, Effect};
-use crate::game::event::{GameEvent, PendingTrigger};
+use crate::game::event::{object_matches_filters, GameEvent, PendingTrigger};
 use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry};
 use crate::game::state::{DecisionAnswer, GameState};
 
 use super::legality::{
-    castable_ways, check_targets_from, illegal, validate_player, NOT_ENOUGH_LIFE,
+    castable_ways, castable_ways_in_resolution, check_targets_from, illegal, validate_player,
+    NOT_ENOUGH_LIFE,
 };
 use super::{check_state_and_triggers, ActionError};
 
@@ -38,12 +41,12 @@ use ask::{
     ask_casualty, ask_cost_objects, ask_modes, ask_optional_costs, ask_replicate, ask_way, ask_x,
 };
 use checks::{check_cost_objects, check_modes};
-use cost::{announced_x, colors_spent, mana_spent};
+use cost::{announced_x, colors_spent, mana_spent, reduce_generic};
 use improvise::choose_improvise;
 use payment::{
     add_replicate_costs, base_cost, pay_cost, plan_payment, ChosenCosts, CostObjects, Payment,
 };
-use sacrifice::choose_sacrifice;
+use sacrifice::{choose_hand_exile, choose_sacrifice};
 use targets::mode_targets;
 
 pub(crate) const WAY_NOT_AVAILABLE: &str = "the card can't be cast that way now";
@@ -55,6 +58,10 @@ pub(crate) const INVALID_IMPROVISE: &str =
     "improvise taps untapped artifacts you control, at most one for each generic mana";
 pub(crate) const INVALID_SACRIFICE: &str =
     "the cost sacrifices that many different permanents you control that it allows";
+/// CR 107.3: an optional cost has no {X} to announce.
+const NO_X: u32 = 0;
+pub(crate) const INVALID_HAND_EXILE: &str =
+    "the cost exiles one other card of the right color from your hand";
 const CASUALTY_TRIGGER: &str =
     "Casualty: copy this spell. The copy becomes a token that isn't legendary and has that much loyalty.";
 const REPLICATE_TRIGGER: &str =
@@ -245,6 +252,17 @@ pub(crate) fn advance_cast(
     let ControlFlow::Continue((effect, targets)) = spell else {
         return Ok(CastProgress::AwaitsChoice);
     };
+    // A payment sent with the action was made for the cost before this
+    // reduction, so the reduced cost is paid from the mana pool.
+    let explicit = if reduce_for_targets(state, &definition, &mut base, &targets) {
+        None
+    } else {
+        explicit
+    };
+    let mana_value = spell_mana_value(&definition, modes, x);
+    if let Some(reason) = state.spell_mana_value_prohibition(&definition.card_types, mana_value) {
+        return Err(illegal(reason));
+    }
 
     let ControlFlow::Continue(improvised) =
         choose_improvise(state, player_id, &request, &definition, &base, x)?
@@ -309,7 +327,11 @@ fn make_choices(
     definition: &CardDefinition,
 ) -> Step<Choices> {
     let object_id = request.object_id;
-    let ways = castable_ways(state, player_id, object_id)?;
+    let ways = if request.in_resolution {
+        castable_ways_in_resolution(state, player_id, object_id)?
+    } else {
+        castable_ways(state, player_id, object_id)?
+    };
     let rules = &definition.casting;
 
     let way = match request.way {
@@ -339,6 +361,9 @@ fn make_choices(
     let optional: Vec<u32> = (0..)
         .zip(&rules.additional_costs)
         .filter(|(_, cost)| cost.optional)
+        .filter(|(_, cost)| {
+            !request.in_resolution || payable_from_pool(state, player_id, object_id, cost)
+        })
         .map(|(index, _)| index)
         .collect();
     let optional_costs = match &request.optional_costs {
@@ -379,12 +404,32 @@ fn make_choices(
     }))
 }
 
+/// A spell cast while a spell or ability resolves is paid from the mana
+/// pool, so an optional cost is offered only when the pool pays its mana.
+fn payable_from_pool(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+    cost: &AdditionalCost,
+) -> bool {
+    let Some(mana) = &cost.mana else {
+        return true;
+    };
+    let purpose = state.spell_purpose(object_id);
+    state
+        .get_player(player_id)
+        .is_some_and(|player| automatic_payment(&player.mana_pool, mana, NO_X, &purpose).is_ok())
+}
+
 fn choose_cost_objects(
     state: &mut GameState,
     player_id: &str,
     request: &CastRequest,
     costs: &ChosenCosts,
 ) -> Step<Vec<ObjectId>> {
+    if costs.hand_exile().is_some() {
+        return choose_hand_exile(state, player_id, request, costs);
+    }
     let requirement = costs.exile_requirement();
     Ok(match (&request.cost_objects, requirement) {
         (Some(objects), Some(requirement)) => {
@@ -479,6 +524,48 @@ fn checked_targets(
     let requirements = effect.as_ref().map(target_requirements).unwrap_or_default();
     check_targets_from(state, player_id, Some(object_id), &requirements, &targets)?;
     Ok(ControlFlow::Continue((effect, targets)))
+}
+
+/// CR 601.2f: "This spell costs {N} less to cast if it targets ...".
+/// Returns whether the cost was reduced.
+fn reduce_for_targets(
+    state: &GameState,
+    definition: &CardDefinition,
+    base: &mut ManaCost,
+    targets: &[SpellTarget],
+) -> bool {
+    let Some(reduction) = &definition.casting.target_reduction else {
+        return false;
+    };
+    let applies = targets.iter().any(|target| match target {
+        SpellTarget::Object(object_id) => {
+            object_matches_filters(state, *object_id, &reduction.filters)
+        }
+        SpellTarget::Player(_) => false,
+    });
+    if applies {
+        reduce_generic(base, reduction.amount);
+    }
+    applies
+}
+
+/// CR 202.3: the mana value of the spell, with the X it was cast with
+/// (CR 202.3e) and the cost of the halves that are cast (CR 709.3b).
+fn spell_mana_value(definition: &CardDefinition, modes: &[u32], x: u32) -> u32 {
+    let cost = definition
+        .casting
+        .mode_cost(modes)
+        .or_else(|| definition.mana_cost.clone());
+    cost.map_or(0, |cost| {
+        let x_symbols = cost
+            .symbols
+            .iter()
+            .filter(|symbol| **symbol == ManaSymbol::X)
+            .count();
+        let x_symbols = u32::try_from(x_symbols).unwrap_or(u32::MAX);
+        cost.mana_value()
+            .saturating_add(x.saturating_mul(x_symbols))
+    })
 }
 
 /// CR 601.2i: the spell becomes cast. CR 117.3c: the caster receives

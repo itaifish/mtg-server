@@ -4,8 +4,8 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::cards::tests_decklists::{
-    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, RAKDOS_MAIN,
-    RAKDOS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN,
+    CONTROL_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -34,6 +34,7 @@ pub(crate) enum Deck {
     EldraziTron,
     PinnacleAffinity,
     RakdosDelirium,
+    AzoriusControl,
 }
 
 impl Deck {
@@ -43,6 +44,7 @@ impl Deck {
             Deck::EldraziTron => (&TRON_MAIN, &TRON_SIDEBOARD),
             Deck::PinnacleAffinity => (&AFFINITY_MAIN, &AFFINITY_SIDEBOARD),
             Deck::RakdosDelirium => (&RAKDOS_MAIN, &RAKDOS_SIDEBOARD),
+            Deck::AzoriusControl => (&CONTROL_MAIN, &CONTROL_SIDEBOARD),
         }
     }
 }
@@ -55,7 +57,7 @@ pub(crate) struct Matchup {
 }
 
 /// Every pair of decks from both seats, and every mirror.
-pub(crate) const MATCHUPS: [Matchup; 16] = [
+pub(crate) const MATCHUPS: [Matchup; 25] = [
     Matchup {
         first: Deck::BorosEnergy,
         second: Deck::EldraziTron,
@@ -119,6 +121,42 @@ pub(crate) const MATCHUPS: [Matchup; 16] = [
     Matchup {
         first: Deck::RakdosDelirium,
         second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::AzoriusControl,
     },
 ];
 
@@ -154,6 +192,47 @@ pub(crate) const RAKDOS_MATCHUPS: [Matchup; 7] = [
     },
 ];
 
+/// The matchups the Azorius Control deck added: each other deck from both
+/// seats, and the mirror.
+pub(crate) const CONTROL_MATCHUPS: [Matchup; 9] = [
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::AzoriusControl,
+    },
+];
+
 /// Every card name the soak plays from the frozen lists, sideboards
 /// included.
 pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
@@ -166,6 +245,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &AFFINITY_SIDEBOARD[..],
         &RAKDOS_MAIN[..],
         &RAKDOS_SIDEBOARD[..],
+        &CONTROL_MAIN[..],
+        &CONTROL_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

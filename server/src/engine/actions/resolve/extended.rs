@@ -13,6 +13,7 @@ use super::refs::{eval_value, referenced_objects};
 use super::search::search_step;
 
 mod choices;
+mod control;
 mod lasting;
 mod mobilize;
 mod payment;
@@ -97,6 +98,9 @@ pub(super) fn resolve(
         ExtendedEffect::DeclareTarget { .. } => Ok(()),
         ExtendedEffect::Supplemental(effect) => {
             supplemental::resolve(state, effect, context, work, completion)
+        }
+        ExtendedEffect::Control(effect) => {
+            control::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {

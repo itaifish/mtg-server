@@ -38,6 +38,14 @@ impl GameState {
     /// CR 701.6a: a countered spell goes to its owner's graveyard,
     /// and a countered ability leaves the stack.
     pub(crate) fn counter_stack_entry(&mut self, entry_id: ObjectId) {
+        // CR 101.2: a spell that can't be countered stays on the stack.
+        let cant_be_countered = self
+            .objects
+            .get(&entry_id)
+            .is_some_and(|card| card.definition.casting.cant_be_countered);
+        if cant_be_countered {
+            return;
+        }
         if self.stack.contains(&entry_id) {
             self.send_to_graveyard(entry_id);
         } else {

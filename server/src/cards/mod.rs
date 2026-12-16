@@ -4,6 +4,7 @@ mod builders;
 mod creatures;
 mod deck_affinity;
 mod deck_boros;
+mod deck_control;
 mod deck_rakdos;
 mod deck_tron;
 pub(crate) mod lands;
@@ -52,6 +53,20 @@ mod tests_card_json;
 #[cfg(test)]
 mod tests_completeness;
 #[cfg(test)]
+mod tests_control_interactions;
+#[cfg(test)]
+mod tests_control_lands;
+#[cfg(test)]
+mod tests_control_oracle;
+#[cfg(test)]
+mod tests_control_permanents;
+#[cfg(test)]
+mod tests_control_planeswalkers;
+#[cfg(test)]
+mod tests_control_spells;
+#[cfg(test)]
+mod tests_control_support;
+#[cfg(test)]
 mod tests_creatures;
 #[cfg(test)]
 mod tests_creatures_eldrazi;
@@ -69,6 +84,8 @@ mod tests_deck_tron_hate;
 mod tests_deck_tron_rules;
 #[cfg(test)]
 mod tests_decklist_affinity;
+#[cfg(test)]
+mod tests_decklist_control;
 #[cfg(test)]
 mod tests_decklist_rakdos;
 #[cfg(test)]

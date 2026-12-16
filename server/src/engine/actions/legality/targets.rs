@@ -1,7 +1,7 @@
 use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::extended::{ExtendedFilter, ExtendedTargetKind};
 use crate::game::effect::{ControllerFilter, Filter, TargetKind};
-use crate::game::event::object_matches_filters;
+use crate::game::event::object_matches_filters_from;
 use crate::game::keyword::Keyword;
 use crate::game::stack::{SpellTarget, StackEntryKind};
 use crate::game::state::GameState;
@@ -115,7 +115,7 @@ fn target_is_kind(
                             .get(object_id)
                             .map(|card| card.controller().as_str());
                         controller_matches(controlled_by, target_controller, controller)
-                            && object_matches_filters(state, *object_id, filters)
+                            && object_matches_filters_from(state, *object_id, filters, source_id)
                     }
                     SpellTarget::Player(player_id) => {
                         controller_matches(controlled_by, Some(player_id), controller)

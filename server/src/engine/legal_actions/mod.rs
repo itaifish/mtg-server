@@ -7,7 +7,8 @@ use crate::game::zone::ZoneType;
 
 use super::actions::ability_cost::{can_pay_costs, mana_costs};
 use super::actions::activate::{
-    ability_controller, ability_description, check_activation, mana_produced, target_kinds,
+    ability_at, ability_controller, ability_description, check_activation, mana_produced,
+    target_kinds,
 };
 use super::actions::cast::cost_to_cast;
 use super::actions::concede::check_concede;
@@ -135,7 +136,11 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
         let Some(card) = state.effective_card(object_id) else {
             continue;
         };
-        for (ability_index, ability) in (0..).zip(card.activated_abilities(zone)) {
+        for ability_index in 0..card.activated_abilities(zone).len() {
+            // CR 601.2f: the ability with the cost it has now.
+            let Ok((_, ability)) = ability_at(state, object_id, ability_index) else {
+                continue;
+            };
             let is_legal = !ability.is_mana_ability
                 && check_activation(state, player_id, object_id, &ability).is_ok()
                 && can_pay_costs(state, player_id, object_id, &ability.costs).is_ok();

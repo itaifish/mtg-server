@@ -65,8 +65,15 @@ fn pass_priority_once(state: &mut GameState, player_id: &str) -> Result<(), Acti
             check_new_step(state);
             return Ok(());
         }
+        let step = (state.turn_number, state.phase);
         resolve_top_of_stack(state)?;
         state.reset_priority_to_active();
+        // CR 723.1d: an effect that ended the turn put the game in the
+        // cleanup step, which gets the checks of a new step.
+        if step != (state.turn_number, state.phase) {
+            check_new_step(state);
+            return Ok(());
+        }
     }
 
     check_state_and_triggers(state);

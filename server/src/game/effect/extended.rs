@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::control::ControlEffect;
 use super::supplemental::SupplementalEffect;
 use super::{
     Condition, ControllerFilter, Effect, Filter, LibraryFilter, PlayerSpec, Selector, TargetKind,
@@ -255,6 +256,7 @@ pub enum ExtendedEffect {
         player: PlayerSpec,
     },
     Supplemental(SupplementalEffect),
+    Control(ControlEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -351,6 +353,8 @@ pub enum ExtendedFilter {
     CardType(CardType),
     /// CR 506.4: an attacking creature.
     Attacking,
+    /// CR 506.4: a blocking creature.
+    Blocking,
     /// A permanent with a mana ability that could add this type of mana.
     ProducesMana(ManaType),
     /// A mana value no greater than the X of the spell. `bind_x` replaces
@@ -489,6 +493,20 @@ pub enum ExtendedAnswer {
         controller: PlayerId,
         remaining: Vec<PlayerId>,
     },
+    /// CR 614.1c, 614.12: "As this permanent enters, choose a number." The
+    /// object enters with `tapped` once the number is chosen, then `then`
+    /// resumes the effect that put it onto the battlefield.
+    NumberAsEnters {
+        object_id: ObjectId,
+        tapped: bool,
+        then: Option<Box<Continuation>>,
+    },
+    /// CR 601.2c: the next target of the copy of `card_id` that is being
+    /// cast. `targets` holds the targets chosen before it.
+    CopyCastTarget {
+        card_id: ObjectId,
+        targets: Vec<SpellTarget>,
+    },
     /// The card the opponent discards.
     DiscardPlayerCard {
         player: PlayerId,
@@ -564,6 +582,7 @@ impl ExtendedEffect {
             Self::PayOrCounter { .. } => "PayOrCounter",
             Self::LookAtTopOfLibrary { .. } => "LookAtTopOfLibrary",
             Self::Supplemental(effect) => effect.name(),
+            Self::Control(effect) => effect.name(),
         }
     }
 }

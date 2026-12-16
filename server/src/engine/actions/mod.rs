@@ -83,6 +83,10 @@ mod tests_choice;
 #[cfg(test)]
 mod tests_concede;
 #[cfg(test)]
+mod tests_control_effects;
+#[cfg(test)]
+mod tests_control_rules;
+#[cfg(test)]
 mod tests_effective;
 #[cfg(test)]
 mod tests_effects;

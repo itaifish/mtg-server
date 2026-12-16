@@ -56,7 +56,7 @@ pub(super) fn resolve(
         Effect::Counter { target } => {
             for object_id in referenced_objects(state, target, context)? {
                 if state.stack.contains(&object_id) {
-                    state.send_to_graveyard(object_id);
+                    state.counter_stack_entry(object_id);
                 }
             }
         }
