@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApiClient } from '@/api/hooks';
 import { useGameStore, selectHasPriority, GAME_POLL_INTERVAL_MS } from '@/stores/gameStore';
@@ -35,6 +35,7 @@ import { watchPath } from '@/components/spectate/watchLink';
 import { MatchPanel } from '@/components/match';
 import { nextStopPhase } from '@/utils/phaseStops';
 import type { ActionInput } from '@/types/actions';
+import type { MatchView } from '@/types/api';
 import type { GamePhase } from '@/types/enums';
 
 export function GamePage() {
@@ -56,12 +57,17 @@ export function GamePage() {
   const phaseStops = useUiStore((s) => s.phaseStops);
   const togglePhaseStop = useUiStore((s) => s.togglePhaseStop);
   const gameActions = useGameActions();
+  const [match, setMatch] = useState<MatchView | null>(null);
 
   // A reload empties the lobby store. The browser still holds the player
   // token, so the seat in the route's game is taken back from it.
   useLayoutEffect(() => {
     if (!gameId) return;
     if (playerId && lobbyGameId === gameId) return;
+    // A rematch or a join may have moved the store to another game while
+    // this page still shows the old route. Restoring the old seat would
+    // point the new lobby at the game being left.
+    if (playerId && lobbyGameId && lobbyGameId !== gameId) return;
     restoreSeat(gameId);
   }, [gameId, playerId, lobbyGameId, restoreSeat]);
 
@@ -158,7 +164,7 @@ export function GamePage() {
     <GameInteractionProvider tapMana={handleManaTap}>
       <div className="game-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
         <ErrorToasts />
-        <MatchPanel gameId={gameId} playerId={playerId} seatOver={seatOver} />
+        <MatchPanel gameId={gameId} playerId={playerId} seatOver={seatOver} onMatch={setMatch} />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 8px', flexShrink: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -207,8 +213,9 @@ export function GamePage() {
         )}
 
         <div className="game-board-area" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <div className="game-board" style={{ flex: 1, minWidth: 0 }}>
+          <div className="game-board" style={{ flex: 1, minWidth: 0, position: 'relative' }}>
             <GameBoard />
+            <StackOverlay />
           </div>
           <GameLogPanel />
         </div>
@@ -240,11 +247,12 @@ export function GamePage() {
         <CardHoverPreview />
         <CastingOverlay />
         <ManaAbilityPicker />
-        <StackOverlay />
         <TargetArrows />
         <GraveyardOverlay />
         <PendingDecisionDialog />
-        {gameState.status === GameStatus.FINISHED && <GameOverOverlay players={gameState.players} client={client} />}
+        {gameState.status === GameStatus.FINISHED && (
+          <GameOverOverlay players={gameState.players} client={client} clock={gameState.clock} match={match} />
+        )}
       </div>
     </GameInteractionProvider>
   );

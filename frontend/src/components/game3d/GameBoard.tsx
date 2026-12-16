@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import { Globals } from '@react-spring/three';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useUiStore } from '@/stores/uiStore';
+import { boardSeats } from './boardSeats';
 import { CameraController } from './CameraController';
 import { HandZone } from './zones/HandZone';
 import { OpponentHandZone } from './zones/OpponentHandZone';
@@ -18,7 +19,12 @@ import { showsSummoningSickness } from '@/utils/summoningSickness';
 
 const BOARD_LABEL = 'Game table. Every play on it is also a button in the Actions list.';
 
-export function GameBoard() {
+interface GameBoardProps {
+  /** The accessible name of the table. A viewer with no seat has no Actions list to point to. */
+  label?: string;
+}
+
+export function GameBoard({ label = BOARD_LABEL }: GameBoardProps = {}) {
   const deselectObject = useUiStore((s) => s.deselectObject);
   const reducedMotion = usePrefersReducedMotion();
 
@@ -29,7 +35,8 @@ export function GameBoard() {
   }, [reducedMotion]);
   const gameState = useGameStore((s) => s.gameState);
   const playerId = useLobbyStore((s) => s.playerId);
-  const zones = gameState ? mapGameStateToZones(gameState, playerId ?? undefined) : { hand: [], battlefield: [], graveyard: [], myGraveyard: [], opponentGraveyard: [], stack: [], exile: [] };
+  const seats = boardSeats(gameState?.players ?? [], playerId);
+  const zones = gameState ? mapGameStateToZones(gameState, seats.nearPlayerId) : { hand: [], battlefield: [], graveyard: [], myGraveyard: [], opponentGraveyard: [], stack: [], exile: [] };
   const permanentById = new Map((gameState?.battlefield ?? []).map((permanent) => [permanent.objectId, permanent]));
   const battlefield = zones.battlefield.map((card) => {
     const permanent = permanentById.get(card.objectId);
@@ -41,14 +48,11 @@ export function GameBoard() {
       isToken: (permanent.oracleId ?? '').trim() === '',
     };
   });
-  const opponentHandSize = gameState?.players.find((p) => p.playerId !== playerId)?.handSize ?? 0;
-  const myLibrarySize = gameState?.players.find((p) => p.playerId === playerId)?.librarySize ?? 0;
-  const opponentLibrarySize = gameState?.players.find((p) => p.playerId !== playerId)?.librarySize ?? 0;
 
   return (
     <Canvas
       role="img"
-      aria-label={BOARD_LABEL}
+      aria-label={label}
       camera={{ fov: 45, position: [0, -13, 11], near: 0.01, far: 200 }}
       style={{ width: '100%', height: '100%' }}
       onPointerMissed={deselectObject}
@@ -57,16 +61,17 @@ export function GameBoard() {
 
       <TableSurface />
 
-      <OpponentHandZone cardCount={opponentHandSize} />
+      <OpponentHandZone cardCount={seats.farHandSize} />
+      <OpponentHandZone cardCount={seats.nearHiddenHandSize} seat="near" />
       <HandZone cards={zones.hand} />
-      <BattlefieldZone cards={battlefield} playerId={playerId ?? ''} />
+      <BattlefieldZone cards={battlefield} playerId={seats.nearPlayerId} />
       <GraveyardZone cards={zones.myGraveyard} position={[9, -3.5, 0.1]} owner="mine" />
       <GraveyardZone cards={zones.opponentGraveyard} position={[-9, 3.5, 0.1]} owner="opponent" />
       <ExileZone cards={zones.exile} />
 
       {/* Libraries on the right side: mine near my hand, the opponent's near theirs */}
-      <LibraryZone cardCount={myLibrarySize} position={[9, -6, 0.1]} drawTarget={[0, -7, 2.5]} />
-      <LibraryZone cardCount={opponentLibrarySize} position={[-9, 6, 0.1]} drawTarget={[0, 7, 2.5]} rotation={[0, 0, Math.PI]} />
+      <LibraryZone cardCount={seats.nearLibrarySize} position={[9, -6, 0.1]} drawTarget={[0, -7, 2.5]} />
+      <LibraryZone cardCount={seats.farLibrarySize} position={[-9, 6, 0.1]} drawTarget={[0, 7, 2.5]} rotation={[0, 0, Math.PI]} />
 
       <CameraController />
     </Canvas>

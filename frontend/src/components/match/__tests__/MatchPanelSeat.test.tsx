@@ -7,6 +7,7 @@ import { ApiClientContext } from '@/api/hooks';
 import { forgetAllPlayerTokens, playerTokenFor, rememberPlayerToken } from '@/api/playerTokens';
 import { createConcede, createPassPriority } from '@/types/actions';
 import { useGameStore } from '@/stores/gameStore';
+import { useLobbyStore } from '@/stores/lobbyStore';
 import { GameStatus, MatchStatus } from '@/types/enums';
 import type { GetGameStateResponse, MatchView } from '@/types/api';
 import { MatchPanel } from '../MatchPanel';
@@ -75,11 +76,11 @@ function GameRoute() {
   return <div data-testid="game-route">{gameId}</div>;
 }
 
-function renderPanel(client: MtgApiClient, seatOver: boolean, gameId = FIRST_GAME) {
+function renderPanel(client: MtgApiClient, gameId = FIRST_GAME) {
   return render(
     <ApiClientContext.Provider value={client}>
       <MemoryRouter initialEntries={[`/game/${gameId}`]}>
-        <MatchPanel gameId={gameId} playerId={ALICE} seatOver={seatOver} />
+        <MatchPanel gameId={gameId} playerId={ALICE} seatOver />
         <Routes>
           <Route path="/game/:gameId" element={<GameRoute />} />
         </Routes>
@@ -122,10 +123,12 @@ describe('MatchPanel seat across the games of a match', () => {
     expect(useGameStore.getState().gameState?.status).toBe(GameStatus.FINISHED);
     expect(useGameStore.getState().pollingInterval).toBeNull();
 
-    renderPanel(client, true);
+    renderPanel(client);
     await userEvent.click(await screen.findByRole('button', { name: 'Submit deck' }));
 
     await waitFor(() => expect(screen.getByTestId('game-route').textContent).toBe(SECOND_GAME));
+    expect(useLobbyStore.getState().gameId).toBe(SECOND_GAME);
+    expect(useLobbyStore.getState().playerId).toBe(ALICE);
     const deckRequest = sent.find((request) => request.path === `/matches/${match.matchId}/deck`);
     expect(deckRequest?.token).toBe(TOKEN);
     const matchRead = sent.find((request) => request.path === `/games/${FIRST_GAME}/match`);
@@ -145,42 +148,57 @@ describe('MatchPanel seat across the games of a match', () => {
     expect(playerTokenFor(FIRST_GAME, ALICE)).toBe(TOKEN);
   });
 
-  it('forgets the token once a game outside any match is over', async () => {
-    fakeServer(() => notFound());
+  it('keeps the token of a finished game outside any match for a rematch', async () => {
+    const sent = fakeServer(() => notFound());
 
-    renderPanel(client, true);
+    renderPanel(client);
 
-    await waitFor(() => expect(playerTokenFor(FIRST_GAME, ALICE)).toBeUndefined());
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(playerTokenFor(FIRST_GAME, ALICE)).toBe(TOKEN);
   });
 
   it('keeps the token while a game outside any match runs', async () => {
     const sent = fakeServer(() => notFound());
 
-    renderPanel(client, false);
+    renderPanel(client);
 
     await waitFor(() => expect(sent.length).toBeGreaterThan(0));
     await act(async () => {});
     expect(playerTokenFor(FIRST_GAME, ALICE)).toBe(TOKEN);
   });
 
-  it('forgets the tokens of every game once the match is over', async () => {
+  it('keeps the tokens of every game for a rematch once the match is over', async () => {
     rememberPlayerToken(SECOND_GAME, ALICE, TOKEN);
     const finished = { ...secondGameMatch(), status: MatchStatus.FINISHED, currentGameId: SECOND_GAME };
-    fakeServer((_method, path) => (path === `/games/${SECOND_GAME}/match` ? ok({ match: finished }) : undefined));
+    const sent = fakeServer((_method, path) => (path === `/games/${SECOND_GAME}/match` ? ok({ match: finished }) : undefined));
 
-    renderPanel(client, true, SECOND_GAME);
+    renderPanel(client, SECOND_GAME);
 
-    await waitFor(() => expect(playerTokenFor(SECOND_GAME, ALICE)).toBeUndefined());
-    expect(playerTokenFor(FIRST_GAME, ALICE)).toBeUndefined();
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(playerTokenFor(SECOND_GAME, ALICE)).toBe(TOKEN);
+    expect(playerTokenFor(FIRST_GAME, ALICE)).toBe(TOKEN);
   });
 
-  it('keeps the tokens while the next game of the match is being set up', async () => {
-    const sent = fakeServer((_method, path) => (path === `/games/${FIRST_GAME}/match` ? ok({ match: sideboardingMatch() }) : undefined));
+  it('keeps the finished token after the match ends so the real client can offer a rematch', async () => {
+    rememberPlayerToken(SECOND_GAME, ALICE, TOKEN);
+    const finished = {
+      ...secondGameMatch(),
+      status: MatchStatus.FINISHED,
+      currentGameId: SECOND_GAME,
+      winnerId: BOB,
+    };
+    const sent = fakeServer((_method, path) => {
+      if (path === `/games/${SECOND_GAME}/match`) return ok({ match: finished });
+      if (path === `/games/${SECOND_GAME}/rematch`) return ok({ rematchGameId: 'lobby' });
+      return undefined;
+    });
 
-    renderPanel(client, true);
+    renderPanel(client, SECOND_GAME);
+    await waitFor(() => expect(sent.some((request) => request.path === `/games/${SECOND_GAME}/match`)).toBe(true));
+    expect(playerTokenFor(SECOND_GAME, ALICE)).toBe(TOKEN);
 
-    await screen.findByRole('dialog', { name: 'Sideboarding' });
-    expect(sent.length).toBeGreaterThan(0);
-    expect(playerTokenFor(FIRST_GAME, ALICE)).toBe(TOKEN);
+    await expect(client.offerRematch({ gameId: SECOND_GAME, playerId: ALICE })).resolves.toEqual({ rematchGameId: 'lobby' });
+    const offer = sent.find((request) => request.path === `/games/${SECOND_GAME}/rematch`);
+    expect(offer?.token).toBe(TOKEN);
   });
 });

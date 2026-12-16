@@ -78,7 +78,7 @@ describe('DecisionDialog repeated and hand-size choices', () => {
 
   it('discards exactly the excess cards from a revealed hand', async () => {
     const user = userEvent.setup();
-    renderDecision('Discard 2 card(s) down to your maximum hand size', {
+    renderDecision('Discard 2 cards down to your maximum hand size', {
       chooseObjects: {
         min: DISCARD_COUNT,
         max: DISCARD_COUNT,
@@ -89,7 +89,7 @@ describe('DecisionDialog repeated and hand-size choices', () => {
       },
     });
 
-    expect(screen.getByText('Discard 2 card(s) down to your maximum hand size')).toBeInTheDocument();
+    expect(screen.getByText('Discard 2 cards down to your maximum hand size')).toBeInTheDocument();
     const confirm = screen.getByRole('button', { name: /confirm/i });
     await user.click(screen.getByRole('button', { name: /^Grizzly Bears/ }));
     expect(confirm).toBeDisabled();

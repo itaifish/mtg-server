@@ -33,6 +33,8 @@ import { forgetPlayerToken, playerTokenFor, rememberPlayerToken } from './player
 
 const API_KEY_HEADER = 'x-api-key';
 export const PLAYER_TOKEN_HEADER = 'x-mtg-player-token';
+/** Carries the token of the player's seat in the lobby they offer for a rematch. */
+export const LOBBY_TOKEN_HEADER = 'x-mtg-lobby-token';
 const UNAUTHORIZED_STATUS = 401;
 export const WRITE_UNCONFIRMED_STATUS = 503;
 export const WRITE_UNCONFIRMED_ERROR = 'WriteUnconfirmedError';
@@ -134,13 +136,17 @@ export class MtgApiClient {
   private async request<T>(
     method: string,
     path: string,
-    options: { body?: unknown; playerToken?: string; resync?: Resync } = {},
+    options: { body?: unknown; playerToken?: string; lobbyToken?: string; resync?: Resync } = {},
   ): Promise<T> {
-    const { body, playerToken, resync } = options;
+    const { body, playerToken, lobbyToken, resync } = options;
+    const tokenHeaders = {
+      ...(playerToken !== undefined && { [PLAYER_TOKEN_HEADER]: playerToken }),
+      ...(lobbyToken !== undefined && { [LOBBY_TOKEN_HEADER]: lobbyToken }),
+    };
     const fetchFn = await getFetch();
     const res = await fetchFn(`${this.baseUrl}${path}`, {
       method,
-      headers: playerToken ? { ...this.headers, [PLAYER_TOKEN_HEADER]: playerToken } : this.headers,
+      headers: { ...this.headers, ...tokenHeaders },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       // An abandoned action can still apply on the server, so only reads time out.
       signal: method === READ_METHOD ? AbortSignal.timeout(READ_TIMEOUT_MS) : undefined,
@@ -349,13 +355,21 @@ export class MtgApiClient {
    * offer carries the lobby this player opened; no offer reads the lobby
    * the server holds. The server answers with that lobby, or no lobby while
    * no player has offered one.
+   *
+   * The player token is the one of the finished game. An offer also carries
+   * the token of this player's seat in the offered lobby, because the server
+   * records only a lobby the player sits in.
    */
   async offerRematch(req: OfferRematchRequest): Promise<OfferRematchResponse> {
+    const offer = req.rematchGameId === undefined
+      ? {}
+      : {
+        body: { rematchGameId: req.rematchGameId },
+        lobbyToken: requirePlayerToken(req.rematchGameId, req.lobbyPlayerId ?? req.playerId),
+      };
     return this.request('POST', gamePath(req.gameId, '/rematch'), {
-      body: {
-        playerId: req.playerId,
-        ...(req.rematchGameId !== undefined && { rematchGameId: req.rematchGameId }),
-      },
+      body: { playerId: req.playerId, ...offer.body },
+      lobbyToken: offer.lobbyToken,
       playerToken: requirePlayerToken(req.gameId, req.playerId),
       resync: () => this.getMatch(req.gameId, req.playerId),
     });

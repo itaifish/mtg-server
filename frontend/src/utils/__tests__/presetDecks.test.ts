@@ -6,10 +6,14 @@ const MAIN_DECK_SIZE = 60;
 const SIDEBOARD_SIZE = 15;
 
 describe('preset decks', () => {
-  it('has the two frozen Modern decks', () => {
+  it('has the six Modern presets', () => {
     expect(PRESET_DECKS.map((deck) => deck.name)).toEqual([
       'Boros Energy (caquaa)',
       'Eldrazi Tron (Jumba)',
+      'Pinnacle Affinity',
+      'Rakdos Delirium',
+      'Azorius Control',
+      'Izzet Prowess',
     ]);
   });
 

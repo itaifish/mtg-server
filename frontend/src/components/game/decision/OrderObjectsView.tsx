@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/shared';
 import { useCardImage } from '@/hooks/useCardImage';
 import type { CardInfo, OrderObjectsDecision } from '@/types/api';
+import { ConfirmBar } from './ConfirmBar';
 
 const ROW_IMAGE_WIDTH = 44;
 
@@ -66,7 +67,7 @@ function OrderRow({
   );
 }
 
-/** The first row resolves first. */
+/** The first row goes on the stack first and so resolves last. */
 export function OrderObjectsView({ decision, submitting, onAnswer }: OrderObjectsViewProps) {
   const [order, setOrder] = useState<number[]>(decision.objectIds);
   const cardsById = new Map(decision.cards.map((card) => [card.objectId, card]));
@@ -83,7 +84,7 @@ export function OrderObjectsView({ decision, submitting, onAnswer }: OrderObject
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
       <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-        Put them in order. The first one resolves first.
+        Put them in order. The first one goes on the stack first, so it resolves last.
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '260px', overflowY: 'auto' }}>
         {order.map((objectId, index) => {
@@ -107,11 +108,11 @@ export function OrderObjectsView({ decision, submitting, onAnswer }: OrderObject
           );
         })}
       </div>
-      <div>
+      <ConfirmBar>
         <Button variant="primary" disabled={submitting} onClick={() => onAnswer(order)}>
           Confirm Order
         </Button>
-      </div>
+      </ConfirmBar>
     </div>
   );
 }

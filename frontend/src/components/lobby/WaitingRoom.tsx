@@ -34,6 +34,8 @@ export function WaitingRoom() {
 
   useEffect(() => {
     if (gameState && gameState.status !== 'WAITING_FOR_PLAYERS' && gameId) {
+      // The lobby started. The finished game's token has no further use.
+      useLobbyStore.getState().endRematch();
       navigate(`/game/${gameId}`);
     }
   }, [gameState, gameId, navigate]);

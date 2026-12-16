@@ -5,7 +5,6 @@ import { MemoryRouter } from 'react-router-dom';
 import type { MtgApiClient } from '@/api/client';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { GameFormat, MatchLength, MatchStatus } from '@/types/enums';
-import type { PlayerInfo } from '@/types/models';
 import { MATCH_CONTINUES_MESSAGE, RematchButton } from '../RematchButton';
 
 const mockNavigate = vi.fn();
@@ -15,13 +14,8 @@ vi.mock('react-router-dom', async () => {
 });
 
 const DECK = [{ cardName: 'Mountain', count: 20 }];
-const PLAYERS = [
-  { playerId: 'p1', name: 'Alice' },
-  { playerId: 'p2', name: 'Bob' },
-] as PlayerInfo[];
-
 function renderButton(client: MtgApiClient) {
-  return render(<MemoryRouter><RematchButton client={client} players={PLAYERS} /></MemoryRouter>);
+  return render(<MemoryRouter><RematchButton client={client} /></MemoryRouter>);
 }
 
 describe('RematchButton', () => {
@@ -50,7 +44,7 @@ describe('RematchButton', () => {
     await user.click(screen.getByRole('button', { name: /rematch/i }));
 
     expect(client.offerRematch).toHaveBeenCalledWith({ gameId: 'game-1', playerId: 'p2' });
-    expect(mockNavigate).toHaveBeenCalledWith('/game/opened');
+    expect(mockNavigate).toHaveBeenCalledWith('/');
     expect(useLobbyStore.getState().gameId).toBe('opened');
   });
 

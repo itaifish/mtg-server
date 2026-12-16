@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MtgApiClient } from '@/api/client';
-import { forgetPlayerToken } from '@/api/playerTokens';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
-import type { PlayerInfo } from '@/types/models';
 import { Button } from '@/components/shared';
 import { startRematch, type RematchOutcome } from './rematch';
 
@@ -18,11 +16,10 @@ function noticeText(notice: Notice): string {
 
 interface RematchButtonProps {
   client?: MtgApiClient | null;
-  players: PlayerInfo[];
 }
 
 /** One click to play the same opponent again with the same deck, from the result screen. */
-export function RematchButton({ client, players }: RematchButtonProps) {
+export function RematchButton({ client }: RematchButtonProps) {
   const navigate = useNavigate();
   const resetGame = useGameStore((s) => s.reset);
   const lastSetup = useLobbyStore((s) => s.lastSetup);
@@ -30,16 +27,19 @@ export function RematchButton({ client, players }: RematchButtonProps) {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const handleRematch = async () => {
-    const { gameId: finishedGameId, playerId } = useLobbyStore.getState();
+    const { gameId: finishedGameId } = useLobbyStore.getState();
     if (!client || !finishedGameId) return;
-    const opponentNames = players.filter((p) => p.playerId !== playerId).map((p) => p.name);
     setBusy(true);
     setNotice(null);
-    const outcome = await startRematch(client, finishedGameId, opponentNames);
+    const outcome = await startRematch(client, finishedGameId);
     if (outcome.kind === 'created' || outcome.kind === 'joined') {
-      if (playerId) forgetPlayerToken(finishedGameId, playerId);
+      // The token of the finished game stays: while this player waits alone
+      // in the rematch lobby, each lobby poll asks the server with it whether
+      // the opponent offered another lobby first.
       resetGame();
-      navigate(`/game/${outcome.gameId}`);
+      // A new lobby waits for both players to say they are ready. The lobby
+      // page shows that room and moves into the game when it starts.
+      navigate('/');
       return;
     }
     setBusy(false);

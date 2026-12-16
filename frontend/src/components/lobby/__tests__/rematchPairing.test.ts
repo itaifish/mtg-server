@@ -31,7 +31,7 @@ describe('yieldToRecordedLobby', () => {
       playerId: 'p1',
       playerName: 'Alice',
       lastSetup: { format: GameFormat.MODERN, gameName: REMATCH_NAME, decklist: DECK, sideboard: [] },
-      rematchContext: { gameId: FINISHED, finishedGameId: FINISHED, lobbyGameId: 'ours' },
+      rematchContext: { gameId: FINISHED, finishedGameId: FINISHED, finishedPlayerId: 'p1', lobbyGameId: 'ours' },
     });
   });
 

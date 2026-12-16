@@ -8,7 +8,9 @@ import type { PendingDecisionInfo } from '@/types/api';
 import { ChooseModeView } from './ChooseModeView';
 import { ChooseNumberView } from './ChooseNumberView';
 import { ChooseObjectsView } from './ChooseObjectsView';
+import { DECISION_DIALOG_PADDING_PX } from './ConfirmBar';
 import { OrderObjectsView } from './OrderObjectsView';
+import { tidyPrompt } from './promptText';
 import { YesNoView } from './YesNoView';
 
 interface DecisionDialogProps {
@@ -68,14 +70,14 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         width: 'min(620px, 80vw)',
         maxHeight: '45vh',
         overflowY: 'auto',
-        padding: '14px 16px',
+        padding: `${DECISION_DIALOG_PADDING_PX}px 16px`,
         background: 'var(--color-surface)',
         border: '1px solid var(--color-gold)',
         borderRadius: 'var(--radius)',
         boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
       }}
     >
-      <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{mine.prompt}</p>
+      <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{tidyPrompt(mine.prompt)}</p>
       {error && (
         <p role="alert" style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-danger)' }}>
           <span aria-hidden="true">⚠ </span>{error}

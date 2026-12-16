@@ -71,8 +71,137 @@ Sideboard
 1 Torpor Orb
 1 Trinisphere`;
 
-/** The two Modern decks the project targets, as their plain text exports. */
+const PINNACLE_AFFINITY = `1 Arcbound Ravager
+2 Emry, Lurker of the Loch
+4 Pinnacle Emissary
+4 Kappa Cannoneer
+2 Salvage Titan
+1 Krang, Master Mind
+4 Mishra's Bauble
+4 Tormod's Crypt
+4 Engineered Explosives
+4 Claws of Gix
+1 Welding Jar
+4 Mox Opal
+1 Pithing Needle
+1 Shadowspear
+1 Skateboard
+1 Sink into Stupor
+4 Urza's Saga
+4 Weapons Manufacturing
+2 Steam Vents
+4 Spirebluff Canal
+3 Island
+2 Fiery Islet
+2 Shivan Reef
+Sideboard
+1 Vexing Bauble
+3 Consign to Memory
+2 Galvanic Blast
+1 Shattering Spree
+2 Damping Sphere
+2 Whipflare
+1 Blood Moon
+3 Metallic Rebuke`;
+
+const RAKDOS_DELIRIUM = `4 Street Wraith
+1 Troll of Khazad-dûm
+4 Nethergoyf
+4 Detective's Phoenix
+4 Fear of Missing Out
+4 Moonshadow
+4 Dark Matter Manipulator
+4 Mishra's Bauble
+1 Nihil Spellbomb
+2 Fatal Push
+4 Lightning Bolt
+4 Thoughtseize
+2 Kaito, Bane of Nightmares
+2 Swamp
+3 Blood Crypt
+1 Watery Grave
+4 Bloodstained Mire
+4 Polluted Delta
+2 Marsh Flats
+1 Raucous Theater
+1 Undercity Sewers
+Sideboard
+2 Fatal Push
+1 Liliana of the Veil
+1 Ob Nixilis, the Adversary
+2 Glistening Deluge
+3 Consign to Memory
+1 Vexing Bauble
+1 End of the Hunt
+3 Leyline of the Void
+1 Meltdown`;
+
+const AZORIUS_CONTROL = `2 Preordain
+2 Polluted Delta
+4 Day's Undoing
+1 Otawara, Soaring City
+1 Geier Reach Sanitarium
+4 Orim's Chant
+1 Monumental Henge
+2 Meticulous Archive
+1 Isochron Scepter
+2 Plains
+4 Narset, Parter of Veils
+2 Hallowed Fountain
+1 Godless Shrine
+4 Flooded Strand
+2 Erode
+3 Prismatic Ending
+1 Razorgrass Ambush
+1 Celestial Colonnade
+1 Sink into Stupor
+4 Solitude
+4 Teferi, Time Raveler
+1 Thundering Falls
+3 Arid Mesa
+4 Silence
+3 Wrath of the Skies
+2 Island
+Sideboard
+4 Consign to Memory
+3 Mystical Dispute
+3 Sanctifier en-Vec
+3 Sanctum Prelate
+2 Supreme Verdict`;
+
+const IZZET_PROWESS = `3 Scalding Tarn
+4 Preordain
+4 Cori-Steel Cutter
+4 Dragon's Rage Channeler
+3 Expressive Iteration
+2 Fiery Islet
+4 Mutagenic Growth
+3 Mountain
+4 Monastery Swiftspear
+4 Mishra's Bauble
+4 Slickshot Show-Off
+3 Bloodstained Mire
+4 Lightning Bolt
+3 Arid Mesa
+3 Violent Urge
+3 Steam Vents
+1 Thundering Falls
+4 Lava Dart
+Sideboard
+3 Consign to Memory
+2 Into the Flood Maw
+2 Tormod's Crypt
+1 Mystical Dispute
+2 Spell Pierce
+1 Meltdown
+4 Unholy Heat`;
+
+/** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
   { id: 'eldrazi-tron', name: 'Eldrazi Tron (Jumba)', text: ELDRAZI_TRON },
+  { id: 'pinnacle-affinity', name: 'Pinnacle Affinity', text: PINNACLE_AFFINITY },
+  { id: 'rakdos-delirium', name: 'Rakdos Delirium', text: RAKDOS_DELIRIUM },
+  { id: 'azorius-control', name: 'Azorius Control', text: AZORIUS_CONTROL },
+  { id: 'izzet-prowess', name: 'Izzet Prowess', text: IZZET_PROWESS },
 ];

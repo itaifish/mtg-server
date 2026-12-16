@@ -1,23 +1,28 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApiClient } from '@/api/hooks';
-import { forgetPlayerToken } from '@/api/playerTokens';
+import { useLobbyStore } from '@/stores/lobbyStore';
 import { MatchStatus } from '@/types/enums';
 import type { PlayOrDraw } from '@/types/enums';
 import type { MatchDeck, MatchResponse, MatchView } from '@/types/api';
 import { Button } from '@/components/shared';
+import { ConfirmDialog } from '@/components/game/ConfirmDialog';
 import { MatchScore } from './MatchScore';
 import { SideboardingScreen } from './SideboardingScreen';
 import { adoptMatchSeat } from './matchSeats';
 import { useMatch } from './useMatch';
 
-const CONCEDE_CONFIRMATION = 'Concede the match? You lose the game being played and the match.';
+export const CONCEDE_MATCH_TITLE = 'Concede match?';
+export const CONCEDE_MATCH_MESSAGE = 'You lose the game being played and the whole match. This cannot be undone.';
+const CONCEDE_MATCH_LABEL = 'Concede match';
 
 interface MatchPanelProps {
   gameId: string;
   playerId: string;
-  /** The game finished or the player lost it. */
+  /** The game finished or the player lost it. The token stays for a rematch. */
   seatOver: boolean;
+  /** Receives the match each time it is read. Null while the game has no known match. */
+  onMatch?: (match: MatchView | null) => void;
 }
 
 const overlayStyle: React.CSSProperties = {
@@ -27,8 +32,10 @@ const overlayStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  background: 'rgba(0, 0, 0, 0.6)',
+  // Dark enough to hide the result screen of the game that just ended.
+  background: 'rgba(0, 0, 0, 0.88)',
   padding: '16px',
+  boxSizing: 'border-box',
 };
 
 /**
@@ -36,27 +43,30 @@ const overlayStyle: React.CSSProperties = {
  * button, the sideboarding screen between games, and the move to the next game.
  * Renders nothing when the game is not part of a match.
  *
- * Every game of a match takes the same player token, so the token is forgotten
- * only when no later game can need it: the game is over and is not part of a
- * match, or the match is over.
+ * The player token stays in the browser after the game or the match is over.
+ * The server asks for it when the player offers a rematch from the result
+ * screen. The lobby removes the tokens of finished games when it next loads.
  */
-export function MatchPanel({ gameId, playerId, seatOver }: MatchPanelProps) {
+export function MatchPanel({ gameId, playerId, onMatch }: MatchPanelProps) {
   const client = useApiClient();
   const navigate = useNavigate();
-  const { match, standalone, setMatch } = useMatch(gameId, playerId);
+  const { match, setMatch } = useMatch(gameId, playerId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingConcede, setConfirmingConcede] = useState(false);
 
   useEffect(() => {
-    if (!seatOver) return;
-    if (standalone) forgetPlayerToken(gameId, playerId);
-    if (match?.status !== MatchStatus.FINISHED) return;
-    for (const game of match.games) forgetPlayerToken(game.gameId, playerId);
-  }, [seatOver, standalone, match, gameId, playerId]);
+    onMatch?.(match);
+  }, [match, onMatch]);
 
   useEffect(() => {
     if (!match || match.status !== MatchStatus.IN_GAME || match.currentGameId === gameId) return;
-    if (adoptMatchSeat(match)) navigate(`/game/${encodeURIComponent(match.currentGameId)}`);
+    const playerIdInMatch = adoptMatchSeat(match);
+    if (!playerIdInMatch) return;
+    // Move the seat to the new game before the route changes. The game page
+    // reads the lobby store, and it would show "no seat" otherwise.
+    useLobbyStore.setState({ gameId: match.currentGameId, playerId: playerIdInMatch });
+    navigate(`/game/${encodeURIComponent(match.currentGameId)}`);
   }, [match, gameId, navigate]);
 
   if (!match) return null;
@@ -78,21 +88,30 @@ export function MatchPanel({ gameId, playerId, seatOver }: MatchPanelProps) {
   const choose = (choice: PlayOrDraw) =>
     run((view) => client.choosePlayOrDraw({ matchId: view.matchId, gameId, playerId, choice }));
   const concede = () => {
-    if (!window.confirm(CONCEDE_CONFIRMATION)) return;
+    setConfirmingConcede(false);
     void run((view) => client.concedeMatch({ matchId: view.matchId, gameId, playerId }));
   };
 
   return (
     <>
-      <div style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '4px 8px' }}>
+      <div className="match-bar" style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', padding: '4px 8px' }}>
         <MatchScore match={match} />
         {match.status !== MatchStatus.FINISHED && (
-          <Button variant="danger" onClick={concede} disabled={busy} style={{ padding: '2px 10px' }}>
-            Concede match
+          <Button variant="danger" onClick={() => setConfirmingConcede(true)} disabled={busy} style={{ padding: '2px 10px' }}>
+            {CONCEDE_MATCH_LABEL}
           </Button>
         )}
         {error && match.status !== MatchStatus.SIDEBOARDING && <span role="alert" style={{ color: 'var(--color-danger)' }}>{error}</span>}
       </div>
+      {confirmingConcede && (
+        <ConfirmDialog
+          title={CONCEDE_MATCH_TITLE}
+          message={CONCEDE_MATCH_MESSAGE}
+          confirmLabel={CONCEDE_MATCH_LABEL}
+          onConfirm={concede}
+          onCancel={() => setConfirmingConcede(false)}
+        />
+      )}
       {match.status === MatchStatus.SIDEBOARDING && (
         <div style={overlayStyle}>
           <SideboardingScreen

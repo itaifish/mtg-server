@@ -4,6 +4,7 @@ import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import type { SpellTarget } from '@/types/actions';
 import type { CardInfo, ChooseObjectsDecision } from '@/types/api';
 import type { PlayerInfo } from '@/types/models';
+import { ConfirmBar } from './ConfirmBar';
 import { DecisionCard } from './DecisionCard';
 
 const OBJECT_KEY_PREFIX = 'object:';
@@ -211,11 +212,11 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
           The same target is chosen more than once.
         </span>
       )}
-      <div>
+      <ConfirmBar>
         <Button variant="primary" disabled={submitting || !countValid} onClick={() => onAnswer(selected)}>
           Confirm ({selected.length})
         </Button>
-      </div>
+      </ConfirmBar>
     </div>
   );
 }

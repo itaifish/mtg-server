@@ -67,13 +67,15 @@ function rememberContext(context: RematchContext) {
  * Starts the next game with the same players and decks. The first player to
  * ask creates a lobby and offers it to the server. The second player's
  * request reads that lobby and joins it. When both create one, the server
- * keeps the first offer and the other player moves into it. A finished match
- * starts a new match of the same length.
+ * keeps the first offer and answers both offers with it, so the other player
+ * moves into it. A finished match starts a new match of the same length.
+ *
+ * A failed attempt puts the browser back in the finished game, so its result
+ * screen and its Rematch button stay on screen.
  */
 export async function startRematch(
   client: MtgApiClient,
   finishedGameId: string,
-  _opponentNames: readonly string[] = [],
   settle: () => Promise<void> = waitForOpponentLobby,
 ): Promise<RematchOutcome> {
   const { lastSetup: setup, playerName, playerId } = useLobbyStore.getState();
@@ -90,27 +92,33 @@ export async function startRematch(
 
   const gameId = finishedGameId;
   const store = useLobbyStore.getState();
+  const name = rematchGameName(setup.gameName, finishedGameId);
+  const nextSetup = {
+    format: setup.format,
+    gameName: name,
+    decklist: setup.decklist,
+    sideboard: setup.sideboard,
+    timeBank: setup.timeBank,
+  };
+  const contextFor = (lobbyGameId: string): RematchContext => ({
+    gameId,
+    finishedGameId,
+    finishedPlayerId: playerId,
+    lobbyGameId,
+  });
+
   try {
-    const open = await store.readRematchLobby(client, gameId);
+    const open = await store.readRematchLobby(client, gameId, playerId);
     if (open !== null && open !== finishedGameId) {
       await store.joinGame(client, open, playerName, setup.decklist, setup.sideboard);
       const { error } = useLobbyStore.getState();
       if (error !== null) return { kind: 'failed', message: error };
-      rememberContext({ gameId, finishedGameId, lobbyGameId: open });
-      useLobbyStore.setState({
-        lastSetup: {
-          format: setup.format,
-          gameName: rematchGameName(setup.gameName, finishedGameId),
-          decklist: setup.decklist,
-          sideboard: setup.sideboard,
-          timeBank: setup.timeBank,
-        },
-      });
+      rememberContext(contextFor(open));
+      useLobbyStore.setState({ lastSetup: nextSetup });
       return { kind: 'joined', gameId: open };
     }
 
-    const name = rematchGameName(setup.gameName, finishedGameId);
-    await store.createGame(
+    const createdGameId = await store.createGame(
       client,
       setup.format,
       name,
@@ -120,30 +128,27 @@ export async function startRematch(
       setup.timeBank,
       match.kind === 'finished' ? match.length : undefined,
     );
-    const { gameId: createdGameId, error } = useLobbyStore.getState();
-    if (error !== null || createdGameId === null) {
-      return { kind: 'failed', message: error ?? 'The rematch could not be started.' };
+    if (createdGameId === null) {
+      return { kind: 'failed', message: useLobbyStore.getState().error ?? 'The rematch could not be started.' };
     }
-    const context: RematchContext = { gameId, finishedGameId, lobbyGameId: createdGameId };
-    await client.offerRematch({ gameId, playerId, rematchGameId: createdGameId });
+    const context = contextFor(createdGameId);
+    const lobbyPlayerId = useLobbyStore.getState().playerId;
+    const { rematchGameId } = await client.offerRematch({
+      gameId,
+      playerId,
+      rematchGameId: createdGameId,
+      ...(lobbyPlayerId !== null && { lobbyPlayerId }),
+    });
     await settle();
-    const joined = await useLobbyStore.getState().followRematchLobby(client, context);
-    if (joined === createdGameId) {
-      useLobbyStore.setState({
-        lastSetup: {
-          format: setup.format,
-          gameName: name,
-          decklist: setup.decklist,
-          sideboard: setup.sideboard,
-          timeBank: setup.timeBank,
-        },
-      });
-      const deckName = deckNameFor(finishedGameId);
-      if (deckName) rememberDeckName(joined, deckName);
-      return { kind: 'created', gameId: joined };
-    }
-    return { kind: 'joined', gameId: joined };
+    const joined = await useLobbyStore.getState().followRematchLobby(client, context, rematchGameId ?? null);
+    useLobbyStore.setState({ lastSetup: nextSetup });
+    const deckName = deckNameFor(finishedGameId);
+    if (deckName) rememberDeckName(joined, deckName);
+    return joined === createdGameId
+      ? { kind: 'created', gameId: joined }
+      : { kind: 'joined', gameId: joined };
   } catch (e) {
+    await useLobbyStore.getState().returnToSeat(client, { gameId: finishedGameId, playerId });
     return { kind: 'failed', message: e instanceof Error ? e.message : String(e) };
   }
 }
