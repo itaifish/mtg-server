@@ -13,12 +13,11 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 2850 games in all.
 const SEEDS_PER_MATCHUP: u64 = 150;
 const FIRST_SEED: u64 = 1;
-/// The seed of the sample, whose games all end in under 700 steps. On seed
-/// 1, Amulet Titan against Eldrazi Tron reaches the turn cap after 2237
-/// steps, about 37 a turn. Tron casts Ensnaring Bridge on turn 19, and from
-/// then on neither player's large creatures can attack. It is a turn-cap
-/// game, not a bot loop or an engine stall.
-const SAMPLE_SEED: u64 = 2;
+/// The seed of the sample, whose games all end by turn 24. The longest is
+/// Amulet Titan against Eldrazi Tron, which runs 807 steps: Tron casts
+/// Ensnaring Bridge on turn 19, and Amulet wins on turn 24 after Otawara,
+/// Soaring City returns the Bridge to Tron's hand.
+const SAMPLE_SEED: u64 = 1;
 const REPLAY_SEEDS_PER_MATCHUP: u64 = 5;
 const MAX_STEPS: u32 = 100_000;
 const OTHER_DECKS: usize = 9;

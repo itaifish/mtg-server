@@ -12,7 +12,7 @@ use crate::game::state::{
 };
 
 /// The alternative cost that each way of the API names.
-const ALTERNATIVE_WAYS: [(api::CastWayEnum, AlternativeCostKind); 9] = [
+pub(crate) const ALTERNATIVE_WAYS: [(api::CastWayEnum, AlternativeCostKind); 9] = [
     (api::CastWayEnum::Dash, AlternativeCostKind::Dash),
     (api::CastWayEnum::Escape, AlternativeCostKind::Escape),
     (api::CastWayEnum::Evoke, AlternativeCostKind::Evoke),

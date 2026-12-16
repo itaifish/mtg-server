@@ -13,6 +13,8 @@ pub(crate) enum Style {
     /// - It aims the targets of a triggered ability at the opponent's
     ///   side, and chooses no target when it can and the only legal
     ///   targets are permanents it controls.
+    /// - It aims a target at a permanent that stops its creatures from
+    ///   attacking, such as Ensnaring Bridge, when that permanent is legal.
     /// - It seldom casts a spell or activates an ability whose targets
     ///   are all permanents it controls, when the targets could be an
     ///   opponent's.

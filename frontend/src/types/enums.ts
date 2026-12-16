@@ -79,7 +79,15 @@ export type TargetKind = (typeof TargetKind)[keyof typeof TargetKind];
 /** CR 601.2b, 118.9: the cost a card is cast for. The client sends the ways it asks the player about. */
 export const CastWay = {
   NORMAL: 'NORMAL',
+  DASH: 'DASH',
+  ESCAPE: 'ESCAPE',
+  EVOKE: 'EVOKE',
+  WARP: 'WARP',
+  SACRIFICE: 'SACRIFICE',
   BESTOW: 'BESTOW',
+  FLASHBACK: 'FLASHBACK',
+  IMPENDING: 'IMPENDING',
+  PITCH: 'PITCH',
 } as const;
 export type CastWay = (typeof CastWay)[keyof typeof CastWay];
 

@@ -26,6 +26,7 @@ fn a_cast_action_sends_the_target_of_the_bestowed_spell() {
             kinds: vec![TargetKind::Creature],
             legal_targets: vec![SpellTarget::Object(bears)],
         }),
+        alternative_costs: vec![],
     };
 
     let info = legal_action_info(action, &state);
@@ -53,6 +54,7 @@ fn a_cast_action_without_bestow_sends_no_bestow_target() {
         mana_cost: ManaCost { symbols: vec![] },
         targeted_cost: None,
         bestow_target: None,
+        alternative_costs: vec![],
     };
 
     assert_eq!(legal_action_info(action, &state).bestow_target, None);

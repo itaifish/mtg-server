@@ -1,6 +1,9 @@
 use mtg_server_sdk::model as api;
 
-use crate::engine::legal_actions::{LegalAction, TargetRequirement, TargetedCost};
+use super::actions::ALTERNATIVE_WAYS;
+use crate::engine::legal_actions::{
+    AlternativeWayCost, LegalAction, TargetRequirement, TargetedCost,
+};
 use crate::game::ability::AbilityCost;
 use crate::game::effect::extended::ExtendedTargetKind;
 use crate::game::effect::TargetKind;
@@ -50,6 +53,7 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
         fewest_targets: None,
         bestow_target: None,
         mana_cost: None,
+        alternative_costs: None,
         mana_produced: None,
         description: None,
         costs: None,
@@ -158,6 +162,23 @@ fn targeted_cost_text(state: &GameState, cost: &TargetedCost) -> String {
     )
 }
 
+/// `None` for a kind that the API has no way for.
+fn alternative_cost_info(cost: &AlternativeWayCost) -> Option<api::AlternativeCost> {
+    let (cast_way, _) = ALTERNATIVE_WAYS
+        .iter()
+        .find(|(_, kind)| *kind == cost.kind)?;
+    Some(api::AlternativeCost {
+        cast_way: cast_way.clone(),
+        mana_cost: cost.mana_cost.symbol_strings(),
+    })
+}
+
+/// `None` when no cost has a way in the API.
+fn alternative_costs_info(costs: &[AlternativeWayCost]) -> Option<Vec<api::AlternativeCost>> {
+    let infos: Vec<api::AlternativeCost> = costs.iter().filter_map(alternative_cost_info).collect();
+    (!infos.is_empty()).then_some(infos)
+}
+
 fn target_cost_info(cost: &TargetedCost) -> api::TargetCost {
     api::TargetCost {
         targets: cost.targets.iter().map(Into::into).collect(),
@@ -184,12 +205,14 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             mana_cost,
             targeted_cost,
             bestow_target,
+            alternative_costs,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
             fewest_targets: fewest_targets.map(|fewest| fewest as i32),
             bestow_target: bestow_target.map(Into::into),
             mana_cost: Some(mana_cost.symbol_strings()),
+            alternative_costs: alternative_costs_info(&alternative_costs),
             target_costs: targeted_cost
                 .as_ref()
                 .map(|cost| vec![target_cost_info(cost)]),
@@ -245,6 +268,8 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
     }
 }
 
+#[cfg(test)]
+mod tests_alternative_costs;
 #[cfg(test)]
 mod tests_battle_kind;
 #[cfg(test)]

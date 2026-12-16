@@ -23,6 +23,7 @@ use crate::game::state::{
 };
 use crate::store::action::{GameAction, LoggedAction};
 
+use super::bot_locks::attack_locks;
 use super::combat::{attack, block};
 use super::coverage::{Coverage, Line};
 use super::decisions::{
@@ -930,7 +931,8 @@ impl Bot {
 
     /// A legal target for each requirement, different from the targets
     /// already chosen where possible, and on the opponent's side most of the
-    /// time. `None` when a requirement has no legal target. An action with a
+    /// time. A bot that plays to win aims at a permanent that stops its
+    /// creatures from attacking. `None` when a requirement has no legal target. An action with a
     /// fewest stops at the first requirement with no different target once
     /// it has that many, since CR 115.3 refuses a repeat.
     pub(super) fn choose_targets(
@@ -960,7 +962,14 @@ impl Bot {
                 .copied()
                 .filter(|target| is_opposing(state, player, target))
                 .collect();
-            let pool = if !opposing.is_empty() && self.rng.gen_bool(AIM_AT_OPPONENT) {
+            let locks = if self.style.plays_to_win() {
+                attack_locks(state, player, &opposing)
+            } else {
+                vec![]
+            };
+            let pool = if !locks.is_empty() {
+                locks
+            } else if !opposing.is_empty() && self.rng.gen_bool(AIM_AT_OPPONENT) {
                 opposing
             } else {
                 candidates

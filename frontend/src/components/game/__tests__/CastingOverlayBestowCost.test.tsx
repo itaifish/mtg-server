@@ -10,13 +10,11 @@ import { objectTarget } from '@/types/actions';
 import { CastWay, LegalActionType } from '@/types/enums';
 import type { GetGameStateResponse } from '@/types/api';
 import type { LegalAction, ManaPoolInfo } from '@/types/models';
-import type { CardOracle } from '../useCardOracle';
 import { GAME_ID, ME } from './gameA11yFixtures';
 import { CAST_PHOENIX, MY_BEARS, TARGET_GAME } from './legalTargetFixtures';
 
 const mockCastSpell = vi.fn();
 const mockActivateManaAbility = vi.fn();
-const mockOracle = vi.fn<(name?: string) => { data: CardOracle | null; loading: boolean }>();
 
 vi.mock('@/hooks/useGameActions', () => ({
   useGameActions: () => ({
@@ -29,13 +27,11 @@ vi.mock('@/hooks/useGameActions', () => ({
   }),
 }));
 vi.mock('@/hooks/useCardImage', () => ({ useCardImage: () => undefined }));
-vi.mock('../useCardOracle', () => ({ useCardOracle: (name?: string) => mockOracle(name) }));
+vi.mock('../useCardOracle', () => ({ useCardOracle: () => ({ data: null, loading: false }) }));
 
-const PHOENIX_NAME = "Detective's Phoenix";
-const PHOENIX_ORACLE: CardOracle = {
-  name: PHOENIX_NAME,
-  typeLine: 'Enchantment Creature \u2014 Phoenix Detective',
-  oracleText: 'Bestow\u2014{R}, Collect evidence 6. (To pay this bestow cost, pay {R} and exile cards with total mana value 6 or greater from your graveyard.)\nFlying, haste',
+const PHOENIX_WITH_BESTOW_COST: LegalAction = {
+  ...CAST_PHOENIX,
+  alternativeCosts: [{ castWay: CastWay.BESTOW, manaCost: ['{R}'] }],
 };
 const MOUNTAIN = 40;
 const NO_MANA = { unrestricted: 0 };
@@ -59,10 +55,10 @@ const TAP_MOUNTAIN: LegalAction = {
   manaProduced: redPool(1),
 };
 
-async function bestowPhoenix(game: GetGameStateResponse) {
+async function bestowPhoenix(game: GetGameStateResponse, cast: LegalAction = PHOENIX_WITH_BESTOW_COST) {
   useGameStore.setState({
     gameState: game,
-    legalActions: [{ actionType: LegalActionType.PASS_PRIORITY }, CAST_PHOENIX, TAP_MOUNTAIN],
+    legalActions: [{ actionType: LegalActionType.PASS_PRIORITY }, cast, TAP_MOUNTAIN],
   });
   render(<><CastingOverlay /><ActionsList /></>);
   await userEvent.click(screen.getByRole('button', { name: /Cast Detective's Phoenix/ }));
@@ -74,7 +70,6 @@ describe('CastingOverlay paying a bestow cost', () => {
     vi.clearAllMocks();
     mockCastSpell.mockResolvedValue(undefined);
     mockActivateManaAbility.mockResolvedValue(undefined);
-    mockOracle.mockImplementation((name) => ({ data: name === PHOENIX_NAME ? PHOENIX_ORACLE : null, loading: false }));
     useGameStore.getState().reset();
     useUiStore.getState().reset();
     useUiStore.setState({ autoTapLands: true, autoPassWhenIdle: false });
@@ -112,9 +107,8 @@ describe('CastingOverlay paying a bestow cost', () => {
     await waitFor(() => expect(mockActivateManaAbility).toHaveBeenCalledWith(MOUNTAIN, 0));
   });
 
-  it('leaves the tapping to the player while the card text is not loaded', async () => {
-    mockOracle.mockReturnValue({ data: null, loading: true });
-    await bestowPhoenix(EMPTY_POOL_GAME);
+  it('leaves the tapping to the player when the legal action lists no bestow cost', async () => {
+    await bestowPhoenix(EMPTY_POOL_GAME, CAST_PHOENIX);
 
     expect(screen.getByText(BESTOW_PAY_HINT, { exact: false })).toBeInTheDocument();
     expect(mockActivateManaAbility).not.toHaveBeenCalled();

@@ -21,8 +21,8 @@ use super::actions::legality::{
 
 mod costs;
 
-use costs::listed_cost;
-pub use costs::TargetedCost;
+use costs::{alternative_costs, listed_cost};
+pub use costs::{AlternativeWayCost, TargetedCost};
 
 /// CR 601.2c: one target of a spell or ability.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +80,8 @@ pub enum LegalAction {
         /// CR 702.103a: the one target of the spell cast with bestow.
         /// `None` when the player can't cast the card with bestow now.
         bestow_target: Option<TargetRequirement>,
+        /// CR 118.9: the alternative costs the card can be cast for now.
+        alternative_costs: Vec<AlternativeWayCost>,
     },
     ActivateManaAbility {
         object_id: ObjectId,
@@ -321,6 +323,7 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 mana_cost: listed.mana_cost,
                 targeted_cost: listed.targeted,
                 bestow_target,
+                alternative_costs: alternative_costs(state, player_id, object_id, &ways),
             })
         })
         .collect()
@@ -376,6 +379,8 @@ fn cast_candidates<'a>(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_alternative_costs;
 #[cfg(test)]
 mod tests_attackers;
 #[cfg(test)]
