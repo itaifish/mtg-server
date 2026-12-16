@@ -6,7 +6,7 @@ use crate::engine::actions::{
     activate_ability, activate_mana_ability, cast_spell_with, choose_trigger_targets,
     pass_priority, play_land, resolve_choice, ActionError,
 };
-use crate::engine::legal_actions::{for_player, LegalAction};
+use crate::engine::legal_actions::{for_player, target_kinds_of, LegalAction};
 use crate::engine::triggers::is_target_decision;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::casting::CastRequest;
@@ -244,7 +244,11 @@ fn activate_loyalty(
                 ability_index,
                 target_requirements,
                 ..
-            } => Some((object_id, ability_index, target_requirements)),
+            } => Some((
+                object_id,
+                ability_index,
+                target_kinds_of(&target_requirements),
+            )),
             _ => None,
         })
         .filter(|(object_id, _, _)| is_planeswalker(state, *object_id))
@@ -294,7 +298,7 @@ fn cast_a_spell(state: &mut GameState, player: &str) -> bool {
                 target_requirements,
                 mana_cost,
                 ..
-            } => Some((object_id, target_requirements, mana_cost)),
+            } => Some((object_id, target_kinds_of(&target_requirements), mana_cost)),
             _ => None,
         })
         .collect();

@@ -30,6 +30,8 @@ mod tests_game_state_players;
 #[cfg(test)]
 mod tests_legal_actions;
 #[cfg(test)]
+mod tests_listed_choices;
+#[cfg(test)]
 mod tests_lobby;
 #[cfg(test)]
 mod tests_mana;

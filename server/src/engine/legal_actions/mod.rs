@@ -2,6 +2,7 @@ use crate::game::ability::AbilityCost;
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, ManaProduction};
+use crate::game::stack::SpellTarget;
 use crate::game::state::{AttackTarget, GameState};
 use crate::game::zone::ZoneType;
 
@@ -10,7 +11,7 @@ use super::actions::activate::{
     ability_at, ability_controller, ability_description, check_activation, mana_produced,
     target_kinds,
 };
-use super::actions::combat::must_declare_attackers;
+use super::actions::combat::{legal_attackers, must_declare_attackers};
 use super::actions::concede::check_concede;
 use super::actions::legality::{
     castable_ways, check_declare_attackers, check_declare_blockers, check_land_play,
@@ -22,6 +23,39 @@ mod costs;
 use costs::listed_cost;
 pub use costs::TargetedCost;
 
+/// CR 601.2c: one target of a spell or ability.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TargetRequirement {
+    pub kinds: Vec<TargetKind>,
+    /// CR 115.1: every player and object that the player can choose for
+    /// this target now. The action handler accepts each of them.
+    pub legal_targets: Vec<SpellTarget>,
+}
+
+impl TargetRequirement {
+    fn new(
+        state: &GameState,
+        player_id: &str,
+        source_id: ObjectId,
+        kinds: Vec<TargetKind>,
+    ) -> Self {
+        let legal_targets = legal_targets_from(state, player_id, Some(source_id), &kinds);
+        Self {
+            kinds,
+            legal_targets,
+        }
+    }
+}
+
+/// The kinds of each target, in order.
+#[cfg(test)]
+pub fn target_kinds_of(requirements: &[TargetRequirement]) -> Vec<Vec<TargetKind>> {
+    requirements
+        .iter()
+        .map(|requirement| requirement.kinds.clone())
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LegalAction {
     PassPriority,
@@ -32,7 +66,7 @@ pub enum LegalAction {
         object_id: ObjectId,
         /// Empty for a modal spell, which asks for the targets of the
         /// modes its caster chooses (CR 601.2c).
-        target_requirements: Vec<Vec<TargetKind>>,
+        target_requirements: Vec<TargetRequirement>,
         /// CR 601.2f: the total cost with X as zero, after the cost
         /// changes that apply now. A cost that is lower for some targets is
         /// listed lower only when every choice of targets pays it.
@@ -49,13 +83,17 @@ pub enum LegalAction {
     ActivateAbility {
         object_id: ObjectId,
         ability_index: usize,
-        target_requirements: Vec<Vec<TargetKind>>,
+        target_requirements: Vec<TargetRequirement>,
         mana_cost_symbols: Vec<String>,
         costs: Vec<AbilityCost>,
         description: String,
     },
     DeclareAttackers {
         attack_targets: Vec<AttackTarget>,
+        /// CR 508.1a: every creature that the player can declare as an
+        /// attacker now. The action handler accepts each set of them that
+        /// has the creatures that must attack (CR 508.1d).
+        attackers: Vec<ObjectId>,
     },
     DeclareBlockers,
     MakeChoice,
@@ -99,6 +137,7 @@ pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     if check_declare_attackers(state, player_id).is_ok() {
         actions.push(LegalAction::DeclareAttackers {
             attack_targets: attack_targets(state, player_id),
+            attackers: legal_attackers(state, player_id),
         });
     }
 
@@ -158,10 +197,14 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
             if !is_legal {
                 continue;
             }
-            let requirements = target_kinds(&ability.effect);
-            if requirements.iter().any(|kinds| {
-                legal_targets_from(state, player_id, Some(object_id), kinds).is_empty()
-            }) {
+            let requirements: Vec<TargetRequirement> = target_kinds(&ability.effect)
+                .into_iter()
+                .map(|kinds| TargetRequirement::new(state, player_id, object_id, kinds))
+                .collect();
+            if requirements
+                .iter()
+                .any(|requirement| requirement.legal_targets.is_empty())
+            {
                 continue;
             }
             let mana_cost_symbols = mana_costs(&ability.costs)
@@ -226,10 +269,13 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
         .filter_map(|object_id| {
             let ways = castable_ways(state, player_id, object_id).ok()?;
             let definition = &state.objects.get(&object_id)?.definition;
-            let target_requirements = spell_target_requirements(definition);
-            let has_targets = target_requirements.iter().all(|kinds| {
-                !legal_targets_from(state, player_id, Some(object_id), kinds).is_empty()
-            });
+            let target_requirements: Vec<TargetRequirement> = spell_target_requirements(definition)
+                .into_iter()
+                .map(|kinds| TargetRequirement::new(state, player_id, object_id, kinds))
+                .collect();
+            let has_targets = target_requirements
+                .iter()
+                .all(|requirement| !requirement.legal_targets.is_empty());
             let listed = listed_cost(
                 state,
                 player_id,
@@ -287,9 +333,13 @@ fn cast_candidates<'a>(
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_attackers;
+#[cfg(test)]
 mod tests_casting;
 #[cfg(test)]
 mod tests_cost_changes;
+#[cfg(test)]
+mod tests_legal_targets;
 #[cfg(test)]
 mod tests_legality;
 #[cfg(test)]

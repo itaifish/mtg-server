@@ -8,7 +8,7 @@ use rand_chacha::ChaCha8Rng;
 use crate::engine::actions::legality::legal_targets_from;
 use crate::engine::actions::pregame::revealable_opening_hand_cards;
 use crate::engine::actions::ActionError;
-use crate::engine::legal_actions::{for_player, LegalAction, TargetedCost};
+use crate::engine::legal_actions::{for_player, target_kinds_of, LegalAction, TargetedCost};
 use crate::game::ability::AbilityCost;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::casting::{CastChoice, CastRequest, CastWay, ModeEffect};
@@ -527,7 +527,7 @@ impl Bot {
             }
         }
         let attack_targets = actions.iter().find_map(|action| match action {
-            LegalAction::DeclareAttackers { attack_targets } => Some(attack_targets.clone()),
+            LegalAction::DeclareAttackers { attack_targets, .. } => Some(attack_targets.clone()),
             _ => None,
         });
         if let Some(targets) = attack_targets {
@@ -601,7 +601,7 @@ impl Bot {
                     targeted_cost,
                 } => Some((
                     *object_id,
-                    target_requirements.clone(),
+                    target_kinds_of(target_requirements),
                     mana_cost.clone(),
                     targeted_cost.clone(),
                 )),
@@ -697,7 +697,7 @@ impl Bot {
                 } => Some((
                     *object_id,
                     *ability_index,
-                    target_requirements.clone(),
+                    target_kinds_of(target_requirements),
                     mana_cost_of(costs),
                     costs.clone(),
                     costs

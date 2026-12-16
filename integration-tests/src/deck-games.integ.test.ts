@@ -123,6 +123,14 @@ describe('Frozen decks over HTTP', () => {
 		expect(cardCount(deck.sideboard)).toBe(SIDEBOARD_SIZE);
 	});
 
+	// The driver attacks only with the creatures that the server lists, so
+	// with an empty list every game would reach the turn cap without combat.
+	it('attacks with the creatures that the server lists', () => {
+		const attacks = PAIRINGS.map((_, index) => gameOf(index).outcome.attacks);
+
+		expect(attacks.some((count) => count > 0)).toBe(true);
+	});
+
 	describe.each(PAIRINGS.map((pairing, index) => ({ ...pairing, index })))(
 		'$title',
 		({ index }) => {

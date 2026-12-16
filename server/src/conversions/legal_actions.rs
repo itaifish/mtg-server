@@ -1,6 +1,6 @@
 use mtg_server_sdk::model as api;
 
-use crate::engine::legal_actions::{LegalAction, TargetedCost};
+use crate::engine::legal_actions::{LegalAction, TargetRequirement, TargetedCost};
 use crate::game::ability::AbilityCost;
 use crate::game::effect::extended::ExtendedTargetKind;
 use crate::game::effect::TargetKind;
@@ -31,6 +31,15 @@ impl From<TargetKind> for api::TargetKind {
     }
 }
 
+impl From<TargetRequirement> for api::TargetRequirement {
+    fn from(requirement: TargetRequirement) -> Self {
+        Self {
+            valid_kinds: requirement.kinds.into_iter().map(Into::into).collect(),
+            legal_targets: requirement.legal_targets.iter().map(Into::into).collect(),
+        }
+    }
+}
+
 fn base(action_type: api::LegalActionType) -> api::LegalAction {
     api::LegalAction {
         action_type,
@@ -43,6 +52,7 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
         costs: None,
         target_costs: None,
         attack_targets: None,
+        attackers: None,
     }
 }
 
@@ -171,14 +181,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             targeted_cost,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
-            target_requirements: Some(
-                target_requirements
-                    .into_iter()
-                    .map(|kinds| api::TargetRequirement {
-                        valid_kinds: kinds.into_iter().map(Into::into).collect(),
-                    })
-                    .collect(),
-            ),
+            target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
             mana_cost: Some(mana_cost.symbol_strings()),
             target_costs: targeted_cost
                 .as_ref()
@@ -208,26 +211,23 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             ability_index: Some(ability_index as i32),
-            target_requirements: Some(
-                target_requirements
-                    .into_iter()
-                    .map(|kinds| api::TargetRequirement {
-                        valid_kinds: kinds.into_iter().map(Into::into).collect(),
-                    })
-                    .collect(),
-            ),
+            target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
             mana_cost: (!mana_cost_symbols.is_empty()).then_some(mana_cost_symbols),
             costs: Some(costs.iter().filter_map(ability_cost_info).collect()),
             description: Some(description),
             ..base(api::LegalActionType::ActivateAbility)
         },
-        LegalAction::DeclareAttackers { attack_targets } => api::LegalAction {
+        LegalAction::DeclareAttackers {
+            attack_targets,
+            attackers,
+        } => api::LegalAction {
             attack_targets: Some(
                 attack_targets
                     .iter()
                     .map(|target| attack_target_info(target, state))
                     .collect(),
             ),
+            attackers: Some(attackers.into_iter().map(|id| id as i64).collect()),
             ..base(api::LegalActionType::DeclareAttackers)
         },
         LegalAction::DeclareBlockers => base(api::LegalActionType::DeclareBlockers),
