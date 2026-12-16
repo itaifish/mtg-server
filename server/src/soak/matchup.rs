@@ -5,7 +5,8 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN,
-    CONTROL_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    CONTROL_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, TRON_MAIN,
+    TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -35,15 +36,17 @@ pub(crate) enum Deck {
     PinnacleAffinity,
     RakdosDelirium,
     AzoriusControl,
+    IzzetProwess,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 5] = [
+const DECK_NAMES: [(&str, Deck); 6] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
     ("rakdos", Deck::RakdosDelirium),
     ("control", Deck::AzoriusControl),
+    ("prowess", Deck::IzzetProwess),
 ];
 
 impl Deck {
@@ -68,6 +71,7 @@ impl Deck {
             Deck::PinnacleAffinity => (&AFFINITY_MAIN, &AFFINITY_SIDEBOARD),
             Deck::RakdosDelirium => (&RAKDOS_MAIN, &RAKDOS_SIDEBOARD),
             Deck::AzoriusControl => (&CONTROL_MAIN, &CONTROL_SIDEBOARD),
+            Deck::IzzetProwess => (&PROWESS_MAIN, &PROWESS_SIDEBOARD),
         }
     }
 }
@@ -80,7 +84,7 @@ pub(crate) struct Matchup {
 }
 
 /// Every pair of decks from both seats, and every mirror.
-pub(crate) const MATCHUPS: [Matchup; 25] = [
+pub(crate) const MATCHUPS: [Matchup; 36] = [
     Matchup {
         first: Deck::BorosEnergy,
         second: Deck::EldraziTron,
@@ -180,6 +184,99 @@ pub(crate) const MATCHUPS: [Matchup; 25] = [
     Matchup {
         first: Deck::AzoriusControl,
         second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::IzzetProwess,
+    },
+];
+
+/// The matchups the Izzet Prowess deck added: each other deck from both
+/// seats, and the mirror.
+pub(crate) const PROWESS_MATCHUPS: [Matchup; 11] = [
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::IzzetProwess,
     },
 ];
 
@@ -270,6 +367,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &RAKDOS_SIDEBOARD[..],
         &CONTROL_MAIN[..],
         &CONTROL_SIDEBOARD[..],
+        &PROWESS_MAIN[..],
+        &PROWESS_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

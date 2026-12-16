@@ -36,6 +36,9 @@ pub enum StaticCondition {
     SourceHasCounter(CounterType),
     /// CR 102.1: the controller of the source is the active player.
     DuringYourTurn,
+    /// At least this many card types among cards in the graveyard of the
+    /// source's controller, such as delirium's four (CR 207.2c).
+    CardTypesInGraveyardAtLeast(u32),
 }
 
 impl From<StaticContinuous> for StaticAbility {
@@ -120,5 +123,9 @@ fn condition_holds(
             .objects
             .get(&source_id)
             .is_some_and(|source| source.controller() == &state.active_player().id),
+        Some(StaticCondition::CardTypesInGraveyardAtLeast(count)) => state
+            .objects
+            .get(&source_id)
+            .is_some_and(|source| state.card_types_in_graveyard(source.controller()) >= *count),
     }
 }

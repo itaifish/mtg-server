@@ -32,6 +32,7 @@ mod tests_sideboarding;
 mod tests_soak;
 mod tests_soak_control;
 mod tests_soak_matchup;
+mod tests_soak_prowess;
 mod tests_stall;
 mod tests_survivable_sources;
 mod tests_trace;
@@ -42,8 +43,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 pub(crate) use bot::Bot;
-use matchup::Matchup;
-pub(crate) use matchup::{new_lobby, Lobby, CONTROL_MATCHUPS, MATCHUPS, RAKDOS_MATCHUPS};
+pub(crate) use matchup::Matchup;
+pub(crate) use matchup::{
+    new_lobby, Lobby, CONTROL_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS,
+};
 pub(crate) use runner::TURN_CAP;
 use runner::{play_traced, GameReport, Limits};
 pub(crate) use style::Style;

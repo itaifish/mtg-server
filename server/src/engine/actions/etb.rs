@@ -342,7 +342,8 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
         Some(
             AlternativeCostKind::Escape
             | AlternativeCostKind::Bestow
-            | AlternativeCostKind::Sacrifice,
+            | AlternativeCostKind::Sacrifice
+            | AlternativeCostKind::Flashback,
         )
         | None => {}
     }

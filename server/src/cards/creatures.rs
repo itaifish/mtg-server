@@ -183,6 +183,7 @@ pub(super) fn eldrazi_spawn() -> TokenDefinition {
         activate_only_as_sorcery: false,
         target_optional: false,
         condition: None,
+        special_action: false,
     };
     TokenDefinition {
         abilities: Abilities {

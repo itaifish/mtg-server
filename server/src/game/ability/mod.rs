@@ -18,7 +18,9 @@ use super::zone::ZoneType;
 pub use basic_land::{intrinsic_land_ability, FOREST, ISLAND, MOUNTAIN, PLAINS, SWAMP};
 pub use choice::Activation;
 pub use cost::{costs_text, only_payment, AbilityCost};
-pub use keyword_triggers::keyword_triggers;
+pub use keyword_triggers::{
+    keyword_triggers, noncreature_spell_cast, source_gets_until_end_of_turn,
+};
 
 const ONE_MANA: u32 = 1;
 
@@ -101,6 +103,14 @@ pub struct ActivatedAbility {
     /// CR 602.5b: "Activate only if [condition]".
     #[serde(default)]
     pub condition: Option<Condition>,
+    /// CR 116.1: a special action, such as plot (CR 116.2k). It does not
+    /// use the stack and happens as its costs are paid.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub special_action: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl ActivatedAbility {
@@ -121,6 +131,7 @@ impl ActivatedAbility {
             activate_only_as_sorcery: false,
             target_optional: false,
             condition: None,
+            special_action: false,
         }
     }
 
@@ -143,6 +154,7 @@ impl ActivatedAbility {
             activate_only_as_sorcery: false,
             target_optional: false,
             condition: None,
+            special_action: false,
         }
     }
 
@@ -169,6 +181,7 @@ impl ActivatedAbility {
             activate_only_as_sorcery: false,
             target_optional: false,
             condition: None,
+            special_action: false,
         }
     }
 
@@ -181,6 +194,12 @@ impl ActivatedAbility {
     /// speed.
     pub fn is_sorcery_speed(&self) -> bool {
         self.is_loyalty_ability() || self.activate_only_as_sorcery
+    }
+
+    /// CR 116.1: makes this a special action, which does not use the stack.
+    pub fn without_stack(mut self) -> Self {
+        self.special_action = true;
+        self
     }
 
     /// Marks this ability as "Activate only as a sorcery".
@@ -212,6 +231,7 @@ impl ActivatedAbility {
             activate_only_as_sorcery: false,
             target_optional: false,
             condition: None,
+            special_action: false,
         }
     }
 

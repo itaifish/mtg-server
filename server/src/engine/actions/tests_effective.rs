@@ -221,6 +221,7 @@ fn a_sacrifice_cost_of_a_mana_ability_puts_the_permanent_in_the_graveyard() {
         activate_only_as_sorcery: false,
         target_optional: false,
         condition: None,
+        special_action: false,
     };
     let source = on_battlefield(
         &mut state,

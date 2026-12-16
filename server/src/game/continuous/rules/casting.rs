@@ -1,4 +1,5 @@
 use crate::game::card::{CardDefinition, CardType, ObjectId};
+use crate::game::continuous::Duration;
 use crate::game::event::TriggerPlayerRef;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
@@ -191,8 +192,17 @@ impl GameState {
                 | RuleEffectKind::MayCastFree {
                     object_id: permitted,
                     player,
+                }
+                | RuleEffectKind::MayPlay {
+                    object_id: permitted,
+                    player,
                 } => *permitted == object_id && player == player_id,
                 RuleEffectKind::MayCastWarped {
+                    object,
+                    player,
+                    exiled_turn,
+                }
+                | RuleEffectKind::MayCastPlotted {
                     object,
                     player,
                     exiled_turn,
@@ -208,12 +218,72 @@ impl GameState {
 
     pub fn may_cast_free_from_exile(&self, player_id: &str, object_id: ObjectId) -> bool {
         self.exile.contains(&object_id)
+            && (self.may_cast_plotted(player_id, object_id)
+                || self.rule_effects().any(|kind| {
+                    matches!(
+                        kind,
+                        RuleEffectKind::MayCastFree { object_id: permitted, player }
+                            if *permitted == object_id && player == player_id
+                    )
+                }))
+    }
+
+    /// CR 702.170d: the card is plotted and `player_id` may cast it now.
+    pub fn may_cast_plotted(&self, player_id: &str, object_id: ObjectId) -> bool {
+        self.rule_effects().any(|kind| {
+            matches!(
+                kind,
+                RuleEffectKind::MayCastPlotted { object, player, exiled_turn }
+                    if object.object_id == object_id
+                        && player == player_id
+                        && self.turn_number > *exiled_turn
+                        && self.is_same_stay(object)
+            )
+        })
+    }
+
+    /// CR 702.170a: whether the card in exile is plotted.
+    pub fn is_plotted(&self, object_id: ObjectId) -> bool {
+        self.rule_effects().any(|kind| {
+            matches!(
+                kind,
+                RuleEffectKind::MayCastPlotted { object, .. }
+                    if object.object_id == object_id && self.is_same_stay(object)
+            )
+        })
+    }
+
+    /// CR 305.1: an effect lets `player_id` play the exiled card, which
+    /// covers playing it as a land.
+    pub fn may_play_from_exile(&self, player_id: &str, object_id: ObjectId) -> bool {
+        self.exile.contains(&object_id)
             && self.rule_effects().any(|kind| {
                 matches!(
                     kind,
-                    RuleEffectKind::MayCastFree { object_id: permitted, player }
+                    RuleEffectKind::MayPlay { object_id: permitted, player }
                         if *permitted == object_id && player == player_id
                 )
             })
+    }
+
+    /// CR 702.170a: exiles the card from its owner's hand and plots it.
+    pub(crate) fn plot(&mut self, object_id: ObjectId) {
+        if !self.exile.contains(&object_id) {
+            return;
+        }
+        let (Some(object), Some(owner)) = (
+            self.object_epoch(object_id),
+            self.objects.get(&object_id).map(|card| card.owner.clone()),
+        ) else {
+            return;
+        };
+        self.add_rule_effect(
+            RuleEffectKind::MayCastPlotted {
+                object,
+                player: owner,
+                exiled_turn: self.turn_number,
+            },
+            Duration::Indefinite,
+        );
     }
 }

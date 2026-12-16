@@ -16,6 +16,7 @@ pub mod extended;
 mod names;
 pub mod supplemental;
 mod targets;
+pub mod tempo;
 
 pub use targets::target_requirements;
 pub(crate) use targets::{visit_player_spec, visit_target_spec};

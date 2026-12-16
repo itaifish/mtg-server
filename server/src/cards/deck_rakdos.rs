@@ -25,11 +25,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 /// CR 207.2c: delirium counts four or more card types.
-const DELIRIUM_CARD_TYPES: u32 = 4;
+pub(super) const DELIRIUM_CARD_TYPES: u32 = 4;
 
 /// Delirium: "if there are four or more card types among cards in your
 /// graveyard".
-fn delirium() -> Condition {
+pub(super) fn delirium() -> Condition {
     Condition::Extended(ExtendedCondition::CardTypesInGraveyardAtLeast(
         DELIRIUM_CARD_TYPES,
     ))

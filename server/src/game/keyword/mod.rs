@@ -44,4 +44,8 @@ pub enum Keyword {
     CanBlockOnlyFlyers,
     /// CR 509.1b: "can't be blocked except by N or more creatures".
     BlockedOnlyByAtLeast(u32),
+    /// CR 508.1d: "attacks each combat if able". It is not a keyword of
+    /// CR 702, and the engine keeps it with the keywords so a static
+    /// ability can grant it.
+    AttacksEachCombat,
 }

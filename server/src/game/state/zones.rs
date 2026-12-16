@@ -115,6 +115,13 @@ impl GameState {
             self.remove_token(object_id);
             return ZoneMove::Moved;
         }
+        // CR 702.34a: a spell cast with flashback is exiled in place of
+        // going anywhere else as it leaves the stack.
+        let to_zone = if from == Some(ZoneType::Stack) && self.was_cast_with_flashback(object_id) {
+            ZoneType::Exile
+        } else {
+            to_zone
+        };
         // CR 614.6
         let Some(to_zone) =
             self.destination_after_replacements(object_id, from, to_zone, battlefield_controller)

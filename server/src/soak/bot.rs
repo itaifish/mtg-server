@@ -237,7 +237,12 @@ impl Bot {
         }
         let player = state.priority_player().id.clone();
         let actions = for_player(state, &player);
-        if !actions.contains(&LegalAction::PassPriority) {
+        // CR 508.1d: a player whose creatures must attack has no pass
+        // action, but still acts.
+        let must_attack = actions
+            .iter()
+            .any(|action| matches!(action, LegalAction::DeclareAttackers { .. }));
+        if !actions.contains(&LegalAction::PassPriority) && !must_attack {
             return Ok(None);
         }
         self.act_with_priority(state, &player, &actions).map(Some)
@@ -799,6 +804,7 @@ impl Bot {
                     .entry((turn, object_id, ability_index))
                     .or_default() += 1;
                 self.coverage.activated.insert(card.clone());
+                self.coverage.observe_plot(state, object_id);
                 if is_loyalty {
                     self.coverage.count(Line::LoyaltyAbility);
                 }

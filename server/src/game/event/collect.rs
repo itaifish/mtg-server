@@ -39,7 +39,7 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
 
     let mut sources = battlefield_sources(state);
     sources.extend(left_battlefield_source(state, event));
-    sources.extend(keyword_source(state, event));
+    sources.extend(keyword_sources(state, event));
     sources.extend(hand_and_graveyard_sources(state));
     sources.extend(stack_sources(state));
 
@@ -97,15 +97,24 @@ fn battlefield_sources(state: &GameState) -> Vec<TriggerSource> {
     sources
 }
 
-/// CR 702.21a: a permanent with ward that becomes a target triggers the
-/// ability its keyword stands for. Only the target can trigger it.
-fn keyword_source(state: &GameState, event: &GameEvent) -> Option<TriggerSource> {
-    let GameEvent::BecameTarget { object_id, .. } = event else {
-        return None;
+/// The abilities that the keywords of permanents stand for.
+/// - CR 702.21a: a permanent with ward that becomes a target triggers.
+///   Only the target can trigger it.
+/// - CR 702.108a: each permanent with prowess triggers on a spell cast.
+fn keyword_sources(state: &GameState, event: &GameEvent) -> Vec<TriggerSource> {
+    let candidates: Vec<ObjectId> = match event {
+        GameEvent::BecameTarget { object_id, .. } => vec![*object_id],
+        GameEvent::SpellCast { .. } => state.battlefield.iter().copied().collect(),
+        _ => vec![],
     };
-    let card = state.objects.get(object_id)?;
-    let abilities = keyword_triggers(&state.effective_card(*object_id)?.keywords);
-    (!abilities.is_empty()).then(|| (*object_id, card.controller().clone(), abilities))
+    candidates
+        .into_iter()
+        .filter_map(|object_id| {
+            let card = state.objects.get(&object_id)?;
+            let abilities = keyword_triggers(&state.effective_card(object_id)?.keywords);
+            (!abilities.is_empty()).then(|| (object_id, card.controller().clone(), abilities))
+        })
+        .collect()
 }
 
 fn left_battlefield_source(state: &GameState, event: &GameEvent) -> Option<TriggerSource> {

@@ -16,6 +16,12 @@ pub(crate) enum Line {
     Evoke,
     /// CR 118.9: Salvage Titan's "sacrifice three artifacts".
     SacrificeCost,
+    /// CR 702.34
+    Flashback,
+    /// CR 702.170a: a card was plotted from a hand.
+    Plot,
+    /// CR 702.170d: a plotted card was cast from exile.
+    PlottedCast,
     /// CR 702.33
     Kicker,
     /// CR 709.3: one half of a split card.
@@ -34,11 +40,12 @@ pub(crate) enum Line {
     GuestCards,
 }
 
-const ALTERNATIVE_LINES: [(AlternativeCostKind, Line); 4] = [
+const ALTERNATIVE_LINES: [(AlternativeCostKind, Line); 5] = [
     (AlternativeCostKind::Dash, Line::Dash),
     (AlternativeCostKind::Escape, Line::Escape),
     (AlternativeCostKind::Evoke, Line::Evoke),
     (AlternativeCostKind::Sacrifice, Line::SacrificeCost),
+    (AlternativeCostKind::Flashback, Line::Flashback),
 ];
 
 /// What one game used.
@@ -54,6 +61,8 @@ pub(crate) struct Coverage {
     pub(crate) lines: BTreeMap<Line, u32>,
     /// The spells on the stack that are already counted.
     counted_spells: BTreeSet<ObjectId>,
+    /// The cards that are plotted and were not cast since.
+    plotted: BTreeSet<ObjectId>,
 }
 
 fn card_name(state: &GameState, object_id: ObjectId) -> Option<String> {
@@ -94,6 +103,13 @@ impl Coverage {
         self.activated.extend(card_name(state, object_id));
     }
 
+    /// Counts a plot when the ability that was activated plotted the card.
+    pub(crate) fn observe_plot(&mut self, state: &GameState, object_id: ObjectId) {
+        if state.is_plotted(object_id) && self.plotted.insert(object_id) {
+            self.count(Line::Plot);
+        }
+    }
+
     /// Counts every spell that reached the stack since the last call.
     pub(crate) fn observe_stack(&mut self, state: &GameState) {
         let on_stack: BTreeSet<ObjectId> = state
@@ -115,6 +131,9 @@ impl Coverage {
             };
             self.counted_spells.insert(object_id);
             self.played.extend(card_name(state, object_id));
+            if self.plotted.remove(&object_id) {
+                self.count(Line::PlottedCast);
+            }
             for line in lines {
                 self.count(line);
             }

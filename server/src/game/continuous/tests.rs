@@ -107,6 +107,7 @@ fn remove_abilities_clears_printed_keywords_and_type_change_adds_mountain_mana()
         activate_only_as_sorcery: false,
         target_optional: false,
         condition: None,
+        special_action: false,
     };
     let mut definition = CardDefinition {
         name: "Nonbasic".into(),

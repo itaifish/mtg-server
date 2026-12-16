@@ -190,6 +190,20 @@ pub enum RuleEffectKind {
     /// CR 702.8a: the player may cast sorcery spells as though they had
     /// flash.
     MayCastSorceriesAsFlash(PlayerId),
+    /// CR 305.1, 601.3b: the player may play the exiled card: play it as
+    /// a land or cast it as a spell.
+    MayPlay {
+        object_id: ObjectId,
+        player: PlayerId,
+    },
+    /// CR 702.170a, 702.170d: the owner may cast the plotted card from
+    /// exile without paying its mana cost, as a sorcery, on a turn after
+    /// the turn it was exiled.
+    MayCastPlotted {
+        object: ObjectEpoch,
+        player: PlayerId,
+        exiled_turn: u32,
+    },
 }
 
 /// CR 601.2f: the changes that static abilities make to the cost of one
