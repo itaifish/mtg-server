@@ -25,13 +25,17 @@ use crate::player_tokens::PlayerTokens;
 use crate::store::{GameStore, StoredGame};
 
 use super::matches::view::requested_deck;
-use super::matches::{new_match, sync_lobby_seats};
+use super::matches::{new_match, retried, sync_lobby_seats};
 
 const DEFAULT_LIST_LIMIT: i32 = 20;
 const MAX_LIST_LIMIT: i32 = 100;
 /// The lobby seats two players. The engine can run more, but no format the
 /// lobby offers is multiplayer.
 pub(super) const MAX_PLAYERS_PER_GAME: usize = 2;
+/// The player has already left the game when the match seats are synced,
+/// and a failed sync leaves that player's seat and token on the match. The
+/// sync builds the seats from the game row, so running it again is safe.
+const LEAVE_SYNC_ATTEMPTS: usize = 2;
 const GAME_NOT_ACCEPTING_MESSAGE: &str = "game is not accepting players";
 const GAME_FULL_MESSAGE: &str = "game is full";
 
@@ -260,9 +264,11 @@ pub async fn leave_game(
     })
     .await?;
     if players_remaining > 0 {
-        sync_lobby_seats(&store, &input.game_id, None)
-            .await
-            .map_err(server_err::<LeaveGameError>)?;
+        retried(LEAVE_SYNC_ATTEMPTS, || {
+            sync_lobby_seats(&store, &input.game_id, None)
+        })
+        .await
+        .map_err(server_err::<LeaveGameError>)?;
     }
 
     tracing::info!(game_id = %input.game_id, player_id = %input.player_id, "player left");

@@ -29,6 +29,7 @@ service MtgService {
         SubmitMatchDeck
         ChoosePlayOrDraw
         ConcedeMatch
+        OfferRematch
     ]
     errors: [
         WriteUnconfirmedError
@@ -226,10 +227,11 @@ structure ServerError {
 
 /// A write lost its reply, and another server changed the same game or match
 /// before this server could check whether the write landed. Read the game or
-/// match again before sending the request again.
+/// match again before sending the request again. The error is not marked
+/// retryable, because a client that sends the same request again could apply
+/// the change twice.
 @error("server")
 @httpError(503)
-@retryable
 structure WriteUnconfirmedError {
     @required
     message: String

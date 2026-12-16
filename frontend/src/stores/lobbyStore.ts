@@ -16,8 +16,6 @@ import type { GameFormat, MatchLength, TimeBank } from '../types/enums';
 import type { GetGameStateResponse, MatchView } from '../types/api';
 import type { DecklistEntry } from '../types/models';
 
-const REMATCH_SUFFIX = ' (rematch)';
-
 export const SEAT_GONE_MESSAGE =
   'A saved game could not be resumed because it no longer exists or no longer accepts your seat. It was removed from this browser.';
 export const GAME_FINISHED_MESSAGE = 'That game has finished, so it was removed from your saved games.';
@@ -142,6 +140,16 @@ export interface GameSetup {
   timeBank?: TimeBank;
 }
 
+/** The server-side pairing a waiting rematch lobby belongs to. */
+export interface RematchContext {
+  /** The game the server keys the pairing by. */
+  gameId: string;
+  /** The game whose result screen started the rematch. */
+  finishedGameId: string;
+  /** The lobby this browser holds a seat in. */
+  lobbyGameId: string;
+}
+
 export interface LobbyState {
   gameId: string | null;
   playerId: string | null;
@@ -156,6 +164,8 @@ export interface LobbyState {
   savedGames: SavedGame[];
   /** Why a saved game left the list, shown once on the lobby home. */
   notice: string | null;
+  /** Set while this browser waits in a lobby that came from a rematch. */
+  rematchContext: RematchContext | null;
 }
 
 export interface LobbyActions {
@@ -196,12 +206,12 @@ export interface LobbyActions {
   /** Removes every saved seat from this browser. */
   forgetSavedGames: () => void;
   clearNotice: () => void;
-  /**
-   * Creates a new game with the format, name and deck of the last one. The
-   * server has no rematch, so the opponent joins the new game from the lobby.
-   * Returns whether the game was created.
-   */
-  rematch: (client: MtgApiClient) => Promise<boolean>;
+  /** The rematch lobby the server holds for `gameId`, while it waits. */
+  readRematchLobby: (client: MtgApiClient, gameId: string) => Promise<string | null>;
+  /** Moves this player into the lobby the server holds for the rematch. */
+  followRematchLobby: (client: MtgApiClient, context: RematchContext) => Promise<string>;
+  /** On a lobby poll, moves a player waiting alone into the recorded lobby. */
+  yieldRematch: (client: MtgApiClient) => Promise<string | null>;
   setPlayerName: (name: string) => void;
   reset: () => void;
   clearError: () => void;
@@ -218,11 +228,8 @@ const initialState: LobbyState = {
   lastSetup: null,
   savedGames: [],
   notice: null,
+  rematchContext: null,
 };
-
-function rematchName(gameName: string): string {
-  return gameName.endsWith(REMATCH_SUFFIX) ? gameName : `${gameName}${REMATCH_SUFFIX}`;
-}
 
 export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => ({
   ...initialState,
@@ -231,6 +238,9 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
     try {
       const res = await client.listGames(params);
       set({ games: res.games });
+      // A player waiting alone in a rematch lobby asks the server whether
+      // the opponent has offered a lobby since the last poll.
+      void get().yieldRematch(client);
     } catch {
       // The lobby polls this list, so the next poll retries.
     }
@@ -263,6 +273,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
         playerName,
         isCreating: false,
         lastSetup: { format, gameName, decklist, sideboard, timeBank },
+        rematchContext: null,
       });
     } catch (e) {
       set({ isCreating: false, error: e instanceof Error ? e.message : 'Failed to create game' });
@@ -282,6 +293,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
         lastSetup: listed
           ? { format: listed.format, gameName: listed.name, decklist, sideboard }
           : null,
+        rematchContext: null,
       });
     } catch (e) {
       set({ isJoining: false, error: e instanceof Error ? e.message : 'Failed to join game' });
@@ -293,7 +305,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
     if (!gameId || !playerId) return;
     try {
       await client.leaveGame({ gameId, playerId });
-      set({ gameId: null, playerId: null });
+      set({ gameId: null, playerId: null, rematchContext: null });
     } catch (e) {
       set({ error: e instanceof Error ? e.message : 'Failed to leave game' });
     }
@@ -354,20 +366,63 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
 
   clearNotice: () => set({ notice: null }),
 
-  rematch: async (client) => {
-    const { lastSetup, playerName, gameId: finishedGameId } = get();
-    if (!lastSetup) return false;
-    await get().createGame(
-      client,
-      lastSetup.format,
-      rematchName(lastSetup.gameName),
-      playerName,
-      lastSetup.decklist,
-      lastSetup.sideboard,
-      lastSetup.timeBank,
-    );
-    const { gameId, error } = get();
-    return error === null && gameId !== null && gameId !== finishedGameId;
+  readRematchLobby: async (client, gameId) => {
+    const { playerId } = get();
+    if (!playerId) return null;
+    const res = await client.offerRematch({ gameId: gameId, playerId });
+    return res.rematchGameId ?? null;
+  },
+
+  followRematchLobby: async (client, context) => {
+    const { playerId, playerName, lastSetup } = get();
+    if (!playerId || !lastSetup) return context.lobbyGameId;
+    const recorded = await get().readRematchLobby(client, context.gameId);
+    if (recorded === null || recorded === context.lobbyGameId) {
+      set({ rematchContext: context });
+      return context.lobbyGameId;
+    }
+    await get().leaveGame(client);
+    if (get().error !== null) {
+      set({ error: null, rematchContext: context });
+      return context.lobbyGameId;
+    }
+    await get().joinGame(client, recorded, playerName, lastSetup.decklist, lastSetup.sideboard);
+    const { error } = get();
+    if (error !== null) {
+      set({ error: null });
+      throw new Error(error);
+    }
+    const joined = { ...context, lobbyGameId: recorded };
+    set({ rematchContext: joined });
+    return recorded;
+  },
+
+  yieldRematch: async (client) => {
+    const { rematchContext, playerId, gameId, playerName, lastSetup } = get();
+    if (!rematchContext || !playerId || !lastSetup || gameId !== rematchContext.lobbyGameId) {
+      return null;
+    }
+    try {
+      const state = await client.getGameState({ gameId: rematchContext.lobbyGameId, playerId });
+      if (state.players.length > 1) return null;
+      const recorded = await get().readRematchLobby(client, rematchContext.gameId);
+      if (recorded === null || recorded === rematchContext.lobbyGameId) return null;
+      await get().leaveGame(client);
+      if (get().error !== null) {
+        set({ error: null, rematchContext });
+        return null;
+      }
+      await get().joinGame(client, recorded, playerName, lastSetup.decklist, lastSetup.sideboard);
+      if (get().error !== null) {
+        set({ error: null });
+        return null;
+      }
+      set({ rematchContext: { ...rematchContext, lobbyGameId: recorded } });
+      return recorded;
+    } catch {
+      // The next lobby poll tries again.
+      return null;
+    }
   },
 
   setPlayerName: (name) => set({ playerName: name }),

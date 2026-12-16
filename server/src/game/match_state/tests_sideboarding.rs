@@ -81,16 +81,6 @@ fn a_chooser_who_never_picks_loses_once_the_limit_passes() {
 }
 
 #[test]
-fn nobody_wins_when_both_players_still_owe_a_choice() {
-    let mut state = sideboarding();
-
-    state.enforce_sideboarding_limit(AFTER_DEADLINE, LATER_DEADLINE);
-
-    assert_eq!(state.outcome, None);
-    assert_eq!(state.status(), MatchStatus::Sideboarding);
-}
-
-#[test]
 fn nothing_happens_before_the_deadline() {
     let mut state = sideboarding();
     submit(&mut state, BOB);

@@ -11,7 +11,7 @@ use crate::reconnect::Db;
 use self::action::LoggedAction;
 use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
-use self::matches::{delete_games_with_matches, DELETE_ORPHAN_MATCHES, MATCH_SCHEMA};
+use self::matches::{delete_games_with_matches, delete_orphan_matches, MATCH_SCHEMA};
 use self::replay::{has_started, GameLog};
 use self::search::contains_pattern;
 use self::write::{Base, Landed, Reply, WriteId};
@@ -165,9 +165,9 @@ impl GameStore {
         for statement in &MATCH_SCHEMA {
             db.execute(statement, &[]).await?;
         }
-        let orphans = db.execute(DELETE_ORPHAN_MATCHES, &[]).await?;
+        let orphans = db.execute(&delete_orphan_matches(), &[]).await?;
         if orphans > 0 {
-            tracing::info!(orphans, "deleted matches whose first game is gone");
+            tracing::info!(orphans, "deleted matches whose last game is gone");
         }
 
         let _ = db.execute(
@@ -446,7 +446,7 @@ impl GameStore {
     }
 
     /// Deletes the game if nobody saved it since it was read at `version`,
-    /// and the match it is the first game of. After a lost reply, a row that
+    /// and the match it is the last game of. After a lost reply, a row that
     /// is gone counts as deleted by this call.
     pub async fn delete(&self, game_id: &str, version: i64) -> Result<WriteOutcome, anyhow::Error> {
         let outcome = self
@@ -462,7 +462,7 @@ impl GameStore {
     }
 
     /// Deletes every game that has not started and that nobody has changed
-    /// for `idle_limit`, with the matches they are the first game of. The
+    /// for `idle_limit`, with the matches they are the last game of. The
     /// age is measured on the DB clock, which also set `updated_at`. Returns
     /// how many games it deleted.
     pub async fn purge_idle_lobbies(&self, idle_limit: Duration) -> Result<u64, anyhow::Error> {

@@ -22,8 +22,15 @@ const players: PlayerInfo[] = [
 ];
 
 function mockClient(): MtgApiClient {
+  let offered: string | undefined;
   return {
     createGame: vi.fn().mockResolvedValue({ gameId: 'new-game', playerId: 'p3', playerToken: 'secret' }),
+    offerRematch: vi.fn((request: { rematchGameId?: string }) => {
+      if (request.rematchGameId !== undefined) offered = request.rematchGameId;
+      return Promise.resolve({ rematchGameId: offered });
+    }),
+    leaveGame: vi.fn().mockResolvedValue({}),
+    joinGame: vi.fn().mockResolvedValue({ playerId: 'p4', playerToken: 't' }),
   } as unknown as MtgApiClient;
 }
 

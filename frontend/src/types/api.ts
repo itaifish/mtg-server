@@ -385,6 +385,8 @@ export interface MatchView {
   winnerId?: string;
   /** The deck of the player whose token came with the request. */
   yourDeck?: MatchDeck;
+  /** When the time to sideboard for the next game runs out. */
+  sideboardingDeadline?: string;
 }
 
 export interface MatchResponse {
@@ -410,4 +412,17 @@ export interface ConcedeMatchRequest {
   matchId: string;
   gameId: string;
   playerId: string;
+}
+
+export interface OfferRematchRequest {
+  /** The finished game, or the last game of its finished match. */
+  gameId: string;
+  playerId: string;
+  /** The lobby this player opened. Missing reads the recorded lobby. */
+  rematchGameId?: string;
+}
+
+export interface OfferRematchResponse {
+  /** The lobby the server holds for the rematch, while it waits for players. */
+  rematchGameId?: string;
 }

@@ -5,6 +5,7 @@ import type { DecklistEntry } from '@/types/models';
 import { Button } from '@/components/shared';
 import { cardCount, deckProblem, moveCard } from './deckSwap';
 import type { DeckPart } from './deckSwap';
+import { SideboardingCountdown } from './sideboardingCountdown';
 
 interface SideboardingScreenProps {
   match: MatchView;
@@ -58,6 +59,7 @@ export function SideboardingScreen({ match, playerId, onSubmitDeck, onChoose, bu
   return (
     <div className="panel" role="dialog" aria-label="Sideboarding" style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '720px' }}>
       <h3 style={{ margin: 0 }}>{`Sideboarding for game ${gameCount + 1}`}</h3>
+      {match.sideboardingDeadline && <SideboardingCountdown deadline={match.sideboardingDeadline} />}
       {deck && (
         <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
           {PARTS.map((part) => (

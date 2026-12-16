@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { MtgApiClient } from '@/api/client';
 import { useLobbyStore } from '@/stores/lobbyStore';
-import { GameFormat, GameStatus, MatchLength, MatchStatus } from '@/types/enums';
+import { GameFormat, MatchLength, MatchStatus } from '@/types/enums';
 import { deckNameFor, rememberDeckName } from '../deckNames';
 import { rematchGameName, startRematch } from '../rematch';
 
@@ -12,28 +12,22 @@ const SIDEBOARD = [{ cardName: 'Blood Moon', count: 2 }];
 const REMATCH_NAME = 'Friday Night (rematch game-1)';
 const noWait = () => Promise.resolve();
 
-function lobbyGame(gameId: string, overrides: Partial<{ name: string; playerCount: number; format: GameFormat }> = {}) {
-  return {
-    gameId,
-    name: REMATCH_NAME,
-    format: GameFormat.MODERN,
-    playerCount: 1,
-    status: GameStatus.WAITING_FOR_PLAYERS,
-    ...overrides,
-  };
-}
+type Offer = { gameId: string; playerId: string; rematchGameId?: string };
 
-function hostedBy(name: string) {
-  return { gameId: 'x', status: GameStatus.WAITING_FOR_PLAYERS, players: [{ playerId: 'h', name }], turnNumber: 0, actionCount: 0 };
+/** No lobby is recorded until a test says otherwise. */
+function offerRematch(recorded: { current?: string } = {}) {
+  return vi.fn((request: Offer) => Promise.resolve({
+    rematchGameId: request.rematchGameId ?? recorded.current,
+  }));
 }
 
 function client(overrides: Partial<Record<keyof MtgApiClient, unknown>> = {}): MtgApiClient {
   return {
     getMatch: vi.fn().mockRejectedValue(new ApiError(404, 'no match', 'NotFoundError')),
-    listGames: vi.fn().mockResolvedValue({ games: [] }),
-    getGameState: vi.fn().mockResolvedValue(hostedBy('Bob')),
+    offerRematch: offerRematch(),
     createGame: vi.fn().mockResolvedValue({ gameId: 'new-game', playerId: 'p3', playerToken: 't' }),
     joinGame: vi.fn().mockResolvedValue({ playerId: 'p4', playerToken: 't' }),
+    leaveGame: vi.fn().mockResolvedValue({}),
     ...overrides,
   } as unknown as MtgApiClient;
 }
@@ -60,65 +54,104 @@ describe('startRematch', () => {
 
   it('needs the deck of the finished game', async () => {
     useLobbyStore.setState({ lastSetup: null });
+
     await expect(startRematch(client(), FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'noDeck' });
   });
 
-  it('creates the rematch when the opponent has not opened one', async () => {
+  it('offers the lobby it creates and stays in it', async () => {
     const api = client();
     rememberDeckName(FINISHED, 'Boros Energy');
 
     await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'created', gameId: 'new-game' });
 
     expect(api.createGame).toHaveBeenCalledWith(expect.objectContaining({
-      format: GameFormat.MODERN, gameName: REMATCH_NAME, playerName: 'Alice', decklist: DECK, sideboard: SIDEBOARD, matchLength: undefined,
+      format: GameFormat.MODERN,
+      gameName: REMATCH_NAME,
+      playerName: 'Alice',
+      decklist: DECK,
+      sideboard: SIDEBOARD,
+      matchLength: undefined,
     }));
+    expect(api.offerRematch).toHaveBeenCalledWith({ gameId: FINISHED, playerId: 'p1', rematchGameId: 'new-game' });
+    expect(api.joinGame).not.toHaveBeenCalled();
     expect(deckNameFor('new-game')).toBe('Boros Energy');
     expect(useLobbyStore.getState().lastSetup?.gameName).toBe(REMATCH_NAME);
+    expect(useLobbyStore.getState().rematchContext).toEqual({
+      gameId: FINISHED,
+      finishedGameId: FINISHED,
+      lobbyGameId: 'new-game',
+    });
   });
 
-  it('joins the rematch the opponent opened, with the same deck', async () => {
-    const api = client({ listGames: vi.fn().mockResolvedValue({ games: [lobbyGame('opened')] }) });
+  it('joins the lobby the server already holds', async () => {
+    const recorded: { current?: string } = { current: 'opened' };
+    const api = client({ offerRematch: offerRematch(recorded) });
 
     await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'joined', gameId: 'opened' });
 
-    expect(api.joinGame).toHaveBeenCalledWith({ gameId: 'opened', playerName: 'Alice', decklist: DECK, sideboard: SIDEBOARD });
+    expect(api.joinGame).toHaveBeenCalledWith({
+      gameId: 'opened', playerName: 'Alice', decklist: DECK, sideboard: SIDEBOARD,
+    });
     expect(api.createGame).not.toHaveBeenCalled();
     expect(useLobbyStore.getState().lastSetup).toMatchObject({ gameName: REMATCH_NAME, decklist: DECK });
   });
 
-  it('skips a same-named game that someone else is hosting', async () => {
+  it('moves to the lobby the opponent offered first', async () => {
+    let offered: string | undefined;
     const api = client({
-      listGames: vi.fn().mockResolvedValue({ games: [lobbyGame('stranger')] }),
-      getGameState: vi.fn().mockResolvedValue(hostedBy('Mallory')),
-    });
-
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toMatchObject({ kind: 'created' });
-    expect(api.joinGame).not.toHaveBeenCalled();
-  });
-
-  it('skips games in another format, full games and different names', async () => {
-    const api = client({
-      listGames: vi.fn().mockResolvedValue({
-        games: [
-          lobbyGame('pauper', { format: GameFormat.PAUPER }),
-          lobbyGame('full', { playerCount: 2 }),
-          lobbyGame('other', { name: 'Friday Night (rematch) 2' }),
-        ],
+      offerRematch: vi.fn((request: Offer) => {
+        if (request.rematchGameId !== undefined) {
+          offered = request.rematchGameId;
+          return Promise.resolve({ rematchGameId: offered });
+        }
+        return Promise.resolve({ rematchGameId: offered === undefined ? undefined : 'theirs' });
       }),
     });
 
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toMatchObject({ kind: 'created' });
-    expect(api.getGameState).not.toHaveBeenCalled();
+    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'joined', gameId: 'theirs' });
+
+    expect(api.leaveGame).toHaveBeenCalledWith({ gameId: 'new-game', playerId: 'p3' });
+    expect(api.joinGame).toHaveBeenCalledWith({
+      gameId: 'theirs', playerName: 'Alice', decklist: DECK, sideboard: SIDEBOARD,
+    });
+  });
+
+  it('does not join a same-named lobby the server did not record', async () => {
+    const api = client({
+      listGames: vi.fn().mockResolvedValue({
+        games: [{
+          gameId: 'stranger',
+          name: REMATCH_NAME,
+          format: GameFormat.MODERN,
+          playerCount: 1,
+          status: 'WAITING_FOR_PLAYERS',
+        }],
+      }),
+    });
+
+    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'created', gameId: 'new-game' });
+
+    expect(api.listGames).not.toHaveBeenCalled();
+    expect(api.joinGame).not.toHaveBeenCalled();
   });
 
   it('starts a new match of the same length after a finished match', async () => {
     const api = client({
-      getMatch: vi.fn().mockResolvedValue({ match: { status: MatchStatus.FINISHED, length: MatchLength.BEST_OF_THREE } }),
+      getMatch: vi.fn().mockResolvedValue({
+        match: {
+          status: MatchStatus.FINISHED,
+          length: MatchLength.BEST_OF_THREE,
+          currentGameId: 'game-3',
+        },
+      }),
     });
 
     await startRematch(api, FINISHED, ['Bob'], noWait);
 
     expect(api.createGame).toHaveBeenCalledWith(expect.objectContaining({ matchLength: MatchLength.BEST_OF_THREE }));
+    expect(api.offerRematch).toHaveBeenCalledWith({
+      gameId: FINISHED, playerId: 'p1', rematchGameId: 'new-game',
+    });
   });
 
   it('leaves a running match to its next game', async () => {
@@ -127,7 +160,9 @@ describe('startRematch', () => {
     });
 
     await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'matchContinues' });
+
     expect(api.createGame).not.toHaveBeenCalled();
+    expect(api.offerRematch).not.toHaveBeenCalled();
   });
 
   it('reports a server error while checking the match', async () => {

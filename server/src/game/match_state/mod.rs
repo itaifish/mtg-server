@@ -388,3 +388,5 @@ mod tests_deck;
 mod tests_next_game;
 #[cfg(test)]
 mod tests_sideboarding;
+#[cfg(test)]
+mod tests_sideboarding_draw;
