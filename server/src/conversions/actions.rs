@@ -43,6 +43,7 @@ impl TryFrom<&api::BlockerEntry> for BlockerInfo {
         Ok(Self {
             object_id: object_id(entry.object_id)?,
             blocking: object_id(entry.blocking_id)?,
+            removed: false,
         })
     }
 }

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::Duration;
 use crate::game::ability::StaticAbility;
@@ -23,6 +23,28 @@ pub use control::{chosen_number_counter, ControlRule};
 pub const CANT_CAST_SPELLS: &str = "an effect says you can't cast spells now";
 pub const SPELL_LIMIT_REACHED: &str = "you can't cast another spell this turn";
 pub const CANT_CAST_FROM_ZONE: &str = "an effect says spells can't be cast from that zone";
+
+/// The shape of a stored `ObjectEpoch`. A build before the permission
+/// carried an epoch wrote only the object id.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StoredObjectEpoch {
+    Epoch(ObjectEpoch),
+    LegacyId(ObjectId),
+}
+
+fn deserialize_object_epoch<'de, D>(deserializer: D) -> Result<ObjectEpoch, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match StoredObjectEpoch::deserialize(deserializer)? {
+        StoredObjectEpoch::Epoch(epoch) => epoch,
+        StoredObjectEpoch::LegacyId(object_id) => ObjectEpoch {
+            object_id,
+            zone_timestamp: 0,
+        },
+    })
+}
 
 /// CR 604.1: a static ability that changes what players can do, instead of
 /// the characteristics of objects.
@@ -162,13 +184,15 @@ pub enum RuleEffectKind {
     CreaturesCantAttack,
     /// The player may cast the card from exile while it stays there.
     MayCast {
+        #[serde(alias = "object_id", deserialize_with = "deserialize_object_epoch")]
         object: ObjectEpoch,
         player: PlayerId,
     },
     /// CR 601.3b: the player may cast this exiled card without paying its
     /// mana cost.
     MayCastFree {
-        object_id: ObjectId,
+        #[serde(alias = "object_id", deserialize_with = "deserialize_object_epoch")]
+        object: ObjectEpoch,
         player: PlayerId,
     },
     /// CR 614.1a: "If it would die, exile it instead."
@@ -202,6 +226,7 @@ pub enum RuleEffectKind {
     /// a land or cast it as a spell. CR 400.7: only while it stays the same
     /// object in exile.
     MayPlay {
+        #[serde(alias = "object_id", deserialize_with = "deserialize_object_epoch")]
         object: ObjectEpoch,
         player: PlayerId,
     },
@@ -514,3 +539,7 @@ fn controller_matches(filter: &ControllerFilter, controller: &str, rule_controll
         ControllerFilter::Any => true,
     }
 }
+
+#[cfg(test)]
+#[path = "rules/tests_legacy_permissions.rs"]
+mod tests_legacy_permissions;

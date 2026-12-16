@@ -231,6 +231,7 @@ fn finish_activation(
         },
         controller: player_id.to_string(),
         targets: activation.targets,
+        target_epochs: vec![],
         mode_choices: vec![],
         x: 0,
         id: 0,

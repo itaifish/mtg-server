@@ -227,13 +227,15 @@ fn place_one(
         ZoneType::Hand | ZoneType::Graveyard | ZoneType::Exile => {
             state.move_object(object_id, search.destination);
             if search.destination == ZoneType::Exile && search.may_cast_free {
-                state.add_rule_effect(
-                    RuleEffectKind::MayCastFree {
-                        object_id,
-                        player: player_id.clone(),
-                    },
-                    Duration::UntilEndOfTurn,
-                );
+                if let Some(object) = state.object_epoch(object_id) {
+                    state.add_rule_effect(
+                        RuleEffectKind::MayCastFree {
+                            object,
+                            player: player_id.clone(),
+                        },
+                        Duration::UntilEndOfTurn,
+                    );
+                }
             }
         }
         ZoneType::Stack | ZoneType::Command | ZoneType::None => {

@@ -142,6 +142,7 @@ pub(crate) fn block(
         let blocker = BlockerInfo {
             object_id,
             blocking,
+            removed: false,
         };
         let can_block = succeeds(state, |trial| {
             declare_blockers(trial, player, vec![blocker.clone()])

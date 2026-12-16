@@ -24,6 +24,7 @@ fn start_combat(state: &mut GameState, attackers: &[ObjectId], blocks: &[(Object
             .map(|&(object_id, blocking)| BlockerInfo {
                 object_id,
                 blocking,
+                removed: false,
             })
             .collect(),
         blockers_declared: true,

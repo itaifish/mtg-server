@@ -153,7 +153,7 @@ pub(crate) fn effective_matches_filters(
             combat
                 .blockers
                 .iter()
-                .any(|blocker| blocker.object_id == object_id)
+                .any(|blocker| !blocker.removed && blocker.object_id == object_id)
         });
     let activated = if on_battlefield {
         effective.activated_abilities(ZoneType::Battlefield)

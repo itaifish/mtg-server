@@ -180,7 +180,7 @@ pub(crate) fn push_ability(
     effect: Effect,
     targets: Vec<SpellTarget>,
 ) {
-    state.stack.push(StackEntry {
+    let mut entry = StackEntry {
         kind: StackEntryKind::Ability {
             source_id,
             effect: Box::new(effect),
@@ -189,10 +189,13 @@ pub(crate) fn push_ability(
         },
         controller: controller.into(),
         targets,
+        target_epochs: vec![],
         mode_choices: vec![],
         x: 0,
         id: 0,
-    });
+    };
+    entry.target_epochs = state.target_epochs(&entry.targets);
+    state.stack.push(entry);
 }
 
 pub(crate) fn pending_trigger(

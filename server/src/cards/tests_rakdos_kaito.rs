@@ -94,6 +94,7 @@ fn ninjutsu_cannot_be_used_without_an_unblocked_attacker() {
         vec![crate::game::state::BlockerInfo {
             object_id: blocker,
             blocking: bears,
+            removed: false,
         }],
     )
     .unwrap();

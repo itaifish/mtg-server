@@ -159,6 +159,7 @@ fn a_drone_can_block_only_creatures_with_flying() {
     let block = vec![BlockerInfo {
         object_id: drone,
         blocking: bears,
+        removed: false,
     }];
     assert_illegal(
         declare_blockers(&mut state, BOB, block),
@@ -222,6 +223,7 @@ fn kappa_cannoneer_grows_and_cant_be_blocked_when_an_artifact_enters() {
     let block = vec![BlockerInfo {
         object_id: blocker,
         blocking: kappa,
+        removed: false,
     }];
     assert_illegal(
         declare_blockers(&mut state, BOB, block),

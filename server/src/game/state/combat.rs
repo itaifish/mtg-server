@@ -57,10 +57,14 @@ pub enum AttackTarget {
     Battle(ObjectId),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BlockerInfo {
     pub object_id: ObjectId,
     pub blocking: ObjectId,
+    /// CR 506.4: this blocker left combat. The attacker stays blocked
+    /// (CR 509.1h), so the declaration is kept.
+    #[serde(default)]
+    pub removed: bool,
 }
 
 /// CR 510.1c: two or more blockers let the attacking player divide the
@@ -106,7 +110,13 @@ impl GameState {
             .attackers
             .iter()
             .map(|a| a.object_id)
-            .chain(combat.blockers.iter().map(|b| b.object_id))
+            .chain(
+                combat
+                    .blockers
+                    .iter()
+                    .filter(|blocker| !blocker.removed)
+                    .map(|b| b.object_id),
+            )
             .any(|id| {
                 self.has_effective_keyword(id, &Keyword::FirstStrike)
                     || self.has_effective_keyword(id, &Keyword::DoubleStrike)
@@ -292,6 +302,9 @@ impl GameState {
         plan: &mut DamagePlan,
     ) {
         for blocker in &combat.blockers {
+            if blocker.removed {
+                continue;
+            }
             if let Some(amount) =
                 self.combat_damage_assigned_by(combat, blocker.object_id, is_first_strike_step)
             {
@@ -356,7 +369,13 @@ impl GameState {
             .attackers
             .iter()
             .map(|attacker| attacker.object_id)
-            .chain(combat.blockers.iter().map(|blocker| blocker.object_id))
+            .chain(
+                combat
+                    .blockers
+                    .iter()
+                    .filter(|blocker| !blocker.removed)
+                    .map(|blocker| blocker.object_id),
+            )
             .filter(|id| {
                 self.has_effective_keyword(*id, &Keyword::FirstStrike)
                     || self.has_effective_keyword(*id, &Keyword::DoubleStrike)
@@ -365,6 +384,57 @@ impl GameState {
         if let Some(combat) = self.combat.as_mut() {
             combat.first_strikers = first_strikers;
         }
+    }
+
+    /// CR 506.4: removes the permanent from combat when it leaves the
+    /// battlefield. A declared blocker stays in the list, marked removed,
+    /// so its attacker remains blocked (CR 509.1h).
+    pub(super) fn remove_from_combat(&mut self, object_id: ObjectId) {
+        let Some(combat) = self.combat.as_mut() else {
+            return;
+        };
+        let mut removed_attackers = vec![];
+        combat.attackers.retain(|attacker| {
+            let attack_target_left = matches!(
+                &attacker.target,
+                AttackTarget::Planeswalker(target)
+                    | AttackTarget::Battle(target) if *target == object_id
+            );
+            let remove = attacker.object_id == object_id || attack_target_left;
+            if remove {
+                removed_attackers.push(attacker.object_id);
+            }
+            !remove
+        });
+        for attacker in &removed_attackers {
+            combat.first_strikers.remove(attacker);
+            combat.damage_divisions.remove(attacker);
+        }
+        combat
+            .blockers
+            .retain(|blocker| !removed_attackers.contains(&blocker.blocking));
+        if let Some(blocker) = combat
+            .blockers
+            .iter_mut()
+            .find(|blocker| blocker.object_id == object_id)
+        {
+            blocker.removed = true;
+        }
+        combat.first_strikers.remove(&object_id);
+        let divisions: Vec<ObjectId> = combat
+            .damage_divisions
+            .iter()
+            .filter(|(_, division)| {
+                division
+                    .iter()
+                    .any(|target| matches!(target, SpellTarget::Object(id) if *id == object_id))
+            })
+            .map(|(attacker, _)| *attacker)
+            .collect();
+        for attacker in divisions {
+            combat.damage_divisions.remove(&attacker);
+        }
+        combat.damage_divisions.remove(&object_id);
     }
 
     /// CR 506.4: a blocker that left the battlefield is removed from combat.
@@ -377,7 +447,9 @@ impl GameState {
             .blockers
             .iter()
             .filter(|blocker| {
-                blocker.blocking == attacker && self.battlefield.contains(&blocker.object_id)
+                !blocker.removed
+                    && blocker.blocking == attacker
+                    && self.battlefield.contains(&blocker.object_id)
             })
             .map(|blocker| blocker.object_id)
             .collect()
@@ -481,3 +553,7 @@ impl GameState {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "combat/tests_review8_flicker.rs"]
+mod tests_review8_flicker;

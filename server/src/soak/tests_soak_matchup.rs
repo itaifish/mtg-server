@@ -1,5 +1,5 @@
 use super::env;
-use super::matchup::{Deck, Matchup, MATCHUPS, PROWESS_MATCHUPS};
+use super::matchup::{Deck, Matchup, BLINK_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS};
 use super::soak_matchups;
 use super::summary::print_capped_seeds;
 
@@ -17,6 +17,28 @@ fn the_prowess_matchups_are_every_matchup_that_includes_prowess() {
         .collect();
 
     assert_eq!(PROWESS_MATCHUPS.to_vec(), expected);
+}
+
+#[test]
+fn the_blink_matchups_are_every_matchup_that_includes_esper_blink() {
+    let expected: Vec<Matchup> = Deck::ALL
+        .into_iter()
+        .flat_map(|other| {
+            let mut rows = vec![Matchup {
+                first: Deck::EsperBlink,
+                second: other,
+            }];
+            if other != Deck::EsperBlink {
+                rows.push(Matchup {
+                    first: other,
+                    second: Deck::EsperBlink,
+                });
+            }
+            rows
+        })
+        .collect();
+
+    assert_eq!(BLINK_MATCHUPS.to_vec(), expected);
 }
 
 /// Run with `MTG_SOAK_FIRST_DECK=control MTG_SOAK_SECOND_DECK=affinity cargo

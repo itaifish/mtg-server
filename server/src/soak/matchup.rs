@@ -52,6 +52,16 @@ const DECK_NAMES: [(&str, Deck); 7] = [
 ];
 
 impl Deck {
+    pub(crate) const ALL: [Deck; 7] = [
+        Deck::BorosEnergy,
+        Deck::EldraziTron,
+        Deck::PinnacleAffinity,
+        Deck::RakdosDelirium,
+        Deck::AzoriusControl,
+        Deck::IzzetProwess,
+        Deck::EsperBlink,
+    ];
+
     pub(crate) fn named(name: &str) -> Option<Self> {
         DECK_NAMES
             .iter()

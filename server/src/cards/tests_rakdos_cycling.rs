@@ -21,6 +21,7 @@ fn blocks(blockers: &[ObjectId], attacker: ObjectId) -> Vec<BlockerInfo> {
         .map(|object_id| BlockerInfo {
             object_id: *object_id,
             blocking: attacker,
+            removed: false,
         })
         .collect()
 }

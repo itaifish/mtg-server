@@ -344,7 +344,12 @@ impl From<&CombatState> for api::CombatInfo {
     fn from(combat: &CombatState) -> Self {
         Self {
             attackers: combat.attackers.iter().map(Into::into).collect(),
-            blockers: combat.blockers.iter().map(Into::into).collect(),
+            blockers: combat
+                .blockers
+                .iter()
+                .filter(|blocker| !blocker.removed)
+                .map(Into::into)
+                .collect(),
         }
     }
 }

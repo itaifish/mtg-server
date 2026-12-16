@@ -30,6 +30,7 @@ fn block(object_id: ObjectId, blocking: ObjectId) -> BlockerInfo {
     BlockerInfo {
         object_id,
         blocking,
+        removed: false,
     }
 }
 

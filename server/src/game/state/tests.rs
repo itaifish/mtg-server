@@ -94,6 +94,7 @@ fn push_to_stack_moves_from_hand() {
         kind: StackEntryKind::Spell { object_id: 1 },
         controller: "alice".into(),
         targets: vec![],
+        target_epochs: vec![],
         mode_choices: vec![],
         x: 0,
         id: 1,

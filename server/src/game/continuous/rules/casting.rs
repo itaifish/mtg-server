@@ -197,10 +197,11 @@ impl GameState {
                         && player == player_id
                         && self.is_same_stay(object)
                 }
-                RuleEffectKind::MayCastFree {
-                    object_id: permitted,
-                    player,
-                } => *permitted == object_id && player == player_id,
+                RuleEffectKind::MayCastFree { object, player } => {
+                    object.object_id == object_id
+                        && player == player_id
+                        && self.is_same_stay(object)
+                }
                 RuleEffectKind::MayCastWarped {
                     object,
                     player,
@@ -226,7 +227,7 @@ impl GameState {
         self.continuous_effects.rule_effects.retain(|effect| {
             !matches!(
                 &effect.kind,
-                RuleEffectKind::MayCastFree { object_id: permitted, .. } if *permitted == object_id
+                RuleEffectKind::MayCastFree { object, .. } if object.object_id == object_id
             )
         });
     }
@@ -237,8 +238,10 @@ impl GameState {
                 || self.rule_effects().any(|kind| {
                     matches!(
                         kind,
-                        RuleEffectKind::MayCastFree { object_id: permitted, player }
-                            if *permitted == object_id && player == player_id
+                        RuleEffectKind::MayCastFree { object, player }
+                            if object.object_id == object_id
+                                && player == player_id
+                                && self.is_same_stay(object)
                     )
                 }))
     }
