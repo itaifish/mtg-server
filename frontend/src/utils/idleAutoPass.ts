@@ -1,6 +1,7 @@
 import { GamePhase, LegalActionType } from '@/types/enums';
 import type { LegalAction } from '@/types/models';
 import type { PermanentInfo } from '@/types/api';
+import { possibleCosts } from './manaPayment';
 
 /**
  * Actions that never change what happens next when they are all a player can
@@ -40,7 +41,8 @@ export function canOnlyPass(
 ): boolean {
   return canPass(actions) && actions.every((action) =>
     ACTIONS_THAT_CHANGE_NOTHING.has(action.actionType)
-    || (isAffordable !== undefined && PAID_PLAYS.has(action.actionType) && action.manaCost !== undefined && !isAffordable(action.manaCost)));
+    || (isAffordable !== undefined && PAID_PLAYS.has(action.actionType) && action.manaCost !== undefined
+      && !possibleCosts(action.manaCost, action.targetCosts).some(isAffordable)));
 }
 
 const CREATURE_TYPE = 'Creature';

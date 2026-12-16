@@ -10,14 +10,14 @@ use crate::game::casting::CastRequest;
 use crate::game::mana::ManaType;
 use crate::game::state::GameState;
 
-const DISPUTE: &str = "Mystical Dispute";
+pub(super) const DISPUTE: &str = "Mystical Dispute";
 
-fn card(state: &mut GameState, owner: &str, name: &str) -> ObjectId {
+pub(super) fn card(state: &mut GameState, owner: &str, name: &str) -> ObjectId {
     in_hand(state, owner, card_by_name(name).unwrap().clone())
 }
 
 /// Alice casts the spell from her mana pool and keeps priority.
-fn alice_casts(state: &mut GameState, name: &str, mana: ManaType) {
+pub(super) fn alice_casts(state: &mut GameState, name: &str, mana: ManaType) -> ObjectId {
     let spell = card(state, ALICE, name);
     state.get_player_mut(ALICE).unwrap().mana_pool.add(mana, 1);
     let request = CastRequest {
@@ -25,10 +25,11 @@ fn alice_casts(state: &mut GameState, name: &str, mana: ManaType) {
         ..Default::default()
     };
     cast_spell_with(state, ALICE, request).unwrap();
+    spell
 }
 
 /// Bob's cast action for the object, as the API sends it.
-fn cast_action(state: &GameState, object_id: ObjectId) -> api::LegalAction {
+pub(super) fn cast_action(state: &GameState, object_id: ObjectId) -> api::LegalAction {
     for_player(state, BOB)
         .into_iter()
         .map(|action| legal_action_info(action, state))
@@ -39,7 +40,7 @@ fn cast_action(state: &GameState, object_id: ObjectId) -> api::LegalAction {
         .unwrap()
 }
 
-fn strings(symbols: &[&str]) -> Option<Vec<String>> {
+pub(super) fn strings(symbols: &[&str]) -> Option<Vec<String>> {
     Some(symbols.iter().map(ToString::to_string).collect())
 }
 

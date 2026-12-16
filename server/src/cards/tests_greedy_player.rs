@@ -293,6 +293,7 @@ fn cast_a_spell(state: &mut GameState, player: &str) -> bool {
                 object_id,
                 target_requirements,
                 mana_cost,
+                ..
             } => Some((object_id, target_requirements, mana_cost)),
             _ => None,
         })

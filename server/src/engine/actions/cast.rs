@@ -26,6 +26,8 @@ mod payment;
 mod sacrifice;
 mod targets;
 #[cfg(test)]
+mod tests_target_reduction;
+#[cfg(test)]
 mod tests_x;
 #[cfg(test)]
 mod tests_x_announced;
@@ -252,13 +254,7 @@ pub(crate) fn advance_cast(
     let ControlFlow::Continue((effect, targets)) = spell else {
         return Ok(CastProgress::AwaitsChoice);
     };
-    // A payment sent with the action was made for the cost before this
-    // reduction, so the reduced cost is paid from the mana pool.
-    let explicit = if reduce_for_targets(state, &definition, &mut base, &targets) {
-        None
-    } else {
-        explicit
-    };
+    let reduced_for_targets = reduce_for_targets(state, &definition, &mut base, &targets);
     let mana_value = spell_mana_value(&definition, modes, x);
     if let Some(reason) = state.spell_mana_value_prohibition(&definition.card_types, mana_value) {
         return Err(illegal(reason));
@@ -276,6 +272,7 @@ pub(crate) fn advance_cast(
         base: &base,
         x,
         explicit,
+        reduced_for_targets,
         improvised: improvised_count,
     };
     let (total, payments) = plan_payment(state, player_id, &definition, payment, &purpose)?;

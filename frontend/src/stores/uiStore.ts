@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { AutoPassMode, LegalActionType } from '../types/enums';
 import type { GamePhase } from '../types/enums';
 import type { SpellTarget } from '../types/actions';
-import type { LegalAction, TargetRequirement } from '../types/models';
+import type { LegalAction, TargetCost, TargetRequirement } from '../types/models';
 import { PHASE_ORDER, loadPhaseStops, savePhaseStops } from '../utils/phaseStops';
 import { useGameStore } from './gameStore';
 import type { GameState } from './gameStore';
@@ -26,6 +26,10 @@ export interface PendingCast {
   manaValue: number;
   manaCost?: string[];
   targetRequirements?: TargetRequirement[];
+  /** CR 601.2f: the costs that only some targets give. The player then chooses targets before paying. */
+  targetCosts?: TargetCost[];
+  /** The server's sentence about `targetCosts`, shown while the player chooses targets. */
+  targetCostNote?: string;
   /** Set when the player activates an ability of the object instead of casting it. */
   abilityIndex?: number;
   /** What the ability does, shown in place of the card name while paying. */

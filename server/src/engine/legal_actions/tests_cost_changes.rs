@@ -1,7 +1,7 @@
 //! CR 601.2f: the cost a cast action lists after the cost changes that
 //! depend on the targets, a cost floor and a forbidden mana value.
 
-use super::{for_player, targeted_cost, LegalAction, TargetedCost};
+use super::{for_player, LegalAction, TargetedCost};
 use crate::cards::card_by_name;
 use crate::engine::actions::tests_support::{in_hand, main_phase_game, on_battlefield, ALICE, BOB};
 use crate::engine::actions::{cast_spell_with, pass_priority};
@@ -61,8 +61,18 @@ fn listed_cost(state: &GameState, object_id: ObjectId) -> Option<Vec<String>> {
         })
 }
 
+/// The lower cost that Bob's cast action for the object carries.
 fn targeted(state: &GameState, object_id: ObjectId) -> Option<(Vec<String>, Vec<SpellTarget>)> {
-    targeted_cost(state, BOB, object_id)
+    for_player(state, BOB)
+        .into_iter()
+        .find_map(|action| match action {
+            LegalAction::CastSpell {
+                object_id: id,
+                targeted_cost,
+                ..
+            } if id == object_id => targeted_cost,
+            _ => None,
+        })
         .map(|TargetedCost { mana_cost, targets }| (mana_cost.symbol_strings(), targets))
 }
 

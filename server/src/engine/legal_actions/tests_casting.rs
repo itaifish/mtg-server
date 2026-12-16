@@ -31,6 +31,7 @@ fn cast_actions(state: &GameState, player_id: &str) -> Vec<(ObjectId, Vec<String
                 object_id,
                 target_requirements,
                 mana_cost,
+                ..
             } => Some((
                 object_id,
                 mana_cost.symbol_strings(),

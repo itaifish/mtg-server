@@ -15,6 +15,7 @@ import {
 	type GameView,
 } from './game-helpers';
 import { manaSourcesIn, planPayment, unrestrictedCounts } from './mana-plan';
+import { costForTargets } from './target-cost';
 import { timeoutForRoundTrips } from './test-helpers';
 
 const MAIN_PHASES = new Set(['PRECOMBAT_MAIN', 'POSTCOMBAT_MAIN']);
@@ -186,7 +187,7 @@ async function castSpell(gameId: string, turn: Turn, tried: Set<string>): Promis
 		const key = `${turn.state.turnNumber}:${spell.objectId}`;
 		if (tried.has(key)) continue;
 		const targets = chooseTargets(turn, spell);
-		const plan = targets && planPayment(spell.manaCost ?? [], pool, sources);
+		const plan = targets && planPayment(costForTargets(spell, targets), pool, sources);
 		if (!targets || !plan) continue;
 		tried.add(key);
 		await castWithPlan(gameId, turn.player, spell, plan, targets);

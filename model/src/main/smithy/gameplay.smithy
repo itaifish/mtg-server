@@ -720,6 +720,11 @@ structure LegalAction {
     /// notation (e.g., ["{1}", "{R}"]).
     manaCost: StringList
 
+    /// For CAST_SPELL: the costs that only some legal targets give
+    /// (CR 601.2f). The spell costs manaCost with any other targets. Absent
+    /// when every choice of targets pays manaCost.
+    targetCosts: TargetCostList
+
     /// For ACTIVATE_ABILITY: every cost of the ability other than mana, in
     /// printed order.
     costs: AbilityCostList
@@ -733,6 +738,24 @@ structure LegalAction {
 
     /// Human-readable description of the action.
     description: String
+}
+
+list TargetCostList {
+    member: TargetCost
+}
+
+/// CR 601.2f: what a spell costs when at least one of its chosen targets is
+/// in targets. "This spell costs {2} less to cast if it targets a blue
+/// spell" lists the blue spells here.
+structure TargetCost {
+    @required
+    targets: TargetList
+
+    /// Mana cost symbols in CR 107.4 notation. A generic symbol that the
+    /// targets reduce to nothing stays as "{0}", and the payment has one
+    /// entry for it like for every other symbol.
+    @required
+    manaCost: StringList
 }
 
 list AbilityCostList {

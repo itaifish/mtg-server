@@ -10,7 +10,7 @@ import { abilityLabel } from '@/utils/abilityLabel';
 import { WithShortcut } from '@/components/shared';
 import { CombatPanel } from './CombatPanel';
 import { ManaCost } from './ManaCost';
-import { NOT_ENOUGH_MANA, optionCost, playOptions } from './playOptions';
+import { NOT_ENOUGH_MANA, optionCost, playOptions, targetCostNote } from './playOptions';
 import type { PlayKind, PlayOption } from './playOptions';
 
 const GROUPS: readonly { kind: PlayKind; title: string }[] = [
@@ -76,7 +76,7 @@ export function ActionsList() {
       targetRequirements: action.targetRequirements,
       ...(option.kind === LegalActionType.ACTIVATE_ABILITY
         ? { abilityIndex: action.abilityIndex ?? 0, abilityDescription: action.description ? abilityLabel(action.description) : undefined }
-        : {}),
+        : { targetCosts: action.targetCosts, targetCostNote: action.description }),
     });
   };
 
@@ -111,7 +111,7 @@ export function ActionsList() {
                 disabled={!canChoose}
                 onClick={() => choose(option)}
                 {...shortcutProps(index)}
-                title={[shortcut ? `Shortcut: ${shortcut}` : '', option.affordable ? '' : NOT_ENOUGH_MANA].filter(Boolean).join('. ')}
+                title={[shortcut ? `Shortcut: ${shortcut}` : '', option.affordable ? '' : NOT_ENOUGH_MANA, targetCostNote(option)].filter(Boolean).join('. ')}
                 style={{
                   opacity: option.affordable && canChoose ? 1 : 0.55,
                   borderStyle: option.affordable ? 'solid' : 'dashed',

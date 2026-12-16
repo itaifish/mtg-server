@@ -19,7 +19,7 @@ use super::actions::legality::{
 mod costs;
 
 use costs::listed_cost;
-pub use costs::{targeted_cost, TargetedCost};
+pub use costs::TargetedCost;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LegalAction {
@@ -34,9 +34,10 @@ pub enum LegalAction {
         target_requirements: Vec<Vec<TargetKind>>,
         /// CR 601.2f: the total cost with X as zero, after the cost
         /// changes that apply now. A cost that is lower for some targets is
-        /// listed lower only when every choice of targets pays it, and
-        /// `targeted_cost` has the lower cost otherwise.
+        /// listed lower only when every choice of targets pays it.
         mana_cost: ManaCost,
+        /// The lower cost when only some of the legal targets give it.
+        targeted_cost: Option<TargetedCost>,
     },
     ActivateManaAbility {
         object_id: ObjectId,
@@ -233,6 +234,7 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 object_id,
                 target_requirements,
                 mana_cost: listed.mana_cost,
+                targeted_cost: listed.targeted,
             })
         })
         .collect()

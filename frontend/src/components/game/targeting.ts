@@ -1,6 +1,7 @@
 import type { SpellTarget } from '@/types/actions';
 import type { GetGameStateResponse } from '@/types/api';
 import type { TargetingMode } from '@/stores/uiStore';
+import type { TargetCost } from '@/types/models';
 
 export function isSameTarget(a: SpellTarget, b: SpellTarget): boolean {
   if ('player' in a && 'player' in b) return a.player.playerId === b.player.playerId;
@@ -10,6 +11,20 @@ export function isSameTarget(a: SpellTarget, b: SpellTarget): boolean {
 
 export function isTargetSelected(selected: SpellTarget[], target: SpellTarget): boolean {
   return selected.some((candidate) => isSameTarget(candidate, target));
+}
+
+/**
+ * CR 601.2f: what the spell costs with the chosen targets. The first entry
+ * of `targetCosts` that has a chosen target gives the cost. `manaCost` is
+ * the cost when no entry has one.
+ */
+export function costForTargets(
+  manaCost: string[],
+  targetCosts: readonly TargetCost[],
+  chosen: SpellTarget[],
+): string[] {
+  const match = targetCosts.find((cost) => cost.targets.some((target) => isTargetSelected(chosen, target)));
+  return match?.manaCost ?? manaCost;
 }
 
 export function toggleTarget(
