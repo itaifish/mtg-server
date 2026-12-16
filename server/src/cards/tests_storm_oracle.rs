@@ -19,12 +19,22 @@ fn every_new_card_carries_its_scryfall_oracle_text() {
         ("Wrenn's Resolve", "Exile the top two cards of your library. Until the end of your next turn, you may play those cards."),
         ("Grapeshot", "Grapeshot deals 1 damage to any target.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"),
         ("Empty the Warrens", "Create two 1/1 red Goblin creature tokens.\nStorm (When you cast this spell, copy it for each spell cast before it this turn.)"),
+        ("Ral, Monsoon Mage", "Instant and sorcery spells you cast cost {1} less to cast.\nWhenever you cast an instant or sorcery spell during your turn, flip a coin. If you lose the flip, Ral deals 1 damage to you. If you win the flip, you may exile Ral. If you do, return him to the battlefield transformed under his owner's control."),
         ("Brotherhood's End", "Choose one —\n• Brotherhood's End deals 3 damage to each creature and each planeswalker.\n• Destroy all artifacts with mana value 3 or less."),
     ];
     for (name, text) in expected {
         let card = card_by_name(name).unwrap_or_else(|| panic!("{name} is not registered"));
         assert_eq!(card.rules_text, text, "{name}");
     }
+}
+
+/// The back face of Ral, Monsoon Mage, from the same Scryfall fetch.
+#[test]
+fn ral_leyline_prodigy_carries_its_scryfall_oracle_text() {
+    let ral = card_by_name("Ral, Monsoon Mage").expect("Ral is registered");
+    let back = ral.back_face.as_ref().expect("Ral has a back face");
+    assert_eq!(back.name, "Ral, Leyline Prodigy");
+    assert_eq!(back.rules_text, "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.\n+1: Until your next turn, instant and sorcery spells you cast cost {1} less to cast.\n\u{2212}2: Ral deals 2 damage divided as you choose among one or two targets. Draw a card if you control a blue permanent other than Ral.\n\u{2212}8: Exile the top eight cards of your library. You may cast instant and sorcery spells from among them this turn without paying their mana costs.");
 }
 
 #[test]

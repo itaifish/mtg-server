@@ -52,6 +52,10 @@ pub struct CastRecord {
     /// an effect gave it, for its mana cost.
     #[serde(default)]
     pub granted_flashback: bool,
+    /// CR 702.47a: the cards revealed from the hand and spliced onto the
+    /// spell.
+    #[serde(default)]
+    pub spliced: Vec<ObjectId>,
 }
 
 impl CastRecord {

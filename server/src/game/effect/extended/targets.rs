@@ -1,5 +1,6 @@
 use crate::game::card::ObjectId;
 
+use super::super::combo::ComboEffect;
 use super::super::control::ControlEffect;
 use super::super::supplemental::SupplementalSlot;
 use super::super::targets::for_each_target as for_each_effect_target;
@@ -119,6 +120,11 @@ pub(in crate::game::effect) fn for_each_target(
             | ControlEffect::CastImprintedCopy { .. }
             | ControlEffect::SetController { .. } => {}
         },
+        ExtendedEffect::Combo(ComboEffect::DividedDamageAmong { targets, .. }) => {
+            for target in targets {
+                visit_target_spec(target, visit);
+            }
+        }
         ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
         ExtendedEffect::Blink(effect) => {
             if let Some(target) = effect.clone().target_slot() {
@@ -395,6 +401,11 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             | ControlEffect::CastImprintedCopy { .. }
             | ControlEffect::SetController { .. } => {}
         },
+        ExtendedEffect::Combo(ComboEffect::DividedDamageAmong { targets, .. }) => {
+            for target in targets {
+                target_slot(target, visit);
+            }
+        }
         ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
         ExtendedEffect::Blink(effect) => {
             if let Some(target) = effect.target_slot() {

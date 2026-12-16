@@ -9,7 +9,7 @@ use crate::game::state::{AttackTarget, CombatState, GameState};
 use crate::game::zone::ZoneType;
 
 use super::ability_cost::can_pay_costs;
-use super::cast::sacrifice_candidates;
+use super::cast::{discard_candidates, sacrifice_candidates};
 use super::combat::{
     ATTACKERS_ALREADY_DECLARED, BLOCKERS_ALREADY_DECLARED, NOT_ACTIVE_PLAYER,
     NOT_DECLARE_ATTACKERS_STEP, NOT_DECLARE_BLOCKERS_STEP, NOT_DEFENDING_PLAYER, NO_COMBAT,
@@ -228,6 +228,9 @@ fn can_pay_components(
         }
         CostComponent::ExileFromHand { colors } => {
             !hand_exile_candidates(state, player_id, object_id, colors).is_empty()
+        }
+        CostComponent::Discard(count) => {
+            discard_candidates(state, player_id, object_id).len() >= *count as usize
         }
     })
 }

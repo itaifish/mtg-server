@@ -64,6 +64,7 @@ fn each_kind_of_target_matches_its_card_type() {
     let kinds = [
         (TargetKind::Creature, CardType::Creature),
         (TargetKind::Planeswalker, CardType::Planeswalker),
+        (TargetKind::Battle, CardType::Battle),
         (TargetKind::Artifact, CardType::Artifact),
         (TargetKind::Enchantment, CardType::Enchantment),
         (TargetKind::Land, CardType::Land),

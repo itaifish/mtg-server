@@ -3,7 +3,8 @@ use super::tests_support::{
     permanent, player, resolve, ALICE, BOB,
 };
 use crate::deck::loader::{load_sideboard, DeckEntry};
-use crate::engine::actions::play_land;
+use crate::engine::actions::{cast_spell_with, play_land};
+use crate::game::casting::CastRequest;
 use crate::game::mana::{ManaType, SymbolPayment};
 use crate::game::state::{DecisionAnswer, DecisionKind, GameState};
 
@@ -233,9 +234,21 @@ fn twinned_vision_draws_one_from_hand_and_two_from_the_graveyard() {
     assert!(!hand(&state, ALICE).contains(&library[1]));
 
     let vision = in_graveyard(&mut state, ALICE, "Twinned Vision");
+    let discarded = in_hand(&mut state, ALICE, "Mountain");
     add_mana(&mut state, ALICE, ManaType::Blue, 4);
-    cast(&mut state, ALICE, vision, vec![]).unwrap();
+    cast_spell_with(
+        &mut state,
+        ALICE,
+        CastRequest {
+            object_id: vision,
+            targets: Some(vec![]),
+            cost_objects: Some(vec![discarded]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     resolve(&mut state);
+    assert!(graveyard(&state, ALICE).contains(&discarded));
 
     assert_eq!(
         state.player_zones[ALICE]

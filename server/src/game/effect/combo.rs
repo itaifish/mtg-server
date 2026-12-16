@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::extended::ExtendedEffect;
 use super::Effect;
 use crate::game::card::{CardType, ObjectId};
-use crate::game::effect::PlayerSpec;
+use crate::game::effect::{PlayerSpec, TargetSpec};
 
 /// Effects of the storm decks: cards exiled to play later, flashback given
 /// to a graveyard, a card from outside the game, and a coin flip.
@@ -50,8 +50,20 @@ pub enum ComboEffect {
     /// "Add one mana of any color" `remaining` times.
     AddManaAnyColor { remaining: u32, player: PlayerSpec },
     /// "This deals `amount` damage divided as you choose among one or two
-    /// targets." The targets are chosen as the effect resolves.
+    /// targets." The targets are chosen as the effect resolves. A game
+    /// saved with this effect on the stack still resolves it.
     DividedDamage { amount: u32, max_targets: u32 },
+    /// CR 601.2c, 601.2d: "deals `amount` damage divided as you choose
+    /// among one or two targets". The targets are `targets`, chosen as the
+    /// spell or ability goes on the stack, and at least `fewest` of them.
+    /// Each declared target gets an equal share and the first ones get the
+    /// remainder. A target that is illegal on resolution gets no damage
+    /// (CR 608.2b), and its share is not given to the others.
+    DividedDamageAmong {
+        amount: u32,
+        fewest: usize,
+        targets: Vec<TargetSpec>,
+    },
 }
 
 impl ComboEffect {
@@ -70,7 +82,22 @@ impl ComboEffect {
             Self::GainClassLevel => "GainClassLevel",
             Self::AddManaAnyColor { .. } => "AddManaAnyColor",
             Self::DividedDamage { .. } => "DividedDamage",
+            Self::DividedDamageAmong { .. } => "DividedDamageAmong",
         }
+    }
+}
+
+/// CR 601.2c: the fewest targets `effect` can be put on the stack with,
+/// when it takes a variable number of them. `None` when every target it
+/// names must be chosen.
+pub fn fewest_targets(effect: &Effect) -> Option<usize> {
+    match effect {
+        Effect::Sequence(effects) => effects.iter().find_map(fewest_targets),
+        Effect::Extended(extended) => match extended.as_ref() {
+            ExtendedEffect::Combo(ComboEffect::DividedDamageAmong { fewest, .. }) => Some(*fewest),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

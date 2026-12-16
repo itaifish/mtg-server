@@ -14,9 +14,10 @@ use super::{illegal, ILLEGAL_TARGET};
 const TRIGGERED_ABILITY: Filter = Filter::Extended(ExtendedFilter::TriggeredAbility);
 
 /// The card type that a permanent needs to be a target of each kind.
-const PERMANENT_TARGET_TYPES: [(TargetKind, CardType); 5] = [
+const PERMANENT_TARGET_TYPES: [(TargetKind, CardType); 6] = [
     (TargetKind::Creature, CardType::Creature),
     (TargetKind::Planeswalker, CardType::Planeswalker),
+    (TargetKind::Battle, CardType::Battle),
     (TargetKind::Artifact, CardType::Artifact),
     (TargetKind::Enchantment, CardType::Enchantment),
     (TargetKind::Land, CardType::Land),

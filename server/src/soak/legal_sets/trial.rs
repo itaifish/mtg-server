@@ -172,7 +172,7 @@ pub(super) fn cast(
         ..Default::default()
     };
     let action = GameAction::CastSpell {
-        request,
+        request: Box::new(request),
         hold_priority: true,
     };
     let started = Verdict::of(action.apply(trial, player));

@@ -34,13 +34,8 @@ fn ral_leyline_prodigy_loyalty_abilities_work() {
     state.objects.get_mut(&ral).unwrap().transform();
     state.objects.get_mut(&ral).unwrap().loyalty_counters = 2;
 
-    crate::engine::actions::activate_ability(&mut state, ALICE, ral, 1, vec![], &[]).unwrap();
-    resolve(&mut state);
-    answer(
-        &mut state,
-        ALICE,
-        DecisionAnswer::Objects(vec![player(BOB)]),
-    );
+    crate::engine::actions::activate_ability(&mut state, ALICE, ral, 1, vec![player(BOB)], &[])
+        .unwrap();
     resolve(&mut state);
     assert_eq!(life(&state, BOB), 18);
 
@@ -76,6 +71,9 @@ fn ral_reduces_instants_and_sorceries_and_flips_on_cast() {
 
     cast(&mut state, ALICE, ritual, vec![]).unwrap();
     resolve(&mut state);
+    if state.pending_decision.is_some() {
+        answer(&mut state, ALICE, DecisionAnswer::YesNo(true));
+    }
 
     let flipped = state.objects[&ral].transformed || life(&state, ALICE) == 19;
     assert!(flipped, "the coin flip did not have either result");

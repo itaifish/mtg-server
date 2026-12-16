@@ -17,6 +17,8 @@ impl From<TargetKind> for api::TargetKind {
             TargetKind::Player => Self::Player,
             TargetKind::Creature => Self::Creature,
             TargetKind::Planeswalker => Self::Planeswalker,
+            // The API has no battle kind, and a battle is a permanent.
+            TargetKind::Battle => Self::Permanent,
             TargetKind::Artifact => Self::Artifact,
             TargetKind::Enchantment => Self::Enchantment,
             TargetKind::Land => Self::Land,

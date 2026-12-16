@@ -53,11 +53,11 @@ fn bolt_bob(state: &mut GameState, hold_priority: bool) -> GameAction {
     let bolt = in_hand(state, ALICE, registered("Lightning Bolt"));
     add_red_mana(state, BOLT_COST);
     GameAction::CastSpell {
-        request: CastRequest {
+        request: Box::new(CastRequest {
             object_id: bolt,
             targets: Some(vec![SpellTarget::Player(BOB.into())]),
             ..Default::default()
-        },
+        }),
         hold_priority,
     }
 }

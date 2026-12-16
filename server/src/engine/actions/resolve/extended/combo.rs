@@ -8,7 +8,7 @@ use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::continuous::{class_level_counter, Duration, RuleEffectKind};
 use crate::game::effect::combo::ComboEffect;
 use crate::game::effect::extended::ExtendedAnswer;
-use crate::game::effect::{Effect, PlayerSpec, TargetKind, Value};
+use crate::game::effect::{Effect, PlayerSpec, TargetKind, TargetSpec, Value};
 use crate::game::mana::ManaType;
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
@@ -25,6 +25,7 @@ const ONE_CARD: u32 = 1;
 const ONE_LEVEL: u32 = 1;
 const ONE_MANA: u32 = 1;
 const ADD_MANA_PROMPT: &str = "Choose the color of one mana to add";
+const ONE_COLOR: u32 = 1;
 const DIVIDED_DAMAGE_PROMPT: &str = "Divide the damage among one or two targets";
 /// CR 705.1: a coin has two sides, and each comes up as often as the other.
 const COIN_WIN_CHANCE: f64 = 0.5;
@@ -137,17 +138,30 @@ pub(super) fn resolve(
         } => {
             ask_divided_damage_targets(state, context, work, completion, *amount, *max_targets);
         }
+        ComboEffect::DividedDamageAmong {
+            amount, targets, ..
+        } => {
+            let declared: Vec<Option<SpellTarget>> = targets
+                .iter()
+                .filter_map(|target| match target {
+                    TargetSpec::Chosen { index, .. } => context.targets.get(*index).cloned(),
+                    TargetSpec::Each(_) | TargetSpec::Source => None,
+                })
+                .collect();
+            state.deal_declared_divided_damage(context.source_id, *amount, &declared);
+        }
     }
     Ok(())
 }
 
-const MANA_COLORS: [(&str, ManaType); 6] = [
+/// CR 105.1, 106.1b: the five colors. Colorless is not a color, so "mana of
+/// any color" never adds it.
+const MANA_COLORS: [(&str, ManaType); 5] = [
     ("White", ManaType::White),
     ("Blue", ManaType::Blue),
     ("Black", ManaType::Black),
     ("Red", ManaType::Red),
     ("Green", ManaType::Green),
-    ("Colorless", ManaType::Colorless),
 ];
 
 /// CR 106.1: one mana of a color the player chooses. With more than one
@@ -186,8 +200,8 @@ fn add_one_mana_of_any_color(
     state.pending_decision = Some(PendingDecision {
         player_id: context.controller.clone(),
         kind: DecisionKind::ChooseMode {
-            min: ONE_CARD,
-            max: ONE_CARD,
+            min: ONE_COLOR,
+            max: ONE_COLOR,
             options: labels,
         },
         prompt: ADD_MANA_PROMPT.into(),
@@ -219,6 +233,7 @@ fn ask_divided_damage_targets(
             TargetKind::Player,
             TargetKind::Creature,
             TargetKind::Planeswalker,
+            TargetKind::Battle,
         ],
     );
     if legal.is_empty() {

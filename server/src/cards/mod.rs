@@ -179,9 +179,13 @@ mod tests_split_card_halves;
 #[cfg(test)]
 mod tests_storm;
 #[cfg(test)]
+mod tests_storm_complete;
+#[cfg(test)]
 mod tests_storm_engine;
 #[cfg(test)]
 mod tests_storm_oracle;
+#[cfg(test)]
+mod tests_storm_review10;
 #[cfg(test)]
 mod tests_sundering_titan_choices;
 #[cfg(test)]

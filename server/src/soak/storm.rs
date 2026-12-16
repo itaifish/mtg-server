@@ -1,11 +1,14 @@
 //! The bot's storm sequencing: set up with cost reducers and rituals before
 //! it casts a storm spell.
 
+use crate::engine::actions::cast::splice_candidates;
 use crate::game::card::ObjectId;
+use crate::game::casting::CastChoice;
 use crate::game::effect::combo::ComboEffect;
-use crate::game::effect::extended::ExtendedEffect;
+use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect};
 use crate::game::effect::Effect;
 use crate::game::keyword::Keyword;
+use crate::game::mana::ManaCost;
 use crate::game::state::{
     AnswerContinuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
 };
@@ -89,4 +92,52 @@ pub(crate) fn is_storm_spell(state: &GameState, object_id: ObjectId) -> bool {
         .objects
         .get(&object_id)
         .is_some_and(|card| card.definition.keywords.contains_key(&Keyword::Storm))
+}
+
+/// CR 702.47a: the cards the bot splices onto `object_id`, and the cost
+/// with their splice costs added. Each card it can splice in this deck adds
+/// more mana than its splice cost, so splicing all of them helps when the
+/// bot can pay. `None` when no card in the hand splices onto the spell.
+pub(crate) fn splice_plan(
+    state: &GameState,
+    player: &str,
+    object_id: ObjectId,
+    cost: &ManaCost,
+) -> Option<(Vec<ObjectId>, ManaCost)> {
+    let definition = &state.objects.get(&object_id)?.definition;
+    let spliced = splice_candidates(state, player, object_id, definition);
+    if spliced.is_empty() {
+        return None;
+    }
+    let mut total = cost.clone();
+    for card in &spliced {
+        let splice = state
+            .objects
+            .get(card)?
+            .definition
+            .casting
+            .splice
+            .as_ref()?;
+        total.symbols.extend(splice.cost.symbols.iter().copied());
+    }
+    Some((spliced, total))
+}
+
+/// The most cards the splice decision of a cast allows. `None` when the
+/// decision is another one.
+pub(crate) fn splice_answer(decision: &PendingDecision) -> Option<DecisionAnswer> {
+    let AnswerContinuation::Extended(ExtendedAnswer::Cast {
+        choice: CastChoice::Splice,
+        ..
+    }) = &decision.continuation.answer
+    else {
+        return None;
+    };
+    let DecisionKind::ChooseObjects { max, legal, .. } = &decision.kind else {
+        return None;
+    };
+    let most = usize::try_from(*max).unwrap_or(usize::MAX);
+    Some(DecisionAnswer::Objects(
+        legal.iter().take(most).cloned().collect(),
+    ))
 }

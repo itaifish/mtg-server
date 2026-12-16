@@ -44,6 +44,7 @@ mod tests_soak_matchup;
 mod tests_soak_prowess;
 mod tests_soak_storm;
 mod tests_stall;
+mod tests_storm_splice;
 mod tests_style_mix;
 mod tests_survivable_sources;
 mod tests_sweepers;

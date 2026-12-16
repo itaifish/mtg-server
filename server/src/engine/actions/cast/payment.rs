@@ -76,6 +76,16 @@ impl<'a> ChosenCosts<'a> {
             })
     }
 
+    /// CR 701.9a: how many cards the costs discard.
+    pub(super) fn discard(&self) -> Option<u32> {
+        self.components
+            .iter()
+            .find_map(|component| match component {
+                CostComponent::Discard(count) => Some(*count),
+                _ => None,
+            })
+    }
+
     fn life(&self, x: u32) -> u32 {
         self.components
             .iter()
@@ -150,6 +160,8 @@ pub(super) struct CostObjects {
     pub(super) tapped: Vec<ObjectId>,
     /// CR 701.21a
     pub(super) sacrificed: Vec<ObjectId>,
+    /// CR 701.9a
+    pub(super) discarded: Vec<ObjectId>,
 }
 
 /// CR 702.56a: the replicate cost is added once for each time it is paid.
@@ -299,6 +311,11 @@ pub(super) fn pay_cost(
     }
     for permanent in objects.sacrificed {
         state.sacrifice(player_id, permanent);
+    }
+    for card in objects.discarded {
+        if state.is_in_hand(player_id, card) {
+            state.move_object(card, ZoneType::Graveyard);
+        }
     }
     Ok(spent_restrictions
         .iter()

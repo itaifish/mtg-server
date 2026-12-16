@@ -74,8 +74,6 @@ impl GameState {
 
     /// CR 601.2f: the cost changes from static abilities for a spell with
     /// `spell_types` that `caster` casts.
-    /// CR 601.2f: the cost changes from static abilities for a spell with
-    /// `spell_types` that `caster` casts.
     #[cfg(test)]
     pub fn spell_cost_changes(&self, caster: &str, spell_types: &[CardType]) -> CostChanges {
         self.spell_cost_changes_with_colors(caster, spell_types, &[])

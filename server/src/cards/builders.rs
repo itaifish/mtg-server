@@ -275,11 +275,14 @@ pub(super) fn restricted(
     })
 }
 
+/// CR 115.4: "any target" is a creature, a player, a planeswalker, or a
+/// battle.
 pub(super) fn any_target() -> Vec<TargetKind> {
     vec![
         TargetKind::Player,
         TargetKind::Creature,
         TargetKind::Planeswalker,
+        TargetKind::Battle,
     ]
 }
 
