@@ -71,6 +71,7 @@ pub(super) fn event_triggers(
             TriggerEvent::CountersPutOnSource(wanted),
             GameEvent::CountersPut { object_id, counter },
         ) => *object_id == source_id && wanted == counter,
+        (TriggerEvent::EntersTapped, GameEvent::EnteredTapped { .. }) => true,
         _ => false,
     };
 
@@ -295,6 +296,7 @@ pub(super) fn event_object_id(event: &GameEvent) -> Option<ObjectId> {
         GameEvent::BecameTarget { entry_id, .. } => Some(*entry_id),
         GameEvent::Sacrificed { object_id, .. } => Some(*object_id),
         GameEvent::CountersPut { object_id, .. } => Some(*object_id),
+        GameEvent::EnteredTapped { object_id, .. } => Some(*object_id),
         _ => None,
     }
 }
@@ -304,7 +306,8 @@ fn event_controller(event: &GameEvent) -> Option<&str> {
         GameEvent::ZoneChange { controller, .. }
         | GameEvent::SpellCast { controller, .. }
         | GameEvent::BecameTarget { controller, .. }
-        | GameEvent::Sacrificed { controller, .. } => Some(controller),
+        | GameEvent::Sacrificed { controller, .. }
+        | GameEvent::EnteredTapped { controller, .. } => Some(controller),
         _ => None,
     }
 }

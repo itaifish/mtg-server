@@ -2,6 +2,7 @@ use crate::game::card::ObjectId;
 
 use super::super::combo::ComboEffect;
 use super::super::control::ControlEffect;
+use super::super::ramp::RampEffect;
 use super::super::supplemental::SupplementalSlot;
 use super::super::targets::for_each_target as for_each_effect_target;
 use super::super::{
@@ -126,6 +127,18 @@ pub(in crate::game::effect) fn for_each_target(
             }
         }
         ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
+        ExtendedEffect::Ramp(RampEffect::PlayerExilesGraveyardCard { player }) => {
+            visit_player_spec(player, visit);
+        }
+        ExtendedEffect::Ramp(effect) => {
+            let (targets, nested) = effect.target_parts();
+            for target in targets {
+                visit_target_spec(target, visit);
+            }
+            for effect in nested {
+                for_each_effect_target(effect, visit);
+            }
+        }
         ExtendedEffect::Blink(effect) => {
             if let Some(target) = effect.clone().target_slot() {
                 visit_target_spec(target, visit);
@@ -203,6 +216,7 @@ pub fn bind_event_subjects(effect: &mut Effect, object: Option<ObjectId>, player
         }
         Effect::Extended(extended) => match extended.as_mut() {
             ExtendedEffect::CounterSpell { spell: reference }
+            | ExtendedEffect::Ramp(RampEffect::UntapObject { object: reference })
             | ExtendedEffect::CounterUnlessPays {
                 entry: reference, ..
             } => {
@@ -407,6 +421,18 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             }
         }
         ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
+        ExtendedEffect::Ramp(RampEffect::PlayerExilesGraveyardCard { player }) => {
+            player_slot(player, visit);
+        }
+        ExtendedEffect::Ramp(effect) => {
+            let (targets, nested) = effect.target_parts_mut();
+            for target in targets {
+                target_slot(target, visit);
+            }
+            for effect in nested {
+                for_each_target_slot(effect, visit);
+            }
+        }
         ExtendedEffect::Blink(effect) => {
             if let Some(target) = effect.target_slot() {
                 target_slot(target, visit);

@@ -200,7 +200,7 @@ impl GameState {
                     .copied()
                     .collect();
                 for id in to_untap {
-                    if !exerted.contains(&id) {
+                    if !exerted.contains(&id) && !self.kept_from_untapping(id) {
                         self.untap_permanent(id);
                     }
                     if let Some(card) = self.objects.get_mut(&id) {

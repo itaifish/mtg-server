@@ -15,6 +15,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'esper-blink': 'BLINK',
   'dimir-control': 'DIMIR',
   'ruby-storm': 'STORM',
+  'amulet-titan': 'AMULET',
 };
 
 const RUST_LIST_END = '];';

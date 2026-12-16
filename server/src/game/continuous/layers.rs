@@ -201,8 +201,11 @@ impl GameState {
     /// effect counts. Their types come from layers 1 to 6, so two such
     /// effects never wait on each other.
     fn counted_for(&self, effect: &ContinuousEffect, effects: &[ContinuousEffect]) -> u32 {
-        let Modification::ModifyPTPerCount { count, .. } = &effect.modification else {
-            return 0;
+        let count = match &effect.modification {
+            Modification::ModifyPTPerCount { count, .. } | Modification::SetPTToCount(count) => {
+                count
+            }
+            _ => return 0,
         };
         let Some(source) = self.objects.get(&effect.source) else {
             return 0;
@@ -399,6 +402,11 @@ fn apply(
             let mana_value = i32::try_from(state.mana_value(object_id)).unwrap_or(i32::MAX);
             effective.power = Some(mana_value);
             effective.toughness = Some(mana_value);
+        }
+        (Layer::PowerToughnessA, Modification::SetPTToCount(_)) => {
+            let counted = i32::try_from(counted).unwrap_or(i32::MAX);
+            effective.power = Some(counted);
+            effective.toughness = Some(counted);
         }
         (Layer::PowerToughnessA, Modification::SetPTToCardTypesInGraveyard { toughness_bonus }) => {
             let controller = state.objects.get(&object_id).map(|card| card.controller());

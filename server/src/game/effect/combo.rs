@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::extended::ExtendedEffect;
+use super::ramp::RampEffect;
 use super::Effect;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::{PlayerSpec, TargetSpec};
@@ -95,6 +96,7 @@ pub fn fewest_targets(effect: &Effect) -> Option<usize> {
         Effect::Sequence(effects) => effects.iter().find_map(fewest_targets),
         Effect::Extended(extended) => match extended.as_ref() {
             ExtendedEffect::Combo(ComboEffect::DividedDamageAmong { fewest, .. }) => Some(*fewest),
+            ExtendedEffect::Ramp(RampEffect::UpToTargets { fewest, .. }) => Some(*fewest),
             _ => None,
         },
         _ => None,

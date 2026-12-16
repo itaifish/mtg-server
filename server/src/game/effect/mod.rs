@@ -16,6 +16,7 @@ pub mod combo;
 pub mod control;
 pub mod extended;
 mod names;
+pub mod ramp;
 pub mod supplemental;
 mod targets;
 pub mod tempo;

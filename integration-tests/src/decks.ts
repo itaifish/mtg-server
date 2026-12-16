@@ -359,6 +359,49 @@ export const RUBY_STORM: Deck = {
 	]),
 };
 
+/// Amulet Titan (mtgtop8 deck 924449) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const AMULET_TITAN: Deck = {
+	decklist: entries([
+		['Arboreal Grazer', 4],
+		['Tolaria West', 1],
+		['Scapeshift', 3],
+		["Summoner's Pact", 1],
+		['Crumbling Vestige', 4],
+		['Simic Growth Chamber', 4],
+		['Echoing Deeps', 1],
+		['Primeval Titan', 4],
+		['Hanweir Battlements', 1],
+		['Mirrorpool', 1],
+		['Gruul Turf', 4],
+		["Green Sun's Zenith", 4],
+		['Forest', 3],
+		['Spelunking', 4],
+		['Cultivator Colossus', 1],
+		["Urza's Saga", 4],
+		['Amulet of Vigor', 4],
+		['Boseiju, Who Endures', 3],
+		['Otawara, Soaring City', 1],
+		['Dryad Arbor', 1],
+		['Vesuva', 1],
+		['Yavimaya, Cradle of Growth', 1],
+		['Roiling Canopy', 1],
+		['Genesis Device', 3],
+		['Sakura-Tribe Scout', 1],
+	]),
+	sideboard: entries([
+		['Skyline Cascade', 1],
+		['Dismember', 3],
+		['Trinisphere', 2],
+		['Ba Sing Se', 1],
+		['Relic of Progenitus', 2],
+		['Force of Vigor', 2],
+		['Choke', 1],
+		['Boil', 1],
+		['Firespout', 2],
+	]),
+};
+
 export function cardCount(list: DecklistEntry[]): number {
 	return list.reduce((sum, entry) => sum + (entry.count ?? 0), 0);
 }

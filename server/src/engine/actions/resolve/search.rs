@@ -8,7 +8,7 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::super::etb::{enter_battlefield_under, Entry};
+use super::super::etb::{enter_battlefield_under_tapped, Entry};
 use super::super::legality::illegal;
 use super::super::ActionError;
 use super::decision::choose_one_then;
@@ -204,25 +204,21 @@ fn place_one(
             }
         }
         ZoneType::Battlefield => {
-            let mut resume_effects = vec![];
-            if search.tapped {
-                resume_effects.push(Effect::SetTapped {
-                    object_id,
-                    tapped: true,
-                });
-            }
-            resume_effects.push(Effect::SearchPlace {
+            // CR 110.5b: a card put onto the battlefield tapped enters
+            // tapped, which abilities that trigger on a permanent entering
+            // tapped see.
+            let resume_effects = vec![Effect::SearchPlace {
                 search: next_search.clone(),
                 index: next,
-            });
+            }];
             let resume = Continuation::effects(context.clone(), resume_effects, completion.clone());
-            let entry = enter_battlefield_under(state, object_id, player_id, Some(resume))?;
-            if entry == Entry::Entered && search.tapped {
-                if let Some(card) = state.objects.get_mut(&object_id) {
-                    card.tapped = true;
-                }
-            }
-            return Ok(entry);
+            return enter_battlefield_under_tapped(
+                state,
+                object_id,
+                player_id,
+                Some(resume),
+                search.tapped,
+            );
         }
         ZoneType::Hand | ZoneType::Graveyard | ZoneType::Exile => {
             state.move_object(object_id, search.destination);

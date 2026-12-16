@@ -66,7 +66,8 @@ impl GameState {
                 | RuleAbility::Control(_)
                 | RuleAbility::AtClassLevel { .. }
                 | RuleAbility::NoncombatDamageBonus { .. }
-                | RuleAbility::DrawsExtraWithSmallHand { .. } => {}
+                | RuleAbility::DrawsExtraWithSmallHand { .. }
+                | RuleAbility::Ramp(_) => {}
             }
         }
         None
@@ -145,7 +146,8 @@ impl GameState {
                 | RuleAbility::Control(_)
                 | RuleAbility::AtClassLevel { .. }
                 | RuleAbility::NoncombatDamageBonus { .. }
-                | RuleAbility::DrawsExtraWithSmallHand { .. } => {}
+                | RuleAbility::DrawsExtraWithSmallHand { .. }
+                | RuleAbility::Ramp(_) => {}
             }
         }
         changes

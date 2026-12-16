@@ -4,10 +4,10 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::cards::tests_decklists::{
-    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BLINK_MAIN, BLINK_SIDEBOARD, BOROS_MAIN,
-    BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN, DIMIR_SIDEBOARD, PROWESS_MAIN,
-    PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TRON_MAIN,
-    TRON_SIDEBOARD,
+    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, AMULET_MAIN, AMULET_SIDEBOARD, BLINK_MAIN,
+    BLINK_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
+    DIMIR_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, STORM_MAIN,
+    STORM_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -41,10 +41,11 @@ pub(crate) enum Deck {
     EsperBlink,
     DimirControl,
     RubyStorm,
+    AmuletTitan,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 9] = [
+const DECK_NAMES: [(&str, Deck); 10] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -54,6 +55,7 @@ const DECK_NAMES: [(&str, Deck); 9] = [
     ("blink", Deck::EsperBlink),
     ("dimir", Deck::DimirControl),
     ("storm", Deck::RubyStorm),
+    ("amulet", Deck::AmuletTitan),
 ];
 
 impl Deck {
@@ -92,6 +94,7 @@ impl Deck {
             Deck::EsperBlink => (&BLINK_MAIN, &BLINK_SIDEBOARD),
             Deck::DimirControl => (&DIMIR_MAIN, &DIMIR_SIDEBOARD),
             Deck::RubyStorm => (&STORM_MAIN, &STORM_SIDEBOARD),
+            Deck::AmuletTitan => (&AMULET_MAIN, &AMULET_SIDEBOARD),
         }
     }
 }
@@ -581,6 +584,87 @@ pub(crate) const STORM_MATCHUPS: [Matchup; 17] = [
     },
 ];
 
+/// The matchups the Amulet Titan deck adds: each other deck from both
+/// seats, and the mirror.
+pub(crate) const AMULET_MATCHUPS: [Matchup; 19] = [
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::AmuletTitan,
+    },
+];
+
 /// Every card name the soak plays from the frozen lists, sideboards
 /// included.
 pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
@@ -603,6 +687,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &DIMIR_SIDEBOARD[..],
         &STORM_MAIN[..],
         &STORM_SIDEBOARD[..],
+        &AMULET_MAIN[..],
+        &AMULET_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

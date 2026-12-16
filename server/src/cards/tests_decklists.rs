@@ -345,3 +345,45 @@ pub(crate) const CONTROL_SIDEBOARD: [(&str, u32); 5] = [
     ("Sanctum Prelate", 3),
     ("Supreme Verdict", 2),
 ];
+
+/// Amulet Titan, mtgtop8 deck 924449: kanister, 2nd at MTGO Challenge 32 on
+/// 14/12/26 (https://www.mtgtop8.com/event?e=95496&d=924449&f=MO).
+pub(crate) const AMULET_MAIN: [(&str, u32); 25] = [
+    ("Arboreal Grazer", 4),
+    ("Tolaria West", 1),
+    ("Scapeshift", 3),
+    ("Summoner's Pact", 1),
+    ("Crumbling Vestige", 4),
+    ("Simic Growth Chamber", 4),
+    ("Echoing Deeps", 1),
+    ("Primeval Titan", 4),
+    ("Hanweir Battlements", 1),
+    ("Mirrorpool", 1),
+    ("Gruul Turf", 4),
+    ("Green Sun's Zenith", 4),
+    ("Forest", 3),
+    ("Spelunking", 4),
+    ("Cultivator Colossus", 1),
+    ("Urza's Saga", 4),
+    ("Amulet of Vigor", 4),
+    ("Boseiju, Who Endures", 3),
+    ("Otawara, Soaring City", 1),
+    ("Dryad Arbor", 1),
+    ("Vesuva", 1),
+    ("Yavimaya, Cradle of Growth", 1),
+    ("Roiling Canopy", 1),
+    ("Genesis Device", 3),
+    ("Sakura-Tribe Scout", 1),
+];
+
+pub(crate) const AMULET_SIDEBOARD: [(&str, u32); 9] = [
+    ("Skyline Cascade", 1),
+    ("Dismember", 3),
+    ("Trinisphere", 2),
+    ("Ba Sing Se", 1),
+    ("Relic of Progenitus", 2),
+    ("Force of Vigor", 2),
+    ("Choke", 1),
+    ("Boil", 1),
+    ("Firespout", 2),
+];

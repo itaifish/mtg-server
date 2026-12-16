@@ -21,8 +21,8 @@ mod statics;
 pub use cast_record::CastRecord;
 pub use delayed::DelayedTrigger;
 pub use rules::{
-    chosen_number_counter, class_level_counter, CastWindow, ControlRule, RuleAbility, RuleEffect,
-    RuleEffectKind, SpellFilter,
+    chosen_number_counter, class_level_counter, CastWindow, ControlRule, RampRule, RuleAbility,
+    RuleEffect, RuleEffectKind, SpellFilter,
 };
 #[cfg(test)]
 pub use rules::{
@@ -215,6 +215,10 @@ pub enum Modification {
     SetPTToCardTypesInGraveyard {
         toughness_bonus: i32,
     },
+    /// CR 604.3, 613.4a: a characteristic-defining ability. Power and
+    /// toughness are each the number of permanents `count` matches, from
+    /// the point of view of the object's controller.
+    SetPTToCount(Selector),
     /// CR 613.4c: +`power`/+`toughness` for every `per` cards in the
     /// graveyard of the controller of the effect's source.
     ModifyPTPerCardsInGraveyard {

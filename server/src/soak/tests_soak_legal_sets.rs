@@ -3,19 +3,19 @@ use super::legal_sets::soak_legal_sets;
 use super::matchup::{every_deck_pair, Deck, Matchup};
 use super::style::Styles;
 
-/// Seeds per matchup in the ignored soak: 16200 games over the 81 ordered
-/// pairs of the nine decks.
+/// Seeds per matchup in the ignored soak: 20000 games over the 100 ordered
+/// pairs of the ten decks.
 const SEEDS_PER_MATCHUP: u64 = 200;
 const FIRST_SEED: u64 = 1;
 /// Check one step in this many before the seed moves them.
 const PERIOD: u32 = 7;
-/// Nine decks in both seats.
-const DECK_PAIRS: usize = 81;
+/// Ten decks in both seats.
+const DECK_PAIRS: usize = 100;
 
 /// Run with `MTG_SOAK_SEEDS=200 cargo test --release -- --ignored
 /// soak_legal_sets --nocapture`.
 #[test]
-#[ignore = "plays 16200 games in release"]
+#[ignore = "plays 20000 games in release"]
 fn soak_legal_sets_match_the_action_functions() {
     let seeds = env::number_or(env::SEEDS, SEEDS_PER_MATCHUP);
     let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
@@ -36,7 +36,12 @@ fn the_soak_pairs_every_deck_with_every_deck() {
     let pairs = every_deck_pair();
 
     assert_eq!(pairs.len(), DECK_PAIRS);
-    for deck in [Deck::EsperBlink, Deck::DimirControl, Deck::RubyStorm] {
+    for deck in [
+        Deck::EsperBlink,
+        Deck::DimirControl,
+        Deck::RubyStorm,
+        Deck::AmuletTitan,
+    ] {
         let mirror = Matchup {
             first: deck,
             second: deck,

@@ -1,5 +1,5 @@
 use crate::game::ability::AbilityCost;
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::AlternativeCostKind;
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
@@ -7,7 +7,7 @@ use crate::game::effect::extended::{
     ExtendedAnswer, ExtendedEffect, ExtendedValue, NameChoicePurpose, ObjectAction,
 };
 use crate::game::effect::{TokenDefinition, Value};
-use crate::game::event::{EventModification, PendingTrigger, TriggerEvent};
+use crate::game::event::{EventModification, GameEvent, PendingTrigger, TriggerEvent};
 use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{EndingStep, Phase};
 use crate::game::state::{
@@ -28,6 +28,8 @@ pub(crate) const WARP_EXILE: &str =
 pub(crate) const EVOKE_SACRIFICE: &str =
     "Evoke: when this permanent enters, its controller sacrifices it.";
 const NUMBER_PROMPT: &str = "Choose a number";
+const COPY_PROMPT: &str = "Choose a land to copy, or none";
+const COPY_AT_MOST: u32 = 1;
 /// The greatest number the choice offers. The rules set no upper bound.
 /// No registered card has a mana value above this one, which a test
 /// checks, so a greater number would name no spell without {X}.
@@ -70,6 +72,23 @@ pub(crate) fn enter_battlefield_under(
     enter_battlefield_resuming(state, object_id, resume)
 }
 
+/// CR 110.2a: `enter_battlefield_under` for an effect that puts the
+/// object onto the battlefield tapped when `tapped` is set.
+pub(crate) fn enter_battlefield_under_tapped(
+    state: &mut GameState,
+    object_id: ObjectId,
+    controller: &str,
+    resume: Option<Continuation>,
+    tapped: bool,
+) -> Result<Entry, ActionError> {
+    let card = state
+        .objects
+        .get_mut(&object_id)
+        .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
+    card.controller = Some(controller.into());
+    enter_battlefield_with_tapped(state, object_id, resume, tapped)
+}
+
 /// Enters a permanent, and resumes `resume` after a payment decision. A
 /// token made by a resolving effect passes the work that follows it.
 /// CR 608.3a: a permanent spell enters under the control of the spell's
@@ -107,6 +126,7 @@ fn enter_battlefield_with_tapped(
     let mut payment: Option<Vec<AbilityCost>> = None;
     let mut chooses_name = false;
     let mut chooses_number = false;
+    let mut copy = None;
     for modification in state.entry_modifications(object_id) {
         match modification {
             EventModification::ChooseCardName => chooses_name = true,
@@ -123,11 +143,30 @@ fn enter_battlefield_with_tapped(
                 EventModification::EntersTapped => payment = Some(cost),
                 unsupported => return Err(unimplemented_modification(&unsupported)),
             },
+            EventModification::EntersAsCopy {
+                from,
+                extra_subtypes,
+            } => copy = Some((from, extra_subtypes)),
             unsupported @ (EventModification::Prevent
             | EventModification::RedirectToZone(_)
             | EventModification::ReplaceWith(_)) => {
                 return Err(unimplemented_modification(&unsupported));
             }
+        }
+    }
+
+    if let Some((from, extra_subtypes)) = copy {
+        let options = copy_options(state, object_id, from);
+        if !options.is_empty() {
+            ask_copy(
+                state,
+                controller,
+                object_id,
+                options,
+                extra_subtypes,
+                resume,
+            );
+            return Ok(Entry::AwaitsChoice);
         }
     }
 
@@ -209,6 +248,7 @@ pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tap
     else {
         return;
     };
+    let tapped = tapped && !state.land_enters_untapped(object_id, &controller);
     state.move_onto_battlefield(object_id, &controller);
     // CR 614.6, 616.1: a replacement effect put the object in another
     // zone, or the object waits for a player to choose a replacement.
@@ -228,6 +268,12 @@ pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tap
         card.add_counters(counter, count);
     }
     apply_cast_riders(state, object_id, was_spell);
+    if tapped {
+        state.emit_event(&GameEvent::EnteredTapped {
+            object_id,
+            controller,
+        });
+    }
     // CR 714.3a: a Saga gets its first lore counter as it enters, which
     // triggers chapter I.
     if state.is_saga(object_id) {
@@ -462,6 +508,78 @@ fn costs_text(costs: &[AbilityCost]) -> Result<String, ActionError> {
 
 fn unimplemented_modification(modification: &EventModification) -> ActionError {
     ActionError::Unimplemented(format!("the replacement effect {modification:?}"))
+}
+
+/// CR 707.2: the lands the entering object may copy. A land card in a
+/// graveyard, or a land already on the battlefield.
+fn copy_options(state: &GameState, object_id: ObjectId, from: ZoneType) -> Vec<ObjectId> {
+    let candidates: Vec<ObjectId> = match from {
+        ZoneType::Battlefield => state.battlefield.iter().copied().collect(),
+        ZoneType::Graveyard => state
+            .player_zones
+            .values()
+            .flat_map(|zones| zones.graveyard.iter().copied())
+            .collect(),
+        _ => vec![],
+    };
+    candidates
+        .into_iter()
+        .filter(|candidate| *candidate != object_id)
+        .filter(|candidate| {
+            state
+                .effective_card(*candidate)
+                .is_some_and(|card| card.card_types.contains(&CardType::Land))
+        })
+        .collect()
+}
+
+fn ask_copy(
+    state: &mut GameState,
+    controller: String,
+    object_id: ObjectId,
+    options: Vec<ObjectId>,
+    extra_subtypes: Vec<String>,
+    resume: Option<Continuation>,
+) {
+    let names = options
+        .iter()
+        .filter_map(|option| state.objects.get(option))
+        .map(|card| card.definition.name.clone())
+        .collect();
+    state.pending_decision = Some(PendingDecision {
+        player_id: controller,
+        kind: DecisionKind::ChooseMode {
+            min: 0,
+            max: COPY_AT_MOST,
+            options: names,
+        },
+        prompt: COPY_PROMPT.into(),
+        continuation: Continuation::after(AnswerContinuation::Extended(
+            ExtendedAnswer::CopyAsEnters {
+                object_id,
+                options,
+                extra_subtypes,
+                then: resume.map(Box::new),
+            },
+        )),
+    });
+}
+
+/// CR 707.2, 707.3: the copiable values of `copied`, which are the values
+/// of the card it copies when it is a copy itself, with `extra_subtypes`.
+pub(crate) fn copiable_definition(
+    state: &GameState,
+    copied: ObjectId,
+    extra_subtypes: &[String],
+) -> Option<CardDefinition> {
+    let mut definition = state.objects.get(&copied)?.definition.clone();
+    definition.back_face = None;
+    for subtype in extra_subtypes {
+        if !definition.subtypes.contains(subtype) {
+            definition.subtypes.push(subtype.clone());
+        }
+    }
+    Some(definition)
 }
 
 #[cfg(test)]
