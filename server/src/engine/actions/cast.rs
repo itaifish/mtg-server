@@ -323,6 +323,7 @@ fn cast_steps(
     let gains_haste = pay_cost(state, player_id, &total, &payments, &purpose, life, objects)?;
 
     // CR 601.2a
+    let from_hand = state.is_in_hand(player_id, object_id);
     let mut entry = StackEntry::spell(object_id, player_id, targets, x);
     entry.mode_choices = choices.modes.clone();
     let record = CastRecord {
@@ -339,6 +340,7 @@ fn cast_steps(
         mana_spent: mana_spent(&payments),
         replicate_count: choices.replicate,
         casualty_power,
+        from_hand,
     };
     let is_creature = definition.card_types.contains(&CardType::Creature);
     finish_cast(state, player_id, entry, record, is_creature);
@@ -387,8 +389,9 @@ fn make_choices(
     let optional: Vec<u32> = (0..)
         .zip(&rules.additional_costs)
         .filter(|(_, cost)| cost.optional)
-        .filter(|(_, cost)| {
-            !request.in_resolution || payable_in_resolution(state, player_id, object_id, cost)
+        .filter(|(index, cost)| {
+            !request.in_resolution
+                || payable_in_resolution(state, player_id, object_id, way, &modes, *index, cost)
         })
         .map(|(index, _)| index)
         .collect();
@@ -432,19 +435,34 @@ fn make_choices(
 
 /// CR 608.2g, 601.2g: a spell cast while a spell or ability resolves is
 /// paid from the mana pool and from the mana abilities the engine activates
-/// for the caster. An optional cost is offered only when those pay its
-/// mana.
+/// for the caster. An optional cost is offered only when those pay the
+/// whole cost with it, including a tax or a cost floor.
 fn payable_in_resolution(
     state: &GameState,
     player_id: &str,
     object_id: ObjectId,
+    way: CastWay,
+    modes: &[u32],
+    index: u32,
     cost: &AdditionalCost,
 ) -> bool {
-    let Some(mana) = &cost.mana else {
+    if cost.mana.is_none() {
         return true;
+    }
+    let Some(definition) = state
+        .objects
+        .get(&object_id)
+        .map(|card| card.definition.clone())
+    else {
+        return false;
     };
+    let costs = ChosenCosts::new(&definition.casting, way, &[index]);
+    let Ok(base) = base_cost(state, player_id, &definition, object_id, &costs, modes) else {
+        return false;
+    };
+    let total = total_from_pool(state, player_id, &definition, &base, NO_X, 0);
     let purpose = state.spell_purpose(object_id);
-    can_pay_with_sources(state, player_id, mana, NO_X, &purpose)
+    can_pay_with_sources(state, player_id, &total, NO_X, &purpose)
 }
 
 fn choose_cost_objects(
@@ -609,6 +627,10 @@ fn finish_cast(
     let replicate_count = record.replicate_count;
     let casualty_power = record.casualty_power;
     state.push_to_stack(entry);
+    // CR 601.2i: a permission to cast the card without paying its mana
+    // cost is spent once the spell is cast. Without this, a card that
+    // went back to exile would be cast over and over.
+    state.revoke_free_cast(object_id);
     state.record_cast(object_id, record);
     state.record_spell_cast(player_id, is_creature);
     state.emit_event(&GameEvent::SpellCast {

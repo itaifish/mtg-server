@@ -223,6 +223,44 @@ pub(crate) const PROWESS_SIDEBOARD: [(&str, u32); 7] = [
     ("Unholy Heat", 4),
 ];
 
+/// Esper Blink (mtgtop8 deck 922814): RespectTheCat, 1st at MTGO Challenge
+/// 32 on 11/12/26 (60 main, 15 sideboard).
+pub(crate) const BLINK_MAIN: [(&str, u32); 24] = [
+    ("Solitude", 4),
+    ("Overlord of the Balemurk", 4),
+    ("Ephemerate", 2),
+    ("Marsh Flats", 4),
+    ("Flooded Strand", 4),
+    ("Flickerwisp", 3),
+    ("Shadowy Backstreet", 1),
+    ("Fatal Push", 4),
+    ("Plains", 2),
+    ("Thoughtseize", 4),
+    ("Meticulous Archive", 1),
+    ("Watery Grave", 1),
+    ("Witch Enchanter", 4),
+    ("Teferi, Time Raveler", 2),
+    ("Swamp", 1),
+    ("Boggart Trawler", 1),
+    ("Hallowed Fountain", 1),
+    ("Polluted Delta", 1),
+    ("Undercity Sewers", 1),
+    ("Godless Shrine", 2),
+    ("Emperor of Bones", 3),
+    ("Phelia, Exuberant Shepherd", 4),
+    ("Quantum Riddler", 4),
+    ("Pest Control", 2),
+];
+
+pub(crate) const BLINK_SIDEBOARD: [(&str, u32); 6] = [
+    ("Teferi, Time Raveler", 1),
+    ("Consign to Memory", 4),
+    ("Wrath of the Skies", 3),
+    ("High Noon", 3),
+    ("Sanctifier en-Vec", 2),
+    ("Damping Sphere", 2),
+];
+
 pub(crate) const CONTROL_SIDEBOARD: [(&str, u32); 5] = [
     ("Consign to Memory", 4),
     ("Mystical Dispute", 3),

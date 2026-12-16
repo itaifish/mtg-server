@@ -137,6 +137,11 @@ impl AlternativeCost {
         Self::from_hand(AlternativeCostKind::Warp, mana)
     }
 
+    /// CR 702.176a: the permanent enters with time counters and isn't a
+    /// creature until the last is removed. The card's abilities say so.
+    pub fn impending(mana: ManaCost) -> Self {
+        Self::from_hand(AlternativeCostKind::Impending, mana)
+    }
     /// CR 702.138a: cast from the graveyard for `mana` and by exiling
     /// `exiled_cards` other cards from that graveyard.
     pub fn escape(mana: ManaCost, exiled_cards: u32) -> Self {
@@ -229,6 +234,8 @@ pub enum AlternativeCostKind {
     Bestow,
     /// CR 702.34
     Flashback,
+    /// CR 702.176
+    Impending,
 }
 
 impl AlternativeCostKind {
@@ -241,6 +248,7 @@ impl AlternativeCostKind {
             Self::Sacrifice => "Sacrifice",
             Self::Bestow => "Bestow",
             Self::Flashback => "Flashback",
+            Self::Impending => "Impending",
         }
     }
 }

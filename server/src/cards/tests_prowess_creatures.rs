@@ -1,4 +1,4 @@
-use super::tests_affinity_support::{is_on_battlefield, paid, resolve_all};
+use super::tests_affinity_support::{choose, is_on_battlefield, paid, resolve_all};
 use super::tests_support::{
     add_mana, answer, attack_bob, cast, game, graveyard, in_graveyard, in_hand, in_library, object,
     permanent, player, power_toughness, resolve, ALICE, BOB,
@@ -178,6 +178,26 @@ fn slickshot_show_off_is_plotted_from_the_hand_as_a_special_action() {
     assert!(state.is_plotted(show_off));
     assert!(state.stack.is_empty());
     assert!(state.has_priority(ALICE));
+}
+
+// CR 702.170b: plot is a special action, not an activated ability.
+#[test]
+fn pithing_needle_does_not_stop_plot() {
+    let mut state = game();
+    let needle = in_hand(&mut state, ALICE, "Pithing Needle");
+    let show_off = in_hand(&mut state, ALICE, "Slickshot Show-Off");
+    add_mana(&mut state, ALICE, ManaType::Colorless, 1);
+
+    cast(&mut state, ALICE, needle, vec![]).unwrap();
+    resolve(&mut state);
+    choose(&mut state, ALICE, "Slickshot Show-Off");
+    assert!(is_on_battlefield(&state, needle));
+
+    add_mana(&mut state, ALICE, ManaType::Red, 2);
+    activate_ability(&mut state, ALICE, show_off, PLOT, vec![], &plot_payment()).unwrap();
+
+    assert!(state.exile.contains(&show_off));
+    assert!(state.is_plotted(show_off));
 }
 
 // CR 702.170d: the plotted card is cast on a later turn.

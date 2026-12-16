@@ -7,6 +7,7 @@ use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
     Continuation, GameState, ResolutionCompletion, ResolutionContext, ZoneMove,
 };
+use crate::game::zone::ZoneType;
 
 use super::etb::enter_battlefield_resuming;
 use super::legality::{illegal, is_legal_target_from, OBJECT_NOT_FOUND};
@@ -25,6 +26,7 @@ mod imprint;
 mod look;
 mod objects;
 mod player;
+mod rebound;
 mod refs;
 mod search;
 mod tokens;
@@ -118,18 +120,19 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
 
             let mut context = context;
             let mut work = vec![];
+            // CR 608.2b: a spell whose targets are all illegal does not
+            // resolve, so rebound does not exile it.
+            let mut completion = ResolutionCompletion::SendToGraveyard(*object_id);
             if let Some(effect) = spell_effect {
                 if let Some(targets) = resolution_targets(state, &entry, &effect) {
                     context.targets = targets;
                     work.push(effect);
+                    if state.rebounds(*object_id) {
+                        completion = ResolutionCompletion::Rebound(*object_id);
+                    }
                 }
             }
-            run_work(
-                state,
-                &context,
-                &mut work,
-                &ResolutionCompletion::SendToGraveyard(*object_id),
-            )
+            run_work(state, &context, &mut work, &completion)
         }
         StackEntryKind::Ability { effect, .. } => {
             let mut context = context;
@@ -287,6 +290,18 @@ fn complete_resolution(
                     Continuation::effects(context.clone(), vec![], completion.clone())
                 });
             }
+        }
+        ResolutionCompletion::Rebound(object_id) => {
+            if !state.stack.contains(object_id) {
+                return;
+            }
+            if state.move_object(*object_id, ZoneType::Exile) == ZoneMove::Waiting {
+                state.ask_zone_change_choice(|| {
+                    Continuation::effects(context.clone(), vec![], completion.clone())
+                });
+                return;
+            }
+            rebound::schedule(state, *object_id, &context.controller);
         }
         // CR 514.2, 514.3a: the discard is done, so the cleanup step
         // removes damage and ends, or gives priority if something

@@ -1,11 +1,12 @@
-use super::etb::{enter_battlefield, Entry};
+use super::etb::{enter_battlefield, enter_battlefield_resuming_tapped, Entry};
 use super::tests_support::{
     creature, in_hand, land, main_phase_game, with_entry_modification, ALICE,
 };
-use super::ActionError;
+use super::{resolve_choice, ActionError};
 use crate::game::counter::CounterType;
 use crate::game::effect::Condition;
 use crate::game::event::EventModification;
+use crate::game::state::DecisionAnswer;
 use crate::game::zone::ZoneType;
 
 const COUNTERS: u32 = 2;
@@ -66,6 +67,25 @@ fn a_permanent_keeps_nothing_from_an_earlier_time_on_the_battlefield() {
     assert!(card.summoning_sick);
     assert_eq!(card.damage_marked, 0);
     assert!(card.counters.is_empty());
+}
+
+#[test]
+fn a_tapped_entry_stays_tapped_when_it_waits_on_a_choice() {
+    let mut state = main_phase_game();
+    let id = in_hand(
+        &mut state,
+        ALICE,
+        with_entry_modification(creature(1, 1), EventModification::ChooseNumber),
+    );
+
+    assert_eq!(
+        enter_battlefield_resuming_tapped(&mut state, id, None).unwrap(),
+        Entry::AwaitsChoice
+    );
+    resolve_choice(&mut state, ALICE, DecisionAnswer::Number(3)).unwrap();
+
+    assert!(state.battlefield.contains(&id));
+    assert!(state.objects[&id].tapped);
 }
 
 #[test]

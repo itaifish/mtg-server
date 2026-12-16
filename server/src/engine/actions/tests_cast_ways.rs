@@ -466,7 +466,7 @@ fn a_card_in_exile_is_cast_only_by_the_player_an_effect_allows() {
 
     state.add_rule_effect(
         RuleEffectKind::MayCast {
-            object_id: card,
+            object: state.object_epoch(card).unwrap(),
             player: ALICE.into(),
         },
         Duration::UntilEndOfTurn,

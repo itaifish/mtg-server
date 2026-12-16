@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::casting::{AlternativeCostKind, CastWay};
 use crate::game::effect::Effect;
+use crate::game::keyword::Keyword;
 use crate::game::mana::{Color, ManaCost, ManaSymbol};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
@@ -41,6 +42,9 @@ pub struct CastRecord {
     /// CR 702.153a: the power of the creature sacrificed for casualty.
     #[serde(default)]
     pub casualty_power: Option<u32>,
+    /// CR 702.88a: the spell was cast from its owner's hand.
+    #[serde(default)]
+    pub from_hand: bool,
 }
 
 impl CastRecord {
@@ -55,8 +59,6 @@ impl CastRecord {
 }
 
 impl GameState {
-    /// How the spell `object_id` was cast, or how the permanent it became
-    /// was. `None` for an object that changed zones since (CR 400.7).
     /// CR 702.34a: the spell on the stack was cast for its flashback cost.
     pub(crate) fn was_cast_with_flashback(&self, object_id: ObjectId) -> bool {
         self.cast_record(object_id).is_some_and(|record| {
@@ -65,6 +67,38 @@ impl GameState {
         })
     }
 
+    /// `amount` when the spell or permanent was cast for an alternative
+    /// cost of `kind`, and 0 otherwise.
+    pub(crate) fn amount_if_cast_for(
+        &self,
+        object_id: ObjectId,
+        kind: AlternativeCostKind,
+        amount: u32,
+    ) -> u32 {
+        let paid = self
+            .cast_record(object_id)
+            .is_some_and(|record| record.alternative == Some(kind));
+        if paid {
+            amount
+        } else {
+            0
+        }
+    }
+
+    /// CR 702.88a: the resolving spell has rebound and was cast from its
+    /// owner's hand. CR 707.10: a copy of a spell was not cast from a hand.
+    pub(crate) fn rebounds(&self, object_id: ObjectId) -> bool {
+        let has_rebound = self.objects.get(&object_id).is_some_and(|card| {
+            !card.is_copy && card.definition.keywords.contains_key(&Keyword::Rebound)
+        });
+        has_rebound
+            && self
+                .cast_record(object_id)
+                .is_some_and(|record| record.from_hand)
+    }
+
+    /// How the spell `object_id` was cast, or how the permanent it became
+    /// was. `None` for an object that changed zones since (CR 400.7).
     pub fn cast_record(&self, object_id: ObjectId) -> Option<&CastRecord> {
         let record = self.continuous_effects.cast_records.get(&object_id)?;
         let zone = self.find_zone(object_id).map(|(zone, _)| zone);

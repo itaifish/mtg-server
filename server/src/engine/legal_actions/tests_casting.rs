@@ -83,7 +83,7 @@ fn a_card_in_exile_is_offered_to_the_player_who_may_cast_it() {
 
     state.add_rule_effect(
         RuleEffectKind::MayCast {
-            object_id: bolt,
+            object: state.object_epoch(bolt).unwrap(),
             player: ALICE.into(),
         },
         Duration::UntilEndOfTurn,

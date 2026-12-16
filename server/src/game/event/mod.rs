@@ -92,6 +92,11 @@ pub enum GameEvent {
         object_id: ObjectId,
         controller: PlayerId,
     },
+    /// CR 122.6: one or more `counter` counters were put on a permanent.
+    CountersPut {
+        object_id: ObjectId,
+        counter: CounterType,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,6 +136,9 @@ pub enum TriggerEvent {
     BecomesTarget,
     /// CR 701.21a: "whenever you sacrifice a permanent".
     Sacrifices,
+    /// CR 122.6: "whenever one or more [counter] counters are put on this
+    /// permanent".
+    CountersPutOnSource(CounterType),
 }
 
 /// Narrows which events match a trigger.
@@ -231,7 +239,7 @@ pub enum EventModification {
         fallback: Box<EventModification>,
     },
     RedirectToZone(ZoneType),
-    ReplaceWith(Effect),
+    ReplaceWith(Box<Effect>),
 }
 
 #[cfg(test)]

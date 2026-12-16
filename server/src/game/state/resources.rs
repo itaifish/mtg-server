@@ -1,4 +1,5 @@
 use crate::game::card::{CardType, ObjectId};
+use crate::game::counter::CounterType;
 use crate::game::event::GameEvent;
 use crate::game::mana::{ManaRestriction, ManaType, SpendPurpose};
 
@@ -175,5 +176,35 @@ impl GameState {
                 false
             }
         }
+    }
+
+    /// CR 121.2: draws `count` cards one at a time. CR 614.1a: an effect
+    /// that adds to the draw applies once to the whole draw. Returns the
+    /// number of cards drawn.
+    pub fn draw_cards(&mut self, player_id: &str, count: u32) -> u32 {
+        if count == 0 {
+            return 0;
+        }
+        let total = count.saturating_add(self.extra_cards_per_draw(player_id));
+        let mut drawn = 0;
+        for _ in 0..total {
+            if self.draw_card(player_id) {
+                drawn += 1;
+            }
+        }
+        drawn
+    }
+
+    /// CR 122.6: puts counters on a permanent, which abilities can trigger
+    /// on. It does nothing to an object that is not on the battlefield.
+    pub fn put_counters(&mut self, object_id: ObjectId, counter: CounterType, count: u32) {
+        if count == 0 || !self.battlefield.contains(&object_id) {
+            return;
+        }
+        let Some(card) = self.objects.get_mut(&object_id) else {
+            return;
+        };
+        card.add_counters(counter.clone(), count);
+        self.emit_event(&GameEvent::CountersPut { object_id, counter });
     }
 }

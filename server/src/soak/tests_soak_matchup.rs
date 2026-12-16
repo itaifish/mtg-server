@@ -1,10 +1,23 @@
 use super::env;
-use super::matchup::{Deck, Matchup};
+use super::matchup::{Deck, Matchup, MATCHUPS, PROWESS_MATCHUPS};
 use super::soak_matchups;
 use super::summary::print_capped_seeds;
 
 const SEEDS: u64 = 250;
 const FIRST_SEED: u64 = 1;
+
+#[test]
+fn the_prowess_matchups_are_every_matchup_that_includes_prowess() {
+    let expected: Vec<Matchup> = MATCHUPS
+        .iter()
+        .copied()
+        .filter(|matchup| {
+            matchup.first == Deck::IzzetProwess || matchup.second == Deck::IzzetProwess
+        })
+        .collect();
+
+    assert_eq!(PROWESS_MATCHUPS.to_vec(), expected);
+}
 
 /// Run with `MTG_SOAK_FIRST_DECK=control MTG_SOAK_SECOND_DECK=affinity cargo
 /// test --release -- --ignored soak_one_matchup --nocapture`.

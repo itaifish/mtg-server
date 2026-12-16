@@ -113,10 +113,10 @@ fn exile_top_of_library(
             return;
         };
         state.move_object(card, ZoneType::Exile);
-        if let Some(caster) = may_cast {
+        if let (Some(caster), Some(object)) = (may_cast, state.object_epoch(card)) {
             state.add_rule_effect(
                 RuleEffectKind::MayCast {
-                    object_id: card,
+                    object,
                     player: caster.clone(),
                 },
                 Duration::UntilEndOfTurn,

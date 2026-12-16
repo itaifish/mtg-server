@@ -28,6 +28,10 @@ const ONE_MANA: u32 = 1;
 /// permanent that exiled it.
 pub const IMPRINT_COUNTER_PREFIX: &str = "Imprint:";
 
+/// CR 607.2a: the named counter that links a card to the permanent whose
+/// ability exiled it ("a card exiled with this creature").
+pub const EXILED_WITH_COUNTER_PREFIX: &str = "ExiledWith:";
+
 /// The named counter that records a card name chosen for an ability.
 pub const CARD_NAME_COUNTER_PREFIX: &str = "card-name:";
 

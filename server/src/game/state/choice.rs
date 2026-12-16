@@ -125,6 +125,9 @@ pub enum ResolutionCompletion {
     /// CR 514.2, 514.3a: the cleanup step goes on after a discard that
     /// waited on a replacement choice.
     CleanupDiscard,
+    /// CR 702.88a: a spell with rebound that was cast from its owner's
+    /// hand is exiled in place of going to the graveyard as it resolves.
+    Rebound(ObjectId),
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

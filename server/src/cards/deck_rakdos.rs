@@ -12,6 +12,8 @@ mod phoenix;
 mod planeswalkers;
 mod spells;
 
+pub(super) use cycling::cycling;
+
 pub(super) fn cards() -> Vec<CardDefinition> {
     let mut cards = vec![];
     cards.extend(delirium::cards());
