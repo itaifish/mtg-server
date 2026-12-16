@@ -8,8 +8,10 @@ REPO_DIR="$(cd "$FRONTEND_DIR/.." && pwd)"
 
 PG_CONTAINER="mtg-e2e-pg"
 SERVER_CONTAINER="mtg-e2e-server"
+NETWORK="mtg-e2e"
 PG_IMAGE="postgres:16"
 PG_PORT="55433"
+PG_CONTAINER_PORT="5432"
 SERVER_PORT="13735"
 # The server always listens on this port, so it runs in a container that maps it.
 SERVER_LISTEN_PORT="13734"
@@ -38,6 +40,10 @@ if port_in_use "$SERVER_PORT"; then
     exit 1
 fi
 
+if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
+    docker network create "$NETWORK" >/dev/null
+fi
+
 if container_runs "$PG_CONTAINER"; then
     echo "Postgres $PG_CONTAINER is running"
 elif docker ps -a --format '{{.Names}}' | grep -qx "$PG_CONTAINER"; then
@@ -47,22 +53,28 @@ else
         echo "Port $PG_PORT is in use."
         exit 1
     fi
-    docker run -d --name "$PG_CONTAINER" \
+    docker run -d --name "$PG_CONTAINER" --network "$NETWORK" \
         -e POSTGRES_USER="$PG_USER" -e POSTGRES_PASSWORD="$PG_PASS" -e POSTGRES_DB="$PG_DB" \
-        -p "127.0.0.1:$PG_PORT:5432" "$PG_IMAGE" >/dev/null
+        -p "127.0.0.1:$PG_PORT:$PG_CONTAINER_PORT" "$PG_IMAGE" >/dev/null
 fi
-until docker exec "$PG_CONTAINER" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; do
+# A new container first runs a setup server on the Unix socket only, so the
+# check goes over TCP to wait for the real server.
+until docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; do
     sleep 1
 done
+# The server reaches Postgres by container name, because the published port
+# only listens on the host loopback.
+if ! docker inspect "$PG_CONTAINER" --format '{{json .NetworkSettings.Networks}}' | grep -q "\"$NETWORK\""; then
+    docker network connect "$NETWORK" "$PG_CONTAINER"
+fi
 
 cargo build --release --bin mtg-server --manifest-path "$REPO_DIR/server/Cargo.toml"
 
 # The Postgres image has the shared libraries the server binary links against.
-docker run -d --name "$SERVER_CONTAINER" \
-    --add-host=host.docker.internal:host-gateway \
+docker run -d --name "$SERVER_CONTAINER" --network "$NETWORK" \
     -p "127.0.0.1:$SERVER_PORT:$SERVER_LISTEN_PORT" \
     -v "$SERVER_BINARY:/usr/local/bin/mtg-server:ro" \
-    -e DATABASE_URL="host=host.docker.internal port=$PG_PORT user=$PG_USER password=$PG_PASS dbname=$PG_DB" \
+    -e DATABASE_URL="host=$PG_CONTAINER port=$PG_CONTAINER_PORT user=$PG_USER password=$PG_PASS dbname=$PG_DB" \
     -e MTG_GAME_SEED="$GAME_SEED" -e RUST_LOG=info \
     --entrypoint /usr/local/bin/mtg-server "$PG_IMAGE" >/dev/null
 

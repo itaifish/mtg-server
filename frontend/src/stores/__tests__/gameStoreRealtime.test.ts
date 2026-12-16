@@ -7,6 +7,7 @@ import { useGameStore } from '../gameStore';
 
 const ACTION_COUNT = 5;
 const NEXT_COUNT = 6;
+const SEAT = { gameId: 'g1', playerId: 'p1' };
 
 function state(actionCount = ACTION_COUNT): GetGameStateResponse {
   return {
@@ -48,7 +49,7 @@ describe('gameStore conditional polling', () => {
   });
 
   it('asks only for changes after the action count it holds', async () => {
-    useGameStore.setState({ gameState: state() });
+    useGameStore.setState({ gameState: state(), gameStateSeat: SEAT });
     const client = clientWith({
       getGameState: vi.fn().mockResolvedValue(state()),
     });
@@ -64,7 +65,7 @@ describe('gameStore conditional polling', () => {
 
   it('keeps the state and refreshes the clock on a not-modified answer', async () => {
     const held = state();
-    useGameStore.setState({ gameState: held });
+    useGameStore.setState({ gameState: held, gameStateSeat: SEAT });
     const clock = {
       players: [{ playerId: 'p1', remainingMillis: 590_000 }],
       runningPlayerId: 'p1',
@@ -95,6 +96,8 @@ describe('gameStore conditional polling', () => {
       legalActions: actions,
       legalActionsActionCount: ACTION_COUNT,
       gameState: state(),
+      gameStateSeat: SEAT,
+      legalActionsSeat: SEAT,
     });
     const response: GetLegalActionsResponse = {
       gameId: 'g1',
@@ -123,6 +126,8 @@ describe('gameStore conditional polling', () => {
       legalActions: [],
       legalActionsActionCount: ACTION_COUNT,
       gameState: state(),
+      gameStateSeat: SEAT,
+      legalActionsSeat: SEAT,
     });
     const response: GetLegalActionsResponse = {
       gameId: 'g1',

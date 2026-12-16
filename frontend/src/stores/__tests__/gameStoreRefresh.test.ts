@@ -72,14 +72,17 @@ describe('gameStore refresh', () => {
       const client = mockClient();
 
       await useGameStore.getState().fetchGameState(client, 'g1', 'p1');
+      await useGameStore.getState().fetchGameState(client, 'g1', 'p1');
       await useGameStore.getState().fetchGameState(client, 'g1');
 
       expect(client.getGameState).toHaveBeenNthCalledWith(1, { gameId: 'g1', playerId: 'p1' });
       expect(client.getGameState).toHaveBeenNthCalledWith(2, {
         gameId: 'g1',
-        playerId: undefined,
+        playerId: 'p1',
         knownActionCount: 5,
       });
+      // The player's view holds a hand, so it cannot answer for the public view.
+      expect(client.getGameState).toHaveBeenNthCalledWith(3, { gameId: 'g1', playerId: undefined });
     });
   });
 
