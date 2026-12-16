@@ -5,19 +5,18 @@ import type {
 	GetGameStateCommandOutput,
 	LegalAction,
 	PermanentInfo,
-	SpellTarget,
 } from '@mtg-server/client';
 
 import { defaultAnswer } from './decision-answers';
 import {
 	castWithPlan,
 	decidingPlayer,
-	getState,
 	submitAction,
 	viewGame,
 	type GameView,
 } from './game-helpers';
 import { LogCollector } from './game-log';
+import { chooseTargets } from './greedy-targets';
 import { manaSourcesIn, planPayment, unrestrictedCounts } from './mana-plan';
 import { costForTargets } from './target-cost';
 import { timeoutForRoundTrips } from './test-helpers';
@@ -26,15 +25,7 @@ const MAIN_PHASES = new Set(['PRECOMBAT_MAIN', 'POSTCOMBAT_MAIN']);
 const CREATURE = 'Creature';
 const PLANESWALKER = 'Planeswalker';
 const HASTE = 'Haste';
-const PLAYER_TARGET = 'PLAYER';
 const LOYALTY_COST = 'LOYALTY';
-/// A creature-only slot takes a creature. Other kinds need legality checks
-/// this driver does not make, so it skips those spells.
-const CREATURE_TARGET_KINDS = new Set(['CREATURE', 'PERMANENT']);
-/// The spells whose creature target must be a creature the caster controls.
-/// A legal action lists only the kinds of its targets, so the driver knows
-/// these cards by name.
-const TARGETS_CASTERS_CREATURE = new Set(['Ephemerate']);
 /// The player whose turn it is not passes up to the next upkeep, which
 /// starts that player's turn.
 const WAITING_STOP: GamePhase = 'UPKEEP';
@@ -132,23 +123,17 @@ async function send(session: Session, player: string, action: ActionInput): Prom
 	await accepted(action, () => submitAction(session.gameId, player, action));
 }
 
-/// The name of each card in the player's hand, by object id.
-async function handNames(session: Session, player: string): Promise<Map<number, string>> {
-	spend(session, 1);
-	const { hand } = await getState(session.gameId, player);
-	return new Map((hand ?? []).map((card) => [card.objectId!, card.name!]));
-}
-
 /// Plays both sides of a game with one simple policy until it ends or
 /// `turnCap` turns have started. In a main phase with an empty stack the
 /// active player plays a land, activates a loyalty ability without targets,
-/// and casts each spell the planner can pay for. Every creature that can
-/// attack attacks the opponent, no creature blocks, and every decision gets
-/// the default answer. A player with nothing to do passes with the server's
-/// auto-pass up to the next phase where the driver acts. The driver sends
-/// only actions the server lists as legal, so any refused action fails the
-/// test, and so does a game that needs more than `greedyRequestCap(turnCap)`
-/// requests.
+/// and casts each spell the planner can pay for, with targets from the ones
+/// the server lists as legal. Every creature that the server lists as an
+/// attacker attacks the opponent, no creature blocks, and every decision
+/// gets the default answer.
+/// A player with nothing to do passes with the server's auto-pass up to the
+/// next phase where the driver acts. The driver sends only actions the
+/// server lists as legal, so any refused action fails the test, and so does
+/// a game that needs more than `greedyRequestCap(turnCap)` requests.
 export async function playGreedyGame(
 	gameId: string,
 	players: [string, string],
@@ -206,24 +191,22 @@ export async function playGreedyGame(
 				continue;
 			}
 		}
-		if (isActive && state.phase === 'DECLARE_ATTACKERS' && hasAction(turn, 'DECLARE_ATTACKERS')) {
-			if (await attackWithEverything(session, turn)) outcome.attacks++;
+		const declaration = turn.actions.find((action) => action.actionType === 'DECLARE_ATTACKERS');
+		if (isActive && state.phase === 'DECLARE_ATTACKERS' && declaration) {
+			if (await attackWithEverything(session, turn, declaration)) outcome.attacks++;
 			continue;
 		}
 		await pass(session, turn);
 	}
 }
 
-function hasAction(turn: Turn, type: string): boolean {
-	return turn.actions.some((action) => action.actionType === type);
-}
-
 /// The phase where the active player stops next. A turn with no creature
-/// to attack with has nothing left for that player after the first main
-/// phase.
+/// that looks able to attack has nothing left for that player after the
+/// first main phase.
 function nextStop(turn: Turn): GamePhase {
 	const phase = turn.state.phase!;
-	const hasNoAttack = BEFORE_ATTACKS.has(phase) && attackersOf(turn).length === 0;
+	const hasNoAttack =
+		BEFORE_ATTACKS.has(phase) && !turn.state.battlefield?.some(looksAbleToAttack(turn.player));
 	return hasNoAttack ? TURN_END_STOP : NEXT_STOP[phase];
 }
 
@@ -288,31 +271,6 @@ async function activateLoyalty(session: Session, turn: Turn, used: Set<string>):
 	return true;
 }
 
-/// One target per slot: the opponent when a player can be targeted, else the
-/// first creature of `creatureController`. Undefined when a slot cannot be
-/// filled that way.
-function chooseTargets(
-	turn: Turn,
-	action: LegalAction,
-	creatureController: string,
-): SpellTarget[] | undefined {
-	const targets: SpellTarget[] = [];
-	for (const requirement of action.targetRequirements ?? []) {
-		const kinds = requirement.validKinds ?? [];
-		if (kinds.includes(PLAYER_TARGET)) {
-			targets.push({ player: { playerId: turn.opponent } });
-			continue;
-		}
-		if (!kinds.every((kind) => CREATURE_TARGET_KINDS.has(kind))) return undefined;
-		const creature = (turn.state.battlefield ?? []).find(
-			(card) => card.controller === creatureController && (card.cardTypes ?? []).includes(CREATURE),
-		);
-		if (!creature) return undefined;
-		targets.push({ object: { objectId: creature.objectId! } });
-	}
-	return targets;
-}
-
 /// A cast can be abandoned by a decision on the way (CR 730.1), and the card
 /// stays in hand, so each card is tried once per turn.
 async function castSpell(session: Session, turn: Turn, tried: Set<string>): Promise<boolean> {
@@ -322,19 +280,13 @@ async function castSpell(session: Session, turn: Turn, tried: Set<string>): Prom
 	const spells = turn.actions
 		.filter((action) => action.actionType === 'CAST_SPELL')
 		.filter((spell) => !tried.has(`${turn.state.turnNumber}:${spell.objectId}`));
-	const hasTargets = spells.some((spell) => (spell.targetRequirements ?? []).length > 0);
-	const names = hasTargets ? await handNames(session, turn.player) : new Map<number, string>();
 	for (const spell of spells) {
-		const name = names.get(spell.objectId!);
-		const creatureController = TARGETS_CASTERS_CREATURE.has(name ?? '')
-			? turn.player
-			: turn.opponent;
-		const targets = chooseTargets(turn, spell, creatureController);
+		const targets = chooseTargets(spell, turn.opponent, turn.state.battlefield ?? []);
 		const plan = targets && planPayment(costForTargets(spell, targets), pool, sources);
 		if (!targets || !plan) continue;
 		tried.add(`${turn.state.turnNumber}:${spell.objectId}`);
 		spend(session, plan.taps.length + 1);
-		await accepted({ cast: name ?? spell.objectId, targets }, () =>
+		await accepted({ cast: spell.objectId, targets }, () =>
 			castWithPlan(session.gameId, turn.player, spell, plan, targets),
 		);
 		return true;
@@ -342,22 +294,26 @@ async function castSpell(session: Session, turn: Turn, tried: Set<string>): Prom
 	return false;
 }
 
-function canAttack(card: PermanentInfo, player: string): boolean {
-	return (
+/// Whether a permanent is an untapped creature of the player that is not
+/// summoning sick. The server lists the creatures that can attack only in
+/// the declare attackers step, so before that step the driver uses this to
+/// decide whether to stop there. An effect can still stop such a creature.
+function looksAbleToAttack(player: string): (card: PermanentInfo) => boolean {
+	return (card) =>
 		card.controller === player &&
 		(card.cardTypes ?? []).includes(CREATURE) &&
 		!card.tapped &&
-		(!card.summoningSick || (card.keywords ?? []).includes(HASTE))
-	);
+		(!card.summoningSick || (card.keywords ?? []).includes(HASTE));
 }
 
-function attackersOf(turn: Turn): PermanentInfo[] {
-	return (turn.state.battlefield ?? []).filter((card) => canAttack(card, turn.player));
-}
-
-async function attackWithEverything(session: Session, turn: Turn): Promise<boolean> {
-	const attackers = attackersOf(turn).map((card) => ({
-		objectId: card.objectId!,
+/// Attacks the opponent with every creature that the action lists.
+async function attackWithEverything(
+	session: Session,
+	turn: Turn,
+	declaration: LegalAction,
+): Promise<boolean> {
+	const attackers = (declaration.attackers ?? []).map((objectId) => ({
+		objectId,
 		targetPlayerId: turn.opponent,
 	}));
 	await send(session, turn.player, { declareAttackers: { attackers } });

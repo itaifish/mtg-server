@@ -151,6 +151,12 @@ The decision carries a serializable `Continuation`: the resolution context, the 
 
 While a decision is open, the deciding player's only legal actions are `makeChoice` and `concede`. Other players can only concede. The player answers with the `makeChoice` member of `SubmitAction`. `GetGameState` shows the pending decision only to the player who owes it.
 
+### Legal actions
+
+`GetLegalActions` lists the actions the player can take now, with the choices the server accepts for each one (`server/src/engine/legal_actions/`). A `CAST_SPELL` or `ACTIVATE_ABILITY` action has `legalTargets` for each of its targets. A `DECLARE_ATTACKERS` action has `attackers`, the creatures that can attack, and `attackTargets`. A client chooses from these lists. The kind of a target does not say enough: `CREATURE` is the kind of "target creature" and of "target creature you control".
+
+The greedy player of the integration tests (`integration-tests/src/greedy-player.ts`) takes every target and attacker from these lists, so a refused target or attacker in `deck-games.integ.test.ts` is a server bug.
+
 ### Continuous effects and layers
 
 `GameState::effective_card` (`server/src/game/continuous/layers.rs`) computes an object's characteristics after continuous effects. Effects apply in CR 613 layer order (copy, control, text, type, color, ability, then P/T 7a to 7d), sorted by timestamp inside a layer. Counters apply in layer 7c and keyword counters in layer 6.

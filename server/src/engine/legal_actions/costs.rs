@@ -1,13 +1,13 @@
 use std::slice;
 
 use crate::engine::actions::cast::cost_to_cast;
-use crate::engine::actions::legality::legal_targets_from;
 use crate::game::card::ObjectId;
 use crate::game::casting::CastWay;
-use crate::game::effect::TargetKind;
 use crate::game::mana::ManaCost;
 use crate::game::stack::SpellTarget;
 use crate::game::state::GameState;
+
+use super::TargetRequirement;
 
 /// CR 601.2f: what a spell costs when one of its targets is one of
 /// `targets`. "This spell costs {2} less to cast if it targets a blue
@@ -28,14 +28,13 @@ pub(super) struct ListedCost {
 }
 
 /// CR 601.2f: the total cost of the spell, with X as zero, for each way
-/// its targets can change it. The targets are those of `requirements`, one
-/// list of kinds for each target.
+/// its targets can change it.
 pub(super) fn listed_cost(
     state: &GameState,
     player_id: &str,
     object_id: ObjectId,
     way: CastWay,
-    requirements: &[Vec<TargetKind>],
+    requirements: &[TargetRequirement],
 ) -> Option<ListedCost> {
     let untargeted = cost_to_cast(state, player_id, object_id, way)?;
     let unchanged = ListedCost {
@@ -51,12 +50,13 @@ pub(super) fn listed_cost(
             .cost_to_cast_at(player_id, object_id, way, slice::from_ref(target))
             .is_some_and(|cost| cost != untargeted)
     };
-    let legal: Vec<Vec<SpellTarget>> = requirements
-        .iter()
-        .map(|kinds| legal_targets_from(state, player_id, Some(object_id), kinds))
-        .collect();
+    let legal = || {
+        requirements
+            .iter()
+            .map(|requirement| &requirement.legal_targets)
+    };
     let mut targets: Vec<SpellTarget> = vec![];
-    for target in legal.iter().flatten() {
+    for target in legal().flatten() {
         if !targets.contains(target) && changes_cost(target) {
             targets.push(target.clone());
         }
@@ -69,9 +69,7 @@ pub(super) fn listed_cost(
     };
     // One matching target is enough, so every choice pays the lower cost
     // when one of the requirements has no other legal target.
-    let is_certain = legal
-        .iter()
-        .any(|choices| choices.iter().all(|target| targets.contains(target)));
+    let is_certain = legal().any(|choices| choices.iter().all(|target| targets.contains(target)));
     Some(if is_certain {
         ListedCost {
             mana_cost,

@@ -166,6 +166,17 @@ pub(crate) fn required_attackers(state: &GameState, player_id: &str) -> Vec<Obje
         .collect()
 }
 
+/// CR 508.1a: the creatures of `player_id` that no rule or effect stops
+/// from attacking now, in object order.
+pub(crate) fn legal_attackers(state: &GameState, player_id: &str) -> Vec<ObjectId> {
+    state
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|object_id| validate_attacker(state, player_id, *object_id).is_ok())
+        .collect()
+}
+
 /// CR 508.1d: the active player has not declared attackers yet and
 /// controls a creature that must attack, so declaring none is illegal.
 pub(crate) fn must_declare_attackers(state: &GameState, player_id: &str) -> bool {

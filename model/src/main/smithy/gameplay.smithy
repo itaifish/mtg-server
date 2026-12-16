@@ -733,6 +733,12 @@ structure LegalAction {
     /// can attack (CR 508.1b).
     attackTargets: AttackTargetList
 
+    /// For DECLARE_ATTACKERS: every creature that the player can declare as
+    /// an attacker now (CR 508.1a). Summoning sickness, defender and effects
+    /// that stop a creature from attacking keep a creature off this list, so
+    /// a client declares attackers from this list.
+    attackers: ObjectIdList
+
     /// For ACTIVATE_MANA_ABILITY: mana that will be produced.
     manaProduced: ManaPoolInfo
 
@@ -808,10 +814,17 @@ list TargetRequirementList {
     member: TargetRequirement
 }
 
-/// Valid target kinds for a single target slot.
+/// One target of a spell or ability.
 structure TargetRequirement {
     @required
     validKinds: TargetKindList
+
+    /// CR 115.1: every player and object that can be this target now. One
+    /// kind stands for several rules ("target creature" and "target creature
+    /// you control" are both CREATURE), and hexproof and protection remove
+    /// choices, so a client chooses this target from this list.
+    @required
+    legalTargets: TargetList
 }
 
 list TargetKindList {

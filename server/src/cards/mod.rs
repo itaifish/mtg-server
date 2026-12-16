@@ -124,6 +124,8 @@ mod tests_karn_wish_exile;
 #[cfg(test)]
 mod tests_land_mana;
 #[cfg(test)]
+mod tests_listed_targets;
+#[cfg(test)]
 mod tests_modal_land_in_hand;
 #[cfg(test)]
 mod tests_ninjutsu_from_hand;
