@@ -1,4 +1,4 @@
-use crate::engine::actions::legality::legal_targets_from;
+use crate::engine::actions::legality::{fewest_effect_targets, legal_targets_from};
 use crate::game::card::PlayerId;
 use crate::game::effect::target_requirements;
 use crate::game::event::PendingTrigger;
@@ -123,6 +123,9 @@ fn target_decision(
         .map_or("", |card| card.definition.name.as_str());
     let count = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
     let min = if trigger.target_optional { 0 } else { count };
+    // CR 115.3: "up to N targets" uses the word "target" once, so the
+    // targets must differ.
+    let allow_repeats = fewest_effect_targets(&trigger.effect, candidates.len()).is_none();
 
     PendingDecision {
         player_id: trigger.controller.clone(),
@@ -131,7 +134,7 @@ fn target_decision(
             max: count,
             legal,
             reveal_hidden: false,
-            allow_repeats: true,
+            allow_repeats,
         },
         prompt: format!("Choose targets for {source_name}: {}", trigger.description),
         continuation: Continuation::after(AnswerContinuation::TriggerTargets { trigger_index }),

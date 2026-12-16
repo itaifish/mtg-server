@@ -17,6 +17,7 @@ mod choices;
 mod combo;
 mod control;
 mod lasting;
+mod living_end;
 mod mobilize;
 mod payment;
 mod players;
@@ -118,6 +119,9 @@ pub(super) fn resolve(
         ExtendedEffect::Blink(effect) => blink::resolve(state, effect, context, work, completion),
         ExtendedEffect::Combo(effect) => combo::resolve(state, effect, context, work, completion),
         ExtendedEffect::Ramp(effect) => ramp::resolve(state, effect, context, work, completion),
+        ExtendedEffect::LivingEnd(effect) => {
+            living_end::resolve(state, effect, context, work, completion)
+        }
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,

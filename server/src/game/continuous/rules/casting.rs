@@ -197,7 +197,10 @@ impl GameState {
                     card_types,
                     except_mana_abilities,
                 } => {
-                    controller_matches(controller, source.controller(), rule_controller)
+                    // CR 109.2: "artifacts" and "creatures" mean permanents,
+                    // so a card in a hand can still cycle.
+                    self.battlefield.contains(&source_id)
+                        && controller_matches(controller, source.controller(), rule_controller)
                         && card_types
                             .iter()
                             .all(|card_type| effective.card_types.contains(card_type))

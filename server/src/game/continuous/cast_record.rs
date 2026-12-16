@@ -26,6 +26,9 @@ pub struct CastRecord {
     pub x: u32,
     /// CR 702.146a (converge)
     pub colors_spent: Vec<Color>,
+    /// CR 601.2h: one entry for each mana of a color spent on the spell.
+    #[serde(default)]
+    pub colored_mana_spent: Vec<Color>,
     /// CR 601.2b, 601.2c: the effect of the spell with its modes and X.
     pub effect: Option<Effect>,
     /// CR 106.6: mana spent on the spell gave it haste until end of turn.
@@ -59,6 +62,16 @@ pub struct CastRecord {
 }
 
 impl CastRecord {
+    /// How much mana of `color` was spent to cast the spell.
+    pub fn mana_of_color_spent(&self, color: Color) -> u32 {
+        let spent = self
+            .colored_mana_spent
+            .iter()
+            .filter(|spent| **spent == color)
+            .count();
+        u32::try_from(spent).unwrap_or(u32::MAX)
+    }
+
     pub(super) fn is_spell(&self) -> bool {
         self.permanent_epoch.is_none()
     }

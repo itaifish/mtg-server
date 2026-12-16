@@ -6,6 +6,7 @@ use crate::game::casting::{
 };
 use crate::game::continuous::CastRecord;
 use crate::game::effect::extended::ExtendedEffect;
+use crate::game::effect::living_end::LivingEndEffect;
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::event::{object_matches_filters, GameEvent, PendingTrigger};
 use crate::game::keyword::Keyword;
@@ -64,7 +65,9 @@ use ask::{
     ask_way, ask_x,
 };
 use checks::{check_cost_objects, check_modes};
-use cost::{announced_x, colors_spent, generic_mana, mana_spent, reduce_generic};
+use cost::{
+    announced_x, colored_mana_spent, colors_spent, generic_mana, mana_spent, reduce_generic,
+};
 use delve::{choose_delve, delve_applies};
 use discard::choose_discard;
 use improvise::choose_improvise;
@@ -94,6 +97,7 @@ const CASUALTY_TRIGGER: &str =
     "Casualty: copy this spell. The copy becomes a token that isn't legendary and has that much loyalty.";
 const REPLICATE_TRIGGER: &str =
     "Replicate: copy this spell for each time its replicate cost was paid.";
+const CASCADE_TRIGGER: &str = "Cascade: exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.";
 const STORM_TRIGGER: &str =
     "Storm: copy this spell for each spell cast before it this turn. You may choose new targets for the copies.";
 const WRONG_CAST_ANSWER: &str = "the answer does not fit the choice of the spell being cast";
@@ -401,6 +405,7 @@ fn cast_steps(
         modes: choices.modes,
         x,
         colors_spent: colors_spent(&payments),
+        colored_mana_spent: colored_mana_spent(&payments),
         effect,
         gains_haste,
         permanent_epoch: None,
@@ -417,6 +422,11 @@ fn cast_steps(
         is_instant_or_sorcery: definition.card_types.contains(&CardType::Instant)
             || definition.card_types.contains(&CardType::Sorcery),
         has_storm: definition.keywords.contains_key(&Keyword::Storm),
+        cascades: definition
+            .keywords
+            .get(&Keyword::Cascade)
+            .copied()
+            .unwrap_or_default(),
     };
     finish_cast(state, player_id, entry, record, cast);
     Ok(CastProgress::Cast)
@@ -756,6 +766,8 @@ struct CastFacts {
     is_instant_or_sorcery: bool,
     /// CR 702.40a
     has_storm: bool,
+    /// CR 702.85c: each instance of cascade triggers separately.
+    cascades: u32,
 }
 
 /// CR 601.2i: the spell becomes cast. CR 117.3c: the caster receives
@@ -809,6 +821,21 @@ fn finish_cast(
             needs_targets: false,
             target_optional: false,
             description: STORM_TRIGGER.into(),
+        });
+    }
+    // CR 702.85a: the mana value is the spell's as it was cast.
+    let cascade_mana_value = state.mana_value(object_id);
+    for _ in 0..cast.cascades {
+        state.pending_triggers.push(PendingTrigger {
+            source_id: object_id,
+            controller: player_id.to_string(),
+            effect: LivingEndEffect::Cascade {
+                mana_value: cascade_mana_value,
+            }
+            .into(),
+            needs_targets: false,
+            target_optional: false,
+            description: CASCADE_TRIGGER.into(),
         });
     }
     // CR 702.56a: "When you cast this spell, if a replicate cost was paid

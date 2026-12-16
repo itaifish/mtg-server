@@ -44,6 +44,8 @@ mod tests_soak_control;
 mod tests_soak_dimir;
 mod tests_soak_legal_sets;
 mod tests_soak_legal_sets_amulet;
+mod tests_soak_living_end;
+mod tests_soak_living_end_legal_sets;
 mod tests_soak_matchup;
 mod tests_soak_prowess;
 mod tests_soak_storm;
@@ -63,8 +65,8 @@ use std::thread;
 pub(crate) use bot::Bot;
 pub(crate) use matchup::Matchup;
 pub(crate) use matchup::{
-    new_lobby, Lobby, AMULET_MATCHUPS, BLINK_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS, MATCHUPS,
-    PROWESS_MATCHUPS, RAKDOS_MATCHUPS, STORM_MATCHUPS,
+    new_lobby, Lobby, AMULET_MATCHUPS, BLINK_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS,
+    LIVING_END_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS, STORM_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
 use runner::{play_traced, GameReport, Limits};

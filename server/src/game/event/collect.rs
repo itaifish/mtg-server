@@ -41,6 +41,7 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
     sources.extend(left_battlefield_source(state, event));
     sources.extend(keyword_sources(state, event));
     sources.extend(hand_and_graveyard_sources(state));
+    sources.extend(exile_sources(state));
     sources.extend(stack_sources(state));
 
     for (source_id, controller, abilities) in sources {
@@ -170,6 +171,20 @@ fn hand_and_graveyard_sources(state: &GameState) -> Vec<TriggerSource> {
         }
     }
     sources
+}
+
+/// CR 702.62a: suspend triggers from exile. The owner controls an ability
+/// of a card in exile (CR 113.8).
+fn exile_sources(state: &GameState) -> Vec<TriggerSource> {
+    state
+        .exile
+        .iter()
+        .filter_map(|source_id| {
+            let card = state.objects.get(source_id)?;
+            let abilities = card.definition.abilities.triggered_in(ZoneType::Exile);
+            (!abilities.is_empty()).then(|| (*source_id, card.owner.clone(), abilities.to_vec()))
+        })
+        .collect()
 }
 
 fn stack_sources(state: &GameState) -> Vec<TriggerSource> {

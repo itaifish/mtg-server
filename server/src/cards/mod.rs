@@ -8,6 +8,7 @@ mod deck_blink;
 mod deck_boros;
 mod deck_control;
 mod deck_dimir;
+mod deck_living_end;
 mod deck_prowess;
 mod deck_rakdos;
 mod deck_storm;
@@ -118,6 +119,8 @@ mod tests_decklist_control;
 #[cfg(test)]
 mod tests_decklist_dimir;
 #[cfg(test)]
+mod tests_decklist_living_end;
+#[cfg(test)]
 mod tests_decklist_prowess;
 #[cfg(test)]
 mod tests_decklist_rakdos;
@@ -145,6 +148,20 @@ mod tests_karn_wish_exile;
 mod tests_land_mana;
 #[cfg(test)]
 mod tests_listed_targets;
+#[cfg(test)]
+mod tests_living_end_cascade;
+#[cfg(test)]
+mod tests_living_end_creatures;
+#[cfg(test)]
+mod tests_living_end_evoke;
+#[cfg(test)]
+mod tests_living_end_lands;
+#[cfg(test)]
+mod tests_living_end_oracle;
+#[cfg(test)]
+mod tests_living_end_support;
+#[cfg(test)]
+mod tests_living_end_suspend;
 #[cfg(test)]
 mod tests_may_prompts;
 #[cfg(test)]

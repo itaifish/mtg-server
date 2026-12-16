@@ -330,6 +330,41 @@ Sideboard
 1 Boil
 2 Firespout`;
 
+const LIVING_END = `1 Thundering Falls
+1 Colossal Skyturtle
+1 Temple Garden
+4 Endurance
+4 Street Wraith
+1 Stomping Ground
+3 Generous Ent
+1 Hedge Maze
+1 Steam Vents
+4 Shardless Agent
+1 Sacred Foundry
+4 Oliphaunt
+4 Misty Rainforest
+2 Seasoned Cryomancer
+3 Living End
+1 Sink into Stupor
+1 Island
+1 Forest
+4 Force of Negation
+2 Striped Riverwinder
+4 Subtlety
+1 Commercial District
+1 Breeding Pool
+1 Valakut Awakening
+4 Violent Outburst
+1 Waker of Waves
+4 Wistfulness
+Sideboard
+1 Brotherhood's End
+3 Clarion Conqueror
+3 Force of Vigor
+2 Inevitable Betrayal
+4 Mystical Dispute
+2 Teferi, Time Raveler`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -342,4 +377,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'dimir-control', name: 'Dimir Control', text: DIMIR_CONTROL },
   { id: 'ruby-storm', name: 'Ruby Storm', text: RUBY_STORM },
   { id: 'amulet-titan', name: 'Amulet Titan', text: AMULET_TITAN },
+  { id: 'living-end', name: 'Living End', text: LIVING_END },
 ];

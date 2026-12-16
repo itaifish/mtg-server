@@ -384,10 +384,15 @@ mod tests {
 
     #[test]
     fn pages_cover_the_sorted_registry_without_overlap() {
-        let all = implemented_cards_page(Some(250), Some(0));
-        assert_eq!(all.total_count, all.cards.len() as i32);
-        assert_eq!(all.next_offset, None);
-        let names: Vec<&str> = all.cards.iter().map(|entry| entry.name.as_str()).collect();
+        let mut pages = vec![implemented_cards_page(Some(250), Some(0))];
+        while let Some(offset) = pages.last().and_then(|page| page.next_offset) {
+            pages.push(implemented_cards_page(Some(250), Some(offset)));
+        }
+        let names: Vec<&str> = pages
+            .iter()
+            .flat_map(|page| page.cards.iter().map(|entry| entry.name.as_str()))
+            .collect();
+        assert_eq!(pages[0].total_count, names.len() as i32);
         let mut sorted = names.clone();
         sorted.sort_unstable();
         assert_eq!(names, sorted);
