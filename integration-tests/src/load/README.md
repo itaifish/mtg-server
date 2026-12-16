@@ -89,7 +89,7 @@ since it never carried card definitions.
 - `p50`, `p95`, and `p99` are nearest-rank percentiles of the time the client
   waited, retries included.
 - `bytes` is the mean `Content-Length` of the responses.
-- `SubmitAction 400 IllegalActionError` entries are mostly passes refused
-  while a decision is open. The driver answers the decision and the game
-  goes on, so these do not abort a game.
+- The driver sends only actions the server lists as legal. A
+  `SubmitAction 400 IllegalActionError` entry is an action the server
+  refused, and the driver gives up on that game.
 - An entry under `Game` is a game the driver gave up on, with the reason.
