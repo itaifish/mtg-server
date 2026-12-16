@@ -10,8 +10,9 @@ use super::{GameStore, WriteOutcome};
 /// reply that was lost and a read that showed the write did not land.
 const MAX_SENDS: usize = 3;
 
-const GAME_WRITE_ID_SQL: &str = "SELECT last_write_id::text FROM games WHERE game_id = $1";
-const MATCH_WRITE_ID_SQL: &str = "SELECT last_write_id::text FROM matches WHERE match_id = $1";
+const GAME_WRITE_ID_SQL: &str = "SELECT last_write_id::text, version FROM games WHERE game_id = $1";
+const MATCH_WRITE_ID_SQL: &str =
+    "SELECT last_write_id::text, version FROM matches WHERE match_id = $1";
 const GAME_EXISTS_SQL: &str = "SELECT 1 FROM games WHERE game_id = $1";
 
 /// Names one write. The statement stores it in the `last_write_id` column of
@@ -38,20 +39,59 @@ pub(super) enum Reply {
     CountColumn,
 }
 
+/// The row a write expects to find.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Base {
+    /// The write inserts the row.
+    Absent,
+    /// The write changes the row saved at this version.
+    Version(i64),
+}
+
 /// The read that shows whether a write whose reply was lost has landed.
 pub(super) enum Landed<'a> {
     /// The game row carries the write id.
     GameWrite {
         game_id: &'a str,
         write_id: &'a WriteId,
+        base: Base,
     },
     /// The match row carries the write id.
     MatchWrite {
         match_id: &'a str,
         write_id: &'a WriteId,
+        base: Base,
     },
     /// The game row is gone.
     GameDeleted { game_id: &'a str },
+}
+
+/// What the read after a lost reply showed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReadBack {
+    Landed,
+    NotLanded,
+    /// Another write changed the row since. It may have followed this
+    /// write or beaten it, and the row cannot tell which.
+    Unknown,
+}
+
+/// The row a write id read-back found: its write id and version.
+pub(super) type WrittenRow = (Option<String>, i64);
+
+/// Judges a write id read-back. The row changed by someone else hides
+/// whether this write landed first, so that case is `Unknown`.
+pub(super) fn judge_write(row: Option<WrittenRow>, write_id: &WriteId, base: Base) -> ReadBack {
+    let Some((stored_id, version)) = row else {
+        return ReadBack::NotLanded;
+    };
+    if stored_id.as_deref() == Some(write_id.as_str()) {
+        return ReadBack::Landed;
+    }
+    match base {
+        Base::Version(expected) if version == expected => ReadBack::NotLanded,
+        Base::Absent | Base::Version(_) => ReadBack::Unknown,
+    }
 }
 
 /// What to do after one send of a write.
@@ -92,10 +132,19 @@ pub(super) fn step_after(sent: Sent<u64>, earlier_reply_lost: bool) -> Step {
 #[error("the reply to a write was lost {MAX_SENDS} times")]
 pub struct RepliesLost;
 
+/// A write lost its reply and another write changed the row before the
+/// read-back, so nobody knows whether this write landed. Sending it again
+/// or rerunning the change could apply it twice.
+#[derive(Debug, Error)]
+#[error("a write lost its reply and the row changed before the read-back")]
+pub struct Unconfirmed;
+
 impl GameStore {
     /// Sends a conditional write that is safe to send again only because it
     /// carries a write id or deletes a row by version. A lost reply never
-    /// becomes a conflict when the write landed.
+    /// becomes a conflict when the write landed. When another write changed
+    /// the row before the read-back, this returns `Unconfirmed` and sends
+    /// nothing more.
     pub(super) async fn send_write(
         &self,
         sql: &str,
@@ -108,17 +157,19 @@ impl GameStore {
             let sent = self.send_once(sql, params, reply).await?;
             match step_after(sent, earlier_reply_lost) {
                 Step::Finish(outcome) => return Ok(outcome),
-                Step::Confirm { otherwise } => {
-                    if self.has_landed(&landed).await? {
-                        return Ok(WriteOutcome::Written);
+                Step::Confirm { otherwise } => match self.read_back(&landed).await? {
+                    ReadBack::Landed => return Ok(WriteOutcome::Written),
+                    ReadBack::Unknown => {
+                        tracing::warn!("a write lost its reply and the row changed since");
+                        return Err(Unconfirmed.into());
                     }
-                    match otherwise {
+                    ReadBack::NotLanded => match otherwise {
                         Unlanded::Finish(outcome) => return Ok(outcome),
                         Unlanded::Resend => {
                             tracing::warn!("a write lost its reply and did not land, resending");
                         }
-                    }
-                }
+                    },
+                },
             }
             earlier_reply_lost |= sent == Sent::ReplyLost;
         }
@@ -141,22 +192,29 @@ impl GameStore {
         }
     }
 
-    async fn has_landed(&self, landed: &Landed<'_>) -> Result<bool, anyhow::Error> {
-        let (sql, key, write_id) = match landed {
-            Landed::GameWrite { game_id, write_id } => {
-                (GAME_WRITE_ID_SQL, *game_id, Some(*write_id))
+    async fn read_back(&self, landed: &Landed<'_>) -> Result<ReadBack, anyhow::Error> {
+        let (sql, key, write_id, base) = match landed {
+            Landed::GameWrite {
+                game_id,
+                write_id,
+                base,
+            } => (GAME_WRITE_ID_SQL, *game_id, *write_id, *base),
+            Landed::MatchWrite {
+                match_id,
+                write_id,
+                base,
+            } => (MATCH_WRITE_ID_SQL, *match_id, *write_id, *base),
+            Landed::GameDeleted { game_id } => {
+                let row = self.db.query_opt(GAME_EXISTS_SQL, &[game_id]).await?;
+                return Ok(if row.is_none() {
+                    ReadBack::Landed
+                } else {
+                    ReadBack::NotLanded
+                });
             }
-            Landed::MatchWrite { match_id, write_id } => {
-                (MATCH_WRITE_ID_SQL, *match_id, Some(*write_id))
-            }
-            Landed::GameDeleted { game_id } => (GAME_EXISTS_SQL, *game_id, None),
         };
         let row = self.db.query_opt(sql, &[&key]).await?;
-        Ok(match write_id {
-            Some(write_id) => row
-                .and_then(|row| row.get::<_, Option<String>>(0))
-                .is_some_and(|stored| stored == write_id.as_str()),
-            None => row.is_none(),
-        })
+        let written = row.map(|row| (row.get::<_, Option<String>>(0), row.get::<_, i64>(1)));
+        Ok(judge_write(written, write_id, base))
     }
 }

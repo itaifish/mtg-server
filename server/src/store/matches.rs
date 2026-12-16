@@ -8,7 +8,7 @@ use crate::player_tokens::PlayerTokens;
 use crate::reconnect::Db;
 
 use super::replay::has_started;
-use super::write::{Landed, Reply, WriteId};
+use super::write::{Base, Landed, Reply, WriteId};
 use super::{status_name, GameStore, StoredGame, WriteOutcome, INITIAL_VERSION};
 
 /// The schema of the match table. A failure here must stop the server,
@@ -27,6 +27,23 @@ pub(super) const MATCH_SCHEMA: [&str; 3] = [
     "CREATE INDEX IF NOT EXISTS idx_matches_game_ids ON matches USING GIN (game_ids)",
     "ALTER TABLE matches ADD COLUMN IF NOT EXISTS last_write_id UUID",
 ];
+
+/// A statement that deletes the games matching `condition`, with every
+/// match whose first game it deleted, and returns the number of games.
+pub(super) fn delete_games_with_matches(condition: &str) -> String {
+    format!(
+        "WITH deleted_games AS (
+             DELETE FROM games WHERE {condition} RETURNING game_id
+         ), deleted_matches AS (
+             DELETE FROM matches WHERE game_ids[1] IN (SELECT game_id FROM deleted_games)
+         )
+         SELECT COUNT(*) FROM deleted_games"
+    )
+}
+
+/// Deletes matches whose first game is gone.
+pub(super) const DELETE_ORPHAN_MATCHES: &str = "DELETE FROM matches m
+     WHERE NOT EXISTS (SELECT 1 FROM games g WHERE g.game_id = m.game_ids[1])";
 
 /// Inserts a game row with the same columns as `GameStore::create`, after
 /// the match statement before it succeeds. `$1` to `$9` are the game and
@@ -156,6 +173,7 @@ impl GameStore {
                 Landed::MatchWrite {
                     match_id: &stored.state.match_id,
                     write_id: &write_id,
+                    base: Base::Absent,
                 },
             )
             .await?;
@@ -205,6 +223,7 @@ impl GameStore {
             Landed::MatchWrite {
                 match_id: &stored.state.match_id,
                 write_id: &write_id,
+                base: Base::Version(stored.version),
             },
         )
         .await
@@ -256,6 +275,7 @@ impl GameStore {
                 Landed::MatchWrite {
                     match_id: &stored.state.match_id,
                     write_id: &write_id,
+                    base: Base::Version(stored.version),
                 },
             )
             .await?;

@@ -1,10 +1,10 @@
 use mtg_server_sdk::error::{
     ChoosePlayOrDrawError, ConcedeMatchError, GetMatchError, IllegalActionError, NotFoundError,
-    ServerError, SubmitMatchDeckError, UnauthorizedError, ValidationException,
+    SubmitMatchDeckError, UnauthorizedError, ValidationException,
 };
 
 use crate::game::match_state::MatchError;
-use crate::handler_helpers::{NotFound, ServerErr, Unauthorized, INTERNAL_ERROR_MESSAGE};
+use crate::handler_helpers::{impl_from_server_err, NotFound, Unauthorized};
 
 pub(super) const UNAUTHORIZED_MESSAGE: &str = "player token is not valid for this player";
 
@@ -16,14 +16,6 @@ macro_rules! match_error_conversions {
             impl From<NotFound> for $error {
                 fn from(e: NotFound) -> Self {
                     Self::NotFoundError(NotFoundError { message: e.0 })
-                }
-            }
-
-            impl From<ServerErr> for $error {
-                fn from(_e: ServerErr) -> Self {
-                    Self::ServerError(ServerError {
-                        message: INTERNAL_ERROR_MESSAGE.into(),
-                    })
                 }
             }
         )+
@@ -69,6 +61,12 @@ match_error_conversions!(
     ChoosePlayOrDrawError,
     ConcedeMatchError,
 );
+impl_from_server_err!([
+    GetMatchError,
+    SubmitMatchDeckError,
+    ChoosePlayOrDrawError,
+    ConcedeMatchError,
+]);
 player_error_conversions!(
     SubmitMatchDeckError,
     ChoosePlayOrDrawError,

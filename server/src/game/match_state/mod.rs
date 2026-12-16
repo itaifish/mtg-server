@@ -5,12 +5,14 @@ use thiserror::Error;
 
 use crate::deck::format::Format;
 use crate::game::card::PlayerId;
-use crate::game::state::{GameClock, GameState, GameStatus};
+use crate::game::state::{GameClock, GameState, GameStatus, Timestamp};
 
 pub use self::deck::{DeckCard, MatchDeck};
+pub use self::sideboarding::SIDEBOARDING_TIME_LIMIT;
 
 mod deck;
 mod next_game;
+mod sideboarding;
 
 pub const NOT_SIDEBOARDING: &str = "the match is not between games";
 pub const MATCH_IS_OVER: &str = "the match is over";
@@ -126,6 +128,10 @@ pub struct MatchState {
     pub outcome: Option<MatchOutcome>,
     /// The clock every game starts with.
     pub clock: Option<GameClock>,
+    /// When sideboarding for the next game runs out. A row saved before
+    /// this field existed starts the limit when it is next read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sideboarding_deadline: Option<Timestamp>,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -154,6 +160,7 @@ impl MatchState {
             play_or_draw: None,
             outcome: None,
             clock,
+            sideboarding_deadline: None,
         }
     }
 
@@ -341,6 +348,7 @@ impl MatchState {
         let chooser = self.next_chooser().cloned();
         self.games.push(MatchGame::new(game_id, chooser));
         self.play_or_draw = None;
+        self.sideboarding_deadline = None;
         for seat in &mut self.seats {
             seat.deck_submitted = false;
         }
@@ -378,3 +386,5 @@ mod tests;
 mod tests_deck;
 #[cfg(test)]
 mod tests_next_game;
+#[cfg(test)]
+mod tests_sideboarding;

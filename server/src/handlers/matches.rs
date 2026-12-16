@@ -11,13 +11,13 @@ use uuid::Uuid;
 
 use crate::game::match_state::{
     MatchError, MatchLength, MatchSeat, MatchState, MatchStatus, PlayOrDraw,
+    SIDEBOARDING_TIME_LIMIT,
 };
 use crate::game::state::{GameState, GameStatus, Timestamp};
 use crate::game_seed::GameSeed;
 use crate::handler_helpers::{
-    authorize_player, get_game, mutate_game, Commit, NotFound, ServerErr,
+    authorize_player, get_game, mutate_game, server_err, Commit, NotFound, ServerErr,
 };
-use crate::player_tokens::PlayerTokens;
 use crate::store::action::{GameAction, LoggedAction};
 use crate::store::matches::StoredMatch;
 use crate::store::{GameStore, StoredGame, WriteOutcome};
@@ -41,7 +41,16 @@ fn no_match_for_game(game_id: &str) -> NotFound {
 
 fn server_error<E: From<ServerErr>>(error: impl Display) -> E {
     tracing::error!(%error, "match error");
-    E::from(ServerErr)
+    E::from(ServerErr::Internal)
+}
+
+/// Starts or enforces the sideboarding limit as of the wall clock now.
+fn enforce_sideboarding_limit(state: &mut MatchState) {
+    let now = SystemTime::now();
+    state.enforce_sideboarding_limit(
+        Timestamp::from(now),
+        Timestamp::from(now + SIDEBOARDING_TIME_LIMIT),
+    );
 }
 
 /// What a request changes in the match.
@@ -93,13 +102,14 @@ where
     for _ in 0..MAX_WRITE_ATTEMPTS {
         let read = match first_read.take() {
             Some(stored) => Some(stored),
-            None => store.get_match(match_id).await.map_err(server_error::<E>)?,
+            None => store.get_match(match_id).await.map_err(server_err::<E>)?,
         };
         let mut stored = read.ok_or_else(|| E::from(match_not_found(match_id)))?;
         let before = stored.state.clone();
         let current_game_id = stored.state.current_game().game_id.clone();
         let current_game = get_game::<E>(store, &current_game_id).await?;
         stored.state.record_game(&current_game.state);
+        enforce_sideboarding_limit(&mut stored.state);
         let value = change(&mut stored)?;
         let settled =
             settle(&mut stored, &before, game_seed.next_seed()).map_err(server_error::<E>)?;
@@ -108,7 +118,7 @@ where
             MatchChange::Save => store.save_match(&stored).await,
             MatchChange::Unchanged => return Ok((value, stored)),
         }
-        .map_err(server_error::<E>)?;
+        .map_err(server_err::<E>)?;
         if outcome == WriteOutcome::Written {
             stored.version += 1;
             if let MatchChange::NextGame(game) = settled {
@@ -123,7 +133,7 @@ where
         MAX_WRITE_ATTEMPTS,
         "match kept changing during the request"
     );
-    Err(E::from(ServerErr))
+    Err(E::from(ServerErr::Internal))
 }
 
 /// Creates a match whose first game is `game`, with the deck its creator
@@ -140,28 +150,46 @@ pub(crate) fn new_match(game: &StoredGame, length: MatchLength, seat: MatchSeat)
     StoredMatch::new(state, game.tokens.clone(), game.format)
 }
 
-/// Updates the seats of the match a lobby game belongs to after a player
-/// joined or left it. `seat` is the player who joined. Returns the match id,
-/// or `None` when the game stands alone.
+/// Keeps the match seats of the players `game` still seats, adds `joined`
+/// while that player is seated, and takes the tokens of `game`.
+pub(crate) fn seat_lobby_players(
+    stored: &mut StoredMatch,
+    game: &StoredGame,
+    joined: Option<&MatchSeat>,
+) {
+    let seated = |player_id: &str| game.state.get_player(player_id).is_some();
+    stored.state.seats.retain(|seat| seated(&seat.player_id));
+    if let Some(seat) = joined
+        .filter(|seat| seated(&seat.player_id) && stored.state.seat(&seat.player_id).is_none())
+    {
+        stored.state.add_seat(seat.clone());
+    }
+    stored.tokens = game.tokens.clone();
+}
+
+/// Builds the seats and tokens of the match that a lobby game belongs to
+/// from the game row as it is now, after a player joined or left it.
+/// `joined` is the seat of a player who joined, added only while that
+/// player is still seated. Returns the match id, or `None` when the game
+/// stands alone.
+///
+/// The match is read before the game. A sync that read an older game row
+/// then saves against a match version that any later sync also read, so
+/// the later sync either wins or retries with the newer row.
 pub(crate) async fn sync_lobby_seats(
     store: &GameStore,
     game_id: &str,
-    tokens: &PlayerTokens,
-    seated: &[String],
-    joined: Option<MatchSeat>,
+    joined: Option<&MatchSeat>,
 ) -> Result<Option<String>, anyhow::Error> {
+    let _guard = store.lock(game_id).await;
     for _ in 0..MAX_WRITE_ATTEMPTS {
         let Some(mut stored) = store.match_for_game(game_id).await? else {
             return Ok(None);
         };
-        stored
-            .state
-            .seats
-            .retain(|seat| seated.contains(&seat.player_id));
-        if let Some(seat) = joined.clone() {
-            stored.state.add_seat(seat);
-        }
-        stored.tokens = tokens.clone();
+        let Some(game) = store.get(game_id).await? else {
+            return Ok(None);
+        };
+        seat_lobby_players(&mut stored, &game, joined);
         if store.save_match(&stored).await? == WriteOutcome::Written {
             return Ok(Some(stored.state.match_id));
         }
@@ -177,7 +205,7 @@ pub async fn get_match(
     let found = store
         .match_for_game(&input.game_id)
         .await
-        .map_err(server_error::<GetMatchError>)?
+        .map_err(server_err::<GetMatchError>)?
         .ok_or_else(|| GetMatchError::from(no_match_for_game(&input.game_id)))?;
     let match_id = found.state.match_id.clone();
     let ((), stored) =
@@ -271,24 +299,27 @@ pub async fn concede_match(
     let found = store
         .get_match(&input.match_id)
         .await
-        .map_err(server_error::<ConcedeMatchError>)?
+        .map_err(server_err::<ConcedeMatchError>)?
         .ok_or_else(|| ConcedeMatchError::from(match_not_found(&input.match_id)))?;
     authorize_player::<ConcedeMatchError>(&found.tokens, &input.player_id, &input.player_token)?;
     found.state.clone().concede(&input.player_id)?;
 
     let game_id = found.state.current_game().game_id.clone();
-    let now = Timestamp::from(SystemTime::now());
-    mutate_game::<_, ConcedeMatchError, _>(&store, &game_id, |game| {
-        if !plays_in(&game.state, &input.player_id) {
-            return Ok(((), Commit::Save));
-        }
-        let concession = LoggedAction::at(input.player_id.clone(), GameAction::Concede, now);
-        concession
-            .apply(&mut game.state)
-            .map_err(server_error::<ConcedeMatchError>)?;
-        Ok(((), Commit::SaveAction(Box::new(concession))))
-    })
-    .await?;
+    let current_game = get_game::<ConcedeMatchError>(&store, &game_id).await?;
+    if plays_in(&current_game.state, &input.player_id) {
+        let now = Timestamp::from(SystemTime::now());
+        mutate_game::<_, ConcedeMatchError, _>(&store, &game_id, |game| {
+            if !plays_in(&game.state, &input.player_id) {
+                return Ok(((), Commit::Save));
+            }
+            let concession = LoggedAction::at(input.player_id.clone(), GameAction::Concede, now);
+            concession
+                .apply(&mut game.state)
+                .map_err(server_error::<ConcedeMatchError>)?;
+            Ok(((), Commit::SaveAction(Box::new(concession))))
+        })
+        .await?;
+    }
 
     let ((), stored) = mutate_match::<_, ConcedeMatchError, _>(
         &store,
@@ -312,6 +343,8 @@ pub async fn concede_match(
     Ok(output::ConcedeMatchOutput { r#match: view })
 }
 
+#[cfg(test)]
+mod tests_seat_sync;
 #[cfg(test)]
 mod tests_settle;
 #[cfg(test)]
