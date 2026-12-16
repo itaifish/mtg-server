@@ -1,10 +1,10 @@
-//! The faces and the retired names of the real registry.
+//! The faces of the real registry.
 
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::cards::{card_by_name, registry_cards, Retirement, RETIRED};
+use crate::cards::{registry_cards, RETIRED};
 use crate::game::card::CardDefinition;
 
 use super::{Faces, FACES};
@@ -40,27 +40,6 @@ fn every_registry_face_is_stored_by_name_and_loads_as_itself() {
         assert_eq!(FACES.stored_name(face), Some(face.name.as_str()));
         let loaded = FACES.load(&face.name).expect("the face loads");
         assert_eq!(json(&loaded), json(face));
-    }
-}
-
-#[test]
-fn no_retired_name_is_the_name_of_a_registry_face() {
-    for entry in &RETIRED {
-        assert!(
-            registry_faces().all(|face| face.name != entry.name),
-            "{:?} is retired and in the registry",
-            entry.name
-        );
-    }
-}
-
-#[test]
-fn every_retired_name_loads() {
-    for entry in &RETIRED {
-        if let Retirement::RenamedTo(name) = entry.retirement {
-            assert!(card_by_name(name).is_some(), "{name:?} is not registered");
-        }
-        assert!(FACES.load(entry.name).is_some(), "{:?}", entry.name);
     }
 }
 

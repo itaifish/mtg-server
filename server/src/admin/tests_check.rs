@@ -8,8 +8,8 @@ const ALICE: &str = "alice";
 const BOB: &str = "bob";
 const UNKNOWN_PLAYER: &str = "carol";
 const SEED: u64 = 5;
-const TURN_FIELD: &str = "turn_number";
-const CHANGED_TURN: u32 = 99;
+pub(super) const TURN_FIELD: &str = "turn_number";
+pub(super) const CHANGED_TURN: u32 = 99;
 const PANIC_MESSAGE: &str = "the engine broke";
 /// A row saved before definitions were stored by name.
 const EMBEDDED_ROW: &str = include_str!("../store/fixtures/embedded_definitions.json");
@@ -25,7 +25,7 @@ fn starting_state() -> GameState {
     )
 }
 
-fn played_actions() -> Vec<LoggedAction> {
+pub(super) fn played_actions() -> Vec<LoggedAction> {
     vec![
         LoggedAction::new(
             ALICE,
@@ -42,7 +42,7 @@ fn as_json(state: &GameState) -> Value {
 }
 
 /// The row the server holds after it applied `actions` to the start.
-fn row_after(actions: &[LoggedAction]) -> GameRow {
+pub(super) fn row_after(actions: &[LoggedAction]) -> GameRow {
     let mut state = starting_state();
     for action in actions {
         action.apply(&mut state).expect("the engine accepts it");
@@ -52,6 +52,7 @@ fn row_after(actions: &[LoggedAction]) -> GameRow {
         actions: serde_json::to_value(actions).expect("the actions serialize"),
         state: as_json(&state),
         logged_actions: i64::try_from(actions.len()).expect("a short log"),
+        saved_by: None,
     }
 }
 
@@ -152,6 +153,7 @@ fn a_row_with_embedded_definitions_matches_the_same_game_stored_by_name() {
             actions: json!([]),
             state,
             logged_actions: 0,
+            saved_by: None,
         };
         check(&row).expect("both shapes hold the same game");
     }

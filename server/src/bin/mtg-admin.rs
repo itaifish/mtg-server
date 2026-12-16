@@ -29,6 +29,7 @@ mod game;
 mod store {
     pub mod action;
     pub mod replay;
+    pub mod saved_by;
 }
 
 const DEFAULT_LOG_FILTER: &str = "warn";

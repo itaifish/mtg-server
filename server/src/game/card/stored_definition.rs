@@ -328,4 +328,8 @@ mod tests_faces;
 #[cfg(test)]
 mod tests_registry;
 #[cfg(test)]
+mod tests_retired_rules;
+#[cfg(test)]
+mod tests_two_deploys;
+#[cfg(test)]
 mod tests_write_shape;

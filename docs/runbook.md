@@ -67,7 +67,7 @@ CDK_DEFAULT_ACCOUNT=<account> CDK_DEFAULT_REGION=us-east-1 \
 
 The app refuses `restoreSnapshot` on every stage but `scratch`, and refuses `scratch` without it. Only one scratch stack can exist in an account at a time, because its resource names are fixed.
 
-Then run the action-log replay check against the scratch database. `mtg-admin replay-check` reads every game that has a `starting_state`, replays its action log through the engine, and compares the result with the stored `state`. It opens a read-only session, so it cannot change the copy. The image carries `mtg-admin` next to the server. Run it as a one-off task from the scratch service's task definition, which gives it the scratch database secret and the service's security group:
+Then run the action-log replay check against the scratch database. `mtg-admin replay-check` reads every game that has a `starting_state` and that the build running it saved last, replays its action log through the engine, and compares the result with the stored `state`. It opens a read-only session, so it cannot change the copy. The image carries `mtg-admin` next to the server. Run it as a one-off task from the scratch service's task definition, which gives it the scratch database secret and the service's security group:
 
 ```bash
 SCRATCH=MtgServer-scratch
@@ -96,11 +96,20 @@ aws logs tail "$SCRATCH_LOG_GROUP" --since 1h --log-stream-names "MtgService/web
 
 | Exit code | Meaning | Next |
 |---|---|---|
-| 0 | Every started game replays to its stored state. The log ends with `games checked: N, matching: N, mismatches: 0`. | Go on. |
+| 0 | Every game the check compared replays to its stored state. The log ends with `games checked: N, matching: N, mismatches: 0`, and then `skipped (saved by another build): M` when the copy holds games that another build saved last. | Go on, unless `N` is 0. Then read the notes on `saved_by` below. |
 | 1 | At least one game does not. Each `MISMATCH <game id>: ...` line names the game and the first field that differs, an action the engine refused, or a log with missing actions. | Do not cut over to this copy. |
-| 2 | The check did not run to the end. The `error:` line says why, such as a database it could not reach. | Fix the cause and run the task again. |
+| 2 | The check did not run to the end, or `--all` without `--since` found no started game. The `error:` line says why, such as a database it could not reach. When the error came after the first game, the lines above it hold the games checked so far and `listed games not reached before the error: K`. | Fix the cause and run the task again. A copy with no started game lost its games, unless the stage had none. |
 
-Deploy the scratch stack from the commit the stage runs. A newer engine can replay an old log to a different state, and that reads as a mismatch in a copy that is intact. To look at one game again, replace `"--all"` with `"--game-id","<game id>"`. On a large database, `"--all","--since","2026-12-01"` checks only the games saved at or after that UTC date, and `"--limit","500"` checks only the 500 newest. `mtg-admin --help` lists every option.
+Every save writes the id of the build that made it to the `saved_by` column of the game row. The check compares a row only when `saved_by` holds the id of the build that runs the check. It counts every other started game in `skipped (saved by another build): M`, and a skipped game does not change the exit code.
+
+The reason is that a row never changes after its last save. When a build adds a field to the game state, the rows that earlier builds saved lack it. The replay fills the field, the stored state loads it with its default value, and the two differ in a copy that is intact. `turn_trackers.cards_drawn_this_turn` is such a field.
+
+- Deploy the scratch stack from the commit the stage runs. The check then compares every game saved since that build went out. A build with another id skips them all.
+- The build id is the content of `GIT_SHA` when the build was compiled with that variable set. The image build does not set it, so the id is `src-` and a hash of `server/src`, `server/build.rs`, `server/Cargo.toml` and `Cargo.lock`. Two images built from the same files have the same id, and a commit that changes none of those files keeps it. `mtg-admin --help` prints the id of the build.
+- `games checked: 0` with a skipped count shows that the rows are in the copy and nothing more. To see which builds saved them: `SELECT saved_by, COUNT(*) FROM games WHERE starting_state IS NOT NULL GROUP BY saved_by`. A row with no `saved_by` was last saved by a build from before the column.
+- Pass `--since` when `saved_by` can name the wrong build. A build from before the column saves a row without changing `saved_by`. So after the rolling deploy that first brings the column, and after a rollback to a build from before it, a row can name the newer build while an older task saved it last. Such a row can read as a mismatch. `"--all","--since","<UTC time the deploy of the running build finished>"` leaves those rows out, because every task that saved a row after that time ran the running build.
+
+To look at one game again, replace `"--all"` with `"--game-id","<game id>"`. On a large database, `"--all","--since","2026-12-01"` checks only the games saved at or after that UTC date, and `"--limit","500"` checks only the 500 newest that the build saved. With `--since`, a run that finds no started game exits 0. `mtg-admin --help` lists every option.
 
 Against a database that a shell can reach, such as the local one, the same check is `cargo run --bin mtg-admin -- replay-check --all --database-url "host=localhost port=5432 user=mtg_admin password=localdev dbname=mtg"`.
 
@@ -187,6 +196,10 @@ After step 2:
 - Roll back only to a build that reads both shapes. A rollback to the build of step 1 is safe: it reads the rows stored by name and writes the embedded shape again.
 - Never roll back to a build from before `19304c0`. Every game saved since step 2 would fail to load, and a finished game is never saved again, so the rows do not heal.
 - To stop writing names without a rollback, remove the variable (or set it to `false`) and deploy. Rows stored by name stay readable.
+- A deploy that adds a card, or gives a card a new name, cannot be rolled back for the games that hold the new name. A task of the build before does not know the name, so it answers 500 for such a game with `no card in the registry is named "<name>"` in the log: during the rolling deploy while old tasks still serve, and after a rollback until the newer build is deployed again. An embedded row has this limit only when the definition of the card holds a value, such as a new effect, that the older build cannot read.
+- To keep the rollback, ship a new name in two deploys. The first deploys a build that reads the name and does not write it. The second deploys the build that writes it, once the first runs on every task.
+  - A rename from `A` to `B`: in the first deploy, add `RetiredName { name: "B", retirement: Retirement::RenamedTo("A") }` to `RETIRED`. In the second, rename the card and turn the entry around: `name: "A"`, `RenamedTo("B")`.
+  - A new card `C`: in the first deploy, write the card and list it in `RETIRED` as `Retirement::Removed`, not in a card set, so no deck can hold it. In the second, move it to a card set and delete the entry.
 
 A stage that ran a build between `19304c0` and the build that added the switch wrote rows by name with no switch. Treat that stage as past step 2.
 

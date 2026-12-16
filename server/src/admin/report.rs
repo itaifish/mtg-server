@@ -8,7 +8,9 @@ use super::check::Failure;
 pub struct Report {
     checked: usize,
     failures: Vec<(String, Failure)>,
+    skipped: i64,
     not_checked: i64,
+    not_reached: usize,
 }
 
 impl Report {
@@ -19,14 +21,31 @@ impl Report {
         }
     }
 
+    /// Counts started games that another build saved last. This build
+    /// cannot compare them, and they do not fail the run.
+    pub fn skip(&mut self, games: i64) {
+        self.skipped += games;
+    }
+
     /// Counts started games that matched the filter and that the limit left
     /// out.
     pub fn leave_unchecked(&mut self, games: i64) {
         self.not_checked += games;
     }
 
+    /// Counts listed games that an error kept the run from reading.
+    pub fn stop_before(&mut self, games: usize) {
+        self.not_reached += games;
+    }
+
     pub fn passed(&self) -> bool {
         self.failures.is_empty()
+    }
+
+    /// Whether the run looked at no game, so there is nothing to print
+    /// before an error.
+    pub fn is_empty(&self) -> bool {
+        self.checked == 0 && self.skipped == 0
     }
 
     pub fn write(&self, out: &mut impl Write) -> io::Result<()> {
@@ -40,11 +59,21 @@ impl Report {
             self.checked - self.failures.len(),
             self.failures.len()
         )?;
+        if self.skipped > 0 {
+            writeln!(out, "skipped (saved by another build): {}", self.skipped)?;
+        }
         if self.not_checked > 0 {
             writeln!(
                 out,
                 "started games not checked: {} (raise {LIMIT_FLAG} to check them)",
                 self.not_checked
+            )?;
+        }
+        if self.not_reached > 0 {
+            writeln!(
+                out,
+                "listed games not reached before the error: {}",
+                self.not_reached
             )?;
         }
         Ok(())

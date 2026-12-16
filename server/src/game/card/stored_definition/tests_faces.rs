@@ -6,19 +6,19 @@ use crate::game::card::CardDefinition;
 
 use super::Faces;
 
-const DAY: &str = "Day Front";
+pub(super) const DAY: &str = "Day Front";
 const DUSK: &str = "Dusk Front";
-const SHARED_BACK: &str = "Shared Back";
-const DAY_BACK_POWER: i32 = 1;
+pub(super) const SHARED_BACK: &str = "Shared Back";
+pub(super) const DAY_BACK_POWER: i32 = 1;
 const DUSK_BACK_POWER: i32 = 2;
-const KEPT: &str = "Kept Card";
-const KEPT_POWER: i32 = 3;
-const OLD_NAME: &str = "Old Name";
+pub(super) const KEPT: &str = "Kept Card";
+pub(super) const KEPT_POWER: i32 = 3;
+pub(super) const OLD_NAME: &str = "Old Name";
 const REMOVED: &str = "Removed Card";
 const REMOVED_POWER: i32 = 4;
-const UNKNOWN_TARGET: &str = "Never Registered";
+pub(super) const UNKNOWN_TARGET: &str = "Never Registered";
 
-static RENAMED_AND_REMOVED: [RetiredName; 2] = [
+pub(super) static RENAMED_AND_REMOVED: [RetiredName; 2] = [
     RetiredName {
         name: OLD_NAME,
         retirement: Retirement::RenamedTo(KEPT),
@@ -29,17 +29,17 @@ static RENAMED_AND_REMOVED: [RetiredName; 2] = [
     },
 ];
 
-static RETIRED_NAME_IN_USE: [RetiredName; 1] = [RetiredName {
+pub(super) static RETIRED_NAME_IN_USE: [RetiredName; 1] = [RetiredName {
     name: KEPT,
     retirement: Retirement::Removed(removed_card),
 }];
 
-static RENAMED_TO_NOTHING: [RetiredName; 1] = [RetiredName {
+pub(super) static RENAMED_TO_NOTHING: [RetiredName; 1] = [RetiredName {
     name: OLD_NAME,
     retirement: Retirement::RenamedTo(UNKNOWN_TARGET),
 }];
 
-fn card(name: &str, power: i32) -> CardDefinition {
+pub(super) fn card(name: &str, power: i32) -> CardDefinition {
     CardDefinition {
         name: name.into(),
         power: Some(power),
@@ -47,18 +47,18 @@ fn card(name: &str, power: i32) -> CardDefinition {
     }
 }
 
-fn double_faced(name: &str, back_power: i32) -> CardDefinition {
+pub(super) fn double_faced(name: &str, back_power: i32) -> CardDefinition {
     CardDefinition {
         back_face: Some(Box::new(card(SHARED_BACK, back_power))),
         ..card(name, 0)
     }
 }
 
-fn removed_card() -> CardDefinition {
+pub(super) fn removed_card() -> CardDefinition {
     card(REMOVED, REMOVED_POWER)
 }
 
-fn registry(cards: Vec<CardDefinition>) -> &'static [CardDefinition] {
+pub(super) fn registry(cards: Vec<CardDefinition>) -> &'static [CardDefinition] {
     Box::leak(cards.into_boxed_slice())
 }
 
