@@ -86,6 +86,7 @@ async fn main() {
         .submit_match_deck(handlers::submit_match_deck)
         .choose_play_or_draw(handlers::choose_play_or_draw)
         .concede_match(handlers::concede_match)
+        .offer_rematch(handlers::offer_rematch)
         .build()
         .expect("failed to build MtgService");
 

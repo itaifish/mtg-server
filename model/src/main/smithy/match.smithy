@@ -105,6 +105,13 @@ structure MatchView {
 
     /// The deck of the player whose token came with the request.
     yourDeck: MatchDeck
+
+    /// When the time to sideboard for the next game runs out. Present while
+    /// the status is SIDEBOARDING. After this time a player who still owes a
+    /// deck or the play or draw choice concedes the match, and the match is
+    /// a draw when both players owe one.
+    @timestampFormat("date-time")
+    sideboardingDeadline: Timestamp
 }
 
 /// The match a game belongs to. Anyone can read the score; only a player's
@@ -247,4 +254,53 @@ structure ConcedeMatchInput {
 structure ConcedeMatchOutput {
     @required
     match: MatchView
+}
+
+/// Pairs the players of a finished game for a rematch, so that both end up
+/// in one lobby. The server keeps one rematch lobby for each finished game,
+/// or for the whole match when the game is part of one.
+///
+/// - With `rematchGameId`, the server records that lobby unless it already
+///   holds another lobby that still waits for players.
+/// - Without it, the server changes nothing.
+///
+/// Both answer with the lobby the server holds. A player who opened another
+/// lobby leaves it and joins the one in the answer.
+@http(method: "POST", uri: "/games/{gameId}/rematch")
+operation OfferRematch {
+    input: OfferRematchInput
+    output: OfferRematchOutput
+    errors: [
+        ValidationException
+        NotFoundError
+        UnauthorizedError
+        IllegalActionError
+        ServerError
+    ]
+}
+
+@input
+structure OfferRematchInput {
+    /// The finished game.
+    @required
+    @httpLabel
+    gameId: String
+
+    /// A player of the finished game.
+    @required
+    playerId: String
+
+    @required
+    @httpHeader("x-mtg-player-token")
+    playerToken: PlayerToken
+
+    /// The lobby this player opened for the rematch.
+    rematchGameId: String
+}
+
+@output
+structure OfferRematchOutput {
+    /// The lobby both players join. Missing when no player has offered a
+    /// lobby that still waits for players.
+    rematchGameId: String
 }

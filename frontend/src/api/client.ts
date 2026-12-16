@@ -17,6 +17,8 @@ import type {
   ListImplementedCardsRequest,
   ListImplementedCardsResponse,
   MatchResponse,
+  OfferRematchRequest,
+  OfferRematchResponse,
   PingResponse,
   SetReadyRequest,
   SetReadyResponse,
@@ -32,6 +34,8 @@ import { forgetPlayerToken, playerTokenFor, rememberPlayerToken } from './player
 const API_KEY_HEADER = 'x-api-key';
 export const PLAYER_TOKEN_HEADER = 'x-mtg-player-token';
 const UNAUTHORIZED_STATUS = 401;
+export const WRITE_UNCONFIRMED_STATUS = 503;
+export const WRITE_UNCONFIRMED_ERROR = 'WriteUnconfirmedError';
 const MISSING_TOKEN_MESSAGE = 'This client holds no player token for the game. Join the game again.';
 
 /**
@@ -64,6 +68,8 @@ export type ApiErrorType =
   | 'IllegalActionError'
   | 'UnauthorizedError'
   | 'ValidationException'
+  /** The write may have landed. The client refetches before throwing. */
+  | 'WriteUnconfirmedError'
   | 'Unknown';
 
 export class ApiError extends Error {
@@ -84,6 +90,7 @@ const ERROR_TYPE_BY_STATUS: Record<number, ApiErrorType> = {
   404: 'NotFoundError',
   409: 'GameFullError',
   500: 'ServerError',
+  [WRITE_UNCONFIRMED_STATUS]: WRITE_UNCONFIRMED_ERROR,
 };
 
 function classifyError(status: number): ApiErrorType {
@@ -91,6 +98,9 @@ function classifyError(status: number): ApiErrorType {
   if (known) return known;
   return status >= 400 && status < 500 ? 'ValidationException' : 'Unknown';
 }
+
+/** Reads the game or match again after a write whose outcome is unknown. */
+export type Resync = () => Promise<unknown>;
 
 function gamePath(gameId: string, suffix = ''): string {
   return `/games/${encodeURIComponent(gameId)}${suffix}`;
@@ -124,9 +134,9 @@ export class MtgApiClient {
   private async request<T>(
     method: string,
     path: string,
-    options: { body?: unknown; playerToken?: string } = {},
+    options: { body?: unknown; playerToken?: string; resync?: Resync } = {},
   ): Promise<T> {
-    const { body, playerToken } = options;
+    const { body, playerToken, resync } = options;
     const fetchFn = await getFetch();
     const res = await fetchFn(`${this.baseUrl}${path}`, {
       method,
@@ -144,7 +154,17 @@ export class MtgApiClient {
       } catch {
         // The body is not JSON, so the status text is the message.
       }
-      throw new ApiError(res.status, message, classifyError(res.status));
+      const error = new ApiError(res.status, message, classifyError(res.status));
+      if (error.errorType === WRITE_UNCONFIRMED_ERROR && resync) {
+        try {
+          // A failed refetch still leaves the caller the server's message.
+          // The next poll reads the state again.
+          await resync();
+        } catch {
+          // The refetch failed too.
+        }
+      }
+      throw error;
     }
 
     return res.json() as Promise<T>;
@@ -186,6 +206,7 @@ export class MtgApiClient {
     return this.request('POST', gamePath(req.gameId, '/ready'), {
       body: { playerId: req.playerId, ready: req.ready },
       playerToken: requirePlayerToken(req.gameId, req.playerId),
+      resync: () => this.getGameState({ gameId: req.gameId, playerId: req.playerId }),
     });
   }
 
@@ -214,6 +235,10 @@ export class MtgApiClient {
         expectedActionCount: req.expectedActionCount,
       },
       playerToken: requirePlayerToken(req.gameId, req.playerId),
+      resync: () => Promise.all([
+        this.getGameState({ gameId: req.gameId, playerId: req.playerId }),
+        this.getLegalActions({ gameId: req.gameId, playerId: req.playerId }),
+      ]),
     });
   }
 
@@ -299,6 +324,7 @@ export class MtgApiClient {
     return this.request('POST', matchPath(req.matchId, '/deck'), {
       body: { playerId: req.playerId, decklist: req.deck.decklist, sideboard: req.deck.sideboard },
       playerToken: requirePlayerToken(req.gameId, req.playerId),
+      resync: () => this.getMatch(req.gameId, req.playerId),
     });
   }
 
@@ -306,6 +332,7 @@ export class MtgApiClient {
     return this.request('POST', matchPath(req.matchId, '/play-order'), {
       body: { playerId: req.playerId, choice: req.choice },
       playerToken: requirePlayerToken(req.gameId, req.playerId),
+      resync: () => this.getMatch(req.gameId, req.playerId),
     });
   }
 
@@ -313,6 +340,24 @@ export class MtgApiClient {
     return this.request('POST', matchPath(req.matchId, '/concede'), {
       body: { playerId: req.playerId },
       playerToken: requirePlayerToken(req.gameId, req.playerId),
+      resync: () => this.getMatch(req.gameId, req.playerId),
+    });
+  }
+
+  /**
+   * Records the lobby the server keeps for a rematch of a finished game. An
+   * offer carries the lobby this player opened; no offer reads the lobby
+   * the server holds. The server answers with that lobby, or no lobby while
+   * no player has offered one.
+   */
+  async offerRematch(req: OfferRematchRequest): Promise<OfferRematchResponse> {
+    return this.request('POST', gamePath(req.gameId, '/rematch'), {
+      body: {
+        playerId: req.playerId,
+        ...(req.rematchGameId !== undefined && { rematchGameId: req.rematchGameId }),
+      },
+      playerToken: requirePlayerToken(req.gameId, req.playerId),
+      resync: () => this.getMatch(req.gameId, req.playerId),
     });
   }
 

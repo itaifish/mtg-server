@@ -45,19 +45,31 @@ fn a_missing_row_shows_the_write_did_not_land() {
 }
 
 #[test]
-fn a_later_version_from_another_write_leaves_the_outcome_unknown() {
+fn one_version_later_with_another_write_id_shows_the_write_did_not_land() {
     let write_id = WriteId::new();
 
-    for version in [WRITTEN, WRITTEN_AGAIN] {
-        assert_eq!(
-            judge_write(
-                row(&WriteId::new(), version),
-                &write_id,
-                Base::Version(READ_AT)
-            ),
-            ReadBack::Unknown
-        );
-    }
+    assert_eq!(
+        judge_write(
+            row(&WriteId::new(), WRITTEN),
+            &write_id,
+            Base::Version(READ_AT)
+        ),
+        ReadBack::NotLanded
+    );
+}
+
+#[test]
+fn two_versions_later_with_another_write_id_leaves_the_outcome_unknown() {
+    let write_id = WriteId::new();
+
+    assert_eq!(
+        judge_write(
+            row(&WriteId::new(), WRITTEN_AGAIN),
+            &write_id,
+            Base::Version(READ_AT)
+        ),
+        ReadBack::Unknown
+    );
 }
 
 #[test]
@@ -69,10 +81,22 @@ fn an_inserted_row_with_another_write_id_leaves_the_outcome_unknown() {
 }
 
 #[test]
-fn a_row_never_written_with_an_id_leaves_a_later_version_unknown() {
+fn a_row_one_version_later_without_a_write_id_shows_the_write_did_not_land() {
     assert_eq!(
         judge_write(
             Some((None, WRITTEN)),
+            &WriteId::new(),
+            Base::Version(READ_AT)
+        ),
+        ReadBack::NotLanded
+    );
+}
+
+#[test]
+fn a_row_two_versions_later_without_a_write_id_leaves_the_outcome_unknown() {
+    assert_eq!(
+        judge_write(
+            Some((None, WRITTEN_AGAIN)),
             &WriteId::new(),
             Base::Version(READ_AT)
         ),

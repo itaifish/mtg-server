@@ -1,6 +1,6 @@
 use mtg_server_sdk::error::{
     ChoosePlayOrDrawError, ConcedeMatchError, GetMatchError, IllegalActionError, NotFoundError,
-    SubmitMatchDeckError, UnauthorizedError, ValidationException,
+    OfferRematchError, SubmitMatchDeckError, UnauthorizedError, ValidationException,
 };
 
 use crate::game::match_state::MatchError;
@@ -60,15 +60,18 @@ match_error_conversions!(
     SubmitMatchDeckError,
     ChoosePlayOrDrawError,
     ConcedeMatchError,
+    OfferRematchError,
 );
 impl_from_server_err!([
     GetMatchError,
     SubmitMatchDeckError,
     ChoosePlayOrDrawError,
     ConcedeMatchError,
+    OfferRematchError,
 ]);
 player_error_conversions!(
     SubmitMatchDeckError,
     ChoosePlayOrDrawError,
-    ConcedeMatchError
+    ConcedeMatchError,
+    OfferRematchError,
 );

@@ -26,6 +26,10 @@ impl Timestamp {
         Self(millis)
     }
 
+    pub const fn as_millis(self) -> u64 {
+        self.0
+    }
+
     /// Zero when `earlier` is later than `self`, which happens when two
     /// servers disagree about the time.
     fn millis_since(self, earlier: Self) -> u64 {

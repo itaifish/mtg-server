@@ -1,9 +1,11 @@
 use mtg_server_sdk::model::{self as api, DeckCardCount, DeckCardName, Decklist, Sideboard};
+use mtg_server_sdk::types::DateTime;
 
 use crate::conversions::{deck_entries, entry_parts, sideboard_entries};
 use crate::game::match_state::{
     DeckCard, GameResult, MatchDeck, MatchLength, MatchState, MatchStatus, PlayOrDraw,
 };
+use crate::game::state::Timestamp;
 
 impl From<MatchLength> for api::MatchLength {
     fn from(length: MatchLength) -> Self {
@@ -82,6 +84,10 @@ fn api_deck(deck: &MatchDeck) -> Result<api::MatchDeck, String> {
     })
 }
 
+fn api_time(time: Timestamp) -> DateTime {
+    DateTime::from_millis(i64::try_from(time.as_millis()).unwrap_or(i64::MAX))
+}
+
 fn game_number(index: usize) -> i32 {
     i32::try_from(index + 1).unwrap_or(i32::MAX)
 }
@@ -131,5 +137,6 @@ pub(crate) fn match_view(
         play_or_draw: state.play_or_draw.map(Into::into),
         winner_id: state.winner().cloned(),
         your_deck,
+        sideboarding_deadline: state.running_sideboarding_deadline().map(api_time),
     })
 }

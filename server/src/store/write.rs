@@ -10,6 +10,9 @@ use super::{GameStore, WriteOutcome};
 /// reply that was lost and a read that showed the write did not land.
 const MAX_SENDS: usize = 3;
 
+/// How far one write moves the version of the row it changes.
+const VERSIONS_PER_WRITE: i64 = 1;
+
 const GAME_WRITE_ID_SQL: &str = "SELECT last_write_id::text, version FROM games WHERE game_id = $1";
 const MATCH_WRITE_ID_SQL: &str =
     "SELECT last_write_id::text, version FROM matches WHERE match_id = $1";
@@ -71,16 +74,18 @@ pub(super) enum Landed<'a> {
 pub(super) enum ReadBack {
     Landed,
     NotLanded,
-    /// Another write changed the row since. It may have followed this
-    /// write or beaten it, and the row cannot tell which.
+    /// Another write changed the row before the read-back, and the row cannot
+    /// show whether this write landed first.
     Unknown,
 }
 
 /// The row a write id read-back found: its write id and version.
 pub(super) type WrittenRow = (Option<String>, i64);
 
-/// Judges a write id read-back. The row changed by someone else hides
-/// whether this write landed first, so that case is `Unknown`.
+/// Judges a write id read-back. Every write adds one to the version. A row
+/// at most one version past the base with another write id was changed by
+/// one other write at most, so this write did not land. Further on, this
+/// write may be one of the changes, and that case is `Unknown`.
 pub(super) fn judge_write(row: Option<WrittenRow>, write_id: &WriteId, base: Base) -> ReadBack {
     let Some((stored_id, version)) = row else {
         return ReadBack::NotLanded;
@@ -89,7 +94,7 @@ pub(super) fn judge_write(row: Option<WrittenRow>, write_id: &WriteId, base: Bas
         return ReadBack::Landed;
     }
     match base {
-        Base::Version(expected) if version == expected => ReadBack::NotLanded,
+        Base::Version(expected) if version <= expected + VERSIONS_PER_WRITE => ReadBack::NotLanded,
         Base::Absent | Base::Version(_) => ReadBack::Unknown,
     }
 }

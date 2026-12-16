@@ -7,13 +7,16 @@ use crate::game::match_state::MatchState;
 use crate::player_tokens::PlayerTokens;
 use crate::reconnect::Db;
 
+use self::rematch::REMATCH_SCHEMA;
 use super::replay::has_started;
 use super::write::{Base, Landed, Reply, WriteId};
 use super::{status_name, GameStore, StoredGame, WriteOutcome, INITIAL_VERSION};
 
-/// The schema of the match table. A failure here must stop the server,
-/// because no match could be saved.
-pub(super) const MATCH_SCHEMA: [&str; 3] = [
+mod rematch;
+
+/// The schema of the match table and of the rematch table. A failure here
+/// must stop the server, because no match could be saved.
+pub(super) const MATCH_SCHEMA: [&str; 4] = [
     "CREATE TABLE IF NOT EXISTS matches (
         match_id TEXT PRIMARY KEY,
         format TEXT NOT NULL,
@@ -26,24 +29,34 @@ pub(super) const MATCH_SCHEMA: [&str; 3] = [
     )",
     "CREATE INDEX IF NOT EXISTS idx_matches_game_ids ON matches USING GIN (game_ids)",
     "ALTER TABLE matches ADD COLUMN IF NOT EXISTS last_write_id UUID",
+    REMATCH_SCHEMA,
 ];
 
+/// The last game of a match row, which is the game the match is playing or
+/// played last. Every earlier game is finished, and a finished game is never
+/// deleted, so the last game is the only one a purge can take.
+const LAST_GAME_ID: &str = "game_ids[array_upper(game_ids, 1)]";
+
 /// A statement that deletes the games matching `condition`, with every
-/// match whose first game it deleted, and returns the number of games.
+/// match whose last game it deleted, and returns the number of games.
 pub(super) fn delete_games_with_matches(condition: &str) -> String {
     format!(
         "WITH deleted_games AS (
              DELETE FROM games WHERE {condition} RETURNING game_id
          ), deleted_matches AS (
-             DELETE FROM matches WHERE game_ids[1] IN (SELECT game_id FROM deleted_games)
+             DELETE FROM matches WHERE {LAST_GAME_ID} IN (SELECT game_id FROM deleted_games)
          )
          SELECT COUNT(*) FROM deleted_games"
     )
 }
 
-/// Deletes matches whose first game is gone.
-pub(super) const DELETE_ORPHAN_MATCHES: &str = "DELETE FROM matches m
-     WHERE NOT EXISTS (SELECT 1 FROM games g WHERE g.game_id = m.game_ids[1])";
+/// A statement that deletes the matches whose last game is gone.
+pub(super) fn delete_orphan_matches() -> String {
+    format!(
+        "DELETE FROM matches m
+         WHERE NOT EXISTS (SELECT 1 FROM games g WHERE g.game_id = m.{LAST_GAME_ID})"
+    )
+}
 
 /// Inserts a game row with the same columns as `GameStore::create`, after
 /// the match statement before it succeeds. `$1` to `$9` are the game and

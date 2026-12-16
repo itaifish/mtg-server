@@ -96,6 +96,35 @@ describe('MtgApiClient', () => {
       const body = JSON.parse(spy.mock.calls[0][1]?.body as string);
       expect(body.holdPriority).toBe(true);
     });
+
+    it('classifies 503 WriteUnconfirmed and refetches the game before throwing', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Unavailable',
+          json: () => Promise.resolve({ message: 'read the game again' }),
+        } as Response)
+        .mockResolvedValue({
+          ok: true,
+          json: () => Promise.resolve({}),
+        } as Response);
+
+      const error = await client.submitAction({
+        gameId: 'g1',
+        playerId: 'p1',
+        action: { passPriority: {} },
+      }).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect((error as ApiError).errorType).toBe('WriteUnconfirmedError');
+      expect((error as ApiError).message).toBe('read the game again');
+      expect(spy.mock.calls.map(([url]) => String(url))).toEqual([
+        'http://localhost:13734/games/g1/actions',
+        'http://localhost:13734/games/g1',
+        expect.stringContaining('/games/g1/legal-actions'),
+      ]);
+    });
   });
 
   describe('getLegalActions', () => {

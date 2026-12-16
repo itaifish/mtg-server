@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { MtgApiClient } from '@/api/client';
 import { useLobbyStore } from '@/stores/lobbyStore';
-import { GameFormat, GameStatus, MatchLength, MatchStatus } from '@/types/enums';
+import { GameFormat, MatchLength, MatchStatus } from '@/types/enums';
 import type { PlayerInfo } from '@/types/models';
 import { MATCH_CONTINUES_MESSAGE, RematchButton } from '../RematchButton';
 
@@ -41,17 +41,15 @@ describe('RematchButton', () => {
     const user = userEvent.setup();
     const client = {
       getMatch: vi.fn().mockRejectedValue(new Error('no match')),
-      listGames: vi.fn().mockResolvedValue({
-        games: [{ gameId: 'opened', name: 'Friday Night (rematch game-1)', format: GameFormat.MODERN, playerCount: 1, status: GameStatus.WAITING_FOR_PLAYERS }],
-      }),
-      getGameState: vi.fn().mockResolvedValue({ players: [{ playerId: 'h', name: 'Alice' }] }),
+      offerRematch: vi.fn(() => Promise.resolve({ rematchGameId: 'opened' })),
       joinGame: vi.fn().mockResolvedValue({ playerId: 'p9', playerToken: 't' }),
+      leaveGame: vi.fn().mockResolvedValue({}),
     } as unknown as MtgApiClient;
     renderButton(client);
 
     await user.click(screen.getByRole('button', { name: /rematch/i }));
 
-    expect(client.getGameState).toHaveBeenCalledWith({ gameId: 'opened' });
+    expect(client.offerRematch).toHaveBeenCalledWith({ gameId: 'game-1', playerId: 'p2' });
     expect(mockNavigate).toHaveBeenCalledWith('/game/opened');
     expect(useLobbyStore.getState().gameId).toBe('opened');
   });

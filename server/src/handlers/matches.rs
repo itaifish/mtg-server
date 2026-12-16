@@ -1,4 +1,5 @@
 use std::fmt::Display;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -22,9 +23,11 @@ use crate::store::action::{GameAction, LoggedAction};
 use crate::store::matches::StoredMatch;
 use crate::store::{GameStore, StoredGame, WriteOutcome};
 
+pub use self::rematch::offer_rematch;
 use self::view::{match_view, requested_deck};
 
 mod errors;
+mod rematch;
 pub(crate) mod view;
 
 /// Each attempt loses only to a write from another server, as in
@@ -197,6 +200,29 @@ pub(crate) async fn sync_lobby_seats(
     anyhow::bail!("match of game {game_id} kept changing")
 }
 
+/// Runs `operation` until it succeeds, at most `attempts` times, and
+/// returns the last error.
+pub(crate) async fn retried<T, F, Fut>(
+    attempts: usize,
+    mut operation: F,
+) -> Result<T, anyhow::Error>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, anyhow::Error>>,
+{
+    let mut attempt = 1;
+    loop {
+        match operation().await {
+            Ok(value) => return Ok(value),
+            Err(error) if attempt < attempts => {
+                tracing::warn!(%error, attempt, "retrying after a failure");
+                attempt += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 pub async fn get_match(
     input: input::GetMatchInput,
     Extension(store): Extension<Arc<GameStore>>,
@@ -344,8 +370,14 @@ pub async fn concede_match(
 }
 
 #[cfg(test)]
+mod tests_rematch;
+#[cfg(test)]
+mod tests_retry;
+#[cfg(test)]
 mod tests_seat_sync;
 #[cfg(test)]
 mod tests_settle;
 #[cfg(test)]
 mod tests_view;
+#[cfg(test)]
+mod tests_view_deadline;
