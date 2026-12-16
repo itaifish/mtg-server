@@ -5,7 +5,7 @@ import type {
   PlayerTarget,
   SymbolPaymentEntry,
 } from './models';
-import type { AutoPassMode, GamePhase } from './enums';
+import type { AutoPassMode, CastWay, GamePhase } from './enums';
 
 /** An action with no fields. The server expects an empty object. */
 export type EmptyAction = Record<string, never>;
@@ -23,6 +23,8 @@ export interface CastSpellAction {
   modeChoices?: number[];
   /** CR 107.3a: the announced X. Sent for every cost with {X}, so X=0 is not asked again. */
   x?: number;
+  /** The cost the player chose. Without it, the server asks which cost to pay when there is more than one. */
+  castWay?: CastWay;
 }
 
 export interface ActivateManaAbilityAction {
@@ -124,8 +126,9 @@ export function createCastSpell(
   targets?: SpellTarget[],
   modeChoices?: number[],
   x?: number,
+  castWay?: CastWay,
 ): ActionInput {
-  return { castSpell: { objectId, manaPayment, targets, modeChoices, x } };
+  return { castSpell: { objectId, manaPayment, targets, modeChoices, x, castWay } };
 }
 
 export function createActivateManaAbility(

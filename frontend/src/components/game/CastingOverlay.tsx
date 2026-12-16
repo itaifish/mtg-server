@@ -5,7 +5,7 @@ import type { PendingCast } from '@/stores/uiStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useGameActions } from '@/hooks/useGameActions';
-import { LegalActionType } from '@/types/enums';
+import { CastWay, LegalActionType } from '@/types/enums';
 import { ManaPoolDisplay, EMPTY_POOL } from './ManaPoolDisplay';
 import { ManaCost } from './ManaCost';
 import { Button, WithShortcut } from '@/components/shared';
@@ -40,6 +40,20 @@ const CONFIRM_TARGETS_LABEL = 'Confirm Targets';
 const CAST_AS_CREATURE_LABEL = 'Cast as a creature';
 const BESTOW_LABEL = 'Bestow onto a creature';
 const NO_BESTOW_TARGET_HINT = 'No creature can be the target.';
+export const BESTOW_PAY_HINT =
+  'The bestow cost is paid from your mana pool. Tap lands for it under Mana Abilities, then confirm.';
+const NO_MANA_SENT: string[] = [];
+
+function payHint(bestowed: boolean, manaCost: readonly string[]): string {
+  if (bestowed) return BESTOW_PAY_HINT;
+  return manaCost.length > 0 ? 'Tap lands to add mana, then confirm.' : 'No mana is needed. Confirm to go ahead.';
+}
+
+/** The way the player chose in the overlay, sent with the cast so the server does not ask which cost to pay. */
+function castWayOf(choice: BestowChoice | null): CastWay | undefined {
+  if (!choice) return undefined;
+  return choice.bestowed ? CastWay.BESTOW : CastWay.NORMAL;
+}
 
 function abilityKey(ability: LegalAction): string {
   return `${ability.objectId}:${ability.abilityIndex ?? 0}`;
@@ -157,9 +171,15 @@ export function CastingOverlay() {
   const targetsSetCost = needsTargets && targetCosts.length > 0;
   const costTargets = pendingCast && confirmedTargets?.cast === pendingCast ? confirmedTargets.targets : null;
   const awaitingTargets = targetsSetCost && costTargets === null;
+  // The legal action gives only the cost of casting the card as a creature.
+  // A bestowed cast sends no payment and taps nothing by itself. The server
+  // pays the bestow cost from the mana pool after it asks for the evidence.
   const manaCost = useMemo(
-    () => (costTargets ? costForTargets(listedCost, targetCosts, costTargets) : listedCost),
-    [costTargets, listedCost, targetCosts],
+    () => {
+      if (bestowed) return NO_MANA_SENT;
+      return costTargets ? costForTargets(listedCost, targetCosts, costTargets) : listedCost;
+    },
+    [bestowed, costTargets, listedCost, targetCosts],
   );
 
   const card = gameState?.hand?.find((candidate) => candidate.objectId === pendingCast?.objectId);
@@ -207,7 +227,8 @@ export function CastingOverlay() {
         await activateAbility(pendingCast.objectId, pendingCast.abilityIndex, payment, targets);
       } else {
         setAnnouncedX(null);
-        await castSpell(pendingCast.objectId, payment, targets, x);
+        const way = castWayOf(wayChosen);
+        await (way ? castSpell(pendingCast.objectId, payment, targets, x, way) : castSpell(pendingCast.objectId, payment, targets, x));
       }
     } finally {
       setSubmitting(false);
@@ -215,7 +236,7 @@ export function CastingOverlay() {
     if (!asksForNumber(useGameStore.getState().gameState?.pendingDecision, playerId)) setAnnouncedX(null);
     exitTargetingMode();
     cancelCasting();
-  }, [pendingCast, manaCost, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId]);
+  }, [pendingCast, manaCost, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId, wayChosen]);
 
   const chooseTargets = useCallback(() => {
     enterTargetingMode({
@@ -258,7 +279,7 @@ export function CastingOverlay() {
   }, [activateManaAbility]);
 
   useEffect(() => {
-    if (!pendingCast || awaitingWay || !autoTapLands || targetingMode || awaitingTargets || !choicesMade || isLoading || submitting) return;
+    if (!pendingCast || awaitingWay || bestowed || !autoTapLands || targetingMode || awaitingTargets || !choicesMade || isLoading || submitting) return;
 
     if (canPay) {
       proceedAfterMana();
@@ -277,6 +298,7 @@ export function CastingOverlay() {
   }, [
     pendingCast,
     awaitingWay,
+    bestowed,
     autoTapLands,
     targetingMode,
     awaitingTargets,
@@ -382,7 +404,7 @@ export function CastingOverlay() {
   const untried = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
   const autoPayFound = nextManaAbilityToTap(manaCost, pool, untried, choices) !== undefined;
   const choosingTargets = targetingMode !== null || awaitingTargets;
-  const showAutoTap = autoTapLands && !choosingTargets && (isLoading || submitting || canPay || autoPayFound);
+  const showAutoTap = autoTapLands && !bestowed && !choosingTargets && (isLoading || submitting || canPay || autoPayFound);
 
   if (showAutoTap) {
     return (
@@ -514,7 +536,7 @@ export function CastingOverlay() {
           </div>
         )}
         <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-          {manaCost.length > 0 ? 'Tap lands to add mana, then confirm.' : 'No mana is needed. Confirm to go ahead.'} Press Esc to cancel.
+          {payHint(bestowed, manaCost)} Press Esc to cancel.
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Pool:</span>

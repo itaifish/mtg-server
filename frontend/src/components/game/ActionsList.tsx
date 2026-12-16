@@ -72,7 +72,7 @@ export function ActionsList() {
       objectId,
       cardName: card?.name ?? option.label,
       manaValue: card?.manaValue ?? 0,
-      manaCost: action.manaCost ?? card?.manaCost,
+      manaCost: optionCost(option),
       targetRequirements: action.targetRequirements,
       ...(option.kind === LegalActionType.ACTIVATE_ABILITY
         ? { abilityIndex: action.abilityIndex ?? 0, abilityDescription: action.description ? abilityLabel(action.description) : undefined }

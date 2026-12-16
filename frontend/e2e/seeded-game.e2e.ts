@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { requireGameSeed } from './support/game';
 
+/** Alice opens with Sacred Foundry. */
+const GAME_SEED = 4;
 const GAME_NAME_PREFIX = 'Seeded e2e';
 const ALICE = 'Alice';
 const BOB = 'Bob';
@@ -17,6 +20,8 @@ const PASS_CLICK_TIMEOUT_MS = 2_000;
 const TURN_TIMEOUT_MS = 120_000;
 const PREGAME_TIMEOUT_MS = 60_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
+
+requireGameSeed(GAME_SEED);
 
 function gameLog(page: Page): Locator {
   return page.getByRole('log', { name: 'Game events' });
