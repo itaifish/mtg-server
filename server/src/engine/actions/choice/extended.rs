@@ -1,6 +1,7 @@
 use rand::seq::SliceRandom;
 
 use crate::engine::actions::cast::answer_cast_choice;
+use crate::engine::actions::etb::copiable_definition;
 use crate::engine::actions::legality::illegal;
 use crate::engine::actions::resolve::basic_lands::{ask_basic_land, destroy_chosen};
 use crate::engine::actions::resolve::deck::{
@@ -101,6 +102,36 @@ pub(super) fn apply(
                     card.add_counters(chosen_number_counter(number), 1);
                 }
             })
+        }
+        (
+            ExtendedAnswer::CopyAsEnters {
+                object_id,
+                options,
+                extra_subtypes,
+                then,
+            },
+            DecisionAnswer::Modes(indices),
+        ) => {
+            state.pending_decision = None;
+            let copied = indices
+                .first()
+                .and_then(|index| options.get(*index as usize))
+                .copied();
+            // The copy enters tapped, so the replacement effects of the
+            // copied land that only decide whether it enters tapped are not
+            // asked again. Its enters triggers see the copy.
+            let copiable =
+                copied.and_then(|copied| copiable_definition(state, copied, &extra_subtypes));
+            let tapped = copiable.is_some();
+            if let (Some(copiable), Some(card)) = (copiable, state.objects.get_mut(&object_id)) {
+                card.become_copy(copiable);
+            }
+            let entry = WaitingEntry {
+                object_id,
+                tapped,
+                then: then.map(|then| *then),
+            };
+            enter_after_choice(state, entry, decision, |_| {})
         }
         (
             ExtendedAnswer::CopyCastTarget {

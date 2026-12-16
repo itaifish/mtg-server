@@ -122,7 +122,8 @@ fn losing_players(state: &GameState) -> Vec<PlayerId> {
             !p.has_lost
                 && (p.life_total <= 0
                     || p.poison_counters >= LETHAL_POISON_COUNTERS
-                    || p.drew_from_empty_library)
+                    || p.drew_from_empty_library
+                    || p.lost_to_effect)
         })
         .map(|p| p.id.clone())
         .collect()

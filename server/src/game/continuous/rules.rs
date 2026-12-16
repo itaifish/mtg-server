@@ -18,8 +18,10 @@ mod casting;
 mod control;
 mod draws;
 mod mana;
+mod ramp;
 
 pub use control::{chosen_number_counter, ControlRule};
+pub use ramp::RampRule;
 
 pub const CANT_CAST_SPELLS: &str = "an effect says you can't cast spells now";
 pub const SPELL_LIMIT_REACHED: &str = "you can't cast another spell this turn";
@@ -138,6 +140,7 @@ pub enum RuleAbility {
     NoncombatDamageBonus {
         amount: u32,
     },
+    Ramp(RampRule),
 }
 
 impl From<RuleAbility> for StaticAbility {

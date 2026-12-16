@@ -220,6 +220,15 @@ pub struct CardInstance {
     /// CR 114: an emblem in the command zone. It is not a card.
     #[serde(default, skip_serializing_if = "omits_false")]
     pub is_emblem: bool,
+    /// CR 707.2, 400.7: the card this permanent is while it is a copy of
+    /// another card. The permanent is that card again in its next zone.
+    #[serde(
+        default,
+        serialize_with = "stored_definition::serialize_face",
+        deserialize_with = "stored_definition::deserialize_face",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub copied_card: Option<Box<CardDefinition>>,
 }
 
 // Each of these leaves a field with its starting value out of a row that
@@ -285,6 +294,7 @@ impl CardInstance {
             is_copy: false,
             is_bestowed: false,
             is_emblem: false,
+            copied_card: None,
         }
     }
 
@@ -337,6 +347,22 @@ impl CardInstance {
         }
         self.transformed = false;
         self.keywords = self.definition.keywords.clone();
+    }
+
+    /// CR 707.2: the permanent takes `copiable` as its characteristics,
+    /// and keeps the card it is for when it leaves the battlefield.
+    pub fn become_copy(&mut self, copiable: CardDefinition) {
+        let original = mem::replace(&mut self.definition, copiable);
+        self.copied_card.get_or_insert(Box::new(original));
+        self.keywords = self.definition.keywords.clone();
+    }
+
+    /// CR 400.7: a copy that leaves the battlefield is the card it was.
+    pub fn end_copy(&mut self) {
+        if let Some(original) = self.copied_card.take() {
+            self.definition = *original;
+            self.keywords = self.definition.keywords.clone();
+        }
     }
 
     /// CR 108.4, 110.2

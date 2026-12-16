@@ -20,6 +20,7 @@ mod lasting;
 mod mobilize;
 mod payment;
 mod players;
+mod ramp;
 mod removal;
 mod stack_objects;
 mod supplemental;
@@ -116,6 +117,7 @@ pub(super) fn resolve(
         ExtendedEffect::Tempo(effect) => tempo::resolve(state, effect, context, work, completion),
         ExtendedEffect::Blink(effect) => blink::resolve(state, effect, context, work, completion),
         ExtendedEffect::Combo(effect) => combo::resolve(state, effect, context, work, completion),
+        ExtendedEffect::Ramp(effect) => ramp::resolve(state, effect, context, work, completion),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,

@@ -204,6 +204,7 @@ impl GameState {
         }
         if let Some(card) = self.objects.get_mut(&object_id) {
             card.reset_to_front_face();
+            card.end_copy();
             card.attached_to = None;
             card.is_bestowed = false;
         }

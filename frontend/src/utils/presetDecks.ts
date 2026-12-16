@@ -294,6 +294,42 @@ Sideboard
 4 Thoughtseize
 1 Brotherhood's End`;
 
+const AMULET_TITAN = `4 Arboreal Grazer
+1 Tolaria West
+3 Scapeshift
+1 Summoner's Pact
+4 Crumbling Vestige
+4 Simic Growth Chamber
+1 Echoing Deeps
+4 Primeval Titan
+1 Hanweir Battlements
+1 Mirrorpool
+4 Gruul Turf
+4 Green Sun's Zenith
+3 Forest
+4 Spelunking
+1 Cultivator Colossus
+4 Urza's Saga
+4 Amulet of Vigor
+3 Boseiju, Who Endures
+1 Otawara, Soaring City
+1 Dryad Arbor
+1 Vesuva
+1 Yavimaya, Cradle of Growth
+1 Roiling Canopy
+3 Genesis Device
+1 Sakura-Tribe Scout
+Sideboard
+1 Skyline Cascade
+3 Dismember
+2 Trinisphere
+1 Ba Sing Se
+2 Relic of Progenitus
+2 Force of Vigor
+1 Choke
+1 Boil
+2 Firespout`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -305,4 +341,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'esper-blink', name: 'Esper Blink', text: ESPER_BLINK },
   { id: 'dimir-control', name: 'Dimir Control', text: DIMIR_CONTROL },
   { id: 'ruby-storm', name: 'Ruby Storm', text: RUBY_STORM },
+  { id: 'amulet-titan', name: 'Amulet Titan', text: AMULET_TITAN },
 ];

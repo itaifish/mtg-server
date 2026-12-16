@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::blink::BlinkEffect;
 use super::combo::ComboEffect;
 use super::control::ControlEffect;
+use super::ramp::RampEffect;
 use super::supplemental::SupplementalEffect;
 use super::tempo::TempoEffect;
 use super::{
@@ -306,6 +307,7 @@ pub enum ExtendedEffect {
     Tempo(TempoEffect),
     Blink(BlinkEffect),
     Combo(ComboEffect),
+    Ramp(RampEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -574,6 +576,15 @@ pub enum ExtendedAnswer {
         tapped: bool,
         then: Option<Box<Continuation>>,
     },
+    /// CR 707.2, 614.12: the land the entering permanent copies, one of
+    /// `options`, or none. It enters tapped as a copy, or untapped as
+    /// itself, then `then` resumes.
+    CopyAsEnters {
+        object_id: ObjectId,
+        options: Vec<ObjectId>,
+        extra_subtypes: Vec<String>,
+        then: Option<Box<Continuation>>,
+    },
     /// CR 601.2c: the next target of the copy of `card_id` that is being
     /// cast. `targets` holds the targets chosen before it.
     CopyCastTarget {
@@ -680,6 +691,7 @@ impl ExtendedEffect {
             Self::Tempo(effect) => effect.name(),
             Self::Blink(effect) => effect.name(),
             Self::Combo(effect) => effect.name(),
+            Self::Ramp(effect) => effect.name(),
         }
     }
 }

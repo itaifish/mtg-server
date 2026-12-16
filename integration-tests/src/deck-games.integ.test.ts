@@ -1,6 +1,7 @@
 import type { GetGameStateCommandOutput, PlayerInfo } from '@mtg-server/client';
 
 import {
+	AMULET_TITAN,
 	AZORIUS_CONTROL,
 	BOROS_ENERGY,
 	cardCount,
@@ -40,6 +41,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Esper Blink', deck: ESPER_BLINK },
 	{ name: 'Dimir Control', deck: DIMIR_CONTROL },
 	{ name: 'Ruby Storm', deck: RUBY_STORM },
+	{ name: 'Amulet Titan', deck: AMULET_TITAN },
 ];
 
 interface Pairing {

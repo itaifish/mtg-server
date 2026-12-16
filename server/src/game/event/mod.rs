@@ -98,6 +98,11 @@ pub enum GameEvent {
         object_id: ObjectId,
         counter: CounterType,
     },
+    /// CR 110.5b: a permanent entered the battlefield tapped.
+    EnteredTapped {
+        object_id: ObjectId,
+        controller: PlayerId,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -140,6 +145,8 @@ pub enum TriggerEvent {
     /// CR 122.6: "whenever one or more [counter] counters are put on this
     /// permanent".
     CountersPutOnSource(CounterType),
+    /// "Whenever a permanent enters tapped".
+    EntersTapped,
 }
 
 /// Narrows which events match a trigger.
@@ -257,6 +264,12 @@ pub enum EventModification {
     },
     RedirectToZone(ZoneType),
     ReplaceWith(Box<Effect>),
+    /// CR 707.2, 614.1c: "You may have this land enter tapped as a copy of
+    /// any land [in `from`]", with `extra_subtypes` added to the copy.
+    EntersAsCopy {
+        from: ZoneType,
+        extra_subtypes: Vec<String>,
+    },
 }
 
 #[cfg(test)]
