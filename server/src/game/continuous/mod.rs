@@ -18,7 +18,9 @@ mod statics;
 
 pub use cast_record::CastRecord;
 pub use delayed::DelayedTrigger;
-pub use rules::{CastWindow, RuleAbility, RuleEffect, RuleEffectKind};
+pub use rules::{
+    chosen_number_counter, CastWindow, ControlRule, RuleAbility, RuleEffect, RuleEffectKind,
+};
 #[cfg(test)]
 pub use rules::{
     CostChanges, SpellFilter, ACTIVATED_ABILITIES_CANT_BE_ACTIVATED, CANT_CAST_FROM_ZONE,
@@ -387,6 +389,9 @@ impl ContinuousEffects {
     /// CR 611.2b: "until your next turn" effects end as that turn starts.
     pub fn expire_until_next_turn(&mut self, active_player: &str) {
         self.effects.retain(|effect| {
+            !matches!(&effect.duration, Duration::UntilNextTurn(player) if player == active_player)
+        });
+        self.rule_effects.retain(|effect| {
             !matches!(&effect.duration, Duration::UntilNextTurn(player) if player == active_player)
         });
     }

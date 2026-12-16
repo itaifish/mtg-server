@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::ability::{Abilities, Activation};
-use super::card::{CardDefinition, CardType, ObjectId};
+use super::card::{CardDefinition, CardType, ObjectId, Supertype};
 use super::counter::CounterType;
 use super::keyword::Keyword;
 use super::mana::{Color, ManaCost, ManaType};
@@ -11,6 +11,7 @@ use super::map_as_pairs;
 use super::state::AttackTarget;
 use super::zone::ZoneType;
 
+pub mod control;
 pub mod extended;
 mod names;
 pub mod supplemental;
@@ -353,6 +354,14 @@ pub struct LibraryFilter {
     /// or {1}". A card with no mana cost matches none.
     #[serde(default)]
     pub mana_cost_in: Vec<ManaCost>,
+    /// CR 205.4: the card must have the basic supertype, such as "basic
+    /// land card".
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub basic: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl LibraryFilter {
@@ -391,7 +400,9 @@ impl LibraryFilter {
                     .iter()
                     .any(|listed| listed.same_symbols(cost))
             });
+        let has_supertypes = !self.basic || card.supertypes.contains(&Supertype::Basic);
         has_required_type
+            && has_supertypes
             && !has_excluded_type
             && has_required_subtype
             && has_all_subtypes
@@ -468,6 +479,8 @@ pub struct TokenDefinition {
     pub abilities: Abilities,
 }
 
+#[cfg(test)]
+mod tests_library_filter_basic;
 #[cfg(test)]
 mod tests_targets;
 #[cfg(test)]

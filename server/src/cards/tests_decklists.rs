@@ -157,3 +157,43 @@ pub(crate) const RAKDOS_SIDEBOARD: [(&str, u32); 9] = [
     ("Leyline of the Void", 3),
     ("Meltdown", 1),
 ];
+
+/// Azorius Control (Scepter Chant), mtgtop8 deck 923678: _BigMom_, 3-4 at
+/// MTGO Challenge 32 on 12/12/26. The main deck is also the one nahuel10
+/// placed 5-8 with on 13/12/26 (deck 923572).
+pub(crate) const CONTROL_MAIN: [(&str, u32); 26] = [
+    ("Preordain", 2),
+    ("Polluted Delta", 2),
+    ("Day's Undoing", 4),
+    ("Otawara, Soaring City", 1),
+    ("Geier Reach Sanitarium", 1),
+    ("Orim's Chant", 4),
+    ("Monumental Henge", 1),
+    ("Meticulous Archive", 2),
+    ("Isochron Scepter", 1),
+    ("Plains", 2),
+    ("Narset, Parter of Veils", 4),
+    ("Hallowed Fountain", 2),
+    ("Godless Shrine", 1),
+    ("Flooded Strand", 4),
+    ("Erode", 2),
+    ("Prismatic Ending", 3),
+    ("Razorgrass Ambush", 1),
+    ("Celestial Colonnade", 1),
+    ("Sink into Stupor", 1),
+    ("Solitude", 4),
+    ("Teferi, Time Raveler", 4),
+    ("Thundering Falls", 1),
+    ("Arid Mesa", 3),
+    ("Silence", 4),
+    ("Wrath of the Skies", 3),
+    ("Island", 2),
+];
+
+pub(crate) const CONTROL_SIDEBOARD: [(&str, u32); 5] = [
+    ("Consign to Memory", 4),
+    ("Mystical Dispute", 3),
+    ("Sanctifier en-Vec", 3),
+    ("Sanctum Prelate", 3),
+    ("Supreme Verdict", 2),
+];

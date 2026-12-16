@@ -1,5 +1,6 @@
 use crate::game::card::ObjectId;
 
+use super::super::control::ControlEffect;
 use super::super::supplemental::SupplementalSlot;
 use super::super::targets::for_each_target as for_each_effect_target;
 use super::super::{
@@ -81,6 +82,29 @@ pub(in crate::game::effect) fn for_each_target(
         | ExtendedEffect::CopySpell { .. }
         | ExtendedEffect::PayOrCounter { .. } => {}
         ExtendedEffect::Supplemental(effect) => effect.for_each_target(visit),
+        ExtendedEffect::Control(effect) => match effect {
+            ControlEffect::ForTargetController {
+                target,
+                first,
+                then,
+                ..
+            } => {
+                visit_target_spec(target, visit);
+                for_each_effect_target(first, visit);
+                for_each_effect_target(then, visit);
+            }
+            ControlEffect::ShuffleHandAndGraveyardIntoLibrary { player } => {
+                visit_player_spec(player, visit);
+            }
+            ControlEffect::AsPlayer { .. }
+            | ControlEffect::LookAtTopMayTake { .. }
+            | ControlEffect::BottomInRandomOrder { .. }
+            | ControlEffect::EndTheTurnIfYours
+            | ControlEffect::MayCastSorceriesAsFlash
+            | ControlEffect::CastCopyOfImprinted
+            | ControlEffect::CastImprintedCopy { .. }
+            | ControlEffect::SetController { .. } => {}
+        },
     }
 }
 
@@ -313,6 +337,29 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             Some(SupplementalSlot::Object(target)) => target_slot(target, visit),
             Some(SupplementalSlot::Player(player)) => player_slot(player, visit),
             None => {}
+        },
+        ExtendedEffect::Control(effect) => match effect {
+            ControlEffect::ForTargetController {
+                target,
+                first,
+                then,
+                ..
+            } => {
+                target_slot(target, visit);
+                for_each_target_slot(first, visit);
+                for_each_target_slot(then, visit);
+            }
+            ControlEffect::ShuffleHandAndGraveyardIntoLibrary { player } => {
+                player_slot(player, visit);
+            }
+            ControlEffect::AsPlayer { .. }
+            | ControlEffect::LookAtTopMayTake { .. }
+            | ControlEffect::BottomInRandomOrder { .. }
+            | ControlEffect::EndTheTurnIfYours
+            | ControlEffect::MayCastSorceriesAsFlash
+            | ControlEffect::CastCopyOfImprinted
+            | ControlEffect::CastImprintedCopy { .. }
+            | ControlEffect::SetController { .. } => {}
         },
     }
 }

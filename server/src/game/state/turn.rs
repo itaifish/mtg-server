@@ -1,7 +1,8 @@
 use crate::game::card::ObjectId;
 use crate::game::event::GameEvent;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
-use crate::game::stack::SpellTarget;
+use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
+use crate::game::zone::ZoneType;
 
 use super::{
     AnswerContinuation, Continuation, DecisionKind, GameState, GameStatus, PendingDecision,
@@ -225,6 +226,32 @@ impl GameState {
             self.first_upkeeps_started.insert(active_player);
         }
         self.on_phase_enter();
+    }
+
+    /// CR 723.1: ends the turn.
+    /// - 723.1a: abilities that triggered and wait to go on the stack are
+    ///   gone.
+    /// - 723.1b: every spell and ability on the stack is exiled.
+    /// - 723.1d: creatures leave combat, and the game skips to the cleanup
+    ///   step.
+    /// - 723.1f: an ability that triggers during these steps goes on the
+    ///   stack in the cleanup step.
+    pub fn end_the_turn(&mut self) {
+        self.pending_triggers.clear();
+        let entries: Vec<StackEntry> = self.stack.entries().to_vec();
+        for entry in entries {
+            match entry.kind {
+                StackEntryKind::Spell { object_id } => self.move_object(object_id, ZoneType::Exile),
+                StackEntryKind::Ability { .. } => {
+                    self.stack.remove_ability(entry.id);
+                }
+            }
+        }
+        self.combat = None;
+        self.empty_mana_pools();
+        self.phase = Phase::Ending(EndingStep::Cleanup);
+        self.begin_step();
+        self.reset_priority_to_active();
     }
 
     pub fn advance_turn(&mut self) {

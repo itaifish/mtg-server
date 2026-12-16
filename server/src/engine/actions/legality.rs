@@ -1,6 +1,7 @@
 use crate::game::ability::ActivatedAbility;
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{AlternativeCost, CastTiming, CastWay, CostComponent};
+use crate::game::mana::{Color, ManaSymbol};
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AttackTarget, CombatState, GameState};
 use crate::game::zone::ZoneType;
@@ -129,10 +130,18 @@ fn check_spell_timing(
     player_id: &str,
     object_id: ObjectId,
 ) -> Result<(), ActionError> {
-    let is_instant = state
+    let card_types = state
         .effective_card(object_id)
-        .is_some_and(|card| card.card_types.contains(&CardType::Instant));
-    if is_instant || state.has_flash(object_id) {
+        .map(|card| card.card_types.clone())
+        .unwrap_or_default();
+    let is_instant = card_types.contains(&CardType::Instant);
+    // CR 702.8a: an effect can give sorcery spells the timing of flash.
+    let sorcery_as_flash =
+        card_types.contains(&CardType::Sorcery) && state.may_cast_sorceries_as_flash(player_id);
+    let instant_speed = is_instant || state.has_flash(object_id) || sorcery_as_flash;
+    // CR 101.2, 307.5: "only any time they could cast a sorcery" wins over
+    // a permission to cast at another time.
+    if instant_speed && !state.casts_only_as_sorcery(player_id) {
         check_priority_action(state, player_id)
     } else {
         check_sorcery_speed(state, player_id)
@@ -210,7 +219,38 @@ fn can_pay_components(
         CostComponent::Sacrifice { count, filters } => {
             sacrifice_candidates(state, player_id, filters).len() >= *count as usize
         }
+        CostComponent::ExileFromHand { colors } => {
+            !hand_exile_candidates(state, player_id, object_id, colors).is_empty()
+        }
     })
+}
+
+/// The other cards in the player's hand that have one of `colors`.
+pub(crate) fn hand_exile_candidates(
+    state: &GameState,
+    player_id: &str,
+    spell: ObjectId,
+    colors: &[Color],
+) -> Vec<ObjectId> {
+    state
+        .player_zones
+        .get(player_id)
+        .map(|zones| {
+            zones
+                .hand
+                .iter()
+                .copied()
+                .filter(|card| *card != spell)
+                .filter(|card| {
+                    state.objects.get(card).is_some_and(|card| {
+                        colors
+                            .iter()
+                            .any(|color| card.definition.colors.contains(color))
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// CR 601.2: the ways the player can start to cast the card now. The
@@ -224,6 +264,30 @@ pub(crate) fn castable_ways(
     object_id: ObjectId,
 ) -> Result<Vec<CastWay>, ActionError> {
     check_priority_action(state, player_id)?;
+    castable_ways_with_timing(state, player_id, object_id, true)
+}
+
+/// CR 608.2g: the ways to cast a card while a spell or ability resolves.
+/// The caster needs no priority, and the card type sets no timing.
+/// CR 307.5: a player who can cast spells only when they could cast a
+/// sorcery can't cast one now.
+pub(crate) fn castable_ways_in_resolution(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+) -> Result<Vec<CastWay>, ActionError> {
+    if state.casts_only_as_sorcery(player_id) {
+        return Err(illegal(NOT_SORCERY_SPEED));
+    }
+    castable_ways_with_timing(state, player_id, object_id, false)
+}
+
+fn castable_ways_with_timing(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+    check_type_timing: bool,
+) -> Result<Vec<CastWay>, ActionError> {
     let zone = cast_zone(state, player_id, object_id).ok_or_else(|| illegal(NOT_IN_HAND))?;
     let card = state
         .objects
@@ -256,15 +320,33 @@ pub(crate) fn castable_ways(
         return Err(illegal(reason));
     }
 
-    check_spell_timing(state, player_id, object_id)?;
+    if check_type_timing {
+        check_spell_timing(state, player_id, object_id)?;
+    }
     check_cast_timing(state, player_id, card.definition.casting.timing)?;
     if let Some(reason) = state.cast_prohibition(player_id, zone) {
+        return Err(illegal(reason));
+    }
+    // CR 601.2e: a spell whose mana value is known before X and the modes
+    // are chosen can't start to be cast when an effect forbids that value.
+    let forbidden = fixed_mana_value(&card.definition).and_then(|mana_value| {
+        state.spell_mana_value_prohibition(&card.definition.card_types, mana_value)
+    });
+    if let Some(reason) = forbidden {
         return Err(illegal(reason));
     }
     if let Some(modes) = &card.definition.casting.modes {
         check_enough_modes(state, player_id, modes)?;
     }
     Ok(ways)
+}
+
+/// CR 202.3: the mana value of the card as a spell, when it does not
+/// depend on X (CR 202.3e) or on the halves that are cast (CR 709.3b).
+fn fixed_mana_value(definition: &CardDefinition) -> Option<u32> {
+    let cost = definition.mana_cost.as_ref()?;
+    let varies = cost.symbols.contains(&ManaSymbol::X) || !definition.casting.mode_costs.is_empty();
+    (!varies).then(|| cost.mana_value())
 }
 
 /// CR 305.1, 305.2

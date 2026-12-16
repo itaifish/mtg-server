@@ -1,4 +1,4 @@
-use crate::engine::state_based::{answer_cleanup_discard, answer_legend_rule};
+use crate::engine::state_based::{answer_cleanup_discard, answer_legend_rule, check_new_step};
 use crate::engine::triggers::{
     apply_trigger_modes, apply_trigger_order, is_target_decision, put_trigger_on_stack,
     NOT_A_MODAL_TRIGGER,
@@ -433,7 +433,15 @@ fn resume_continuation(
     continuation: Continuation,
     decision: PendingDecision,
 ) -> Result<(), ActionError> {
+    let step = (state.turn_number, state.phase);
     match resume_resolution(state, continuation) {
+        // CR 723.1d: an effect that ended the turn put the game in the
+        // cleanup step, which gets the checks of a new step.
+        Ok(()) if step != (state.turn_number, state.phase) => {
+            state.record_action();
+            check_new_step(state);
+            process_auto_passes(state)
+        }
         Ok(()) => finish_decision(state),
         Err(error) => {
             state.pending_decision = Some(decision);

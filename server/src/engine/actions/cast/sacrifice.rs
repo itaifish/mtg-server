@@ -6,11 +6,11 @@ use crate::game::effect::Filter;
 use crate::game::event::object_matches_filters;
 use crate::game::state::GameState;
 
-use super::super::legality::illegal;
+use super::super::legality::{hand_exile_candidates, illegal};
 use super::super::ActionError;
-use super::ask::ask_sacrifice;
+use super::ask::{ask_hand_exile, ask_sacrifice, HAND_EXILE_COUNT};
 use super::payment::ChosenCosts;
-use super::{Step, INVALID_SACRIFICE};
+use super::{Step, INVALID_HAND_EXILE, INVALID_SACRIFICE};
 
 /// CR 701.21a: the permanents the caster sacrifices for the cost.
 pub(super) fn choose_sacrifice(
@@ -67,4 +67,31 @@ fn check_sacrifice(
         return Err(illegal(INVALID_SACRIFICE));
     }
     Ok(())
+}
+
+/// The card the caster exiles from their hand for the cost.
+pub(super) fn choose_hand_exile(
+    state: &mut GameState,
+    player_id: &str,
+    request: &CastRequest,
+    costs: &ChosenCosts,
+) -> Step<Vec<ObjectId>> {
+    let Some(colors) = costs.hand_exile() else {
+        return Ok(ControlFlow::Continue(vec![]));
+    };
+    let candidates = hand_exile_candidates(state, player_id, request.object_id, colors);
+    Ok(match &request.cost_objects {
+        Some(chosen) => {
+            let valid = chosen.len() == HAND_EXILE_COUNT as usize
+                && chosen.iter().all(|card| candidates.contains(card));
+            if !valid {
+                return Err(illegal(INVALID_HAND_EXILE));
+            }
+            ControlFlow::Continue(chosen.clone())
+        }
+        None => {
+            ask_hand_exile(state, player_id, request.clone(), &candidates);
+            ControlFlow::Break(())
+        }
+    })
 }

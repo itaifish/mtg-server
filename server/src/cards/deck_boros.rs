@@ -342,7 +342,7 @@ fn wrath_of_the_skies() -> CardDefinition {
         max_mana_value: Value::X,
     };
     CardDefinition {
-        rules_text: "You get X {E}, then you may pay any amount of {E}. Destroy each artifact, \
+        rules_text: "You get X {E} (energy counters), then you may pay any amount of {E}. Destroy each artifact, \
                      creature, and enchantment with mana value less than or equal to the amount \
                      of {E} paid this way."
             .into(),

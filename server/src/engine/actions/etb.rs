@@ -4,7 +4,7 @@ use crate::game::casting::AlternativeCostKind;
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{
-    ExtendedEffect, ExtendedValue, NameChoicePurpose, ObjectAction,
+    ExtendedAnswer, ExtendedEffect, ExtendedValue, NameChoicePurpose, ObjectAction,
 };
 use crate::game::effect::{TokenDefinition, Value};
 use crate::game::event::{EventModification, PendingTrigger, TriggerEvent};
@@ -27,6 +27,13 @@ pub(crate) const WARP_EXILE: &str =
     "Warp: exile this permanent at the beginning of the next end step. You may cast it from exile on a later turn.";
 pub(crate) const EVOKE_SACRIFICE: &str =
     "Evoke: when this permanent enters, its controller sacrifices it.";
+const NUMBER_PROMPT: &str = "Choose a number";
+/// The greatest number the choice offers. The rules set no upper bound.
+/// No registered card has a mana value above this one, which a test
+/// checks, so a greater number would name no spell without {X}.
+pub(crate) const MAX_CHOSEN_NUMBER: u32 = 16;
+const NUMBER_AND_PAYMENT: &str =
+    "a permanent that chooses a number and offers a payment as it enters";
 const NAME_AND_PAYMENT: &str =
     "a permanent that chooses a card name and offers a payment as it enters";
 
@@ -81,9 +88,11 @@ pub(crate) fn enter_battlefield_resuming(
     let mut tapped = false;
     let mut payment: Option<Vec<AbilityCost>> = None;
     let mut chooses_name = false;
+    let mut chooses_number = false;
     for modification in state.entry_modifications(object_id) {
         match modification {
             EventModification::ChooseCardName => chooses_name = true,
+            EventModification::ChooseNumber => chooses_number = true,
             EventModification::EntersTapped => tapped = true,
             EventModification::EntersTappedUnless(condition) => {
                 if !condition_holds(state, &condition, &controller)? {
@@ -114,6 +123,28 @@ pub(crate) fn enter_battlefield_resuming(
             then: resume.map(Box::new),
         };
         ask_card_name(state, &controller, purpose, Continuation::after);
+        return Ok(Entry::AwaitsChoice);
+    }
+
+    if chooses_number {
+        if payment.is_some() {
+            return Err(ActionError::Unimplemented(NUMBER_AND_PAYMENT.into()));
+        }
+        state.pending_decision = Some(PendingDecision {
+            player_id: controller,
+            kind: DecisionKind::ChooseNumber {
+                min: 0,
+                max: MAX_CHOSEN_NUMBER,
+            },
+            prompt: NUMBER_PROMPT.into(),
+            continuation: Continuation::after(AnswerContinuation::Extended(
+                ExtendedAnswer::NumberAsEnters {
+                    object_id,
+                    tapped,
+                    then: resume.map(Box::new),
+                },
+            )),
+        });
         return Ok(Entry::AwaitsChoice);
     }
 

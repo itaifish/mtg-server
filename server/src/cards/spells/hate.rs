@@ -177,7 +177,7 @@ pub(super) fn prismatic_ending() -> CardDefinition {
 
 pub(super) fn orims_chant() -> CardDefinition {
     CardDefinition {
-        rules_text: "Kicker {W}\nTarget player can't cast spells this turn. If this spell was \
+        rules_text: "Kicker {W} (You may pay an additional {W} as you cast this spell.)\nTarget player can't cast spells this turn. If this spell was \
                      kicked, creatures can't attack this turn."
             .into(),
         casting: CastingRules {

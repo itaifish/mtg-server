@@ -3,9 +3,9 @@ use std::env;
 use super::style::Style;
 use super::{soak, soak_matchups, RAKDOS_MATCHUPS};
 
-/// Seeds per matchup in the test that runs on every build: 45 games in all.
+/// Seeds per matchup in the test that runs on every build: 125 games in all.
 const SAMPLE_SEEDS_PER_MATCHUP: u64 = 5;
-/// Seeds per matchup in the ignored soak: 2250 games in all.
+/// Seeds per matchup in the ignored soak: 6250 games in all.
 const FULL_SEEDS_PER_MATCHUP: u64 = 250;
 /// Overrides `FULL_SEEDS_PER_MATCHUP`.
 const SEEDS_ENV_VAR: &str = "MTG_SOAK_SEEDS";
@@ -59,7 +59,7 @@ fn soak_rakdos_matchups_play_cleanly() {
 
 /// Run with `cargo test --release -- --ignored soak --nocapture`.
 #[test]
-#[ignore = "plays 1000 games; run in release"]
+#[ignore = "plays 6250 games; run in release"]
 fn soak_full_plays_every_matchup_cleanly() {
     let seeds = env_or(SEEDS_ENV_VAR, FULL_SEEDS_PER_MATCHUP);
     let first = env_or(FIRST_SEED_ENV_VAR, FIRST_SEED);

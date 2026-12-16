@@ -42,7 +42,7 @@ type StateBasedAction = fn(&mut GameState) -> bool;
 
 /// CR 704.5: the state-based actions that need no choice, in the order this
 /// engine applies them after collecting the objects they move.
-const STATE_BASED_ACTIONS: [StateBasedAction; 7] = [
+const STATE_BASED_ACTIONS: [StateBasedAction; 8] = [
     counters_cancel,
     unattach_equipment,
     unattach_auras,
@@ -50,6 +50,7 @@ const STATE_BASED_ACTIONS: [StateBasedAction; 7] = [
     city_blessing,
     game_ends,
     tokens_cease_to_exist,
+    card_copies_cease_to_exist,
 ];
 
 /// Returns true if any state-based action was performed.
@@ -125,6 +126,25 @@ fn losing_players(state: &GameState) -> Vec<PlayerId> {
         })
         .map(|p| p.id.clone())
         .collect()
+}
+
+/// CR 704.5e: a copy of a card in a zone other than the stack or the
+/// battlefield ceases to exist. A copy that is being cast waits in exile
+/// while its caster answers a decision of the cast.
+fn card_copies_cease_to_exist(state: &mut GameState) -> bool {
+    if state.pending_decision.is_some() {
+        return false;
+    }
+    let copies: Vec<ObjectId> = state
+        .exile
+        .iter()
+        .copied()
+        .filter(|id| state.objects.get(id).is_some_and(|card| card.is_copy))
+        .collect();
+    for copy in &copies {
+        state.remove_token(*copy);
+    }
+    !copies.is_empty()
 }
 
 /// CR 704.5d: a token outside the battlefield ceases to exist.

@@ -49,6 +49,9 @@ pub struct TurnTrackers {
     /// this turn.
     #[serde(default)]
     pub attacks_declared: BTreeMap<ObjectId, u32>,
+    /// CR 121.1: the cards each player has drawn this turn.
+    #[serde(default)]
+    pub cards_drawn_this_turn: BTreeMap<PlayerId, u32>,
 }
 
 impl TurnTrackers {
@@ -66,6 +69,7 @@ impl TurnTrackers {
         self.permanents_left_under.clear();
         self.life_lost.clear();
         self.attacks_declared.clear();
+        self.cards_drawn_this_turn.clear();
     }
 
     pub fn start_step(&mut self) {
@@ -104,6 +108,14 @@ impl TurnTrackers {
 
     pub fn record_card_drawn(&mut self, player_id: &str) {
         Self::increment(&mut self.cards_drawn_this_step, player_id);
+        Self::increment(&mut self.cards_drawn_this_turn, player_id);
+    }
+
+    pub fn cards_drawn_this_turn_by(&self, player_id: &str) -> u32 {
+        self.cards_drawn_this_turn
+            .get(player_id)
+            .copied()
+            .unwrap_or(0)
     }
 
     pub fn lands_played_by(&self, player_id: &str) -> u32 {

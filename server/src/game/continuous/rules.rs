@@ -14,7 +14,10 @@ use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 mod casting;
+mod control;
 mod mana;
+
+pub use control::{chosen_number_counter, ControlRule};
 
 pub const CANT_CAST_SPELLS: &str = "an effect says you can't cast spells now";
 pub const SPELL_LIMIT_REACHED: &str = "you can't cast another spell this turn";
@@ -83,6 +86,7 @@ pub enum RuleAbility {
     SpellsCostMorePerSpellThisTurn {
         amount: u32,
     },
+    Control(ControlRule),
 }
 
 impl From<RuleAbility> for StaticAbility {
@@ -183,6 +187,9 @@ pub enum RuleEffectKind {
         player: PlayerId,
         exiled_turn: u32,
     },
+    /// CR 702.8a: the player may cast sorcery spells as though they had
+    /// flash.
+    MayCastSorceriesAsFlash(PlayerId),
 }
 
 /// CR 601.2f: the changes that static abilities make to the cost of one

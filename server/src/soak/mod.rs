@@ -1,4 +1,4 @@
-//! A seeded bot plays Boros Energy, Eldrazi Tron and Pinnacle Affinity games through the real
+//! A seeded bot plays games of the frozen Modern decks through the real
 //! action functions and checks the game state after every action.
 
 mod bot;
@@ -25,6 +25,7 @@ mod tests_regressions;
 mod tests_regressions_affinity;
 mod tests_sideboarding;
 mod tests_soak;
+mod tests_soak_control;
 mod tests_survivable_sources;
 mod tests_turn_cap;
 mod tests_unstated_rules;
@@ -34,7 +35,7 @@ use std::thread;
 
 pub(crate) use bot::Bot;
 use matchup::Matchup;
-pub(crate) use matchup::{new_lobby, Lobby, MATCHUPS, RAKDOS_MATCHUPS};
+pub(crate) use matchup::{new_lobby, Lobby, CONTROL_MATCHUPS, MATCHUPS, RAKDOS_MATCHUPS};
 pub(crate) use runner::TURN_CAP;
 use runner::{play, GameReport};
 pub(crate) use style::Style;

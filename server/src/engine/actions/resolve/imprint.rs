@@ -9,8 +9,8 @@ use super::super::ActionError;
 use super::decision::{choose_one, object_names, yes_no};
 use super::unimplemented;
 
-const IMPRINT_PROMPT: &str = "Exile a card from your hand with this land?";
-const IMPRINT_CHOICE_PROMPT: &str = "Choose a card to exile with this land";
+const IMPRINT_PROMPT: &str = "Exile a card from your hand with this permanent?";
+const IMPRINT_CHOICE_PROMPT: &str = "Choose a card to exile with this permanent";
 
 /// Exiling a card with a land, and returning it later.
 pub(super) fn resolve(
