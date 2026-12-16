@@ -1,6 +1,7 @@
 //! Plays seeded soak games, logs every action the bot takes once the game
 //! has started, and rebuilds each game from its starting state and log.
 
+use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -11,13 +12,19 @@ use serde_json::Value;
 use super::action::LoggedAction;
 use super::replay::{has_started, replay, GameLog};
 use crate::game::state::{GameState, GameStatus};
-use crate::soak::{new_lobby, Bot, Lobby, Style, MATCHUPS, TURN_CAP};
+use crate::soak::{new_lobby, Bot, Lobby, Matchup, Style, MATCHUPS, TURN_CAP};
 
-/// Five seeds of every matchup in both styles.
-const SAMPLE_GAMES: usize = 40;
-const FULL_GAMES: usize = 1000;
-const STYLES: [Style; 2] = [Style::Classic, Style::Extended];
+const STYLES: [Style; 3] = [Style::Classic, Style::Extended, Style::Purposeful];
+/// One game of every matchup in every style.
+const GAMES_PER_SEED: usize = MATCHUPS.len() * STYLES.len();
+/// One game of every matchup, with the style changing from one matchup to
+/// the next.
+const SAMPLE_GAMES: usize = MATCHUPS.len();
+/// 1080 games: ten seeds of every matchup in every style.
+const FULL_SEEDS: usize = 10;
 const FIRST_SEED: u64 = 1;
+const MIN_FULL_GAMES: usize = 1000;
+const _: () = assert!(GAMES_PER_SEED * FULL_SEEDS >= MIN_FULL_GAMES);
 const MAX_STEPS: u32 = 100_000;
 /// A bot failure leaves a game without a complete log. The soak tests report
 /// those failures, so this test only needs most games to finish.
@@ -39,10 +46,18 @@ fn as_json(state: &GameState) -> Value {
 
 /// `None` when the bot fails or panics, since then the state may hold a
 /// half-applied action that no log entry describes.
+/// The matchup, the style and the seed of game number `game`. The games of
+/// one seed play every matchup in every style once.
+fn plan(game: usize) -> (Matchup, Style, u64) {
+    let matchup = game % MATCHUPS.len();
+    let round = game / MATCHUPS.len();
+    let style = STYLES[(round + matchup) % STYLES.len()];
+    let seed = FIRST_SEED + (game / GAMES_PER_SEED) as u64;
+    (MATCHUPS[matchup], style, seed)
+}
+
 fn play_logged(game: usize) -> Option<Played> {
-    let matchup = MATCHUPS[game % MATCHUPS.len()];
-    let style = STYLES[(game / MATCHUPS.len()) % STYLES.len()];
-    let seed = FIRST_SEED + (game / (MATCHUPS.len() * STYLES.len())) as u64;
+    let (matchup, style, seed) = plan(game);
     let Lobby { mut state, .. } = new_lobby(matchup, seed, style);
     let mut bot = Bot::new(seed, style);
     let mut start: Option<(GameState, usize)> = None;
@@ -145,13 +160,30 @@ fn replays_every_game(games: usize) {
 }
 
 #[test]
+fn the_games_of_one_seed_play_every_matchup_in_every_style() {
+    let planned: BTreeSet<(Matchup, Style)> = (0..GAMES_PER_SEED)
+        .map(plan)
+        .map(|(matchup, style, _)| (matchup, style))
+        .collect();
+    let every: BTreeSet<(Matchup, Style)> = MATCHUPS
+        .iter()
+        .flat_map(|matchup| STYLES.iter().map(|style| (*matchup, *style)))
+        .collect();
+
+    let sample_styles: BTreeSet<Style> = (0..SAMPLE_GAMES).map(|game| plan(game).1).collect();
+
+    assert_eq!(planned, every);
+    assert_eq!(sample_styles, BTreeSet::from(STYLES));
+}
+
+#[test]
 fn sample_soak_games_replay_from_the_starting_state_and_log() {
     replays_every_game(SAMPLE_GAMES);
 }
 
 /// Run with `cargo test --release -- --ignored replay --nocapture`.
 #[test]
-#[ignore = "plays 1000 games; run in release"]
+#[ignore = "plays 1080 games; run in release"]
 fn full_soak_games_replay_from_the_starting_state_and_log() {
-    replays_every_game(FULL_GAMES);
+    replays_every_game(GAMES_PER_SEED * FULL_SEEDS);
 }

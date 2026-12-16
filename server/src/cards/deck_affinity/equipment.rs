@@ -16,7 +16,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 /// CR 702.6a: "Equip [cost]" means "[Cost]: Attach this permanent to target
 /// creature you control. Activate only as a sorcery."
-fn equip(mana: ManaCost) -> ActivatedAbility {
+pub(in crate::cards) fn equip(mana: ManaCost) -> ActivatedAbility {
     let creature_you_control = restricted(TargetKind::Creature, ControllerFilter::You, vec![]);
     ActivatedAbility::on_stack(
         vec![AbilityCost::Mana(mana)],
@@ -38,11 +38,11 @@ fn equipped(layer: Layer, modification: Modification) -> StaticAbility {
     })
 }
 
-fn equipped_has(keyword: Keyword) -> StaticAbility {
+pub(in crate::cards) fn equipped_has(keyword: Keyword) -> StaticAbility {
     equipped(Layer::Ability, Modification::AddKeyword(keyword))
 }
 
-fn equipped_gets(power: i32, toughness: i32) -> StaticAbility {
+pub(in crate::cards) fn equipped_gets(power: i32, toughness: i32) -> StaticAbility {
     equipped(
         Layer::PowerToughnessC,
         Modification::ModifyPT { power, toughness },
@@ -63,7 +63,11 @@ fn opponents_lose(keyword: Keyword) -> Effect {
     .into()
 }
 
-fn equipment(name: &str, oracle_id: &str, mana_cost: ManaCost) -> CardDefinition {
+pub(in crate::cards) fn equipment(
+    name: &str,
+    oracle_id: &str,
+    mana_cost: ManaCost,
+) -> CardDefinition {
     CardDefinition {
         subtypes: subtypes(&[EQUIPMENT_SUBTYPE]),
         ..artifact(name, oracle_id, mana_cost)

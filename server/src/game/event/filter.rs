@@ -167,6 +167,12 @@ pub(crate) fn check_filter(
         TriggerFilter::SourceFirstAttackThisTurn => {
             state.turn_trackers.attacks_declared.get(&source_id) == Some(&FIRST_ATTACK)
         }
+        TriggerFilter::SpellNumberThisTurn(number) => {
+            let GameEvent::SpellCast { controller, .. } = event else {
+                return false;
+            };
+            state.spells_cast_this_turn(controller) == *number
+        }
         TriggerFilter::SpellManaValueEqualsSourceCounters(counter) => {
             let GameEvent::SpellCast { object_id, .. } = event else {
                 return false;

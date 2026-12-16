@@ -139,9 +139,11 @@ fn check_spell_timing(
     let sorcery_as_flash =
         card_types.contains(&CardType::Sorcery) && state.may_cast_sorceries_as_flash(player_id);
     let instant_speed = is_instant || state.has_flash(object_id) || sorcery_as_flash;
+    // CR 702.170d: a plotted card is cast as a sorcery.
+    let plotted = state.is_plotted(object_id);
     // CR 101.2, 307.5: "only any time they could cast a sorcery" wins over
     // a permission to cast at another time.
-    if instant_speed && !state.casts_only_as_sorcery(player_id) {
+    if instant_speed && !plotted && !state.casts_only_as_sorcery(player_id) {
         check_priority_action(state, player_id)
     } else {
         check_sorcery_speed(state, player_id)
@@ -361,7 +363,7 @@ pub(crate) fn check_land_play(
     if state.lands_played_this_turn >= LANDS_PER_TURN {
         return Err(illegal(LAND_ALREADY_PLAYED));
     }
-    if !state.is_in_hand(player_id, object_id) {
+    if !state.is_in_hand(player_id, object_id) && !state.may_play_from_exile(player_id, object_id) {
         return Err(illegal(NOT_IN_HAND));
     }
     let is_land = state

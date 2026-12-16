@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::control::ControlEffect;
 use super::supplemental::SupplementalEffect;
+use super::tempo::TempoEffect;
 use super::{
     Condition, ControllerFilter, Effect, Filter, LibraryFilter, PlayerSpec, Selector, TargetKind,
     TargetSpec, TokenDefinition, Value,
@@ -257,6 +258,7 @@ pub enum ExtendedEffect {
     },
     Supplemental(SupplementalEffect),
     Control(ControlEffect),
+    Tempo(TempoEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -583,6 +585,7 @@ impl ExtendedEffect {
             Self::LookAtTopOfLibrary { .. } => "LookAtTopOfLibrary",
             Self::Supplemental(effect) => effect.name(),
             Self::Control(effect) => effect.name(),
+            Self::Tempo(effect) => effect.name(),
         }
     }
 }

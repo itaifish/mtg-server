@@ -177,6 +177,9 @@ pub enum TriggerFilter {
     /// CR 508.1: "attacks for the first time each turn". The source was
     /// declared as an attacker once this turn.
     SourceFirstAttackThisTurn,
+    /// "Whenever you cast your second spell each turn": the spell is this
+    /// number among the spells its controller has cast this turn.
+    SpellNumberThisTurn(u32),
 }
 
 /// A player, relative to the controller of the ability's source.

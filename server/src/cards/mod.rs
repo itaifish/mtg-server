@@ -5,6 +5,7 @@ mod creatures;
 mod deck_affinity;
 mod deck_boros;
 mod deck_control;
+mod deck_prowess;
 mod deck_rakdos;
 mod deck_tron;
 pub(crate) mod lands;
@@ -87,6 +88,8 @@ mod tests_decklist_affinity;
 #[cfg(test)]
 mod tests_decklist_control;
 #[cfg(test)]
+mod tests_decklist_prowess;
+#[cfg(test)]
 mod tests_decklist_rakdos;
 #[cfg(test)]
 pub(crate) mod tests_decklists;
@@ -104,6 +107,14 @@ mod tests_modal_land_in_hand;
 mod tests_ninjutsu_from_hand;
 #[cfg(test)]
 mod tests_ninjutsu_replacement;
+#[cfg(test)]
+mod tests_prowess_creatures;
+#[cfg(test)]
+mod tests_prowess_cutter;
+#[cfg(test)]
+mod tests_prowess_oracle;
+#[cfg(test)]
+mod tests_prowess_spells;
 #[cfg(test)]
 mod tests_rakdos_cycling;
 #[cfg(test)]

@@ -15,6 +15,7 @@ mod salvage_titan;
 mod spells;
 mod tokens;
 
+pub(super) use equipment::{equip, equipment, equipped_gets, equipped_has};
 pub(super) use lands::pay_life_or_tapped;
 #[cfg(test)]
 pub(super) use tokens::drone;

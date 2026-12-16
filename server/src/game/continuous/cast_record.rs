@@ -57,6 +57,14 @@ impl CastRecord {
 impl GameState {
     /// How the spell `object_id` was cast, or how the permanent it became
     /// was. `None` for an object that changed zones since (CR 400.7).
+    /// CR 702.34a: the spell on the stack was cast for its flashback cost.
+    pub(crate) fn was_cast_with_flashback(&self, object_id: ObjectId) -> bool {
+        self.cast_record(object_id).is_some_and(|record| {
+            record.way != CastWay::Normal
+                && record.alternative == Some(AlternativeCostKind::Flashback)
+        })
+    }
+
     pub fn cast_record(&self, object_id: ObjectId) -> Option<&CastRecord> {
         let record = self.continuous_effects.cast_records.get(&object_id)?;
         let zone = self.find_zone(object_id).map(|(zone, _)| zone);

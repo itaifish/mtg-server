@@ -10,6 +10,7 @@ use super::actions::activate::{
     ability_at, ability_controller, ability_description, check_activation, mana_produced,
     target_kinds,
 };
+use super::actions::combat::must_declare_attackers;
 use super::actions::concede::check_concede;
 use super::actions::legality::{
     castable_ways, check_declare_attackers, check_declare_blockers, check_land_play,
@@ -84,7 +85,10 @@ pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     if check_priority(state, player_id).is_err() {
         return actions;
     }
-    actions.push(LegalAction::PassPriority);
+    // CR 508.1d: passing would declare no attackers.
+    if !must_declare_attackers(state, player_id) {
+        actions.push(LegalAction::PassPriority);
+    }
 
     actions.extend(mana_abilities(state, player_id));
     actions.extend(activated_abilities(state, player_id));
@@ -203,8 +207,11 @@ pub(crate) fn attack_targets(state: &GameState, player_id: &str) -> Vec<AttackTa
     targets
 }
 
+/// CR 305.1: the lands in the player's hand, and the lands in exile that
+/// an effect lets the player play.
 fn land_plays(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     hand(state, player_id)
+        .chain(state.exile.iter().copied())
         .filter(|&object_id| check_land_play(state, player_id, object_id).is_ok())
         .map(|object_id| LegalAction::PlayLand { object_id })
         .collect()

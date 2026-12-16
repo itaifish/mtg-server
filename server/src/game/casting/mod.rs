@@ -170,6 +170,17 @@ impl AlternativeCost {
         }
     }
 
+    /// CR 702.34a: cast from the graveyard by sacrificing `count`
+    /// permanents that pass every filter, with no mana.
+    pub fn flashback_by_sacrificing(count: u32, filters: Vec<Filter>) -> Self {
+        Self {
+            kind: AlternativeCostKind::Flashback,
+            mana: ManaCost { symbols: vec![] },
+            from_zone: ZoneType::Graveyard,
+            components: vec![CostComponent::Sacrifice { count, filters }],
+        }
+    }
+
     /// CR 118.9: "You may sacrifice `count` artifacts rather than pay this
     /// spell's mana cost."
     pub fn sacrifice(count: u32, filters: Vec<Filter>) -> Self {
@@ -216,6 +227,8 @@ pub enum AlternativeCostKind {
     Sacrifice,
     /// CR 702.103
     Bestow,
+    /// CR 702.34
+    Flashback,
 }
 
 impl AlternativeCostKind {
@@ -227,6 +240,7 @@ impl AlternativeCostKind {
             Self::Warp => "Warp",
             Self::Sacrifice => "Sacrifice",
             Self::Bestow => "Bestow",
+            Self::Flashback => "Flashback",
         }
     }
 }

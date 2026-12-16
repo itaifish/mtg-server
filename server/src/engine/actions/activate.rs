@@ -19,6 +19,7 @@ use super::legality::{
     check_activation_condition, check_priority_action, check_sorcery_speed, check_targets_from,
     illegal, validate_player, NOT_YOUR_PERMANENT,
 };
+use super::resolve::resolve_without_stack;
 use super::selector::condition_holds;
 use super::{check_state_and_triggers, ActionError};
 
@@ -207,6 +208,20 @@ fn finish_activation(
     }
 
     let source_id = activation.source_id;
+    // CR 116.1: a special action happens at once, and the player who took
+    // it keeps priority (CR 116.3).
+    if ability.special_action {
+        let context = ResolutionContext {
+            controller: player_id.to_string(),
+            source_id,
+            targets: vec![],
+            x: 0,
+        };
+        resolve_without_stack(state, &effect, &context)?;
+        state.record_action();
+        check_state_and_triggers(state);
+        return Ok(());
+    }
     let entry_id = state.push_to_stack(StackEntry {
         kind: StackEntryKind::Ability {
             source_id,

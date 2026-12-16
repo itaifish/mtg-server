@@ -3,6 +3,7 @@ use crate::game::card::PlayerId;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AutoPassMode, CombatState, GameState, GameStatus};
 
+use super::combat::{must_declare_attackers, MUST_ATTACK};
 use super::legality::{check_priority, illegal, validate_player};
 use super::resolve::resolve_top_of_stack;
 use super::{check_state_and_triggers, ActionError};
@@ -46,6 +47,11 @@ pub fn pass_priority(state: &mut GameState, player_id: &str) -> Result<(), Actio
 fn pass_priority_once(state: &mut GameState, player_id: &str) -> Result<(), ActionError> {
     validate_player(state, player_id)?;
     check_priority(state, player_id)?;
+    // CR 508.1d: a pass that would declare no attackers is illegal while a
+    // creature of the player must attack.
+    if must_declare_attackers(state, player_id) {
+        return Err(illegal(MUST_ATTACK));
+    }
 
     state.record_action();
     declare_no_attackers_on_pass(state, player_id);
@@ -104,7 +110,7 @@ pub(crate) fn process_auto_passes(state: &mut GameState) -> Result<(), ActionErr
             return Ok(());
         }
         let priority_id = state.priority_player().id.clone();
-        if !state.should_auto_pass(&priority_id) {
+        if !state.should_auto_pass(&priority_id) || must_declare_attackers(state, &priority_id) {
             clear_finished_auto_passes(state);
             return Ok(());
         }

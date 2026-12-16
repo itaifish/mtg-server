@@ -21,6 +21,7 @@ mod players;
 mod removal;
 mod stack_objects;
 mod supplemental;
+mod tempo;
 
 pub(crate) use stack_objects::set_copy_targets;
 
@@ -102,6 +103,7 @@ pub(super) fn resolve(
         ExtendedEffect::Control(effect) => {
             control::resolve(state, effect, context, work, completion)
         }
+        ExtendedEffect::Tempo(effect) => tempo::resolve(state, effect, context, work, completion),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,

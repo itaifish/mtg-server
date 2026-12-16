@@ -190,6 +190,39 @@ pub(crate) const CONTROL_MAIN: [(&str, u32); 26] = [
     ("Island", 2),
 ];
 
+/// Izzet Prowess (mtgtop8 "UR Aggro", list "UR Cutter Prowess"), mtgtop8
+/// deck 922813: Danielpena397, 5-8 at MTGO Challenge 32 on 11/12/26.
+pub(crate) const PROWESS_MAIN: [(&str, u32); 18] = [
+    ("Scalding Tarn", 3),
+    ("Preordain", 4),
+    ("Cori-Steel Cutter", 4),
+    ("Dragon's Rage Channeler", 4),
+    ("Expressive Iteration", 3),
+    ("Fiery Islet", 2),
+    ("Mutagenic Growth", 4),
+    ("Mountain", 3),
+    ("Monastery Swiftspear", 4),
+    ("Mishra's Bauble", 4),
+    ("Slickshot Show-Off", 4),
+    ("Bloodstained Mire", 3),
+    ("Lightning Bolt", 4),
+    ("Arid Mesa", 3),
+    ("Violent Urge", 3),
+    ("Steam Vents", 3),
+    ("Thundering Falls", 1),
+    ("Lava Dart", 4),
+];
+
+pub(crate) const PROWESS_SIDEBOARD: [(&str, u32); 7] = [
+    ("Consign to Memory", 3),
+    ("Into the Flood Maw", 2),
+    ("Tormod's Crypt", 2),
+    ("Mystical Dispute", 1),
+    ("Spell Pierce", 2),
+    ("Meltdown", 1),
+    ("Unholy Heat", 4),
+];
+
 pub(crate) const CONTROL_SIDEBOARD: [(&str, u32); 5] = [
     ("Consign to Memory", 4),
     ("Mystical Dispute", 3),

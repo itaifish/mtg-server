@@ -32,6 +32,7 @@ pub(crate) const ATTACKER_HAS_DEFENDER: &str = "creatures with defender can't at
 pub(crate) const CREATURES_CANT_ATTACK: &str = "an effect says creatures can't attack this turn";
 pub(crate) const CREATURE_POWER_EXCEEDS_HAND_SIZE: &str =
     "that creature's power is greater than the number of cards in hand";
+pub(crate) const MUST_ATTACK: &str = "a creature that attacks each combat if able must attack";
 pub(crate) const CANNOT_ATTACK_SELF: &str = "a player can't attack themself";
 pub(crate) const INVALID_ATTACK_TARGET: &str = "invalid attack target";
 pub(crate) const ATTACK_TARGET_NOT_ON_BATTLEFIELD: &str =
@@ -104,6 +105,15 @@ pub fn declare_attackers(
         validate_attack_target(state, player_id, &attacker.target)?;
     }
 
+    // CR 508.1d: a creature that attacks each combat if able and can
+    // attack is among the attackers.
+    let held_back = required_attackers(state, player_id)
+        .into_iter()
+        .any(|required| !declared.contains(&required));
+    if held_back {
+        return Err(illegal(MUST_ATTACK));
+    }
+
     // CR 508.1f
     for attacker in &attackers {
         let stays_untapped = state.has_effective_keyword(attacker.object_id, &Keyword::Vigilance);
@@ -140,6 +150,29 @@ pub fn declare_attackers(
     state.record_action();
     check_state_and_triggers(state);
     Ok(())
+}
+
+/// CR 508.1d: the creatures of `player_id` that attack each combat if able
+/// and that no rule or effect stops from attacking now.
+pub(crate) fn required_attackers(state: &GameState, player_id: &str) -> Vec<ObjectId> {
+    state
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|object_id| {
+            state.has_effective_keyword(*object_id, &Keyword::AttacksEachCombat)
+                && validate_attacker(state, player_id, *object_id).is_ok()
+        })
+        .collect()
+}
+
+/// CR 508.1d: the active player has not declared attackers yet and
+/// controls a creature that must attack, so declaring none is illegal.
+pub(crate) fn must_declare_attackers(state: &GameState, player_id: &str) -> bool {
+    matches!(state.phase, Phase::Combat(CombatStep::DeclareAttackers))
+        && state.combat.is_none()
+        && state.active_player().id == player_id
+        && !required_attackers(state, player_id).is_empty()
 }
 
 /// CR 508.1a: an attacker is an untapped creature that the active player
@@ -456,6 +489,8 @@ fn attacker_has_keyword(state: &GameState, attacker_id: ObjectId, keyword: &Keyw
 mod tests;
 #[cfg(test)]
 mod tests_attackers;
+#[cfg(test)]
+mod tests_attackers_required;
 #[cfg(test)]
 mod tests_blockers;
 #[cfg(test)]

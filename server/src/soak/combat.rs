@@ -1,7 +1,7 @@
 use rand::seq::SliceRandom;
 use rand::Rng;
 
-use crate::engine::actions::combat::{declare_attackers, declare_blockers};
+use crate::engine::actions::combat::{declare_attackers, declare_blockers, required_attackers};
 use crate::engine::actions::ActionError;
 use crate::game::card::ObjectId;
 use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, GameState};
@@ -61,25 +61,48 @@ pub(crate) fn attack(
     let everything =
         rng.gen_bool(ATTACK_WITH_EVERYTHING) || (press && nothing_can_block(state, player));
     let mut attackers: Vec<AttackerInfo> = vec![];
+    let required = required_attackers(state, player);
     for object_id in untapped_creatures(state, player) {
         let Some(target) = targets.choose(rng).cloned() else {
             break;
         };
         let attacker = AttackerInfo { object_id, target };
-        let can_attack = succeeds(state, |trial| {
-            declare_attackers(trial, player, vec![attacker.clone()])
-        });
+        // CR 508.1d: a creature that attacks each combat if able attacks.
+        if required.contains(&object_id) {
+            attackers.push(attacker);
+            continue;
+        }
+        let mut alone = forced(&required, targets);
+        alone.push(attacker.clone());
+        let can_attack = succeeds(state, |trial| declare_attackers(trial, player, alone));
         if can_attack && (everything || rng.gen_bool(ATTACK_CHANCE)) {
             attackers.push(attacker);
         }
     }
+    let fallback = forced(&required, targets);
     commit_first(
         state,
         player,
         attackers.len(),
         GameAction::DeclareAttackers { attackers },
-        GameAction::DeclareAttackers { attackers: vec![] },
+        GameAction::DeclareAttackers {
+            attackers: fallback,
+        },
     )
+}
+
+/// The declaration that holds only the creatures that must attack.
+fn forced(required: &[ObjectId], targets: &[AttackTarget]) -> Vec<AttackerInfo> {
+    let Some(target) = targets.first() else {
+        return vec![];
+    };
+    required
+        .iter()
+        .map(|object_id| AttackerInfo {
+            object_id: *object_id,
+            target: target.clone(),
+        })
+        .collect()
 }
 
 /// Applies `chosen` when the engine accepts it, and `fallback` otherwise.

@@ -105,6 +105,7 @@ pub(in crate::game::effect) fn for_each_target(
             | ControlEffect::CastImprintedCopy { .. }
             | ControlEffect::SetController { .. } => {}
         },
+        ExtendedEffect::Tempo(_) => {}
     }
 }
 
@@ -361,6 +362,7 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             | ControlEffect::CastImprintedCopy { .. }
             | ControlEffect::SetController { .. } => {}
         },
+        ExtendedEffect::Tempo(_) => {}
     }
 }
 
