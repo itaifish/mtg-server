@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use thiserror::Error;
 
@@ -15,6 +15,7 @@ use self::locks::{GameGuard, GameLocks};
 use self::matches::MATCH_SCHEMA;
 use self::replay::{has_started, GameLog};
 use self::search::contains_pattern;
+use self::write::{Landed, Reply, WriteId};
 
 pub mod action;
 mod cache;
@@ -22,6 +23,7 @@ mod locks;
 pub mod matches;
 pub mod replay;
 mod search;
+mod write;
 
 const ALL_STATUSES: [GameStatus; 5] = [
     GameStatus::WaitingForPlayers,
@@ -94,16 +96,6 @@ pub enum WriteOutcome {
     Conflict,
 }
 
-impl WriteOutcome {
-    fn from_rows(rows: u64) -> Self {
-        if rows == 0 {
-            Self::Conflict
-        } else {
-            Self::Written
-        }
-    }
-}
-
 /// Game store backed by Postgres, with recently used games cached in memory.
 /// Every mutation writes the DB, so that games survive crashes and several
 /// servers can share them.
@@ -142,12 +134,21 @@ impl GameStore {
         }
 
         // Without these columns no player can prove who they are, the format
-        // cannot be checked, and concurrent saves overwrite each other, so a
+        // cannot be checked, concurrent saves overwrite each other, and a
+        // write whose reply was lost cannot tell whether it landed, so a
         // failure here must stop the server.
+        //
+        // A row saved before the format column existed reads as STANDARD,
+        // which has no deck rules, so a player joining such a lobby is not
+        // checked against the format it was meant to be. Nothing recorded
+        // the intended format, so no backfill is possible. Lobbies expire
+        // after LOBBY_IDLE_LIMIT, which bounds how long such a row can take
+        // a join.
         for col in &[
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS format TEXT NOT NULL DEFAULT 'STANDARD'",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS player_tokens JSONB NOT NULL DEFAULT '{}'",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0",
+            "ALTER TABLE games ADD COLUMN IF NOT EXISTS last_write_id UUID",
         ] {
             db.execute(col, &[]).await?;
         }
@@ -210,18 +211,22 @@ impl GameStore {
         self.cache().remove(game_id);
     }
 
+    /// Inserts the game. A send whose reply was lost is sent again, and a
+    /// row the lost send inserted counts as this game.
     pub async fn create(&self, game: StoredGame) -> Result<(), anyhow::Error> {
         let state = &game.state;
         let state_json = serde_json::to_value(state)?;
         let tokens_json = serde_json::to_value(&game.tokens)?;
         let player_count = state.players.len() as i32;
         let starting_state = has_started(state.status).then(|| state_json.clone());
-        self.db
-            .execute(
+        let write_id = WriteId::new();
+        let outcome = self
+            .send_write(
                 "INSERT INTO games
                  (game_id, name, status, player_count, format, state, player_tokens, version,
-                  starting_state)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                  starting_state, last_write_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::uuid)
+                 ON CONFLICT (game_id) DO NOTHING",
                 &[
                     &state.game_id,
                     &state.name,
@@ -232,9 +237,21 @@ impl GameStore {
                     &tokens_json,
                     &game.version,
                     &starting_state,
+                    &write_id.as_str(),
                 ],
+                Reply::RowsAffected,
+                Landed::GameWrite {
+                    game_id: &state.game_id,
+                    write_id: &write_id,
+                },
             )
             .await?;
+        if outcome == WriteOutcome::Conflict {
+            return Err(DuplicateGame {
+                game_id: state.game_id.clone(),
+            }
+            .into());
+        }
         self.cache().put(game, Instant::now());
         Ok(())
     }
@@ -331,7 +348,9 @@ impl GameStore {
 
     /// The first save of a started game stores its state as the start of the
     /// log. The shared client cannot open a transaction while other requests
-    /// use it, so the update and the append are one statement.
+    /// use it, so the update and the append are one statement. The version
+    /// check makes a second send of the statement change nothing, and the
+    /// write id tells whether a send whose reply was lost landed.
     async fn write(
         &self,
         game: &StoredGame,
@@ -346,9 +365,9 @@ impl GameStore {
             .map(|logged| serde_json::to_value(&logged.action))
             .transpose()?;
         let player_id = action.map(|logged| logged.player_id.as_str());
-        let row = self
-            .db
-            .query_one(
+        let write_id = WriteId::new();
+        let outcome = self
+            .send_write(
                 "WITH started AS (
                      SELECT starting_state IS NOT NULL AS logs
                      FROM games WHERE game_id = $1 AND version = $6
@@ -356,6 +375,7 @@ impl GameStore {
                      UPDATE games
                      SET state = $2, status = $3, player_count = $4, player_tokens = $5,
                          version = version + 1, updated_at = NOW(),
+                         last_write_id = $10::text::uuid,
                          starting_state = COALESCE(starting_state, $7),
                          logged_actions = logged_actions
                              + CASE WHEN starting_state IS NOT NULL AND $8::jsonb IS NOT NULL
@@ -379,11 +399,15 @@ impl GameStore {
                     &starting_state,
                     &action_json,
                     &player_id,
+                    &write_id.as_str(),
                 ],
+                Reply::CountColumn,
+                Landed::GameWrite {
+                    game_id: &state.game_id,
+                    write_id: &write_id,
+                },
             )
             .await?;
-        let rows: i64 = row.get(0);
-        let outcome = WriteOutcome::from_rows(rows.unsigned_abs());
         match outcome {
             WriteOutcome::Written => {
                 let saved = StoredGame {
@@ -435,21 +459,24 @@ impl GameStore {
     }
 
     /// Deletes the game if nobody saved it since it was read at `version`.
+    /// After a lost reply, a row that is gone counts as deleted by this call.
     pub async fn delete(&self, game_id: &str, version: i64) -> Result<WriteOutcome, anyhow::Error> {
-        let rows = self
-            .db
-            .execute(
+        let outcome = self
+            .send_write(
                 "DELETE FROM games WHERE game_id = $1 AND version = $2",
                 &[&game_id, &version],
+                Reply::RowsAffected,
+                Landed::GameDeleted { game_id },
             )
             .await?;
         self.forget(game_id);
-        Ok(WriteOutcome::from_rows(rows))
+        Ok(outcome)
     }
 
     /// Deletes every game that has not started and that nobody has changed
-    /// since `idle_since`. Returns how many games it deleted.
-    pub async fn purge_idle_lobbies(&self, idle_since: SystemTime) -> Result<u64, anyhow::Error> {
+    /// for `idle_limit`. The age is measured on the DB clock, which also set
+    /// `updated_at`. Returns how many games it deleted.
+    pub async fn purge_idle_lobbies(&self, idle_limit: Duration) -> Result<u64, anyhow::Error> {
         let not_started: Vec<&str> = ALL_STATUSES
             .into_iter()
             .filter(|status| !has_started(*status))
@@ -458,8 +485,9 @@ impl GameStore {
         let rows = self
             .db
             .execute(
-                "DELETE FROM games WHERE status = ANY($1) AND updated_at < $2",
-                &[&not_started, &idle_since],
+                "DELETE FROM games
+                 WHERE status = ANY($1) AND updated_at < NOW() - make_interval(secs => $2)",
+                &[&not_started, &idle_limit.as_secs_f64()],
             )
             .await?;
         Ok(rows)
@@ -562,6 +590,13 @@ pub struct UnreadableGame {
     source: anyhow::Error,
 }
 
+/// A create found a different game already stored under its id.
+#[derive(Debug, Error)]
+#[error("game {game_id} already exists")]
+pub struct DuplicateGame {
+    game_id: String,
+}
+
 /// What the lobby list shows for one game. Built without reading the JSONB
 /// state.
 pub struct GameListItem {
@@ -589,6 +624,8 @@ mod tests_format;
 #[cfg(test)]
 mod tests_locks;
 #[cfg(test)]
+mod tests_lost_reply;
+#[cfg(test)]
 mod tests_postgres;
 #[cfg(test)]
 mod tests_postgres_log;
@@ -604,3 +641,5 @@ mod tests_replay;
 mod tests_replay_soak;
 #[cfg(test)]
 mod tests_search;
+#[cfg(test)]
+mod tests_write;
