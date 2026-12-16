@@ -1,11 +1,16 @@
 use crate::engine::actions::legality::illegal;
 use crate::engine::actions::ActionError;
-use crate::game::card::CardDefinition;
+use crate::game::card::{CardDefinition, ObjectId};
+use crate::game::casting::CastWay;
 use crate::game::effect::Value;
 use crate::game::mana::{
     Color, ManaCost, ManaPool, ManaSymbol, ManaType, SpendPurpose, SymbolPayment,
 };
+use crate::game::stack::SpellTarget;
 use crate::game::state::GameState;
+
+use super::payment::{base_cost, ChosenCosts};
+use super::reduce_for_targets;
 
 pub(crate) const UNEQUAL_X: &str = "every {X} in a cost takes the same amount of mana";
 pub(crate) const NOT_ENOUGH_MANA: &str = "not enough mana in the pool to pay the cost";
@@ -113,6 +118,26 @@ pub(crate) fn total_cost(
         add_generic(&mut cost, floor.saturating_sub(mana));
     }
     cost
+}
+
+impl GameState {
+    /// CR 601.2f: the total cost, with X as zero, to cast the card that way
+    /// with `targets`, for a list of legal actions. "This spell costs {N}
+    /// less to cast if it targets ..." applies when one of the targets
+    /// matches. `None` if the card cannot be cast that way.
+    pub(crate) fn cost_to_cast_at(
+        &self,
+        player_id: &str,
+        object_id: ObjectId,
+        way: CastWay,
+        targets: &[SpellTarget],
+    ) -> Option<ManaCost> {
+        let definition = &self.objects.get(&object_id)?.definition;
+        let costs = ChosenCosts::new(&definition.casting, way, &[]);
+        let mut base = base_cost(self, player_id, definition, object_id, &costs, &[]).ok()?;
+        reduce_for_targets(self, definition, &mut base, targets);
+        Some(total_cost(self, player_id, definition, &base, 0, 0))
+    }
 }
 
 fn cast_time_value(state: &GameState, caster: &str, value: &Value) -> u32 {

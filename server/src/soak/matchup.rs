@@ -37,7 +37,30 @@ pub(crate) enum Deck {
     AzoriusControl,
 }
 
+/// The name of each deck in the environment variables of the soak tests.
+const DECK_NAMES: [(&str, Deck); 5] = [
+    ("boros", Deck::BorosEnergy),
+    ("tron", Deck::EldraziTron),
+    ("affinity", Deck::PinnacleAffinity),
+    ("rakdos", Deck::RakdosDelirium),
+    ("control", Deck::AzoriusControl),
+];
+
 impl Deck {
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        DECK_NAMES
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, deck)| *deck)
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        DECK_NAMES
+            .iter()
+            .find(|(_, deck)| *deck == self)
+            .map_or("", |(name, _)| name)
+    }
+
     fn lists(self) -> (DeckList, DeckList) {
         match self {
             Deck::BorosEnergy => (&BOROS_MAIN, &BOROS_SIDEBOARD),
@@ -269,7 +292,7 @@ pub(crate) fn new_lobby(matchup: Matchup, seed: u64, style: Style) -> Lobby {
     let mut lines = vec![];
     for (seat, deck) in SEATS.into_iter().zip([matchup.first, matchup.second]) {
         let (main, sideboard) = deck.lists();
-        let extended = style == Style::Extended;
+        let extended = style.is_extended();
         let (main, sideboard) = if extended && setup.gen_bool(SIDEBOARDED_CHANCE) {
             lines.push(Line::SideboardedDeck);
             sideboarded(&mut setup, main, sideboard)

@@ -1,0 +1,24 @@
+use super::env;
+use super::matchup::{Deck, Matchup};
+use super::soak_matchups;
+use super::summary::print_capped_seeds;
+
+const SEEDS: u64 = 250;
+const FIRST_SEED: u64 = 1;
+
+/// Run with `MTG_SOAK_FIRST_DECK=control MTG_SOAK_SECOND_DECK=affinity cargo
+/// test --release -- --ignored soak_one_matchup --nocapture`.
+#[test]
+#[ignore = "plays 250 games of one matchup; run in release"]
+fn soak_one_matchup_plays_cleanly() {
+    let matchup = Matchup {
+        first: env::deck_or(env::FIRST_DECK, Deck::AzoriusControl),
+        second: env::deck_or(env::SECOND_DECK, Deck::AzoriusControl),
+    };
+    let seeds = env::number_or(env::SEEDS, SEEDS);
+    let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
+    let (summary, reports) = soak_matchups(&[matchup], first, seeds, env::style());
+    println!("{summary}");
+    print_capped_seeds(&reports);
+    assert_eq!(summary.failure_count(), 0, "{summary}");
+}
