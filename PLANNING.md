@@ -10,14 +10,15 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for card, sideboards included. Both play full games against each other in unit tests and over HTTP. The browser UI plays the same matchup end to end.
+Nine frozen Modern decks are implemented card for card, sideboards included. "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
 ### D1: Game Format & Player Count
 
 - The API accepts every format (Standard, Modern, Legacy, Vintage, Commander, Pioneer, Pauper, Draft).
-- Modern is the only format with deck rules today (`server/src/deck/format.rs`). `CreateGame` checks the creator's deck against the chosen format. A joining player's deck is checked against Standard, and `ListGames` reports Standard for every game, because the store does not save the game's format.
+- Modern is the only format with deck rules (`server/src/deck/validation.rs`): at least 60 main deck cards, at most 15 sideboard cards, at most 4 copies of a card other than a basic land, and the 54 cards in `server/src/deck/modern_banned.rs`. A format without rules accepts any deck the loader can build.
+- The store saves the format in the `games.format` column (`server/src/deck/format.rs`). `CreateGame` checks the creator's deck against it, `JoinGame` checks the joining deck against the stored format, and `ListGames` reports it.
 - The engine is written for N players, but the lobby caps a game at 2 (`MAX_PLAYERS_PER_GAME`, `server/src/handlers/lobby.rs`).
 
 ### D2: Server Architecture: Smithy-RS
@@ -28,28 +29,29 @@ Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for
 
 ### D3: Client & Interaction Model
 
-- JSON REST API. Clients poll for game state.
+- JSON REST API. Clients poll for game state. A poll sends the `actionCount` it holds as `knownActionCount`, and the server answers `notModified` with no state when nothing changed (`model/src/main/smithy/gameplay.smithy`).
 - The server tracks priority. Clients submit actions when they hold priority or owe a decision.
 
 ### D4: Card Data
 
-- Cards are hand-authored Rust definitions in `server/src/cards/`, registered by name and by Scryfall oracle id.
+- Cards are hand-authored Rust definitions in `server/src/cards/`, registered by name and by Scryfall oracle id (`server/src/cards/registry.rs`).
 - The `seed-cards` binary (`server/src/seed.rs`) imports Scryfall oracle cards into a Postgres `cards` table and card images into S3.
-- `GetCardImage` does not read the `cards` table. It looks the oracle id up in the in-code registry and returns a Scryfall image URL for that card's name (`server/src/handlers/cards.rs`). An oracle id the registry does not hold is used as the card name.
+- `GetCard` reads the seeded `cards` table by exact name (`server/src/handlers/cards.rs`). `ListImplementedCards` pages through the registry. `GetCardImage` looks the oracle id up in the registry and returns a Scryfall image URL for that card's name. An oracle id the registry does not hold is used as the card name.
 
 ### D5: Persistence & Matchmaking
 
 - Game state persists in Postgres and survives restarts.
-- No matchmaking. A player creates a lobby, and others find it with `ListGames` and join it.
+- No matchmaking. A player creates a lobby, and others find it with `ListGames` or an invite link and join it.
+- Before it lists, `ListGames` deletes every game that has not started and that nobody has changed for 30 minutes (`LOBBY_IDLE_LIMIT`, `server/src/game/state/clock.rs`).
 
 ### D6: Spectators & Replay
 
-- Planned: spectators with a chosen perspective (one player, both players, or broadcast with no hidden information).
-- The action log is stored in `game_actions`, and `server/src/store/replay.rs` replays it from the starting state through the engine. Only tests call replay today; no API exposes a replay. Without a player token, `GetGameState` already returns public information only.
+- A spectator reads `GetGameState` without a player token and gets public information only. The frontend has a watch page at `/games/:gameId/watch` (`frontend/src/components/spectate/`).
+- The action log is stored in `game_actions`. `server/src/store/replay.rs` replays it from the starting state through the engine. The replay soaks and `mtg-admin replay-check` use it. No API exposes a replay.
 
 ### D7: Database: PostgreSQL
 
-- PostgreSQL for all persistence.
+- PostgreSQL for all persistence. The server holds one client that reconnects when its connection dies and retries a statement once when the statement is safe to run twice (`server/src/reconnect.rs`). `/ping` checks the database with a 1 second timeout (`server/src/handlers/mod.rs`).
 
 ### D8: Determinism & RNG
 
@@ -59,23 +61,25 @@ Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for
 
 ### D9: Storage Model
 
-- The `games` table stores the current state, the player tokens and the starting state as JSONB (`server/src/store.rs`).
+- The `games` table stores the current state, the player tokens, the format and the starting state as JSONB (`server/src/store.rs`).
 - Once a game has started, each save appends the action to `game_actions` in the same transaction, so the state and the log cannot drift apart. `GameStore::game_log` reads the starting state and the ordered actions.
+- Each save writes the build id to `saved_by`, and the save that starts a game writes it to `started_by` (`server/src/store/saved_by.rs`). The replay check compares only games that the running build started and saved.
+- A card in a stored game is either the full definition or, with `STORE_CARDS_BY_NAME=true`, the registry name and the fields that changed (`server/src/game/card/stored_definition.rs`). The server reads both shapes. [docs/runbook.md](docs/runbook.md) has the rollout order and the rollback limit.
 
 ### D10: Card Implementation Strategy: Data-Driven + Custom Handlers
 
 - **Three tiers**:
   1. **Data-driven**: name, cost, types, P/T, keywords, and effects composed from primitives (`DealDamage`, `DrawCards`, `GainLife`, `AddMana`).
   2. **Composable effects**: effect trees such as `Sequence`, `Conditional`, `Choose` and `ForEach`.
-  3. **Extended effects**: card-specific behavior lives in `ExtendedEffect` and `ExtendedValue` (`server/src/game/effect/extended.rs`), resolved in `server/src/engine/actions/resolve/extended.rs`.
-- An effect the engine cannot resolve returns `ActionError::Unimplemented`, which the API reports as a generic server error.
+  3. **Extended effects**: card-specific behavior lives in `ExtendedEffect` and `ExtendedValue` (`server/src/game/effect/extended.rs`), resolved in `server/src/engine/actions/resolve/extended/`.
+- An effect the engine cannot resolve returns `ActionError::Unimplemented`. The API reports it as a server error, and the `UnimplementedHits` alarm counts it.
 - **Future: rules text parser**: port the ANTLR4 MTG grammar (https://github.com/Soothsilver/mtg-grammar, Unlicense) to a Rust `pest` parser that turns Scryfall oracle text into `Effect` nodes. Not started.
 
 ### D11: Frontend: Tauri + React + react-three-fiber
 
 - Tauri v2 shell, React, react-three-fiber for the 3D board, zustand for state.
 - React owns the lobby, the deck builder, menus and dialogs. R3F owns the board.
-- The client polls with the generated API shapes. WebSocket push is planned and not built.
+- The client polls with the generated API shapes. WebSocket push is not built.
 - Details are in [frontend/PLANNING.md](frontend/PLANNING.md).
 
 ## Future Features (Out of Scope)
@@ -85,7 +89,7 @@ Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for
 - Players declare a loop: a sequence of actions and a repeat count (or "until condition").
 - The server checks each iteration is legal and runs it N times, advancing the RNG and the action log as manual play would.
 - The opponent can interrupt at any iteration.
-- Needed for combos such as Splinter Twin, Thopter/Sword and Exquisite Blood plus Sanguine Bond.
+- Needed for combos such as Splinter Twin, Thopter/Sword and Exquisite Blood plus Sanguine Bond. Not started. No deck in the pool needs it.
 
 ## Open Questions (Resolved)
 
@@ -95,11 +99,11 @@ Two frozen Modern decks, Boros Energy and Eldrazi Tron, are implemented card for
 
 ### Q7: Replay Granularity → RESOLVED
 
-- Replay from the initial state only, with no intermediate snapshots. Games rarely exceed about 1000 actions.
+- Replay from the initial state only, with no intermediate snapshots.
 
 ### Q8: Event Sourcing vs. Dual Storage → RESOLVED
 
-- Dual storage: the current state for fast reads, plus an append-only action log for replay. Only the current state exists today.
+- Dual storage: the current state for fast reads, plus an append-only action log for replay. Both exist (D9).
 
 ## Architecture
 
@@ -119,80 +123,174 @@ server/src
 
 | Module | Responsibility |
 |---|---|
-| `main.rs` | Startup: database, store, seed, router, body limit. Listens on port 13734. |
-| `handlers/` | API operations: `lobby.rs`, `gameplay.rs`, `cards.rs`. |
+| `main.rs` | Startup: environment variables, database, store, router, body limit, telemetry. Listens on port 13734. |
+| `handlers/` | API operations: `lobby.rs`, `gameplay.rs`, `cards.rs`, `matches.rs` and `matches/` (match view, rematch). |
 | `handler_helpers/`, `handler_helpers.rs` | Load a game, check the player token, map engine errors to API errors. |
 | `conversions/` | Engine types to and from API types: lobby, actions, legal actions, game state, mana. |
-| `store.rs`, `store/` | Postgres `games` table, an in-memory cache (30 minute TTL, 1000 games), and per-game locks for read-modify-write. |
+| `store.rs`, `store/` | Postgres `games` and `game_actions` tables, an in-memory cache (30 minute TTL, 1000 games), per-game locks, the action log and replay, matches and rematch lobbies, card data. |
+| `reconnect.rs` | The Postgres client that reconnects. |
 | `player_tokens/` | 256-bit per-player tokens with a constant-time compare. |
 | `game_seed/` | Parses `MTG_GAME_SEED`. |
-| `body_limit` | 64 KiB request body limit. |
-| `deck/` | Loads decklists and sideboards from the card registry. |
-| `cards/` | Card definitions, grouped by deck and card type, and the name and oracle id registry (`registry.rs`). |
-| `engine/actions/` | Every player action: priority, land play, casting (`cast/`), activation, mana abilities, combat, pregame, choices, resolution (`resolve/`), entering the battlefield (`etb/`), legality checks (`legality/`), selectors. |
-| `engine/legal_actions/` | The actions a player can take now. |
+| `body_limit/`, `body_limit.rs` | 64 KiB request body limit and a 10 second body read timeout. |
+| `telemetry/` | JSON logs with secrets redacted, CloudWatch embedded metrics, the active game count. |
+| `admin/`, `bin/mtg-admin.rs` | The `replay-check` command. |
+| `deck/` | Decklist loading, formats and the Modern rules. |
+| `cards/` | Card definitions grouped by deck (`deck_*`), the registry (`registry.rs`) and the frozen decklists (`tests_decklists.rs`). |
+| `engine/actions/` | Every player action: priority, land play, casting (`cast/`), activation (`activate/`), mana abilities, combat, pregame, choices (`choice/`), resolution (`resolve/`), entering the battlefield (`etb/`), legality checks (`legality/`), selectors. |
+| `engine/legal_actions/` | The actions a player can take now, with legal targets and attackers. |
 | `engine/triggers/` | Triggered abilities: collection, ordering, targets, modes. |
-| `engine/state_based/` | State-based actions (CR 704). |
-| `game/state/` | `GameState`: players, zones, turn, priority, combat, damage, pending decision, event log, trackers. |
+| `engine/state_based/` | State-based actions (CR 704), the legend rule and cleanup. |
+| `game/state/` | `GameState`: players, zones, turn, priority, combat, damage, attachments, clocks, pending decision, event log, trackers. |
+| `game/match_state/` | Best-of-three matches: decks, sideboarding, the next game. |
 | `game/card/`, `game/mana/`, `game/counter/`, `game/keyword/`, `game/zone/`, `game/phases_and_steps/` | Core rules types. |
-| `game/effect/` | The `Effect` tree, targets, selectors, values and token definitions. |
-| `game/ability/` | Activated, triggered, static and mana abilities and their costs. |
-| `game/casting/` | Cast requests and alternative costs (dash, escape, evoke, kicker). |
+| `game/effect/` | The `Effect` tree, targets, selectors, values, token definitions and extended effects. |
+| `game/ability/` | Activated, triggered, static and mana abilities, their costs, and keyword triggers. |
+| `game/casting/` | Cast requests, cast ways and alternative costs. |
 | `game/stack/` | Stack entries for spells and abilities (CR 405). |
 | `game/event/` | Game events, trigger filters and replacement modifications. |
-| `game/continuous/` | Continuous effects, the layer system, static abilities, rule-changing abilities, delayed triggers. |
-| `game/replacement/` | Replacement effects on zone changes (CR 614). |
+| `game/continuous/` | Continuous effects, the layer system, static abilities, rule-changing abilities, delayed triggers, cast records. |
+| `game/replacement/` | Replacement effects on zone changes (CR 614, 616). |
+| `soak/` | Bot players, the soaks, game invariants and the legal-sets check. |
+
+## Rules systems
+
+Each row names where the system lives. The CR numbers are the ones the code cites.
+
+### Turn, priority and the stack
+
+| System | Rules | Where |
+|---|---|---|
+| Turn structure, steps and cleanup | CR 500-514 | `game/state/turn.rs`, `game/phases_and_steps/`, `engine/state_based/cleanup.rs` |
+| Priority and auto-pass modes | CR 117 | `engine/actions/priority.rs` |
+| The stack | CR 405 | `game/stack/`, `engine/actions/resolve.rs` |
+| Ending the turn (Day's Undoing) | CR 723 | `game/effect/control.rs`, `engine/actions/priority.rs` |
+| Pregame: who goes first, London mulligan | CR 103 | `engine/actions/pregame/` |
+| Time banks: a player whose time runs out loses | CR 104.3a | `game/state/clock.rs` |
+| Conceding | CR 104.3a | `engine/actions/concede.rs` |
+
+### Casting and costs
+
+| System | Rules | Where |
+|---|---|---|
+| Casting steps: modes, targets, costs, payment | CR 601.2 | `engine/actions/cast.rs`, `engine/actions/cast/` |
+| X costs, announced or read from the payment | CR 107.3 | `engine/actions/cast/cost.rs` |
+| Costs that depend on the targets | CR 601.2f | `engine/actions/cast/cost.rs`, `conversions/legal_actions.rs` |
+| Cost increases and reductions, Trinisphere, Chalice of the Void | CR 601.2f | `game/continuous/rules.rs` |
+| Phyrexian, hybrid, colorless and restricted mana | CR 107.4 | `engine/actions/cast/cost.rs`, `game/mana/` |
+| Cast ways: dash, escape, evoke, warp, bestow, flashback, impending, sacrifice and pitch costs | CR 118.9, 702.109, 702.138, 702.74, 702.185, 702.103, 702.34, 702.176 | `game/casting/mod.rs`, `engine/actions/cast/ask.rs` |
+| Kicker | CR 702.33 | `game/casting/mod.rs` |
+| Affinity and improvise | CR 702.41, 702.126 | `game/casting/mod.rs`, `engine/actions/cast/improvise.rs` |
+| Delve | CR 702.66 | `engine/actions/cast/delve.rs` |
+| Splice onto Arcane | CR 702.47 | `engine/actions/cast/splice.rs` |
+| Discard and sacrifice as costs | CR 118 | `engine/actions/cast/discard.rs`, `engine/actions/cast/sacrifice.rs` |
+| Split cards and fuse | CR 709, 702.102 | `engine/actions/cast.rs`, `game/casting/mod.rs` |
+| Storm, with copies that get new targets | CR 702.40 | `engine/actions/cast.rs`, `game/state/tracking.rs` |
+| Copies of spells, and casting a copy from exile | CR 707.10, 707.12 | `engine/actions/etb.rs`, `engine/actions/resolve/extended/control.rs` |
+| Rebound | CR 702.88 | `engine/actions/resolve/rebound.rs` |
+| Plot | CR 702.170 | `engine/actions/activate.rs`, `game/continuous/rules.rs` |
+| Casting from exile or a graveyard by permission, with object epochs | CR 400.7 | `game/continuous/cast_record.rs` |
+| Rule-changing statics: "can't cast", "costs more", "costs less" (Orim's Chant, Voice of Victory, High Noon) | CR 601.2 | `game/continuous/rules.rs` |
+
+### Abilities
+
+| System | Rules | Where |
+|---|---|---|
+| Activated abilities and their costs: tap, sacrifice, life, energy, counters, loyalty, exert | CR 602 | `engine/actions/activate.rs`, `engine/actions/ability_cost.rs`, `game/ability/cost.rs` |
+| Mana abilities | CR 605 | `engine/actions/mana_ability.rs` |
+| Planeswalkers and loyalty | CR 306, 606 | `game/ability/`, `cards/deck_*/planeswalkers.rs` |
+| Ninjutsu | CR 702.49 | `game/state/ninjutsu.rs`, `game/ability/cost.rs` |
+| Cycling | CR 702.29 | `game/ability/cost.rs`, `cards/deck_rakdos/cycling.rs` |
+| Station (Extinguisher Battleship) | CR 702.184 | `cards/deck_tron.rs` |
+| Triggered abilities: collection, then on the stack before the next priority | CR 603, 117.5 | `engine/triggers/mod.rs`, `engine/actions/mod.rs` |
+| Ordering simultaneous triggers: the controller orders abilities from two or more sources | CR 603.3b | `engine/triggers/order.rs` |
+| Modal triggered abilities: modes chosen as the ability goes on the stack, before targets | CR 700.2b, 603.3c | `engine/triggers/modes.rs` |
+| Delayed triggers (dash return, mobilize sacrifice, blink returns, rebound) | CR 603.7 | `game/continuous/delayed.rs` |
+| Reflexive triggers ("when you do") | CR 603.12 | `engine/actions/resolve/extended/payment.rs` |
+| Ward | CR 702.21 | `game/ability/keyword_triggers.rs` |
+| Emblems | CR 114 | `game/state/emblems.rs` |
+
+### Continuous effects and replacement effects
+
+`GameState::effective_card` (`server/src/game/continuous/layers.rs`) computes an object's characteristics after continuous effects. Effects apply in CR 613 layer order, sorted by timestamp inside a layer (CR 613.7). Counters apply in layer 7c and keyword counters in layer 6. The `Layer` enum lists layers 1 to 3, and no effect uses them yet (`server/src/game/continuous/mod.rs`). Dependency order (CR 613.8) is not implemented. The engine reads `effective_card` for legality, combat, selectors and the API view. Blood Moon is an example: it sets nonbasic lands to Mountains in layer 4.
+
+`EventModification` (`server/src/game/event/mod.rs`) lists the replacements: prevent, enters tapped, enters tapped unless, enters with counters (fixed or a value), choose a card name or a number as it enters, pay a cost or else (shock lands), redirect to another zone (Rest in Peace, Leyline of the Void), and replace with an effect. Zone-change replacements apply in CR 614 and 616 order (`server/src/game/replacement/zone_change.rs`): self-replacement effects first, and each effect applies once. When two or more apply, the affected object's controller (or its owner) chooses one with a decision (CR 616.1), the game applies it and asks again for the rest (CR 616.1f) (`server/src/engine/actions/choice/replacement.rs`). Every other step waits until that choice is made (`check_state_and_triggers`, `server/src/engine/actions/mod.rs`).
+
+### Permanents and objects
+
+| System | Rules | Where |
+|---|---|---|
+| Double-faced cards and transform | CR 712 | `engine/actions/tests_transform.rs`, `cards/deck_*` |
+| Sagas and lore counters | CR 714 | `game/state/sagas.rs`, `cards/deck_affinity/saga.rs` |
+| Equipment and auras | CR 301.5, 303.4 | `game/state/attachments.rs`, `game/state/auras.rs`, `game/continuous/statics.rs` |
+| Bestow: an Aura spell with one target, a creature when it resolves alone | CR 702.103 | `engine/actions/legality/bestow.rs` |
+| Tokens, Treasure, amass and mobilize | CR 111, 701.47, 702.181 | `engine/actions/resolve/tokens.rs`, `engine/actions/resolve/amass.rs`, `engine/actions/resolve/extended/mobilize.rs` |
+| Copies of permanents | CR 707.2 | `engine/actions/resolve/tokens.rs` |
+| Flicker: a returned object is a new object, so old targets and permissions no longer find it | CR 400.7, 608.2b | `game/effect/blink.rs`, `engine/actions/resolve/extended/blink.rs`, `engine/actions/resolve.rs` |
+| Counters, energy and poison | CR 122, 104.3d | `game/counter/`, `game/state/resources.rs` |
+| Battles | CR 310 | `game/card/mod.rs`, `game/state/combat.rs` |
+| Regenerate | CR 701.19 | `game/state/destroy.rs`, `engine/state_based/mod.rs` |
+| Protection and hexproof | CR 702.16, 702.11 | `game/state/protection.rs`, `engine/actions/legality/targets.rs` |
+
+The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more" and "attacks each combat".
+
+### Combat and state-based actions
+
+| System | Rules | Where |
+|---|---|---|
+| Declare attackers, against players and planeswalkers | CR 508 | `engine/actions/combat/` |
+| Declare blockers, per defending player, with blocking restrictions | CR 509 | `game/state/blocking.rs` |
+| Damage assignment among blockers, trample, first and double strike, deathtouch, lifelink | CR 510 | `engine/actions/combat/damage_assignment.rs`, `game/state/damage_division.rs` |
+| Removal from combat; attackers stay attacking when their planeswalker leaves | CR 506.4 | `game/state/combat.rs` |
+| Extra combat phases | CR 500.8 | `game/state/turn.rs`, `game/effect/supplemental.rs` |
+| State-based actions: life, poison, lethal damage, zero toughness, legend rule, loyalty, lore counters | CR 704 | `engine/state_based/` |
+
+### Matches
+
+A best-of-three match ends when a player wins two games (`model/src/main/smithy/match.smithy`, `server/src/game/match_state/`). Between games both players submit a deck for the next game with `SubmitMatchDeck`, and the chooser picks play or draw (CR 103.1) with `ChoosePlayOrDraw`. Sideboarding has a 10 minute limit (`SIDEBOARDING_TIME_LIMIT`, `server/src/game/match_state/sideboarding.rs`). After it, a player who still owes a deck or the choice concedes the match, and the match is a draw when both owe one. `OfferRematch` pairs the players of a finished game in one lobby.
 
 ### Decision system
 
-Some effects stop and wait for a player (`PendingDecision`, `server/src/game/state/choice.rs`). The decision kinds are `YesNo`, `ChooseObjects` (min, max, legal targets), `ChooseNumber`, `ChooseMode` and `OrderObjects`.
+Some effects stop and wait for a player (`PendingDecision`, `server/src/game/state/choice.rs`). The decision kinds are `YesNo`, `ChooseObjects` (min, max, legal players and objects, whether hidden cards are revealed, whether one can be named twice), `ChooseNumber`, `ChooseMode` and `OrderObjects`. Trigger order, modal trigger modes, replacement order, "as enters" choices, X for an unannounced X, the cost to cast with, splice cards and damage division all use these kinds.
 
 The decision carries a serializable `Continuation`: the resolution context, the effects still to resolve, and what to do with the answer. A game saved while a player decides resumes where it stopped.
 
-While a decision is open, the deciding player's only legal actions are `makeChoice` and `concede`. Other players can only concede. The player answers with the `makeChoice` member of `SubmitAction`. `GetGameState` shows the pending decision only to the player who owes it.
+While a decision is open, the deciding player's only legal actions are `makeChoice` and `concede`. Other players can only concede. The player answers with the `makeChoice` member of `SubmitAction`. `GetGameState` and `GetLegalActions` show the pending decision only to the player who owes it.
 
 ### Legal actions
 
-`GetLegalActions` lists the actions the player can take now, with the choices the server accepts for each one (`server/src/engine/legal_actions/`). A `CAST_SPELL` or `ACTIVATE_ABILITY` action has `legalTargets` for each of its targets. A `DECLARE_ATTACKERS` action has `attackers`, the creatures that can attack, and `attackTargets`. A client chooses from these lists. The kind of a target does not say enough: `CREATURE` is the kind of "target creature" and of "target creature you control".
+`GetLegalActions` lists the actions the player can take now, with the choices the server accepts for each one (`server/src/engine/legal_actions/`):
 
-The greedy player of the integration tests (`integration-tests/src/greedy-player.ts`) takes every target and attacker from these lists, so a refused target or attacker in `deck-games.integ.test.ts` is a server bug.
+- A `CAST_SPELL` or `ACTIVATE_ABILITY` action has `targetRequirements`, one entry per target, each with `legalTargets`: every player and object that can be that target now. The kind of a target does not say enough: `CREATURE` is the kind of "target creature" and of "target creature you control", and hexproof and protection remove choices.
+- A card that can be cast with bestow has `bestowTarget`, the target of the bestowed Aura spell (CR 702.103a).
+- `manaCost` holds the cost in CR 107.4 notation (`["{1}", "{R}"]`), and `targetCosts` the costs that only some targets give (CR 601.2f).
+- A `DECLARE_ATTACKERS` action has `attackers`, the creatures that can attack now (CR 508.1a), and `attackTargets`, every player and planeswalker they can attack.
 
-### Continuous effects and layers
-
-`GameState::effective_card` (`server/src/game/continuous/layers.rs`) computes an object's characteristics after continuous effects. Effects apply in CR 613 layer order (copy, control, text, type, color, ability, then P/T 7a to 7d), sorted by timestamp inside a layer. Counters apply in layer 7c and keyword counters in layer 6.
-
-The engine reads `effective_card` for legality, combat, selectors and the API view. Examples: Blood Moon sets nonbasic lands to Mountains in layer 4, and one of Captain James T. Kirk's modes gives creatures +1/+0 in layer 7c.
-
-Rule-changing statics such as "can't cast spells", "costs more" and "costs less" live in `server/src/game/continuous/rules.rs` (Orim's Chant, Voice of Victory, High Noon, Trinisphere, Chalice of the Void).
-
-### Replacement effects
-
-`EventModification` (`server/src/game/event/mod.rs`) lists the replacements: prevent, enters tapped, enters tapped unless, enters with counters (fixed or X), choose a card name as it enters, pay a cost or else (shock lands), redirect to another zone (Rest in Peace), and replace with an effect.
-
-Zone-change replacements apply in CR 614 and 616 order: self-replacement first, and each effect applies once (`server/src/game/replacement/mod.rs`). "As enters" choices open a decision before the permanent enters.
-
-### Triggers
-
-Triggered abilities fire from game events and go on the stack the next time a player would receive priority. The controller orders simultaneous triggers and picks targets and modes. Delayed triggers (CR 603.7, `server/src/game/continuous/delayed.rs`) cover the dash return and the mobilize sacrifice at the next end step. Reflexive triggers ("when you do") are an extended effect.
+A client chooses from these lists. The greedy player of the integration tests (`integration-tests/src/greedy-player.ts`) takes every target and attacker from them, so a refused target or attacker in `deck-games.integ.test.ts` is a server bug. The legal-sets soak checks the lists against the action functions over every deck pair (`server/src/soak/legal_sets.rs`).
 
 ### Player token auth
 
-`CreateGame` and `JoinGame` return a `playerToken`. Every later request for that player sends it in the `x-mtg-player-token` header. `SubmitAction`, `GetLegalActions`, `SetReady` and `LeaveGame` require it. `GetGameState` accepts it as optional: without a token the response holds public information only, and with one it adds that player's hand and pending decision.
+`CreateGame` and `JoinGame` return a `playerToken`. Every later request for that player sends it in the `x-mtg-player-token` header. `SubmitAction`, `GetLegalActions`, `SetReady`, `LeaveGame`, `SubmitMatchDeck`, `ChoosePlayOrDraw`, `ConcedeMatch` and `OfferRematch` require it. `GetGameState` and `GetMatch` accept it as optional: without a token the response holds public information only. `OfferRematch` also takes the `x-mtg-lobby-token` header, the token of the player's seat in the lobby they offer, so a player can offer only a lobby they sit in.
 
-Tokens are 32 random bytes from the OS, stored hex-encoded in the `player_tokens` column, and compared in constant time. The frontend keeps them in `localStorage` for 24 hours, so a player can close the browser and resume the seat (`frontend/src/api/playerTokens.ts`). `sessionStorage` holds only which seat each tab plays. A browser that blocks `localStorage` keeps tokens in memory.
+Tokens are 32 random bytes from the OS, stored hex-encoded in the `player_tokens` column, and compared in constant time (`server/src/player_tokens/`). The frontend keeps them in `localStorage` for 24 hours, so a player can close the browser and resume the seat (`frontend/src/api/playerTokens.ts`). A browser that blocks `localStorage` keeps tokens in memory.
 
 ### Sideboards
 
-`CreateGame` and `JoinGame` take an optional `sideboard` of at most 15 cards. The sideboard is the set of cards outside the game that wish effects reach (Karn, the Great Creator's -2). There is no sideboarding between games: each game is one game.
+`CreateGame` and `JoinGame` take an optional `sideboard` of at most 15 cards. In a single game it is the set of cards outside the game that wish effects reach (Karn, the Great Creator's -2, Wish). In a match, players also swap cards with it between games.
 
 ### Limits
 
 | Limit | Value | Where |
 |---|---|---|
 | Players per game | 2 | `server/src/handlers/lobby.rs` |
-| Request body | 64 KiB | `server/src/body_limit.rs` |
+| Request body | 64 KiB, read within 10 seconds | `server/src/body_limit.rs` |
 | Deck size | 1000 cards, 250 entries | `server/src/conversions/lobby.rs` |
 | Sideboard size | 15 cards | `server/src/conversions/lobby.rs` |
+| `ListGames` page | 20 by default, 100 at most | `server/src/handlers/lobby.rs` |
+| `ListGames` search | 64 characters | `model/src/main/smithy/lobby.smithy` |
+| `ListImplementedCards` page | 1 to 250, offset at most 10000 | `model/src/main/smithy/cards.smithy` |
+| Idle lobby | deleted after 30 minutes with no change | `server/src/game/state/clock.rs` |
+| Time bank | 10, 25 or 50 minutes per player, or none | `model/src/main/smithy/gameplay.smithy` |
+| Sideboarding between match games | 10 minutes | `server/src/game/match_state/sideboarding.rs` |
 | Game cache | 30 minute TTL, 1000 games | `server/src/store.rs` |
 | Event log in game state | last 50 entries | `server/src/game/state/event_log.rs` |
 
@@ -200,137 +298,94 @@ Tokens are 32 random bytes from the OS, stored hex-encoded in the `player_tokens
 
 | Operation | Method and path | Purpose | Player token |
 |---|---|---|---|
-| `Ping` | `GET /ping` | Health check | No |
-| `CreateGame` | `POST /games` | Create a lobby with a decklist and sideboard | Returns one |
+| `Ping` | `GET /ping` | Health check, including the database | No |
+| `CreateGame` | `POST /games` | Create a lobby with a format, decklist, sideboard, time bank and match length | Returns one |
 | `JoinGame` | `POST /games/{gameId}/join` | Join a lobby | Returns one |
 | `LeaveGame` | `POST /games/{gameId}/leave` | Leave a lobby | Required |
-| `ListGames` | `GET /games` | List lobbies, filtered by status and name, paged | No |
+| `ListGames` | `GET /games` | List games, filtered by status and name, paged | No |
 | `SetReady` | `POST /games/{gameId}/ready` | Mark a player ready | Required |
-| `GetGameState` | `GET /games/{gameId}` | The game as one viewer may see it | Optional |
+| `GetGameState` | `GET /games/{gameId}` | The game as one viewer may see it; `knownActionCount` makes it conditional | Optional |
 | `SubmitAction` | `POST /games/{gameId}/actions` | Take an action | Required |
-| `GetLegalActions` | `GET /games/{gameId}/legal-actions` | Actions the player can take now | Required |
+| `GetLegalActions` | `GET /games/{gameId}/legal-actions` | Actions the player can take now; `knownActionCount` makes it conditional | Required |
 | `GetCardImage` | `GET /cards/{oracleId}/image` | Card image URL | No |
+| `GetCard` | `GET /cards/lookup?name=` | Printed card data by exact name | No |
+| `ListImplementedCards` | `GET /cards` | The cards the engine implements, paged | No |
+| `GetMatch` | `GET /games/{gameId}/match` | The match a game belongs to: score, games, status, the caller's deck | Optional |
+| `SubmitMatchDeck` | `POST /matches/{matchId}/deck` | The deck for the next game of a match | Required |
+| `ChoosePlayOrDraw` | `POST /matches/{matchId}/play-order` | Play or draw for the next game | Required |
+| `ConcedeMatch` | `POST /matches/{matchId}/concede` | Concede the whole match | Required |
+| `OfferRematch` | `POST /games/{gameId}/rematch` | Pair the players of a finished game in one lobby | Required, plus `x-mtg-lobby-token` |
 
 `ActionInput` members: `passPriority`, `playLand`, `castSpell`, `activateManaAbility`, `activateAbility`, `declareAttackers`, `declareBlockers`, `chooseFirstPlayer`, `keepHand`, `mulligan`, `revealOpeningHand`, `concede`, `setAutoPass`, `makeChoice`.
 
+`CastSpellAction` carries the object, the mana payment per symbol, the targets, the mode choices, the announced `x` and the `castWay`. The cast ways are `NORMAL`, `DASH`, `ESCAPE`, `EVOKE`, `WARP`, `SACRIFICE`, `BESTOW`, `FLASHBACK`, `IMPENDING` and `PITCH`. Without a `castWay`, the server asks which cost to pay when the card can be cast more than one way now. Plot, ninjutsu, station, cycling and loyalty abilities are `activateAbility` actions.
+
 `MakeChoiceAction` members: `yesNo`, `chooseObjects`, `chooseNumber`, `chooseMode`, `orderObjects`.
+
+Errors include `WriteUnconfirmedError` (503) on every operation: a write lost its reply and the row changed since, so the write may or may not have landed.
 
 In AWS, API Gateway also requires an API key (`x-api-key`) on every route except `/ping`.
 
 ## Target decks
 
-Both decks are frozen from the same MTGO Challenge on 12/12/26. The source lists are in `~/.kiro/crew/workspace/mtg/DECKS.md`. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Across the nine 75s there are 184 distinct cards.
 
-### Deck A: Boros Energy (caquaa, 3-4)
+| Deck | Source | Distinct main / sideboard | Cards in |
+|---|---|---|---|
+| Boros Energy | caquaa, 3-4 at MTGO Challenge 32 on 12/12/26, mtgtop8 deck 923338 | 20 / 10 | `cards/boros_energy.rs`, `cards/creatures/boros.rs`, `cards/deck_boros.rs` |
+| Eldrazi Tron | Jumba, 5-8 at the same event, mtgtop8 deck 923343 | 20 / 12 | `cards/deck_tron.rs`, `cards/deck_tron/`, `cards/creatures/eldrazi.rs`, `cards/spells/` |
+| Pinnacle Affinity | mtgtop8 deck 923679 | 23 / 8 | `cards/deck_affinity.rs`, `cards/deck_affinity/` |
+| Rakdos Delirium | mtgtop8 deck 923565 | 21 / 9 | `cards/deck_rakdos.rs`, `cards/deck_rakdos/` |
+| Azorius Control (Scepter Chant) | _BigMom_, 3-4 at MTGO Challenge 32 on 12/12/26, mtgtop8 deck 923678 | 26 / 5 | `cards/deck_control.rs`, `cards/deck_control/` |
+| Izzet Prowess | Danielpena397, 5-8 at MTGO Challenge 32 on 11/12/26, mtgtop8 deck 922813 | 18 / 7 | `cards/deck_prowess.rs`, `cards/deck_prowess/` |
+| Esper Blink | RespectTheCat, 1st at MTGO Challenge 32 on 11/12/26, mtgtop8 deck 922814 | 24 / 6 | `cards/deck_blink.rs`, `cards/deck_blink/` |
+| Dimir Control | Daniele Fabiani, 3-4 at Winter Edition @ Gartèn San Severino Marche on 13/12/26, mtgtop8 deck 924234 | 27 / 6 | `cards/deck_dimir/` |
+| Ruby Storm | 5-8 at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924454 | 22 / 7 | `cards/deck_storm/` |
 
-Main deck (60): 4 Ajani, Nacatl Pariah, 4 Guide of Souls, 4 Ocelot Pride, 4 Ragavan, Nimble Pilferer, 4 Voice of Victory, 3 Captain James T. Kirk, 3 Seasoned Pyromancer, 4 Galvanic Discharge, 2 Lightning Bolt, 1 Thraben Charm, 1 Blood Moon, 3 Goblin Bombardment, 3 Arena of Glory, 2 Elegant Parlor, 3 Sacred Foundry, 4 Arid Mesa, 3 Flooded Strand, 4 Marsh Flats, 3 Plains, 1 Mountain.
-
-Sideboard (15): 2 Blood Moon, 2 Sanctifier en-Vec, 1 Celestial Purge, 2 High Noon, 2 Obsidian Charmaw, 1 Prismatic Ending, 1 Rest in Peace, 2 Wrath of the Skies, 1 Wear // Tear, 1 Orim's Chant.
-
-### Deck B: Eldrazi Tron (Jumba, 5-8)
-
-Main deck (60): 4 Thought-Knot Seer, 3 Glaring Fleshraker, 4 Devourer of Destiny, 2 Ulamog, the Ceaseless Hunger, 4 Karn, the Great Creator, 4 Ugin, Eye of the Storms, 4 Kozilek's Command, 2 Dismember, 1 All Is Dust, 4 Expedition Map, 4 Mind Stone, 1 Chalice of the Void, 1 Trinisphere, 4 Urza's Mine, 4 Urza's Power Plant, 4 Urza's Tower, 4 Eldrazi Temple, 4 Ugin's Labyrinth, 1 Swamp, 1 Wastes.
-
-Sideboard (15): 1 Walking Ballista, 4 Disruptor Flute, 1 The Filigree Sylex, 1 Extinguisher Battleship, 1 Grafdigger's Cage, 1 Sundering Titan, 1 Liquimetal Coating, 1 Ensnaring Bridge, 1 The Stone Brain, 1 Tormod's Crypt, 1 Torpor Orb, 1 Trinisphere.
+Paths are under `server/src/`.
 
 ### Card registry
 
-The registry holds 84 cards: the 60 distinct cards of the two 75s, the other basic lands and fetch lands, and starter cards used by older tests (Grizzly Bears, Llanowar Elves, Mind Rot, Soul Warden and similar). `frontend/src/utils/registryCardNames.ts` copies the names, and a frontend test reads the Rust registry to keep the two in sync.
+`server/src/cards/registry.rs` builds the registry from 16 card sets (`CARD_SETS`): every card of the nine 75s, the basic lands, and starter cards that older tests use (Grizzly Bears, Llanowar Elves, Soul Warden and similar). `RETIRED` lists renamed and removed names so stored games keep loading, and it is empty. The frontend deck builder reads the card list from `ListImplementedCards` (`frontend/src/utils/registryCardNames.ts`).
 
-## Implementation Phases
+## Testing
 
-### Phase 1: Project Scaffolding
+[README.md](README.md#tests) has every test command. The layers:
 
-- [x] Set up smithy-rs project structure (gradle, model, server crate)
-- [x] Copy comprehensive rules into repo
-- [x] Define initial Smithy model with basic operations
-- [x] Get codegen working and a hello-world server running
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of every soak and replay.
+2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
+3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
+4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
+5. Frontend unit tests with Vitest, and seeded browser games with Playwright in `frontend/e2e/`.
+6. The load test in `integration-tests/src/load/`.
 
-### Phase 2: Core Game State
-
-- [x] Basic game objects: Player, Card, Zone (Library, Hand, Battlefield, Graveyard, Stack, Exile, Command)
-- [x] Card definitions (all mana symbol types, card types including Battle, counters)
-- [x] Game state with serialization
-- [x] Basic persistence (save and load game state in PostgreSQL)
-- [x] CDK infrastructure: VPC, RDS, ECS Fargate behind ALB, Secrets Manager, S3 for card images
-- [x] Dockerfile for the Rust server
-
-### Phase 3: Turn Structure & Priority
-
-- [x] Turn phases and steps (CR 500-514)
-- [x] Priority (CR 117) with auto-pass modes
-- [x] The stack (CR 405): spells and abilities resolve when all players pass
-
-### Phase 4: Basic Card Types & Actions
-
-- [x] Land playing (CR 305)
-- [x] Creature casting (CR 302) through the stack
-- [x] Instant and sorcery casting (CR 303, 304)
-- [x] Artifacts and enchantments (CR 301, 306)
-- [x] Planeswalkers and loyalty abilities (CR 306, 606)
-- [x] Double-faced cards and transform (CR 712), split cards (CR 709) and fuse (CR 702.102)
-
-### Phase 5: Combat
-
-- [x] Declare attackers (CR 508), including planeswalker and battle targets
-- [x] Declare blockers (CR 509), per defending player
-- [x] Combat damage (CR 510), with the attacker's damage assignment among blockers
-- [x] First strike, double strike, trample, deathtouch, lifelink
-
-### Phase 6: State-Based Actions & Win Conditions
-
-- [x] State-based actions (CR 704): life, poison, lethal damage, zero toughness, legend rule, loyalty
-- [x] Win and loss conditions (CR 104)
-- [x] Life totals (CR 119) and damage (CR 120)
-- [x] Discard to maximum hand size at cleanup (CR 514.1)
-
-### Phase 7: Mana System
-
-- [x] Mana pool with restricted mana (Eldrazi Temple)
-- [x] Mana abilities, including Urza lands and choice-of-color lands
-- [x] Paying costs (CR 118, 202): generic, colored, colorless, hybrid, Phyrexian, X
-- [ ] Snow mana payment (returns `Unimplemented`)
-
-### Phase 8: Lobby & Multiplayer
-
-- [x] Lobby creation, joining, leaving, listing and ready state
-- [x] Pregame: choosing the first player, mulligans, opening-hand reveals
-- [x] Hidden information: each player sees only what they should (player tokens)
-- [ ] More than 2 players per game (the lobby caps games at 2)
-
-### Phase 9: Card Database & Scryfall Integration
-
-- [x] Card data schema (`cards` table with indexed columns and the full Scryfall JSON)
-- [x] Scryfall bulk import (`seed-cards` binary)
-- [x] S3 bucket for card images
-- [ ] Card legality for every format (Modern has deck rules today)
-
-### Phase 10: Two Decks Playable End to End
-
-- [x] Energy, tokens (including Treasure and copies), library search, fetch lands, scry and surveil
-- [x] Activated abilities with sacrifice, life, energy and loyalty costs
-- [x] Modal spells, X spells, alternative and additional costs (dash, escape, evoke, kicker)
-- [x] Decision system for choices during resolution
-- [x] Continuous effects with the layer system, and rule-changing statics
-- [x] Replacement effects, including "as enters" choices
-- [x] Delayed and reflexive triggers, modal triggered abilities
-- [x] Every Boros Energy and Eldrazi Tron card, sideboards included
-- [x] A full Boros vs Tron game over HTTP (`integration-tests/src/boros-tron.integ.test.ts`)
-- [x] A per-card oracle audit with interaction tests (`server/src/cards/tests_audit_*.rs`)
-- [x] GitHub Actions CI on every branch (`.github/workflows/ci.yml`)
+A bug found by a soak seed gets a constructed-state regression test, so the test does not depend on a seed that later rules changes would move.
 
 ## Known Gaps
 
-- The action log is stored, but replay is only exercised by tests and no API exposes it (D6, D9). Spectators are not built.
-- Only Modern has deck rules. A joining player's deck is checked against Standard, and the store reports every game as Standard, because the format is not saved.
-- Abandoned games are never deleted from `games` or `game_actions`.
-- The server holds one Postgres connection and does not reconnect. `/ping` does not touch the database, so after a dropped connection every request fails while ALB and NLB health checks stay green.
-- Games are capped at 2 players.
-- Snow mana and some costs and replacement modifications return `Unimplemented` (`server/src/engine/actions/ability_cost.rs`, `cast/cost.rs`, `etb.rs`). Effects the engine has no resolver for also return `Unimplemented`.
+- The lobby seats 2 players. The engine is written for more.
+- Only Modern has deck rules.
+- Paying `{S}` (snow mana) returns `Unimplemented` (`server/src/engine/actions/cast/cost.rs`). So do some ability costs and "as enters" replacements (`server/src/engine/actions/ability_cost.rs`, `server/src/engine/actions/etb.rs`), and effects with no resolver.
+- Layers 1 to 3 have no continuous effects, and layer dependencies (CR 613.8) are not implemented. Effects in a layer apply in timestamp order.
+- No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
+- The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
+- The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).
+- Past in Flames gives cards flashback, but those casts are `NORMAL` casts from the graveyard. A client that sends `FLASHBACK` for them is refused, because the cast way reads only printed costs.
+- Splice offers a cheaper splice card only when every set of that size is payable, and checks at most 12 candidates (`server/src/engine/actions/cast/splice.rs`). Desperate Ritual is the only splice card in the pool.
+- The API has no "fewest targets" field, so a client shows every target slot of an ability with a variable number of targets (Ral's -2).
+- No API exposes a replay of a game.
 - Clients poll. There is no WebSocket push.
-- No soak runner: long runs of seeded games are done by repeating `./test-local.sh` with different `MTG_GAME_SEED` values.
-- The NLB ingress change (VPC CIDR only) has not been checked against a deployed stage.
-- The frontend card name list is a static copy of the registry, kept in sync by a test rather than served by the API.
+- Finished games stay in `games` and `game_actions`. Only idle lobbies are deleted.
+- The NLB ingress change (VPC CIDR only) has not been checked against a deployed stage, and no procedure in [docs/runbook.md](docs/runbook.md) has been run against one.
+- `STORE_CARDS_BY_NAME` is not set on any stage (`infra/lib/infra-stack.ts`), so every stage writes the embedded shape.
+
+## What remains
+
+- Set `STORE_CARDS_BY_NAME: 'true'` on test and beta once the build that reads both shapes runs on every task, following the runbook.
+- Run the restore and replay-check procedure on `test` as a rehearsal.
+- Run the load test against `test` (200 games for 30 minutes with no 5xx, per `integration-tests/src/load/README.md`).
+- Add gamma and prod to the pipeline (the last section of [docs/runbook.md](docs/runbook.md)).
+- Close the rules gaps above as new decks need them.
 
 ## Progress Log
 
@@ -354,3 +409,4 @@ The registry holds 84 cards: the 60 distinct cards of the two 75s, the other bas
 - **2026-04-05**: Card images and oracle IDs. Added `oracle_id: String` to `CardDefinition` with Scryfall oracle IDs for all 23 registry cards (looked up via Scryfall API). Renamed "Grey Ogre" → "Gray Ogre" to match Scryfall. Added `GetCardImage` operation: returns Scryfall image URL by oracle ID (temporary; will serve from S3 once seed pipeline runs). Added `hand` to `GetGameStateOutput`: returns cards in the requesting player's hand (filtered by `perspectivePlayerId`, opponents can't see your hand). `CardInfo` includes objectId, name, oracleId, cardTypes, manaCost, manaValue. Added `PermanentInfo` with full battlefield state. `LeaveGame` and `ListGames` operations with DB-backed pagination, search, and status filtering. Games table schema expanded with indexed columns (name, status, player_count, format, created_at). Stale game handling: auto-delete on get, skip on list. TODO: run `seed-cards` binary as ECS task to populate S3 bucket with card images and cards table from Scryfall bulk data.
 - **2026-04-08**: Auto-pass improvements. `engine::actions::set_auto_pass` now immediately passes priority if the player has it and should auto-pass. `process_auto_passes` clears auto-pass for the priority player when their stop condition is met (other players clear naturally when they next receive priority). `UntilStackOrTurn { set_on_turn }` detects turn changes. Cleanup step skips priority unless triggers are pending (CR 514.3). Reverted pregame `LegalAction` variants (ChooseFirstPlayer, KeepHand, Mulligan): pregame info is available through `GetGameState` instead. 5 new auto-pass unit tests. `StackEntryKind::Ability` now carries `description: String` for human-readable ability text; `StackEntryInfo` in Smithy model has `abilityText` field. 106 Rust unit tests passing.
 - **2026-12-15**: Both frozen decks (Boros Energy, Eldrazi Tron) implemented with sideboards, and a full game plays over HTTP and in the browser UI. Added the decision system, the layer system, replacement effects, player tokens, `MTG_GAME_SEED` and a GitHub Actions CI workflow. Clippy runs clean with `-D warnings`. This document was rewritten to match the code.
+- **2026-12-16**: Nine decks playable: Pinnacle Affinity, Rakdos Delirium, Azorius Control, Izzet Prowess, Esper Blink, Dimir Control and Ruby Storm joined Boros Energy and Eldrazi Tron. Added best-of-three matches, rematches, time banks, conditional polls, legal targets and attackers on legal actions, the cast way on the cast request, the soaks and the legal-sets check, the replay check CLI, and stored cards by name behind `STORE_CARDS_BY_NAME`. This document was rewritten to match the code. `PROGRESS.md` holds the dated log of each merge.

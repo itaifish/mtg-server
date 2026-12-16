@@ -54,6 +54,26 @@ Both values are optional and independent. `alarmHttpsEndpoint` must start with `
 
 The topic policy lets CloudWatch publish only for alarms named `mtg-server-<stage>-*` in the stack account and Region.
 
+## Alarms
+
+`addAlarms` in `lib/infra-stack.ts` creates these alarms for each stage, named `mtg-server-<stage>-<Name>`, plus the dashboard `mtg-server-<stage>`. Each period is 1 minute. "Sustained" means 3 of 5 periods, and "immediate" means 1 of 1.
+
+| Alarm | Fires when | Evaluation |
+|---|---|---|
+| `FaultRate` | More than 5% of requests return a 5xx | Sustained |
+| `P99Latency` | p99 latency is above 1000 ms | Sustained |
+| `UnimplementedHits` | A request reaches a rules path the engine does not implement | Immediate |
+| `DatabaseErrors` | A Postgres query or connection fails | Immediate |
+| `RunningTasks` | Fewer tasks run than the stage wants (1 on test and beta, 2 on gamma and prod), or Container Insights sends nothing | Sustained |
+| `AlbUnhealthyHosts` | The ALB reports an unhealthy task | Sustained |
+| `NlbUnhealthyHosts` | The NLB reports the ALB as unhealthy | Sustained |
+
+The server publishes the request and engine metrics as CloudWatch embedded metrics in the `MtgServer` namespace with a `Stage` dimension (`EMF_NAMESPACE`, `EMF_METRICS`). [docs/runbook.md](../docs/runbook.md#alarm-responses) has the response to each alarm.
+
+## Container environment
+
+The task gets `RUST_LOG=info`, `STAGE=<stage>` and the `DB_SECRET` secret. No stage sets `STORE_CARDS_BY_NAME`, so every stage writes games with the full card definitions. The runbook section "Stored game shape and the rollback limit" says when to add it.
+
 ## Restoring into a scratch stack
 
 The `scratch` stage exists only to check a restored database. It needs a snapshot and no other stage accepts one:
@@ -72,7 +92,7 @@ The stack creates two API keys and prints their ids as outputs. Retrieve a key v
 aws apigateway get-api-key --api-key <id> --include-value --query value --output text
 ```
 
-The API key selects a usage plan and throttles the caller. It does not authenticate a player. Player authentication is the `x-mtg-player-token` header that `CreateGame` and `JoinGame` return.
+The API key selects the usage plan, which allows 500 requests a second with bursts of 1000, shared by both keys. It does not authenticate a player. Player authentication is the `x-mtg-player-token` header that `CreateGame` and `JoinGame` return.
 
 ## First-time pipeline setup
 
