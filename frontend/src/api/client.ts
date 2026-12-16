@@ -34,6 +34,13 @@ export const PLAYER_TOKEN_HEADER = 'x-mtg-player-token';
 const UNAUTHORIZED_STATUS = 401;
 const MISSING_TOKEN_MESSAGE = 'This client holds no player token for the game. Join the game again.';
 
+/**
+ * A poll waits for its request before it sends the next one, so a read the
+ * server never answers would stop every later poll.
+ */
+export const READ_TIMEOUT_MS = 15_000;
+const READ_METHOD = 'GET';
+
 /** The Tauri HTTP plugin is not subject to CORS, so the Tauri app uses it in place of browser fetch. */
 let tauriFetch: typeof globalThis.fetch | null = null;
 async function getFetch(): Promise<typeof globalThis.fetch> {
@@ -125,6 +132,8 @@ export class MtgApiClient {
       method,
       headers: playerToken ? { ...this.headers, [PLAYER_TOKEN_HEADER]: playerToken } : this.headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      // An abandoned action can still apply on the server, so only reads time out.
+      signal: method === READ_METHOD ? AbortSignal.timeout(READ_TIMEOUT_MS) : undefined,
     });
 
     if (!res.ok) {

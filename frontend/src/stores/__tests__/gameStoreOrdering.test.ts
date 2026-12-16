@@ -12,6 +12,7 @@ const PLAYER_ID = 'p1';
 const OLD_COUNT = 10;
 const NEW_COUNT = 11;
 const BAD_REQUEST = 400;
+const SEAT = { gameId: GAME_ID, playerId: PLAYER_ID };
 
 function stateAt(actionCount: number, gameId = GAME_ID): GetGameStateResponse {
   return { gameId, status: GameStatus.IN_PROGRESS, players: [], turnNumber: 1, actionCount };
@@ -35,7 +36,7 @@ describe('gameStore response ordering', () => {
   afterEach(() => useGameStore.getState().reset());
 
   it('drops a game state older than the one it shows', async () => {
-    useGameStore.setState({ gameState: stateAt(NEW_COUNT) });
+    useGameStore.setState({ gameState: stateAt(NEW_COUNT), gameStateSeat: SEAT });
     const client = mockClient({ getGameState: vi.fn().mockResolvedValue(stateAt(OLD_COUNT)) });
 
     await useGameStore.getState().fetchGameState(client, GAME_ID, PLAYER_ID);
@@ -45,7 +46,7 @@ describe('gameStore response ordering', () => {
   });
 
   it('takes a lower action count from another game', async () => {
-    useGameStore.setState({ gameState: stateAt(NEW_COUNT) });
+    useGameStore.setState({ gameState: stateAt(NEW_COUNT), gameStateSeat: SEAT });
     const client = mockClient({ getGameState: vi.fn().mockResolvedValue(stateAt(OLD_COUNT, OTHER_GAME_ID)) });
 
     await useGameStore.getState().fetchGameState(client, OTHER_GAME_ID, PLAYER_ID);
@@ -54,7 +55,7 @@ describe('gameStore response ordering', () => {
   });
 
   it('tags legal actions with the action count the server computed them on', async () => {
-    useGameStore.setState({ gameState: stateAt(OLD_COUNT) });
+    useGameStore.setState({ gameState: stateAt(OLD_COUNT), gameStateSeat: SEAT });
     const client = mockClient();
 
     await useGameStore.getState().fetchLegalActions(client, GAME_ID, PLAYER_ID);
@@ -63,7 +64,7 @@ describe('gameStore response ordering', () => {
   });
 
   it('drops legal actions older than the state it shows', async () => {
-    useGameStore.setState({ gameState: stateAt(NEW_COUNT), legalActions: [], legalActionsActionCount: null });
+    useGameStore.setState({ gameState: stateAt(NEW_COUNT), gameStateSeat: SEAT, legalActions: [], legalActionsActionCount: null });
     const client = mockClient({ getLegalActions: vi.fn().mockResolvedValue(actionsAt(OLD_COUNT)) });
 
     await useGameStore.getState().fetchLegalActions(client, GAME_ID, PLAYER_ID);
@@ -74,7 +75,7 @@ describe('gameStore response ordering', () => {
 
   it('drops legal actions older than the ones it holds', async () => {
     const newer = actionsAt(NEW_COUNT + 1);
-    useGameStore.setState({ gameState: stateAt(NEW_COUNT), legalActions: newer.actions, legalActionsActionCount: newer.actionCount });
+    useGameStore.setState({ gameState: stateAt(NEW_COUNT), legalActions: newer.actions, legalActionsActionCount: newer.actionCount, legalActionsSeat: SEAT });
     const client = mockClient({ getLegalActions: vi.fn().mockResolvedValue(actionsAt(NEW_COUNT)) });
 
     await useGameStore.getState().fetchLegalActions(client, GAME_ID, PLAYER_ID);

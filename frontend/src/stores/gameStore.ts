@@ -32,6 +32,16 @@ export function isStaleStateRejection(e: unknown): boolean {
     e.message.startsWith(STALE_STATE_MESSAGE_PREFIX);
 }
 
+/**
+ * The game as one player sees it. A null `playerId` is the public view, with
+ * no hand and no pending decision. Action counts only order the states of one
+ * seat: another game or another player can be at the same count.
+ */
+export interface Seat {
+  gameId: string;
+  playerId: string | null;
+}
+
 export interface GameState {
   gameState: GetGameStateResponse | null;
   legalActions: LegalAction[];
@@ -41,6 +51,10 @@ export interface GameState {
    * `gameState.actionCount` for a moment after a poll.
    */
   legalActionsActionCount: number | null;
+  /** The seat `gameState` was fetched for. */
+  gameStateSeat: Seat | null;
+  /** The seat `legalActions` were fetched for. */
+  legalActionsSeat: Seat | null;
   isLoading: boolean;
   isSubmitting: boolean;
   error: string | null;
@@ -123,6 +137,8 @@ const initialState: GameState = {
   gameState: null,
   legalActions: [],
   legalActionsActionCount: null,
+  gameStateSeat: null,
+  legalActionsSeat: null,
   isLoading: false,
   isSubmitting: false,
   error: null,
@@ -148,18 +164,26 @@ function knownActionCount(state: GetGameStateResponse | null): number | undefine
   return state.actionCount;
 }
 
-/** Polls and refreshes can resolve out of order, so a response for an older state of the same game is dropped. */
-function isOlderThan(
-  current: { gameId: string; actionCount: number | null } | null,
-  response: { gameId: string; actionCount: number },
-): boolean {
-  return current !== null &&
-    current.gameId === response.gameId &&
-    current.actionCount !== null &&
-    response.actionCount < current.actionCount;
+function sameSeat(a: Seat | null, b: Seat | null): boolean {
+  return a !== null && b !== null && a.gameId === b.gameId && a.playerId === b.playerId;
+}
+
+/**
+ * Whether the held state may stay on screen while the requested view loads.
+ * After a concede the public view replaces the seat's view of the same game.
+ * The state of another game or another player must never show.
+ */
+function canStandIn(held: Seat | null, requested: Seat): boolean {
+  return held !== null && held.gameId === requested.gameId &&
+    (requested.playerId === null || held.playerId === requested.playerId);
 }
 
 export const useGameStore = create<GameState & GameActions>()((set, get) => {
+  // Polls and refreshes resolve out of order, so only a response for the seat
+  // asked for last may write.
+  let latestStateSeat: Seat | null = null;
+  let latestActionsSeat: Seat | null = null;
+
   const recordError = (message: string, state: Partial<GameState> = {}) => {
     set({ ...state, error: message });
   };
@@ -186,36 +210,46 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     ...initialState,
 
     fetchGameState: async (client, gameId, playerId?) => {
+      const seat: Seat = { gameId, playerId: playerId ?? null };
+      latestStateSeat = seat;
+      const heldSeat = get().gameStateSeat;
+      if (heldSeat !== null && !canStandIn(heldSeat, seat)) set({ gameState: null, gameStateSeat: null });
       set({ isLoading: true });
       try {
+        const known = sameSeat(get().gameStateSeat, seat) ? knownActionCount(get().gameState) : undefined;
         const gameState = await client.getGameState({
           gameId,
           playerId,
-          ...(knownActionCount(get().gameState) !== undefined
-            ? { knownActionCount: knownActionCount(get().gameState) }
-            : {}),
+          ...(known !== undefined ? { knownActionCount: known } : {}),
         });
-        if (isOlderThan(get().gameState, gameState)) {
+        const held = get();
+        const current = sameSeat(held.gameStateSeat, seat) ? held.gameState : null;
+        const isStale = !sameSeat(latestStateSeat, seat) ||
+          (current !== null && gameState.actionCount < current.actionCount) ||
+          (current === null && gameState.notModified === true);
+        if (isStale) {
           set({ isLoading: false });
           return;
         }
-        if (gameState.notModified) {
+        if (current && gameState.notModified) {
           // The server leaves the state body out and only refreshes the
           // clock, which runs between actions.
-          const current = get().gameState;
-          const withClock = current && gameState.clock
-            ? { ...current, clock: gameState.clock }
-            : current;
+          const withClock = gameState.clock ? { ...current, clock: gameState.clock } : current;
           set({ gameState: withClock, isLoading: false });
           return;
         }
-        set({ gameState, isLoading: false });
+        set({ gameState, gameStateSeat: seat, isLoading: false });
       } catch (e) {
         recordError(errorMessage(e, 'Failed to fetch game state'), { isLoading: false });
       }
     },
 
     fetchLegalActions: async (client, gameId, playerId) => {
+      const seat: Seat = { gameId, playerId };
+      latestActionsSeat = seat;
+      if (!sameSeat(get().legalActionsSeat, seat)) {
+        set({ legalActions: [], legalActionsActionCount: null, legalActionsSeat: null });
+      }
       try {
         const known = get().legalActionsActionCount;
         const res = await client.getLegalActions({
@@ -223,16 +257,16 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
           playerId,
           ...(known !== null ? { knownActionCount: known } : {}),
         });
-        const { gameState, legalActionsActionCount } = get();
-        const newestSeen = gameState && {
-          gameId: gameState.gameId,
-          actionCount: Math.max(gameState.actionCount, legalActionsActionCount ?? gameState.actionCount),
-        };
-        if (isOlderThan(newestSeen, res)) return;
+        if (!sameSeat(latestActionsSeat, seat)) return;
+        const { gameState, gameStateSeat, legalActionsActionCount, legalActionsSeat } = get();
+        const stateCount = sameSeat(gameStateSeat, seat) ? gameState?.actionCount : undefined;
+        const actionsCount = sameSeat(legalActionsSeat, seat) ? legalActionsActionCount : null;
+        const seenCounts = [stateCount, actionsCount].filter((count) => count != null);
+        if (seenCounts.some((count) => res.actionCount < count)) return;
         // The server leaves the actions and the decision out when they are
         // still the ones this store holds.
         if (res.notModified) return;
-        set({ legalActions: res.actions, legalActionsActionCount: res.actionCount });
+        set({ legalActions: res.actions, legalActionsActionCount: res.actionCount, legalActionsSeat: seat });
       } catch (e) {
         recordError(errorMessage(e, 'Failed to fetch legal actions'));
       }
@@ -281,7 +315,8 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
 
     startSpectating: (client, gameId, intervalMs = GAME_POLL_INTERVAL_MS) => {
       get().stopPolling();
-      set({ legalActions: [], legalActionsActionCount: null });
+      latestActionsSeat = null;
+      set({ legalActions: [], legalActionsActionCount: null, legalActionsSeat: null });
       let inFlight = false;
       const watch = async () => {
         if (inFlight) return;
@@ -308,6 +343,8 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
 
     reset: () => {
       get().stopPolling();
+      latestStateSeat = null;
+      latestActionsSeat = null;
       set(initialState);
     },
 
