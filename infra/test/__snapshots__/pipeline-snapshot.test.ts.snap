@@ -873,7 +873,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
   "phases": {
     "install": {
       "commands": [
-        "n stable"
+        "n 20.20.1"
       ]
     },
     "build": {
@@ -1186,7 +1186,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
   "phases": {
     "install": {
       "commands": [
-        "n stable"
+        "n 20.20.1"
       ]
     },
     "build": {
@@ -1298,7 +1298,18 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
             {
               "Action": "apigateway:GET",
               "Effect": "Allow",
-              "Resource": "arn:aws:apigateway:*::/apikeys/*",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":apigateway:us-east-1::/apikeys/*",
+                  ],
+                ],
+              },
             },
             {
               "Action": [
@@ -1371,7 +1382,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
   "phases": {
     "install": {
       "commands": [
-        "n stable"
+        "n 20.20.1"
       ]
     },
     "build": {
@@ -1483,7 +1494,18 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
             {
               "Action": "apigateway:GET",
               "Effect": "Allow",
-              "Resource": "arn:aws:apigateway:*::/apikeys/*",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":apigateway:us-east-1::/apikeys/*",
+                  ],
+                ],
+              },
             },
             {
               "Action": [

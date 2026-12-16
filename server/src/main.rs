@@ -51,6 +51,7 @@ async fn main() {
     let store = GameStore::new(db)
         .await
         .expect("failed to initialize game store");
+    store.migrate_card_lookup().await;
 
     let config = MtgServiceConfig::builder()
         .layer(AddExtensionLayer::new(store))

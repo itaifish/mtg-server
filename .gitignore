@@ -16,3 +16,5 @@ model/build/
 .DS_Store
 
 build/
+# Eclipse and VS Code Java write compiled model output here
+model/bin/

@@ -1,4 +1,6 @@
-FROM public.ecr.aws/docker/library/rust:1.94-slim@sha256:cf09adf8c3ebaba10779e5c23ff7fe4df4cccdab8a91f199b0c142c53fef3e1a AS builder
+# The Rust version matches RUST_TOOLCHAIN in .github/workflows/ci.yml, so the image is built
+# with the compiler that CI runs clippy and the tests with.
+FROM public.ecr.aws/docker/library/rust:1.100.0-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS builder
 RUN apt-get update \
     && apt-get install -y pkg-config libssl-dev ca-certificates curl \
     && curl -fsSL --create-dirs -o /certs/aws-rds-global-bundle.crt https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
@@ -22,6 +24,10 @@ RUN apt-get update && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /certs/aws-rds-global-bundle.crt /usr/local/share/ca-certificates/aws-rds-global-bundle.crt
 RUN update-ca-certificates
+ARG APP_USER=mtg
+ARG APP_UID=10001
+RUN useradd --system --uid "$APP_UID" --no-create-home --shell /usr/sbin/nologin "$APP_USER"
 COPY --from=builder /app/target/release/mtg-server /usr/local/bin/mtg-server
+USER $APP_UID
 EXPOSE 13734
 CMD ["mtg-server"]
