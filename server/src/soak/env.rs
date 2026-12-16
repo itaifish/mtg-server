@@ -19,6 +19,9 @@ pub(crate) const TURN_CAP: &str = "MTG_SOAK_TURN_CAP";
 pub(crate) const FIRST_DECK: &str = "MTG_SOAK_FIRST_DECK";
 pub(crate) const SECOND_DECK: &str = "MTG_SOAK_SECOND_DECK";
 
+/// The legal sets soak checks one step in this many.
+pub(crate) const LEGAL_SETS_PERIOD: &str = "MTG_SOAK_LEGAL_SETS_PERIOD";
+
 pub(crate) fn number_or<T: FromStr>(name: &str, default: T) -> T {
     env::var(name)
         .ok()

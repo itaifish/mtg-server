@@ -14,8 +14,8 @@ use super::actions::activate::{
 use super::actions::combat::{legal_attackers, must_declare_attackers};
 use super::actions::concede::check_concede;
 use super::actions::legality::{
-    castable_ways, check_declare_attackers, check_declare_blockers, check_land_play,
-    check_mana_ability, check_priority, legal_targets_from,
+    bestow_target_kinds, castable_ways, check_declare_attackers, check_declare_blockers,
+    check_land_play, check_mana_ability, check_priority, is_bestow, legal_targets_from,
 };
 
 mod costs;
@@ -73,6 +73,9 @@ pub enum LegalAction {
         mana_cost: ManaCost,
         /// The lower cost when only some of the legal targets give it.
         targeted_cost: Option<TargetedCost>,
+        /// CR 702.103a: the one target of the spell cast with bestow.
+        /// `None` when the player can't cast the card with bestow now.
+        bestow_target: Option<TargetRequirement>,
     },
     ActivateManaAbility {
         object_id: ObjectId,
@@ -283,11 +286,18 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 *ways.first()?,
                 &target_requirements,
             )?;
+            let bestow_target = ways
+                .iter()
+                .any(|way| is_bestow(&definition.casting, *way))
+                .then(|| {
+                    TargetRequirement::new(state, player_id, object_id, bestow_target_kinds())
+                });
             has_targets.then_some(LegalAction::CastSpell {
                 object_id,
                 target_requirements,
                 mana_cost: listed.mana_cost,
                 targeted_cost: listed.targeted,
+                bestow_target,
             })
         })
         .collect()

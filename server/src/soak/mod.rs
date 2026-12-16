@@ -10,6 +10,7 @@ mod env;
 mod failure;
 mod guests;
 mod invariants;
+mod legal_sets;
 mod mana;
 mod matchup;
 mod pregame;
@@ -26,6 +27,9 @@ mod tests_coverage;
 mod tests_decisions;
 mod tests_extended_bot;
 mod tests_invariants;
+mod tests_legal_sets;
+mod tests_legal_sets_attackers;
+mod tests_legal_sets_bestow;
 mod tests_purposeful_bot;
 mod tests_regressions;
 mod tests_regressions_affinity;
@@ -34,6 +38,7 @@ mod tests_soak;
 mod tests_soak_blink;
 mod tests_soak_control;
 mod tests_soak_dimir;
+mod tests_soak_legal_sets;
 mod tests_soak_matchup;
 mod tests_soak_prowess;
 mod tests_stall;
@@ -99,9 +104,22 @@ pub(crate) fn play_games(
     styles: Styles,
     limits: Limits,
 ) -> Vec<GameReport> {
+    let mut reports = spread(games, |matchup, seed| {
+        play_traced(matchup, seed, styles.of_seed(seed), limits, None)
+    });
+    reports.sort_by_key(|report| (report.matchup, report.seed));
+    reports
+}
+
+/// Runs `play` for each of `games`, spread over the machine's cores. The
+/// results are in the order the workers finished.
+pub(crate) fn spread<T: Send>(
+    games: &[(Matchup, u64)],
+    play: impl Fn(Matchup, u64) -> T + Sync,
+) -> Vec<T> {
     let workers = thread::available_parallelism().map_or(1, usize::from);
     let next = AtomicUsize::new(0);
-    let mut reports: Vec<GameReport> = thread::scope(|scope| {
+    thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
             .map(|_| {
                 scope.spawn(|| {
@@ -109,8 +127,7 @@ pub(crate) fn play_games(
                     while let Some((matchup, seed)) =
                         games.get(next.fetch_add(1, Ordering::Relaxed))
                     {
-                        let style = styles.of_seed(*seed);
-                        played.push(play_traced(*matchup, *seed, style, limits, None));
+                        played.push(play(*matchup, *seed));
                     }
                     played
                 })
@@ -120,7 +137,5 @@ pub(crate) fn play_games(
             .into_iter()
             .flat_map(|handle| handle.join().expect("a soak worker panicked"))
             .collect()
-    });
-    reports.sort_by_key(|report| (report.matchup, report.seed));
-    reports
+    })
 }

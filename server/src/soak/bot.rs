@@ -599,6 +599,7 @@ impl Bot {
                     target_requirements,
                     mana_cost,
                     targeted_cost,
+                    ..
                 } => Some((
                     *object_id,
                     target_kinds_of(target_requirements),

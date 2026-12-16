@@ -19,7 +19,7 @@ const PAYMENT_REFUSALS: [&str; 3] = [
     "not enough life to pay",
 ];
 
-const ALL_MANA_TYPES: [ManaType; 6] = [
+pub(crate) const ALL_MANA_TYPES: [ManaType; 6] = [
     ManaType::Colorless,
     ManaType::White,
     ManaType::Blue,

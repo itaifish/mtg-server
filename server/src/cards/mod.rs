@@ -48,6 +48,8 @@ mod tests_audit_sundering_titan;
 #[cfg(test)]
 mod tests_aura_legality;
 #[cfg(test)]
+mod tests_bestow_listed;
+#[cfg(test)]
 mod tests_blink_creatures;
 #[cfg(test)]
 mod tests_blink_flicker;

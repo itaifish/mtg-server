@@ -45,6 +45,7 @@ fn the_target_costs_are_those_of_the_action() {
             mana_cost: cost(&[ManaSymbol::Generic(0), blue]),
             targets: vec![SpellTarget::Player(ALICE.to_string())],
         }),
+        bestow_target: None,
     };
 
     let info = legal_action_info(action, &state);
