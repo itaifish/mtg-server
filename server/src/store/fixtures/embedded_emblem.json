@@ -1,0 +1,619 @@
+{
+  "action_count": 3,
+  "active_player_index": 0,
+  "additional_combat_phases": 0,
+  "batch_triggers": [],
+  "battlefield": [
+    1
+  ],
+  "combat": null,
+  "command": [
+    3
+  ],
+  "continuous_effects": {
+    "cast_records": {},
+    "delayed": [],
+    "effects": [],
+    "next_delayed_id": 0,
+    "next_timestamp": 2,
+    "rule_effects": [],
+    "step_batches": {
+      "step": null,
+      "triggered": []
+    }
+  },
+  "event_log": {
+    "entries": [],
+    "next_sequence": 0
+  },
+  "exile": [],
+  "first_upkeeps_started": [],
+  "game_id": "game1",
+  "lands_played_this_turn": 0,
+  "living_turn_order": [
+    "alice",
+    "bob"
+  ],
+  "name": "Test Game",
+  "next_object_id": 4,
+  "objects": {
+    "1": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [
+        {
+          "count": 1,
+          "counter_type": "Loyalty"
+        }
+      ],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {
+            "Battlefield": [
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  {
+                    "Loyalty": 1
+                  }
+                ],
+                "effect": {
+                  "Effect": {
+                    "Extended": {
+                      "Supplemental": {
+                        "CreateEmblem": {
+                          "abilities": [
+                            {
+                              "Continuous": {
+                                "affected": {
+                                  "Filter": {
+                                    "card_types": [],
+                                    "controller": "You",
+                                    "exclude_source": false,
+                                    "excluded_supertypes": [],
+                                    "subtypes": [
+                                      "Ninja"
+                                    ],
+                                    "supertypes": []
+                                  }
+                                },
+                                "condition": null,
+                                "layer": "PowerToughnessC",
+                                "modification": {
+                                  "ModifyPT": {
+                                    "power": 1,
+                                    "toughness": 1
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  {
+                    "Loyalty": 0
+                  }
+                ],
+                "effect": {
+                  "Effect": {
+                    "Sequence": [
+                      {
+                        "Surveil": {
+                          "count": {
+                            "Constant": 2
+                          },
+                          "player": "Controller"
+                        }
+                      },
+                      {
+                        "DrawCards": {
+                          "count": {
+                            "Extended": "OpponentsWhoLostLifeThisTurn"
+                          },
+                          "player": "Controller"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  {
+                    "Loyalty": -2
+                  }
+                ],
+                "effect": {
+                  "Effect": {
+                    "Sequence": [
+                      {
+                        "Tap": {
+                          "target": {
+                            "Chosen": {
+                              "index": 0,
+                              "valid_kinds": [
+                                "Creature"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "AddCounters": {
+                          "count": {
+                            "Constant": 2
+                          },
+                          "counter": "Stun",
+                          "target": {
+                            "Chosen": {
+                              "index": 0,
+                              "valid_kinds": [
+                                "Creature"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              }
+            ],
+            "Hand": [
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  {
+                    "Mana": {
+                      "symbols": [
+                        {
+                          "Generic": 1
+                        },
+                        {
+                          "Colored": "Blue"
+                        },
+                        {
+                          "Colored": "Black"
+                        }
+                      ]
+                    }
+                  },
+                  "ReturnUnblockedAttacker"
+                ],
+                "effect": {
+                  "Effect": {
+                    "Extended": {
+                      "Supplemental": "Ninjutsu"
+                    }
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              }
+            ]
+          },
+          "static_abilities": {
+            "Battlefield": [
+              {
+                "Continuous": {
+                  "affected": "Source",
+                  "condition": {
+                    "All": [
+                      "DuringYourTurn",
+                      {
+                        "SourceHasCounter": "Loyalty"
+                      }
+                    ]
+                  },
+                  "layer": "Type",
+                  "modification": {
+                    "AddTypes": {
+                      "card_types": [
+                        "Creature"
+                      ],
+                      "subtypes": [
+                        "Ninja"
+                      ],
+                      "supertypes": []
+                    }
+                  }
+                }
+              },
+              {
+                "Continuous": {
+                  "affected": "Source",
+                  "condition": {
+                    "All": [
+                      "DuringYourTurn",
+                      {
+                        "SourceHasCounter": "Loyalty"
+                      }
+                    ]
+                  },
+                  "layer": "PowerToughnessB",
+                  "modification": {
+                    "SetPT": {
+                      "power": 3,
+                      "toughness": 4
+                    }
+                  }
+                }
+              },
+              {
+                "Continuous": {
+                  "affected": "Source",
+                  "condition": {
+                    "All": [
+                      "DuringYourTurn",
+                      {
+                        "SourceHasCounter": "Loyalty"
+                      }
+                    ]
+                  },
+                  "layer": "Ability",
+                  "modification": {
+                    "AddKeyword": "Hexproof"
+                  }
+                }
+              }
+            ]
+          },
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Planeswalker"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [
+          "Black",
+          "Blue"
+        ],
+        "defense": null,
+        "keywords": [],
+        "loyalty": 4,
+        "mana_cost": {
+          "symbols": [
+            {
+              "Generic": 2
+            },
+            {
+              "Colored": "Blue"
+            },
+            {
+              "Colored": "Black"
+            }
+          ]
+        },
+        "modal": false,
+        "name": "Kaito, Bane of Nightmares",
+        "oracle_id": "fa43077b-5d8b-4fb1-8dda-2a9185e6715e",
+        "power": null,
+        "rules_text": "Ninjutsu {1}{U}{B} ({1}{U}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nDuring your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.\n+1: You get an emblem with \"Ninjas you control get +1/+1.\"\n0: Surveil 2. Then draw a card for each opponent who lost life this turn.\n−2: Tap target creature. Put two stun counters on it.",
+        "spell_effect": null,
+        "subtypes": [
+          "Kaito"
+        ],
+        "supertypes": [
+          "Legendary"
+        ],
+        "token_source": null,
+        "toughness": null
+      },
+      "id": 1,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 4,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": false,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 0
+    },
+    "3": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {},
+          "static_abilities": {
+            "Battlefield": [
+              {
+                "Continuous": {
+                  "affected": {
+                    "Filter": {
+                      "card_types": [],
+                      "controller": "You",
+                      "exclude_source": false,
+                      "excluded_supertypes": [],
+                      "subtypes": [
+                        "Ninja"
+                      ],
+                      "supertypes": []
+                    }
+                  },
+                  "condition": null,
+                  "layer": "PowerToughnessC",
+                  "modification": {
+                    "ModifyPT": {
+                      "power": 1,
+                      "toughness": 1
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [],
+        "defense": null,
+        "keywords": [],
+        "loyalty": null,
+        "mana_cost": null,
+        "modal": false,
+        "name": "Emblem",
+        "oracle_id": "",
+        "power": null,
+        "rules_text": "",
+        "spell_effect": null,
+        "subtypes": [],
+        "supertypes": [],
+        "token_source": null,
+        "toughness": null
+      },
+      "id": 3,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": true,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": true,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 1
+    }
+  },
+  "opening_hand_revealed": [],
+  "pending_decision": null,
+  "pending_triggers": [],
+  "pending_zone_changes": [],
+  "phase": "PrecombatMain",
+  "play_order_chooser": null,
+  "player_zones": {
+    "alice": {
+      "graveyard": [],
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    },
+    "bob": {
+      "graveyard": [],
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "players": [
+    {
+      "auto_pass": "None",
+      "city_blessing": false,
+      "drew_from_empty_library": false,
+      "energy": 0,
+      "has_lost": false,
+      "id": "alice",
+      "life_total": 20,
+      "mana_pool": {
+        "black": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "blue": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "colorless": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "green": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "red": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "white": {
+          "restricted": [],
+          "unrestricted": 0
+        }
+      },
+      "maximum_hand_size": 7,
+      "name": "Alice",
+      "poison_counters": 0,
+      "pregame": {
+        "has_kept": false,
+        "mulligan_count": 0,
+        "opening_hand": [],
+        "ready": false
+      }
+    },
+    {
+      "auto_pass": "None",
+      "city_blessing": false,
+      "drew_from_empty_library": false,
+      "energy": 0,
+      "has_lost": false,
+      "id": "bob",
+      "life_total": 20,
+      "mana_pool": {
+        "black": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "blue": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "colorless": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "green": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "red": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "white": {
+          "restricted": [],
+          "unrestricted": 0
+        }
+      },
+      "maximum_hand_size": 7,
+      "name": "Bob",
+      "poison_counters": 0,
+      "pregame": {
+        "has_kept": false,
+        "mulligan_count": 0,
+        "opening_hand": [],
+        "ready": false
+      }
+    }
+  ],
+  "players_passed": [],
+  "priority_index": 0,
+  "rng": {
+    "seed": [
+      164,
+      143,
+      161,
+      123,
+      88,
+      50,
+      61,
+      10,
+      234,
+      184,
+      161,
+      204,
+      105,
+      1,
+      20,
+      184,
+      43,
+      140,
+      200,
+      117,
+      24,
+      180,
+      247,
+      84,
+      141,
+      68,
+      110,
+      161,
+      228,
+      223,
+      32,
+      242
+    ],
+    "stream": 0,
+    "word_pos": 0
+  },
+  "stack": {
+    "entries": []
+  },
+  "starting_turn_order": [
+    "alice",
+    "bob"
+  ],
+  "status": "InProgress",
+  "timing": {
+    "clock": null,
+    "lobby_changed_at": null
+  },
+  "triggers_ordered_by": null,
+  "turn_number": 1,
+  "turn_trackers": {
+    "attacks_declared": {},
+    "cards_drawn_this_step": {},
+    "creatures_cast": {},
+    "creatures_left_battlefield": [],
+    "lands_played": {},
+    "last_cost_tapped_power": {},
+    "life_gained": {},
+    "life_lost": {},
+    "loyalty_activated_at": {
+      "1": 0
+    },
+    "permanents_entered_battlefield": {},
+    "permanents_left_battlefield": [],
+    "permanents_left_under": {},
+    "spells_cast": {}
+  }
+}
