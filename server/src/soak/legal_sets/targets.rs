@@ -116,7 +116,7 @@ fn graveyard_payment(
         .flat_map(|zones| zones.graveyard.iter().copied())
         .filter(|card| *card != spell);
     match requirement {
-        ExileRequirement::Count(count) => others
+        ExileRequirement::Count(count) | ExileRequirement::UpTo(count) => others
             .take(usize::try_from(count).unwrap_or(usize::MAX))
             .collect(),
         ExileRequirement::CardTypes(_) | ExileRequirement::TotalManaValue(_) => others.collect(),

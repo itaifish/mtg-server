@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
 	CreateGameCommand,
 	JoinGameCommand,
@@ -23,16 +24,19 @@ const BANNED_MODERN_DECK = [
 
 describe('ListGames', () => {
 	it('lists created games', async () => {
+		// Other suites create games in parallel, so an unfiltered first page can
+		// already be full of newer games.
+		const gameName = `Listed ${randomUUID()}`;
 		const create = await client.send(
 			new CreateGameCommand({
 				format: 'STANDARD',
-				gameName: 'Test Game',
+				gameName,
 				playerName: 'Alice',
 				decklist: SIMPLE_DECK,
 			}),
 		);
 
-		const list = await client.send(new ListGamesCommand({}));
+		const list = await client.send(new ListGamesCommand({ search: gameName }));
 		const found = list.games!.find((g) => g.gameId === create.gameId);
 		expect(found).toBeDefined();
 		expect(found!.status).toBe('WAITING_FOR_PLAYERS');
