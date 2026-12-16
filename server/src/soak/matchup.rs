@@ -4,9 +4,9 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::cards::tests_decklists::{
-    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN,
-    CONTROL_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, TRON_MAIN,
-    TRON_SIDEBOARD,
+    entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BLINK_MAIN, BLINK_SIDEBOARD, BOROS_MAIN,
+    BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN,
+    RAKDOS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -37,16 +37,18 @@ pub(crate) enum Deck {
     RakdosDelirium,
     AzoriusControl,
     IzzetProwess,
+    EsperBlink,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 6] = [
+const DECK_NAMES: [(&str, Deck); 7] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
     ("rakdos", Deck::RakdosDelirium),
     ("control", Deck::AzoriusControl),
     ("prowess", Deck::IzzetProwess),
+    ("blink", Deck::EsperBlink),
 ];
 
 impl Deck {
@@ -72,6 +74,7 @@ impl Deck {
             Deck::RakdosDelirium => (&RAKDOS_MAIN, &RAKDOS_SIDEBOARD),
             Deck::AzoriusControl => (&CONTROL_MAIN, &CONTROL_SIDEBOARD),
             Deck::IzzetProwess => (&PROWESS_MAIN, &PROWESS_SIDEBOARD),
+            Deck::EsperBlink => (&BLINK_MAIN, &BLINK_SIDEBOARD),
         }
     }
 }
@@ -280,6 +283,63 @@ pub(crate) const PROWESS_MATCHUPS: [Matchup; 11] = [
     },
 ];
 
+/// The matchups the Esper Blink deck added: each other deck from both
+/// seats, and the mirror.
+pub(crate) const BLINK_MATCHUPS: [Matchup; 13] = [
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::EsperBlink,
+    },
+];
+
 /// The matchups the Rakdos deck added.
 pub(crate) const RAKDOS_MATCHUPS: [Matchup; 7] = [
     Matchup {
@@ -369,6 +429,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &CONTROL_SIDEBOARD[..],
         &PROWESS_MAIN[..],
         &PROWESS_SIDEBOARD[..],
+        &BLINK_MAIN[..],
+        &BLINK_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

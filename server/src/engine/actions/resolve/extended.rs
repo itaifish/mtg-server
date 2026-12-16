@@ -12,6 +12,7 @@ use super::deck;
 use super::refs::{eval_value, referenced_objects};
 use super::search::search_step;
 
+mod blink;
 mod choices;
 mod control;
 mod lasting;
@@ -104,6 +105,7 @@ pub(super) fn resolve(
             control::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::Tempo(effect) => tempo::resolve(state, effect, context, work, completion),
+        ExtendedEffect::Blink(effect) => blink::resolve(state, effect, context, work, completion),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,
@@ -159,6 +161,9 @@ pub(super) fn eval(
         ExtendedValue::CardTypesInGraveyard => state.card_types_in_graveyard(&context.controller),
         ExtendedValue::OpponentsWhoLostLifeThisTurn => {
             state.opponents_who_lost_life_this_turn(&context.controller)
+        }
+        ExtendedValue::IfCastFor { kind, amount } => {
+            state.amount_if_cast_for(context.source_id, *kind, *amount)
         }
     })
 }

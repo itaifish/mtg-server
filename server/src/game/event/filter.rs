@@ -67,6 +67,10 @@ pub(super) fn event_triggers(
         (TriggerEvent::Sacrifices, GameEvent::Sacrificed { controller, .. }) => {
             controller == source_controller
         }
+        (
+            TriggerEvent::CountersPutOnSource(wanted),
+            GameEvent::CountersPut { object_id, counter },
+        ) => *object_id == source_id && wanted == counter,
         _ => false,
     };
 
@@ -206,6 +210,7 @@ pub(super) fn event_object_id(event: &GameEvent) -> Option<ObjectId> {
         // The spell or ability that targets, which a ward trigger counters.
         GameEvent::BecameTarget { entry_id, .. } => Some(*entry_id),
         GameEvent::Sacrificed { object_id, .. } => Some(*object_id),
+        GameEvent::CountersPut { object_id, .. } => Some(*object_id),
         _ => None,
     }
 }

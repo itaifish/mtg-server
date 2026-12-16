@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::blink::BlinkEffect;
 use super::control::ControlEffect;
 use super::supplemental::SupplementalEffect;
 use super::tempo::TempoEffect;
@@ -8,7 +9,7 @@ use super::{
     TargetSpec, TokenDefinition, Value,
 };
 use crate::game::card::{CardType, ObjectId, PlayerId, Supertype};
-use crate::game::casting::{CastChoice, CastRequest};
+use crate::game::casting::{AlternativeCostKind, CastChoice, CastRequest};
 use crate::game::continuous::{Duration, Layer, Modification};
 use crate::game::counter::CounterType;
 use crate::game::event::{TriggerEvent, TriggerFilter};
@@ -259,6 +260,7 @@ pub enum ExtendedEffect {
     Supplemental(SupplementalEffect),
     Control(ControlEffect),
     Tempo(TempoEffect),
+    Blink(BlinkEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,6 +346,13 @@ pub enum ExtendedValue {
     CardTypesInGraveyard,
     /// The number of opponents of the controller who lost life this turn.
     OpponentsWhoLostLifeThisTurn,
+    /// `amount` if the source was cast for an alternative cost of `kind`,
+    /// and 0 otherwise, such as the time counters of impending
+    /// (CR 702.176a).
+    IfCastFor {
+        kind: AlternativeCostKind,
+        amount: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -509,6 +518,13 @@ pub enum ExtendedAnswer {
         card_id: ObjectId,
         targets: Vec<SpellTarget>,
     },
+    /// CR 601.2c: the next target of the exiled card `card_id` that is
+    /// being cast without paying its mana cost. `targets` holds the
+    /// targets chosen before it.
+    FreeCastTarget {
+        card_id: ObjectId,
+        targets: Vec<SpellTarget>,
+    },
     /// The card the opponent discards.
     DiscardPlayerCard {
         player: PlayerId,
@@ -586,6 +602,7 @@ impl ExtendedEffect {
             Self::Supplemental(effect) => effect.name(),
             Self::Control(effect) => effect.name(),
             Self::Tempo(effect) => effect.name(),
+            Self::Blink(effect) => effect.name(),
         }
     }
 }

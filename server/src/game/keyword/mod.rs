@@ -24,6 +24,8 @@ pub enum Keyword {
     Mobilize,
     Prowess,
     Reach,
+    /// CR 702.88
+    Rebound,
     Scry,
     Surveil,
     Trample,

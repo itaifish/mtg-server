@@ -62,7 +62,8 @@ impl GameState {
                 | RuleAbility::CreaturesEnteringDontTrigger
                 | RuleAbility::LandManaBecomesOneColorless
                 | RuleAbility::SpellsCostMorePerSpellThisTurn { .. }
-                | RuleAbility::Control(_) => {}
+                | RuleAbility::Control(_)
+                | RuleAbility::DrawsExtraWithSmallHand { .. } => {}
             }
         }
         None
@@ -108,7 +109,8 @@ impl GameState {
                 | RuleAbility::CantEnterFrom { .. }
                 | RuleAbility::CantAttackIfPowerGreaterThanControllersHand
                 | RuleAbility::CreaturesEnteringDontTrigger
-                | RuleAbility::Control(_) => {}
+                | RuleAbility::Control(_)
+                | RuleAbility::DrawsExtraWithSmallHand { .. } => {}
             }
         }
         changes
@@ -185,15 +187,17 @@ impl GameState {
     pub fn may_cast_from_exile(&self, player_id: &str, object_id: ObjectId) -> bool {
         self.exile.contains(&object_id)
             && self.rule_effects().any(|kind| match kind {
-                RuleEffectKind::MayCast {
-                    object_id: permitted,
-                    player,
+                RuleEffectKind::MayCast { object, player } => {
+                    object.object_id == object_id
+                        && player == player_id
+                        && self.is_same_stay(object)
                 }
-                | RuleEffectKind::MayCastFree {
-                    object_id: permitted,
-                    player,
+                RuleEffectKind::MayPlay { object, player } => {
+                    object.object_id == object_id
+                        && player == player_id
+                        && self.is_same_stay(object)
                 }
-                | RuleEffectKind::MayPlay {
+                RuleEffectKind::MayCastFree {
                     object_id: permitted,
                     player,
                 } => *permitted == object_id && player == player_id,
@@ -214,6 +218,17 @@ impl GameState {
                 }
                 _ => false,
             })
+    }
+
+    /// Takes back the permission to cast the exiled card without paying
+    /// its mana cost, after a cast that did not happen.
+    pub(crate) fn revoke_free_cast(&mut self, object_id: ObjectId) {
+        self.continuous_effects.rule_effects.retain(|effect| {
+            !matches!(
+                &effect.kind,
+                RuleEffectKind::MayCastFree { object_id: permitted, .. } if *permitted == object_id
+            )
+        });
     }
 
     pub fn may_cast_free_from_exile(&self, player_id: &str, object_id: ObjectId) -> bool {
@@ -260,8 +275,10 @@ impl GameState {
             && self.rule_effects().any(|kind| {
                 matches!(
                     kind,
-                    RuleEffectKind::MayPlay { object_id: permitted, player }
-                        if *permitted == object_id && player == player_id
+                    RuleEffectKind::MayPlay { object, player }
+                        if object.object_id == object_id
+                            && player == player_id
+                            && self.is_same_stay(object)
                 )
             })
     }

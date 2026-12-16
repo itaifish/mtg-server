@@ -208,7 +208,7 @@ fn a_permission_to_cast_from_exile_is_for_one_player_and_one_card() {
 
     state.add_rule_effect(
         RuleEffectKind::MayCast {
-            object_id: card,
+            object: state.object_epoch(card).unwrap(),
             player: ALICE.into(),
         },
         Duration::UntilEndOfTurn,
@@ -217,6 +217,50 @@ fn a_permission_to_cast_from_exile_is_for_one_player_and_one_card() {
     assert!(state.may_cast_from_exile(ALICE, card));
     assert!(!state.may_cast_from_exile(BOB, card));
     assert!(!state.may_cast_from_exile(ALICE, other));
+}
+
+#[test]
+fn a_permission_to_play_from_exile_ends_when_the_card_changes_zones() {
+    let mut state = two_player_game();
+    let card = add_object(&mut state, BOB, CardDefinition::default());
+    state.exile.insert(card);
+    state.add_rule_effect(
+        RuleEffectKind::MayPlay {
+            object: state.object_epoch(card).unwrap(),
+            player: ALICE.into(),
+        },
+        Duration::UntilEndOfTurn,
+    );
+
+    assert!(state.may_play_from_exile(ALICE, card));
+    assert!(state.may_cast_from_exile(ALICE, card));
+
+    state.move_object(card, ZoneType::Graveyard);
+    state.move_object(card, ZoneType::Exile);
+
+    assert!(!state.may_play_from_exile(ALICE, card));
+    assert!(!state.may_cast_from_exile(ALICE, card));
+}
+
+#[test]
+fn a_permission_to_cast_from_exile_ends_when_the_card_changes_zones() {
+    let mut state = two_player_game();
+    let card = add_object(&mut state, BOB, CardDefinition::default());
+    state.exile.insert(card);
+    state.add_rule_effect(
+        RuleEffectKind::MayCast {
+            object: state.object_epoch(card).unwrap(),
+            player: ALICE.into(),
+        },
+        Duration::UntilEndOfTurn,
+    );
+
+    assert!(state.may_cast_from_exile(ALICE, card));
+
+    state.move_object(card, ZoneType::Graveyard);
+    state.move_object(card, ZoneType::Exile);
+
+    assert!(!state.may_cast_from_exile(ALICE, card));
 }
 
 #[test]

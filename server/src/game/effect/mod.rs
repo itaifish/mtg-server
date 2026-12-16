@@ -11,6 +11,7 @@ use super::map_as_pairs;
 use super::state::AttackTarget;
 use super::zone::ZoneType;
 
+pub mod blink;
 pub mod control;
 pub mod extended;
 mod names;
@@ -359,6 +360,9 @@ pub struct LibraryFilter {
     /// land card".
     #[serde(default, skip_serializing_if = "is_false")]
     pub basic: bool,
+    /// The card must have none of these subtypes, such as "non-Avatar".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_subtypes: Vec<String>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -385,6 +389,10 @@ impl LibraryFilter {
             .all_subtypes
             .iter()
             .all(|subtype| card.subtypes.contains(subtype));
+        let has_excluded_subtype = self
+            .not_subtypes
+            .iter()
+            .any(|subtype| card.subtypes.contains(subtype));
         let has_color =
             self.colors.is_empty() || self.colors.iter().any(|color| card.colors.contains(color));
         // CR 202.3: a card with no mana cost has mana value 0.
@@ -407,6 +415,7 @@ impl LibraryFilter {
             && !has_excluded_type
             && has_required_subtype
             && has_all_subtypes
+            && !has_excluded_subtype
             && has_color
             && (!self.colorless || card.colors.is_empty())
             && within_max

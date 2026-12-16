@@ -79,13 +79,31 @@ pub(crate) fn enter_battlefield_resuming(
     object_id: ObjectId,
     resume: Option<Continuation>,
 ) -> Result<Entry, ActionError> {
+    enter_battlefield_with_tapped(state, object_id, resume, false)
+}
+
+/// CR 614.1c: the permanent enters tapped as part of entering, including
+/// when an entry replacement waits on a player's choice.
+pub(crate) fn enter_battlefield_resuming_tapped(
+    state: &mut GameState,
+    object_id: ObjectId,
+    resume: Option<Continuation>,
+) -> Result<Entry, ActionError> {
+    enter_battlefield_with_tapped(state, object_id, resume, true)
+}
+
+fn enter_battlefield_with_tapped(
+    state: &mut GameState,
+    object_id: ObjectId,
+    resume: Option<Continuation>,
+    mut tapped: bool,
+) -> Result<Entry, ActionError> {
     let card = state
         .objects
         .get(&object_id)
         .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
     let controller = card.controller().clone();
 
-    let mut tapped = false;
     let mut payment: Option<Vec<AbilityCost>> = None;
     let mut chooses_name = false;
     let mut chooses_number = false;
@@ -229,6 +247,7 @@ fn entering_counters(state: &GameState, object_id: ObjectId) -> Vec<(CounterType
             }
             _ => None,
         })
+        .filter(|(_, count)| *count > 0)
         .collect()
 }
 
@@ -250,6 +269,9 @@ fn entering_value(state: &GameState, object_id: ObjectId, value: &Value) -> u32 
             state.cast_record(object_id).map_or(0, |record| {
                 u32::try_from(record.colors_spent.len()).unwrap_or(u32::MAX)
             })
+        }
+        Value::Extended(ExtendedValue::IfCastFor { kind, amount }) => {
+            state.amount_if_cast_for(object_id, *kind, *amount)
         }
         Value::Extended(_) => 0,
     }
@@ -343,7 +365,8 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
             AlternativeCostKind::Escape
             | AlternativeCostKind::Bestow
             | AlternativeCostKind::Sacrifice
-            | AlternativeCostKind::Flashback,
+            | AlternativeCostKind::Flashback
+            | AlternativeCostKind::Impending,
         )
         | None => {}
     }

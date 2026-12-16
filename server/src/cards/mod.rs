@@ -3,6 +3,7 @@ mod boros_energy;
 mod builders;
 mod creatures;
 mod deck_affinity;
+mod deck_blink;
 mod deck_boros;
 mod deck_control;
 mod deck_prowess;
@@ -46,6 +47,14 @@ mod tests_audit_sundering_titan;
 #[cfg(test)]
 mod tests_aura_legality;
 #[cfg(test)]
+mod tests_blink_creatures;
+#[cfg(test)]
+mod tests_blink_flicker;
+#[cfg(test)]
+mod tests_blink_oracle;
+#[cfg(test)]
+mod tests_blink_support;
+#[cfg(test)]
 mod tests_boros_vs_tron_game;
 #[cfg(test)]
 mod tests_builders;
@@ -85,6 +94,8 @@ mod tests_deck_tron_hate;
 mod tests_deck_tron_rules;
 #[cfg(test)]
 mod tests_decklist_affinity;
+#[cfg(test)]
+mod tests_decklist_blink;
 #[cfg(test)]
 mod tests_decklist_control;
 #[cfg(test)]

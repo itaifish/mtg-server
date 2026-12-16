@@ -31,6 +31,7 @@ mod tests_regressions;
 mod tests_regressions_affinity;
 mod tests_sideboarding;
 mod tests_soak;
+mod tests_soak_blink;
 mod tests_soak_control;
 mod tests_soak_matchup;
 mod tests_soak_prowess;
@@ -48,7 +49,7 @@ use std::thread;
 pub(crate) use bot::Bot;
 pub(crate) use matchup::Matchup;
 pub(crate) use matchup::{
-    new_lobby, Lobby, CONTROL_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS,
+    new_lobby, Lobby, BLINK_MATCHUPS, CONTROL_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
 use runner::{play_traced, GameReport, Limits};

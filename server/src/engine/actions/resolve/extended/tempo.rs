@@ -11,7 +11,7 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::super::super::etb::{enter_battlefield_resuming, Entry};
+use super::super::super::etb::{enter_battlefield_resuming, enter_battlefield_resuming_tapped};
 use super::super::refs::referenced_players;
 use super::super::tokens::new_token;
 use super::continuation;
@@ -81,14 +81,7 @@ pub(super) fn resolve(
                 let object_id = new_token(state, &owner, &source, context)?;
                 let resume =
                     Continuation::effects(context.clone(), work.clone(), completion.clone());
-                match enter_battlefield_resuming(state, object_id, Some(resume))? {
-                    Entry::Entered => {
-                        if let Some(card) = state.objects.get_mut(&object_id) {
-                            card.tapped = true;
-                        }
-                    }
-                    Entry::AwaitsChoice => return Ok(()),
-                }
+                enter_battlefield_resuming_tapped(state, object_id, Some(resume))?;
             }
         }
         TempoEffect::PlotSource => state.plot(context.source_id),
@@ -152,10 +145,15 @@ fn ask_one(
 /// The cards that stayed in the library go to its bottom.
 fn finish_looked(state: &mut GameState, cards: &[ObjectId], controller: &PlayerId) {
     for card in cards {
-        if state.exile.contains(card) {
+        if let Some(object) = state
+            .exile
+            .contains(card)
+            .then(|| state.object_epoch(*card))
+            .flatten()
+        {
             state.add_rule_effect(
                 RuleEffectKind::MayPlay {
-                    object_id: *card,
+                    object,
                     player: controller.clone(),
                 },
                 Duration::UntilEndOfTurn,

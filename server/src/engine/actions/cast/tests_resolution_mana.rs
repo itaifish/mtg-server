@@ -9,9 +9,11 @@ use crate::engine::actions::tests_support::{
     in_hand, main_phase_game, on_battlefield, pass_all, registered, ALICE, BOB,
 };
 use crate::engine::actions::{activate_ability, cast_spell_with, resolve_choice, ActionError};
-use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility};
+use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility, StaticAbility};
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{CastRequest, CastingRules};
+use crate::game::continuous::{RuleAbility, SpellFilter};
+use crate::game::effect::ControllerFilter;
 use crate::game::mana::{Color, ManaCost, ManaProduction, ManaSymbol, ManaType, SymbolPayment};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{DecisionAnswer, DecisionKind, GameState};
@@ -82,6 +84,29 @@ fn cast_the_copy(state: &mut GameState, scepter: ObjectId) {
         state,
         DecisionAnswer::Objects(vec![SpellTarget::Player(BOB.into())]),
     );
+}
+
+fn tax_noncreature_spells(state: &mut GameState) {
+    let tax = CardDefinition {
+        name: "Test Thalia".into(),
+        card_types: vec![CardType::Artifact],
+        abilities: Abilities {
+            static_abilities: HashMap::from([(
+                ZoneType::Battlefield,
+                vec![StaticAbility::from(RuleAbility::SpellsCostMore {
+                    spells: SpellFilter {
+                        controller: ControllerFilter::Any,
+                        card_types: vec![],
+                        excluded_card_types: vec![CardType::Creature],
+                    },
+                    amount: 1,
+                })],
+            )]),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    on_battlefield(state, BOB, tax);
 }
 
 fn kicker_is_offered(state: &GameState) -> bool {
@@ -155,6 +180,37 @@ fn the_kicker_is_not_offered_when_no_untapped_source_adds_its_mana() {
     assert!(state.pending_decision.is_none());
     assert!(!copy_was_kicked(&state));
     assert!(!is_tapped(&state, mountain));
+}
+
+#[test]
+fn the_kicker_is_not_offered_when_a_tax_makes_it_unpayable() {
+    let (mut state, scepter) = scepter_with_chant();
+    let plains = on_battlefield(&mut state, ALICE, registered(PLAINS));
+    tax_noncreature_spells(&mut state);
+
+    cast_the_copy(&mut state, scepter);
+
+    assert!(state.pending_decision.is_none());
+    assert!(!copy_was_kicked(&state));
+    // The tax on the free copy still has to be paid.
+    assert!(is_tapped(&state, plains));
+}
+
+#[test]
+fn the_tax_is_paid_with_the_kicker() {
+    let (mut state, scepter) = scepter_with_chant();
+    let first = on_battlefield(&mut state, ALICE, registered(PLAINS));
+    let second = on_battlefield(&mut state, ALICE, registered(PLAINS));
+    tax_noncreature_spells(&mut state);
+
+    cast_the_copy(&mut state, scepter);
+    assert!(kicker_is_offered(&state));
+    kick(&mut state);
+
+    assert!(copy_was_kicked(&state));
+    assert!(is_tapped(&state, first));
+    assert!(is_tapped(&state, second));
+    assert_eq!(white_in_pool(&state), 0);
 }
 
 #[test]

@@ -13,6 +13,8 @@ pub(crate) const WRONG_DISCARD_COUNT: &str = "discard exactly the cards over the
 pub(crate) const DISCARD_NOT_IN_HAND: &str = "the chosen card is not in your hand";
 
 const FIRST_TURN: u32 = 1;
+/// CR 504.1
+const DRAW_STEP_CARDS: u32 = 1;
 const STARTING_PLAYER_INDEX: usize = 0;
 
 impl GameState {
@@ -209,7 +211,7 @@ impl GameState {
                 let skip = self.turn_number == FIRST_TURN
                     && self.active_player_index == STARTING_PLAYER_INDEX;
                 if !skip {
-                    self.draw_card(&active_id);
+                    self.draw_cards(&active_id, DRAW_STEP_CARDS);
                 }
             }
             // CR 510.2

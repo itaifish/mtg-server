@@ -40,9 +40,7 @@ pub(super) fn resolve(
         Effect::DrawCards { count, player } => {
             let count = eval_value(state, count, context)?;
             for player_id in referenced_players(state, player, context) {
-                for _ in 0..count {
-                    state.draw_card(&player_id);
-                }
+                state.draw_cards(&player_id, count);
             }
         }
         Effect::Discard { count, player } => {

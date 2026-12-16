@@ -38,9 +38,9 @@ pub(super) fn resolve(
             count,
         } => {
             let count = eval_value(state, count, context)?;
-            for_each_permanent(state, target, context, |card| {
-                card.add_counters(counter.clone(), count);
-            })?;
+            for object_id in referenced_objects(state, target, context)? {
+                state.put_counters(object_id, counter.clone(), count);
+            }
         }
         Effect::RemoveCounters {
             target,

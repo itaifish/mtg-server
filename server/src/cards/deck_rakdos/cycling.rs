@@ -18,7 +18,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 /// CR 702.29a: cycling functions only while the card is in a hand.
 /// "Cycling [cost]" means "[Cost], Discard this card: Draw a card."
-fn cycling(cycling_cost: AbilityCost, effect: Effect) -> Abilities {
+pub(in crate::cards) fn cycling(cycling_cost: AbilityCost, effect: Effect) -> Abilities {
     let ability = ActivatedAbility::on_stack(vec![cycling_cost, AbilityCost::DiscardSelf], effect);
     Abilities {
         activated: HashMap::from([(ZoneType::Hand, vec![ability])]),

@@ -330,8 +330,12 @@ pub(crate) fn check_activation(
     if ability.is_mana_ability {
         return Err(illegal(MANA_ABILITY_ACTION));
     }
-    if let Some(reason) = state.activated_ability_prohibited(player_id, source_id, false) {
-        return Err(illegal(reason));
+    // CR 702.170b: plot is a special action, not an activated ability, so
+    // an effect that stops activated abilities does not stop it.
+    if !ability.special_action {
+        if let Some(reason) = state.activated_ability_prohibited(player_id, source_id, false) {
+            return Err(illegal(reason));
+        }
     }
     check_activation_condition(state, player_id, source_id, ability)?;
     // CR 606.3

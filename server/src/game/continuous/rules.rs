@@ -15,6 +15,7 @@ use crate::game::zone::ZoneType;
 
 mod casting;
 mod control;
+mod draws;
 mod mana;
 
 pub use control::{chosen_number_counter, ControlRule};
@@ -87,6 +88,13 @@ pub enum RuleAbility {
         amount: u32,
     },
     Control(ControlRule),
+    /// CR 614.1a: "As long as you have `hand_at_most` or fewer cards in
+    /// hand, if you would draw one or more cards, you draw that many
+    /// cards plus `extra` instead."
+    DrawsExtraWithSmallHand {
+        hand_at_most: u32,
+        extra: u32,
+    },
 }
 
 impl From<RuleAbility> for StaticAbility {
@@ -152,9 +160,9 @@ pub struct RuleEffect {
 pub enum RuleEffectKind {
     PlayerCantCastSpells(PlayerId),
     CreaturesCantAttack,
-    /// The player may cast the card from exile.
+    /// The player may cast the card from exile while it stays there.
     MayCast {
-        object_id: ObjectId,
+        object: ObjectEpoch,
         player: PlayerId,
     },
     /// CR 601.3b: the player may cast this exiled card without paying its
@@ -191,9 +199,10 @@ pub enum RuleEffectKind {
     /// flash.
     MayCastSorceriesAsFlash(PlayerId),
     /// CR 305.1, 601.3b: the player may play the exiled card: play it as
-    /// a land or cast it as a spell.
+    /// a land or cast it as a spell. CR 400.7: only while it stays the same
+    /// object in exile.
     MayPlay {
-        object_id: ObjectId,
+        object: ObjectEpoch,
         player: PlayerId,
     },
     /// CR 702.170a, 702.170d: the owner may cast the plotted card from
@@ -407,14 +416,33 @@ impl GameState {
         })
     }
 
+    /// CR 400.7: the card is in exile and is the object it was when
+    /// `object` was read there.
+    pub(crate) fn is_exiled_at_epoch(&self, object: &ObjectEpoch) -> bool {
+        self.exile.contains(&object.object_id)
+            && self
+                .objects
+                .get(&object.object_id)
+                .is_some_and(|card| card.zone_timestamp == object.zone_timestamp)
+    }
+
+    /// CR 122.1h: "If a permanent with a finality counter on it would
+    /// die, exile it instead."
+    fn has_finality_counter(&self, object_id: ObjectId) -> bool {
+        self.objects
+            .get(&object_id)
+            .is_some_and(|card| card.counter_count(&CounterType::Finality) > 0)
+    }
+
     pub(crate) fn is_exiled_instead_of_dying(&self, object_id: ObjectId) -> bool {
-        self.rule_effects().any(|kind| {
-            matches!(
-                kind,
-                RuleEffectKind::ExileInsteadOfDying(object)
-                    if object.object_id == object_id && self.is_at_epoch(object)
-            )
-        })
+        self.has_finality_counter(object_id)
+            || self.rule_effects().any(|kind| {
+                matches!(
+                    kind,
+                    RuleEffectKind::ExileInsteadOfDying(object)
+                        if object.object_id == object_id && self.is_at_epoch(object)
+                )
+            })
     }
 
     /// CR 701.43a: exerts a permanent. It does not untap during the next

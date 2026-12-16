@@ -423,9 +423,7 @@ pub(crate) fn finish_discard_then_draw(
     for object_id in discarded {
         state.move_object(*object_id, ZoneType::Graveyard);
     }
-    for _ in 0..draw {
-        state.draw_card(&context.controller);
-    }
+    state.draw_cards(&context.controller, draw);
     let nonland = discarded
         .iter()
         .filter(|object_id| {

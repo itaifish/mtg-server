@@ -241,7 +241,7 @@ impl GameState {
                 "{} has {after} lore counter(s)",
                 self.object_name(*object_id)
             )),
-            GameEvent::BecameTarget { .. } => None,
+            GameEvent::BecameTarget { .. } | GameEvent::CountersPut { .. } => None,
             GameEvent::Sacrificed {
                 object_id,
                 controller,
