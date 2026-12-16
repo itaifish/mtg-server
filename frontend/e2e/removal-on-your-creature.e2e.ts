@@ -16,6 +16,7 @@ import {
   stack,
   startCast,
   startSeededGame,
+  type OpeningHands,
 } from './support/game';
 
 /** Alice opens with Plains and Guide of Souls, and draws a red land for Galvanic Discharge on turn 3. */
@@ -25,6 +26,11 @@ const CREATURE = 'Guide of Souls';
 const REMOVAL = 'Galvanic Discharge';
 const ENERGY_PAID = 3;
 
+const OPENING_HANDS: OpeningHands = {
+  seed: GAME_SEED,
+  alice: ['Plains', 'Guide of Souls'],
+};
+
 requireGameSeed(GAME_SEED);
 
 test('Galvanic Discharge offers only your creature when the opponent has none', async ({ browser }) => {
@@ -33,6 +39,7 @@ test('Galvanic Discharge offers only your creature when the opponent has none', 
     `${GAME_NAME_PREFIX} ${Date.now()}`,
     PRESETS.borosEnergy,
     PRESETS.azoriusControl,
+    OPENING_HANDS,
   );
 
   await playLand(alice, 'Plains');

@@ -20,6 +20,7 @@ import {
   stack,
   startCast,
   startSeededGame,
+  type OpeningHands,
 } from './support/game';
 
 /**
@@ -38,6 +39,12 @@ const WAY_PROMPT = 'Choose how to cast the spell';
 const EVIDENCE_PROMPT = 'Choose the cards to exile for the cost';
 const ENCHANTED_ATTACKER = `${ALICE_CREATURE} 2/3`;
 
+const OPENING_HANDS: OpeningHands = {
+  seed: GAME_SEED,
+  alice: ['Blood Crypt', 'Blood Crypt', 'Nethergoyf', 'Street Wraith', 'Street Wraith'],
+  bob: ['Mountain', 'Monastery Swiftspear'],
+};
+
 requireGameSeed(GAME_SEED);
 
 /** Cycles Street Wraith, which costs 2 life and no mana, and waits for it to reach the graveyard. */
@@ -53,6 +60,7 @@ test("Detective's Phoenix is bestowed onto the creature the caster picks", async
     `${GAME_NAME_PREFIX} ${Date.now()}`,
     PRESETS.rakdosDelirium,
     PRESETS.izzetProwess,
+    OPENING_HANDS,
   );
 
   await playLand(alice, 'Blood Crypt');

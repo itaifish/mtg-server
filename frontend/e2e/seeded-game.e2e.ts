@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { requireGameSeed } from './support/game';
+import { expectOpeningHands, requireGameSeed, type OpeningHands } from './support/game';
 
 /** Alice opens with Sacred Foundry. */
 const GAME_SEED = 4;
@@ -20,6 +20,8 @@ const PASS_CLICK_TIMEOUT_MS = 2_000;
 const TURN_TIMEOUT_MS = 120_000;
 const PREGAME_TIMEOUT_MS = 60_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
+
+const OPENING_HANDS: OpeningHands = { seed: GAME_SEED, alice: [ALICE_LAND] };
 
 requireGameSeed(GAME_SEED);
 
@@ -125,6 +127,7 @@ test('two browsers play three seeded turns, answer a decision and concede', asyn
   );
   await expect(alice.getByRole('heading', { name: 'Opening Hand' })).toBeVisible();
   await expect(bob.getByRole('heading', { name: 'Opening Hand' })).toBeVisible();
+  await expectOpeningHands(alice, bob, OPENING_HANDS);
 
   // Each keep changes the game, and the page refuses a keep made on the state
   // before the other player's keep. The second keep is pressed again then.

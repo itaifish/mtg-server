@@ -19,6 +19,7 @@ import {
   stack,
   startCast,
   startSeededGame,
+  type OpeningHands,
 } from './support/game';
 
 /**
@@ -38,6 +39,11 @@ const SHOCK_LAND_LIFE_COST = 2;
 const SPELLS_BEFORE_STORM = ['Desperate Ritual', 'Pyretic Ritual', 'Manamorphose', 'Wish'] as const;
 const STORM_COPIES = SPELLS_BEFORE_STORM.length;
 const GRAPESHOT_HITS = STORM_COPIES + 1;
+
+const OPENING_HANDS: OpeningHands = {
+  seed: GAME_SEED,
+  alice: ['Mountain', 'Desperate Ritual', 'Wish'],
+};
 
 requireGameSeed(GAME_SEED);
 
@@ -63,6 +69,7 @@ test('a storm turn casts four spells, then Grapeshot with four copies', async ({
     `${GAME_NAME_PREFIX} ${Date.now()}`,
     PRESETS.rubyStorm,
     PRESETS.dimirControl,
+    OPENING_HANDS,
   );
 
   await playLand(alice, 'Mountain');

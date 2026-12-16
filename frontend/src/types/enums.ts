@@ -71,6 +71,7 @@ export const TargetKind = {
   ENCHANTMENT: 'ENCHANTMENT',
   LAND: 'LAND',
   PERMANENT: 'PERMANENT',
+  BATTLE: 'BATTLE',
   SPELL: 'SPELL',
 } as const;
 export type TargetKind = (typeof TargetKind)[keyof typeof TargetKind];

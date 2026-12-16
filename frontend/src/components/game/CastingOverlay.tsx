@@ -28,6 +28,7 @@ import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
+import { fewestTargetsFor, targetCountHint } from './targetCount';
 import { legalTargetLists } from '@/utils/targetLegality';
 import type { SpellTarget } from '@/types/actions';
 import type { PendingDecisionInfo } from '@/types/api';
@@ -167,6 +168,7 @@ export function CastingOverlay() {
     [bestowed, bestowTarget, pendingCast],
   );
   const needsTargets = targetReqs.length > 0;
+  const fewestTargets = fewestTargetsFor(targetReqs.length, bestowed ? undefined : pendingCast?.fewestTargets);
   // CR 601.2c, 601.2f: the targets come before the payment when they change the cost.
   const targetsSetCost = needsTargets && targetCosts.length > 0;
   const costTargets = pendingCast && confirmedTargets?.cast === pendingCast ? confirmedTargets.targets : null;
@@ -427,10 +429,12 @@ export function CastingOverlay() {
   if (choosingTargets) {
     const selected = targetingMode?.selectedTargets ?? [];
     const allChosen = selected.length >= targetReqs.length;
+    const enoughChosen = selected.length >= fewestTargets;
     const candidates = gameState && !allChosen
       ? candidatesFor(gameState, targetReqs[selected.length])
       : [];
     const firstOpen = candidates.findIndex((target) => !isTargetSelected(selected, target));
+    const confirmFocused = allChosen || (enoughChosen && firstOpen === -1);
     return (
       <CastingFrame label={heading} stage={`${CastStage.TARGETS}-${selected.length}`}>
         <div className="casting-panel" style={{
@@ -444,7 +448,7 @@ export function CastingOverlay() {
             Choose targets for {pendingCast.cardName}
           </div>
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-            Pick a target below or click it on the table ({selected.length}/{targetReqs.length}). Press Esc to cancel.
+            {targetCountHint(selected.length, fewestTargets, targetReqs.length)} Press Esc to cancel.
           </div>
           {awaitingTargets && (
             <>
@@ -501,9 +505,9 @@ export function CastingOverlay() {
             </Button>
             <Button
               variant="primary"
-              disabled={!allChosen}
+              disabled={!enoughChosen}
               onClick={() => (awaitingTargets ? confirmTargets(selected) : doSubmit(selected))}
-              {...(allChosen ? AUTOFOCUS : {})}
+              {...(confirmFocused ? AUTOFOCUS : {})}
               style={{ fontSize: '0.8rem', padding: '6px 12px' }}
             >
               {awaitingTargets ? CONFIRM_TARGETS_LABEL : verb}

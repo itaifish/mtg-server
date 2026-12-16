@@ -1,4 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expectOpeningHand, type OpeningHands } from './openingHand';
+
+export type { OpeningHands } from './openingHand';
 
 export const ALICE = 'Alice';
 export const BOB = 'Bob';
@@ -177,16 +180,23 @@ export interface SeededGame {
   close: () => Promise<void>;
 }
 
+/** Checks each opening hand `hands` lists, on the page of that player. */
+export async function expectOpeningHands(alice: Page, bob: Page, hands: OpeningHands): Promise<void> {
+  if (hands.alice) await expectOpeningHand(alice, ALICE, hands.seed, hands.alice);
+  if (hands.bob) await expectOpeningHand(bob, BOB, hands.seed, hands.bob);
+}
+
 /**
- * Opens a page for each player, seats Alice and Bob with the presets, and
- * keeps both opening hands. Alice takes the first turn, and the game is in
- * her first precombat main phase when this returns.
+ * Opens a page for each player, seats Alice and Bob with the presets, checks
+ * the opening hands the spec needs, and keeps them. Alice takes the first
+ * turn, and the game is in her first precombat main phase when this returns.
  */
 export async function startSeededGame(
   browser: Browser,
   gameName: string,
   alicePreset: string,
   bobPreset: string,
+  hands: OpeningHands,
 ): Promise<SeededGame> {
   const contexts: BrowserContext[] = [await browser.newContext(), await browser.newContext()];
   const [alice, bob] = await Promise.all(contexts.map((context) => context.newPage()));
@@ -224,6 +234,7 @@ export async function startSeededGame(
     ],
     PREGAME_TIMEOUT_MS,
   );
+  await expectOpeningHands(alice, bob, hands);
 
   // The page refuses a keep made on the state before the other player's keep,
   // so the second keep is pressed again then.
