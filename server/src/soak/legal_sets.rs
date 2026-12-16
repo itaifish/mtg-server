@@ -18,6 +18,7 @@ mod report;
 mod subject;
 mod targets;
 mod trial;
+mod unlisted;
 
 #[cfg(test)]
 mod tests_blockers;
@@ -25,6 +26,8 @@ mod tests_blockers;
 mod tests_choices;
 #[cfg(test)]
 mod tests_modes;
+#[cfg(test)]
+mod tests_unlisted;
 #[cfg(test)]
 mod tests_ways;
 #[cfg(test)]
@@ -69,6 +72,9 @@ pub(crate) enum Mismatch {
     /// The engine accepted the action with fewer targets than it listed
     /// as the fewest.
     FewerTargetsAccepted,
+    /// CR 601.2c: the engine did not list the spell and accepted it with
+    /// the fewest targets it takes.
+    UnlistedSpellAccepted,
     /// The engine panicked during a check.
     Panic,
 }
@@ -110,6 +116,8 @@ pub(crate) struct Tally {
     pub(crate) unsettled_unlisted: u64,
     /// Actions whose fewest targets and one fewer were tried.
     pub(crate) target_counts: u64,
+    /// Ways to cast a spell with targets that the engine did not list.
+    pub(crate) unlisted_spells: u64,
     /// Pending decisions that choose players or objects.
     pub(crate) choice_decisions: u64,
     pub(crate) listed_choices: u64,
@@ -139,6 +147,7 @@ impl AddAssign for Tally {
         self.unsettled += other.unsettled;
         self.unsettled_unlisted += other.unsettled_unlisted;
         self.target_counts += other.target_counts;
+        self.unlisted_spells += other.unlisted_spells;
         self.choice_decisions += other.choice_decisions;
         self.listed_choices += other.listed_choices;
         self.unlisted_choices += other.unlisted_choices;
@@ -223,12 +232,14 @@ pub(crate) fn check_actions(
     actions: &[LegalAction],
     tally: &mut Tally,
 ) -> Vec<Disagreement> {
+    let all_sources = || survivable_sources(state, player, mana_sources(actions));
+    let unlisted = unlisted::check(state, player, actions, all_sources, tally);
     if !actions.iter().any(|action| has_a_list(state, action)) {
-        return vec![];
+        return unlisted;
     }
     tally.states += 1;
-    let sources = survivable_sources(state, player, mana_sources(actions));
-    let mut found = vec![];
+    let sources = all_sources();
+    let mut found = unlisted;
     for action in actions {
         match action {
             LegalAction::CastSpell {

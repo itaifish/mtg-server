@@ -47,7 +47,7 @@ const TALENT_LOOT_TEXT: &str =
 const RAL_FLIP_TEXT: &str =
     "Whenever you cast an instant or sorcery spell during your turn, flip a coin.";
 const RAL_TRANSFORM_PROMPT: &str =
-    "You won the flip. Exile Ral and return him to the battlefield transformed?";
+    "You won the flip. Exile Ral and return him to the battlefield transformed";
 
 const TALENT_TEXT: &str = "(Gain the next level as a sorcery to add its ability.)\nWhenever you cast a noncreature spell, you may discard a card. If you do, draw a card.\n{2}{R}: Level 2\nNoncreature spells you cast cost {1} less to cast.\n{2}{R}: Level 3\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead.";
 const RUBY_TEXT: &str = "Red spells you cast cost {1} less to cast.";

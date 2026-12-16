@@ -85,6 +85,20 @@ impl Targeted<'_> {
         })
     }
 
+    /// CR 601.2c: a spell that the engine did not list is refused with the
+    /// fewest targets it takes. `None` when it has too few legal targets
+    /// to try.
+    pub(in super::super) fn unlisted_accepted(&self) -> Option<Disagreement> {
+        let targets = self.first_targets(self.least())?;
+        let accepted = self.x_values.iter().any(|&x| {
+            let verdict = (self.act)(&mut self.state.clone(), &targets, x);
+            matches!(verdict, Verdict::Accepted | Verdict::Unpaid)
+        });
+        accepted.then(|| {
+            self.count_disagreement(Mismatch::UnlistedSpellAccepted, targets.len(), ACCEPTED)
+        })
+    }
+
     /// The listed fewest targets are accepted and one fewer is refused.
     pub(in super::super) fn check_count(&self, tally: &mut Tally) -> Vec<Disagreement> {
         let least = self.least();

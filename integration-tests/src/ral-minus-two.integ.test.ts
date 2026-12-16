@@ -1,4 +1,4 @@
-import type { CardInfo, LegalAction, PermanentInfo } from '@mtg-server/client';
+import type { CardInfo, LegalAction, PermanentInfo, SpellTarget } from '@mtg-server/client';
 
 import { planCast } from './cast-plan';
 import {
@@ -24,6 +24,7 @@ const RITUAL = 'Desperate Ritual';
 const MOUNTAIN = 'Mountain';
 const TRANSFORM_PROMPT =
 	'You won the flip. Exile Ral and return him to the battlefield transformed?';
+const ILLEGAL_ACTION = 'IllegalActionError';
 /// CR 601.2c: Ral's -2 deals 2 damage divided among one or two targets.
 const RAL_DAMAGE = 2;
 const MINUS_TWO_FEWEST = 1;
@@ -34,20 +35,23 @@ const FINISHED = 'FINISHED';
 /// Alice draws Ral and Rituals early, and each Ritual she casts on her turn
 /// with Ral out flips a coin that can transform him. Ral makes a Ritual cost
 /// {R} and the Ritual adds {R}{R}{R}, so one Mountain casts every Ritual in
-/// her hand. No format rules apply, so the deck has more than four of each.
+/// her hand, and she flips once for each. No format rules apply, so the deck
+/// has more than four of each.
 const ALICE_DECK = {
 	decklist: [
-		{ cardName: RAL, count: 15 },
-		{ cardName: RITUAL, count: 20 },
-		{ cardName: MOUNTAIN, count: 25 },
+		{ cardName: RAL, count: 10 },
+		{ cardName: RITUAL, count: 30 },
+		{ cardName: MOUNTAIN, count: 20 },
 	],
 	sideboard: [],
 };
 /// Bob plays a land every turn and casts nothing, so he never discards.
 const BOB_DECK = { decklist: [{ cardName: MOUNTAIN, count: 60 }], sideboard: [] };
 
-/// A coin lands on the winning side half the time, so Ral transforms within
-/// a few Rituals. The cap only ends a game that makes no progress.
+/// A lost flip costs Alice 1 life, so the game ends before Ral transforms
+/// only when she loses her first 20 flips (1 in 2^20). Under a pinned
+/// MTG_GAME_SEED every run is the same game. The cap only ends a game that
+/// makes no progress.
 const MAX_STEPS = 3000;
 const TEST_TIMEOUT_MS = timeoutForRoundTrips(2 * MAX_STEPS);
 
@@ -117,7 +121,10 @@ async function untilMinusTwo(setup: GameSetup): Promise<LegalAction> {
 	const { gameId, aliceId, bobId } = setup;
 	for (let step = 0; step < MAX_STEPS; step++) {
 		const view = await viewGame(gameId, [aliceId, bobId]);
-		if (view.state.status === FINISHED) throw new Error(`game ${gameId} ended before Ral's -2`);
+		if (view.state.status === FINISHED) {
+			const lives = (view.state.players ?? []).map((player) => player.lifeTotal);
+			throw new Error(`game ${gameId} ended before Ral's -2 with life totals ${lives}`);
+		}
 		const decider = decidingPlayer(view);
 		if (decider) {
 			const pending = view.options.get(decider)!.pendingDecision!;
@@ -162,7 +169,7 @@ describe("Ral, Leyline Prodigy's -2", () => {
 	});
 
 	it(
-		'is activated with one of its one or two targets',
+		'is listed with one as its fewest targets, refused with none and activated with one',
 		async () => {
 			const setup = await setupMatch(ALICE_DECK, BOB_DECK);
 			gameId = setup.gameId;
@@ -171,14 +178,17 @@ describe("Ral, Leyline Prodigy's -2", () => {
 
 			const minusTwo = await untilMinusTwo(setup);
 			expect(minusTwo.fewestTargets).toBe(MINUS_TWO_FEWEST);
+			const activation = (targets: SpellTarget[]) =>
+				submitAction(gameId, aliceId, {
+					activateAbility: {
+						objectId: minusTwo.objectId!,
+						abilityIndex: minusTwo.abilityIndex!,
+						targets,
+					},
+				});
 
-			await submitAction(gameId, aliceId, {
-				activateAbility: {
-					objectId: minusTwo.objectId!,
-					abilityIndex: minusTwo.abilityIndex!,
-					targets: [{ player: { playerId: bobId } }],
-				},
-			});
+			await expect(activation([])).rejects.toMatchObject({ name: ILLEGAL_ACTION });
+			await activation([{ player: { playerId: bobId } }]);
 			await resolveStack(gameId, [aliceId, bobId]);
 
 			const state = await getState(gameId);

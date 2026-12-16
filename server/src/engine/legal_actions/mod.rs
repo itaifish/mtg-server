@@ -211,10 +211,8 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 .into_iter()
                 .map(|kinds| TargetRequirement::new(state, player_id, object_id, kinds))
                 .collect();
-            if requirements
-                .iter()
-                .any(|requirement| requirement.legal_targets.is_empty())
-            {
+            let fewest_targets = fewest_ability_targets(&ability, requirements.len());
+            if !has_enough_targets(&requirements, fewest_targets) {
                 continue;
             }
             let mana_cost_symbols = mana_costs(&ability.costs)
@@ -224,7 +222,7 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
             actions.push(LegalAction::ActivateAbility {
                 object_id,
                 ability_index,
-                fewest_targets: fewest_ability_targets(&ability, requirements.len()),
+                fewest_targets,
                 target_requirements: requirements,
                 mana_cost_symbols,
                 description: ability_description(&ability),
@@ -272,9 +270,23 @@ fn land_plays(state: &GameState, player_id: &str) -> Vec<LegalAction> {
         .collect()
 }
 
+/// CR 601.2c: how many of the first targets the player must choose, which
+/// is every target unless the action lists a fewest.
+fn required_targets(requirements: &[TargetRequirement], fewest: Option<usize>) -> usize {
+    fewest.unwrap_or(requirements.len()).min(requirements.len())
+}
+
+/// CR 601.2c: an action can be taken when each target it must have has a
+/// legal choice. Force of Vigor takes up to two targets, so it is cast with
+/// none when there is no artifact or enchantment.
+fn has_enough_targets(requirements: &[TargetRequirement], fewest: Option<usize>) -> bool {
+    requirements[..required_targets(requirements, fewest)]
+        .iter()
+        .all(|requirement| !requirement.legal_targets.is_empty())
+}
+
 /// The spells the player can start to cast, from every zone a card can be
 /// cast from (CR 601.3).
-/// CR 601.2c: a spell with a target that has no legal choice cannot be cast.
 fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     cast_candidates(state, player_id)
         .filter_map(|object_id| {
@@ -284,15 +296,17 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 .into_iter()
                 .map(|kinds| TargetRequirement::new(state, player_id, object_id, kinds))
                 .collect();
-            let has_targets = target_requirements
-                .iter()
-                .all(|requirement| !requirement.legal_targets.is_empty());
+            let fewest_targets = spell_fewest_targets(definition, target_requirements.len());
+            let has_targets = has_enough_targets(&target_requirements, fewest_targets);
             let listed = listed_cost(
                 state,
                 player_id,
                 object_id,
                 *ways.first()?,
-                &target_requirements,
+                (
+                    &target_requirements,
+                    required_targets(&target_requirements, fewest_targets),
+                ),
             )?;
             let bestow_target = ways
                 .iter()
@@ -300,7 +314,6 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 .then(|| {
                     TargetRequirement::new(state, player_id, object_id, bestow_target_kinds())
                 });
-            let fewest_targets = spell_fewest_targets(definition, target_requirements.len());
             has_targets.then_some(LegalAction::CastSpell {
                 object_id,
                 target_requirements,
@@ -379,3 +392,5 @@ mod tests_legality;
 mod tests_pending_choice;
 #[cfg(test)]
 mod tests_protection;
+#[cfg(test)]
+mod tests_zero_targets;

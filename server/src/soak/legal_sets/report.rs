@@ -149,6 +149,11 @@ impl fmt::Display for LegalSetsReport {
         writeln!(formatter, "target counts: {} actions", tally.target_counts)?;
         writeln!(
             formatter,
+            "unlisted spells with targets: {} ways tried",
+            tally.unlisted_spells
+        )?;
+        writeln!(
+            formatter,
             "choices: {} decisions, {} listed, {} unlisted, {} unsettled",
             tally.choice_decisions,
             tally.listed_choices,

@@ -151,6 +151,13 @@ fn is_main_phase(state: &GameState) -> bool {
 /// Builds the action that `attempt_with_mana` runs after tapping.
 type Attempt<'a> = dyn Fn(&GameState) -> GameAction + 'a;
 
+/// CR 601.2c: a spell that takes up to N targets can be cast with none,
+/// such as Force of Vigor with no artifact or enchantment to destroy. Its
+/// targeted effects then do nothing, so a bot does not cast it.
+pub(super) fn is_aimless(requirements: &[Vec<TargetKind>], targets: &[SpellTarget]) -> bool {
+    targets.is_empty() && !requirements.is_empty()
+}
+
 /// A legal cast: the spell, its target requirements, its cost, and the
 /// lower cost that only some targets give (CR 601.2f).
 type SpellOption = (ObjectId, TargetSlots, ManaCost, Option<TargetedCost>);
@@ -642,6 +649,9 @@ impl Bot {
                     .push(format!("{card} was listed with no legal target"));
                 continue;
             };
+            if is_aimless(&requirements, &targets) {
+                continue;
+            }
             if self.style.plays_to_win()
                 && (harms_the_caster(state, player, &requirements, &targets)
                     || sweeps_the_caster(state, player, object_id))

@@ -87,7 +87,7 @@ fn modular(count: u32) -> (StaticAbility, TriggeredAbility) {
                 CounterType::plus_one_plus_one(),
             )),
         },
-        description: "Put its +1/+1 counters on target artifact creature?".into(),
+        description: "Put its +1/+1 counters on target artifact creature".into(),
     };
     let dies = triggered(
         TriggerEvent::ZoneTransition {
