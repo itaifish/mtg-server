@@ -10,7 +10,7 @@ import {
 } from '../api/playerTokens';
 import type { Seat } from '../api/playerTokens';
 import { GameStatus } from '../types/enums';
-import type { GameFormat, TimeBank } from '../types/enums';
+import type { GameFormat, MatchLength, TimeBank } from '../types/enums';
 import type { GetGameStateResponse } from '../types/api';
 import type { DecklistEntry } from '../types/models';
 
@@ -126,6 +126,7 @@ export interface LobbyActions {
     decklist: DecklistEntry[],
     sideboard?: DecklistEntry[],
     timeBank?: TimeBank,
+    matchLength?: MatchLength,
   ) => Promise<void>;
   joinGame: (
     client: MtgApiClient,
@@ -201,6 +202,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
     decklist,
     sideboard = [],
     timeBank,
+    matchLength,
   ) => {
     set({ isCreating: true, error: null });
     try {
@@ -211,6 +213,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
         decklist,
         sideboard,
         timeBank,
+        matchLength,
       });
       set({
         gameId: res.gameId,

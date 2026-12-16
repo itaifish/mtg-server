@@ -10,6 +10,7 @@ import { PlayerPanel } from '@/components/game/PlayerPanel';
 import { GameLogPanel } from '@/components/game/GameLogPanel';
 import { StackOverlay } from '@/components/game/StackOverlay';
 import { CardPreview, CardHoverPreview } from '@/components/game/CardPreview';
+import { SpectatorMatchScore } from '@/components/match';
 import { SpectatorGraveyards } from './SpectatorGraveyards';
 
 export const SPECTATING_LABEL = 'Spectating';
@@ -61,6 +62,7 @@ export function SpectatePage() {
         <span>{`Turn ${watched.turnNumber}`}</span>
         {watched.phase && <span>{watched.phase}</span>}
         {activePlayer && !finished && <span>{`${activePlayer.name}'s turn`}</span>}
+        {gameId && <SpectatorMatchScore gameId={gameId} />}
         <Link to="/" style={{ marginLeft: 'auto' }}>Leave</Link>
       </header>
       <div style={{ display: 'flex', gap: '8px', padding: '0 8px 4px', flexWrap: 'wrap' }}>

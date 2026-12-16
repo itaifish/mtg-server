@@ -8,6 +8,7 @@ pub mod event;
 pub mod keyword;
 pub mod mana;
 pub mod map_as_pairs;
+pub mod match_state;
 pub mod phases_and_steps;
 pub mod replacement;
 pub mod stack;

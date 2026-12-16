@@ -71,6 +71,10 @@ async fn main() {
         .get_game_state(handlers::get_game_state)
         .submit_action(handlers::submit_action)
         .get_legal_actions(handlers::get_legal_actions)
+        .get_match(handlers::get_match)
+        .submit_match_deck(handlers::submit_match_deck)
+        .choose_play_or_draw(handlers::choose_play_or_draw)
+        .concede_match(handlers::concede_match)
         .build()
         .expect("failed to build MtgService");
 

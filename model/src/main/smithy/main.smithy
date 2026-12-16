@@ -24,6 +24,11 @@ service MtgService {
         ListImplementedCards
         SubmitAction
         GetLegalActions
+        // Match
+        GetMatch
+        SubmitMatchDeck
+        ChoosePlayOrDraw
+        ConcedeMatch
     ]
 }
 

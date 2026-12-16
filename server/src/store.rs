@@ -12,12 +12,14 @@ use crate::reconnect::Db;
 use self::action::LoggedAction;
 use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
+use self::matches::MATCH_SCHEMA;
 use self::replay::{has_started, GameLog};
 use self::search::contains_pattern;
 
 pub mod action;
 mod cache;
 mod locks;
+pub mod matches;
 pub mod replay;
 mod search;
 
@@ -164,6 +166,10 @@ impl GameStore {
                 PRIMARY KEY (game_id, sequence)
             )",
         ] {
+            db.execute(statement, &[]).await?;
+        }
+
+        for statement in &MATCH_SCHEMA {
             db.execute(statement, &[]).await?;
         }
 
@@ -586,6 +592,8 @@ mod tests_locks;
 mod tests_postgres;
 #[cfg(test)]
 mod tests_postgres_log;
+#[cfg(test)]
+mod tests_postgres_matches;
 #[cfg(test)]
 mod tests_postgres_reconnect;
 #[cfg(test)]

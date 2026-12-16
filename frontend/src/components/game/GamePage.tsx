@@ -32,6 +32,7 @@ import { GameClock } from './clock';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { watchPath } from '@/components/spectate/watchLink';
+import { MatchPanel } from '@/components/match';
 import { nextStopPhase } from '@/utils/phaseStops';
 import type { ActionInput } from '@/types/actions';
 import type { GamePhase } from '@/types/enums';
@@ -155,6 +156,7 @@ export function GamePage() {
     <GameInteractionProvider tapMana={handleManaTap}>
       <div className="game-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
         <ErrorToasts />
+        <MatchPanel gameId={gameId} playerId={playerId} />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 8px', flexShrink: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
