@@ -9,8 +9,8 @@ use crate::cards::card_by_name;
 use crate::cards::tests_decklists::{BOROS_MAIN, BOROS_SIDEBOARD};
 use crate::game::card::CardType;
 
-/// The distinct cards of the eleven frozen lists, sideboards included.
-const PLAYABLE_DISTINCT_CARDS: usize = 233;
+/// The distinct cards of the twelve frozen lists, sideboards included.
+const PLAYABLE_DISTINCT_CARDS: usize = 243;
 const SEED: u64 = 3;
 const MAIN_SIZE: u32 = 60;
 const SIDEBOARD_SIZE: u32 = 15;
@@ -95,6 +95,6 @@ fn the_same_seed_sideboards_the_same_way() {
 }
 
 #[test]
-fn the_frozen_lists_hold_two_hundred_thirty_three_distinct_playable_cards() {
+fn the_frozen_lists_hold_two_hundred_forty_three_distinct_playable_cards() {
     assert_eq!(listed_cards().len(), PLAYABLE_DISTINCT_CARDS);
 }

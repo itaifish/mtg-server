@@ -3,7 +3,7 @@
 use crate::game::card::CardDefinition;
 
 mod creatures;
-mod lands;
+pub(super) mod lands;
 mod spells;
 mod texts;
 

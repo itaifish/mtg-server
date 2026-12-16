@@ -5,6 +5,7 @@ use super::combo::ComboEffect;
 use super::control::ControlEffect;
 use super::living_end::LivingEndEffect;
 use super::ramp::RampEffect;
+use super::reanimator::ReanimatorEffect;
 use super::supplemental::SupplementalEffect;
 use super::tempo::TempoEffect;
 use super::{
@@ -15,7 +16,7 @@ use crate::game::card::{CardType, ObjectId, PlayerId, Supertype};
 use crate::game::casting::{AlternativeCostKind, CastChoice, CastRequest};
 use crate::game::continuous::{AffectedFilter, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
-use crate::game::event::{TriggerEvent, TriggerFilter};
+use crate::game::event::{CopyException, TriggerEvent, TriggerFilter};
 use crate::game::mana::{Color, ManaCost, ManaType};
 use crate::game::stack::SpellTarget;
 use crate::game::state::Continuation;
@@ -310,6 +311,7 @@ pub enum ExtendedEffect {
     Combo(ComboEffect),
     Ramp(RampEffect),
     LivingEnd(LivingEndEffect),
+    Reanimator(ReanimatorEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -415,6 +417,8 @@ pub enum ExtendedValue {
         from_hand: u32,
         otherwise: u32,
     },
+    /// The number of cards in the controller's hand.
+    CardsInHand,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -588,6 +592,9 @@ pub enum ExtendedAnswer {
         #[serde(default)]
         tapped: bool,
         then: Option<Box<Continuation>>,
+        /// CR 707.9b: a creature copy, with the values it keeps.
+        #[serde(default)]
+        except: Option<CopyException>,
     },
     /// CR 601.2c: the next target of the copy of `card_id` that is being
     /// cast. `targets` holds the targets chosen before it.
@@ -697,6 +704,7 @@ impl ExtendedEffect {
             Self::Combo(effect) => effect.name(),
             Self::Ramp(effect) => effect.name(),
             Self::LivingEnd(effect) => effect.name(),
+            Self::Reanimator(effect) => effect.name(),
         }
     }
 }

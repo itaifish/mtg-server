@@ -48,6 +48,8 @@ mod tests_soak_living_end;
 mod tests_soak_living_end_legal_sets;
 mod tests_soak_matchup;
 mod tests_soak_prowess;
+mod tests_soak_reanimator;
+mod tests_soak_reanimator_legal_sets;
 mod tests_soak_storm;
 mod tests_stall;
 mod tests_storm_splice;
@@ -66,7 +68,8 @@ pub(crate) use bot::Bot;
 pub(crate) use matchup::Matchup;
 pub(crate) use matchup::{
     new_lobby, Lobby, AMULET_MATCHUPS, BLINK_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS,
-    LIVING_END_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS, STORM_MATCHUPS,
+    LIVING_END_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS,
+    STORM_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
 use runner::{play_traced, GameReport, Limits};

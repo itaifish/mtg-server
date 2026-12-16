@@ -18,6 +18,7 @@ pub mod extended;
 pub mod living_end;
 mod names;
 pub mod ramp;
+pub mod reanimator;
 pub mod supplemental;
 mod targets;
 pub mod tempo;
@@ -509,6 +510,8 @@ pub struct TokenDefinition {
 
 #[cfg(test)]
 mod tests_library_filter_basic;
+#[cfg(test)]
+mod tests_reanimator;
 #[cfg(test)]
 mod tests_targets;
 #[cfg(test)]

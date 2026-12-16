@@ -236,6 +236,8 @@ fn can_pay_components(
         CostComponent::Discard(count) => {
             discard_candidates(state, player_id, object_id).len() >= *count as usize
         }
+        // Exiling no card pays the cost.
+        CostComponent::ExileAnyNumberFromHand { .. } => true,
     })
 }
 

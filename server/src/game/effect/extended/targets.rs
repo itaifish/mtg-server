@@ -153,6 +153,11 @@ pub(in crate::game::effect) fn for_each_target(
                 visit_target_spec(target, visit);
             }
         }
+        ExtendedEffect::Reanimator(effect) => {
+            if let Some(target) = effect.target_slot() {
+                visit_target_spec(target, visit);
+            }
+        }
     }
 }
 
@@ -453,6 +458,11 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         }
         ExtendedEffect::Blink(effect) => {
             if let Some(target) = effect.target_slot() {
+                target_slot(target, visit);
+            }
+        }
+        ExtendedEffect::Reanimator(effect) => {
+            if let Some(target) = effect.target_slot_mut() {
                 target_slot(target, visit);
             }
         }

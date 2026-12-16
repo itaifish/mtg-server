@@ -7,7 +7,9 @@ use crate::game::effect::extended::{
     ExtendedAnswer, ExtendedEffect, ExtendedValue, NameChoicePurpose, ObjectAction,
 };
 use crate::game::effect::{TokenDefinition, Value};
-use crate::game::event::{EventModification, GameEvent, PendingTrigger, TriggerEvent};
+use crate::game::event::{
+    CopyException, EventModification, GameEvent, PendingTrigger, TriggerEvent,
+};
 use crate::game::keyword::Keyword;
 use crate::game::phases_and_steps::{EndingStep, Phase};
 use crate::game::state::{
@@ -29,6 +31,7 @@ pub(crate) const EVOKE_SACRIFICE: &str =
     "Evoke: when this permanent enters, its controller sacrifices it.";
 const NUMBER_PROMPT: &str = "Choose a number";
 const COPY_PROMPT: &str = "Choose a land to copy, or none";
+const CREATURE_COPY_PROMPT: &str = "Choose a creature card to copy, or none";
 const COPY_AT_MOST: u32 = 1;
 /// The greatest number the choice offers. The rules set no upper bound.
 /// No registered card has a mana value above this one, which a test
@@ -146,7 +149,10 @@ fn enter_battlefield_with_tapped(
             EventModification::EntersAsCopy {
                 from,
                 extra_subtypes,
-            } => copy = Some((from, extra_subtypes)),
+            } => copy = Some((from, extra_subtypes, None)),
+            EventModification::EntersAsCreatureCopy { from, except } => {
+                copy = Some((from, vec![], Some(except)));
+            }
             unsupported @ (EventModification::Prevent
             | EventModification::RedirectToZone(_)
             | EventModification::ReplaceWith(_)) => {
@@ -155,14 +161,20 @@ fn enter_battlefield_with_tapped(
         }
     }
 
-    if let Some((from, extra_subtypes)) = copy {
-        let options = copy_options(state, object_id, from);
+    if let Some((from, extra_subtypes, except)) = copy {
+        let copied_type = if except.is_some() {
+            CardType::Creature
+        } else {
+            CardType::Land
+        };
+        let options = copy_options(state, object_id, from, copied_type);
         if !options.is_empty() {
             let waiting = WaitingCopy {
                 object_id,
                 options,
                 extra_subtypes,
                 tapped,
+                except,
             };
             ask_copy(state, controller, waiting, resume);
             return Ok(Entry::AwaitsChoice);
@@ -512,7 +524,12 @@ fn unimplemented_modification(modification: &EventModification) -> ActionError {
 /// CR 707.2: the lands the entering object may copy. A land card in a
 /// graveyard, or a land already on the battlefield. A land that enters at
 /// the same time is not there yet (CR 603.6a).
-fn copy_options(state: &GameState, object_id: ObjectId, from: ZoneType) -> Vec<ObjectId> {
+fn copy_options(
+    state: &GameState,
+    object_id: ObjectId,
+    from: ZoneType,
+    card_type: CardType,
+) -> Vec<ObjectId> {
     let candidates: Vec<ObjectId> = match from {
         ZoneType::Battlefield => state.battlefield.iter().copied().collect(),
         ZoneType::Graveyard => state
@@ -529,7 +546,7 @@ fn copy_options(state: &GameState, object_id: ObjectId, from: ZoneType) -> Vec<O
         .filter(|candidate| {
             state
                 .effective_card(*candidate)
-                .is_some_and(|card| card.card_types.contains(&CardType::Land))
+                .is_some_and(|card| card.card_types.contains(&card_type))
         })
         .collect()
 }
@@ -540,6 +557,7 @@ struct WaitingCopy {
     options: Vec<ObjectId>,
     extra_subtypes: Vec<String>,
     tapped: bool,
+    except: Option<CopyException>,
 }
 
 fn ask_copy(
@@ -553,7 +571,13 @@ fn ask_copy(
         options,
         extra_subtypes,
         tapped,
+        except,
     } = waiting;
+    let prompt = if except.is_some() {
+        CREATURE_COPY_PROMPT
+    } else {
+        COPY_PROMPT
+    };
     let names = options
         .iter()
         .filter_map(|option| state.objects.get(option))
@@ -566,7 +590,7 @@ fn ask_copy(
             max: COPY_AT_MOST,
             options: names,
         },
-        prompt: COPY_PROMPT.into(),
+        prompt: prompt.into(),
         continuation: Continuation::after(AnswerContinuation::Extended(
             ExtendedAnswer::CopyAsEnters {
                 object_id,
@@ -574,6 +598,7 @@ fn ask_copy(
                 extra_subtypes,
                 tapped,
                 then: resume.map(Box::new),
+                except,
             },
         )),
     });
@@ -594,6 +619,18 @@ pub(crate) fn copiable_definition(
         }
     }
     Some(definition)
+}
+
+/// CR 707.9b: the copy keeps the exceptions as copiable values.
+pub(crate) fn apply_copy_exception(definition: &mut CardDefinition, except: &CopyException) {
+    definition.name.clone_from(&except.name);
+    definition.power = Some(except.power);
+    definition.toughness = Some(except.toughness);
+    for subtype in &except.extra_subtypes {
+        if !definition.subtypes.contains(subtype) {
+            definition.subtypes.push(subtype.clone());
+        }
+    }
 }
 
 #[cfg(test)]

@@ -18,6 +18,7 @@ const EXILE_FROM_HAND_PREFIX: &str = "Exile a ";
 const EXILE_FROM_HAND_SUFFIX: &str = " card from your hand";
 const COLOR_SEPARATOR: &str = " or ";
 const DISCARD_ONE: &str = "Discard a card";
+const EXILE_ANY_FROM_HAND: &str = "Exile any number of cards from your hand for a lower cost";
 const DISCARD_PREFIX: &str = "Discard ";
 const DISCARD_SUFFIX: &str = " cards";
 const ONE_CARD: u32 = 1;
@@ -342,6 +343,13 @@ pub enum CostComponent {
     /// CR 701.9a: discard this many other cards, chosen as the cost is
     /// paid.
     Discard(u32),
+    /// CR 601.2f: "exile any number of [color] cards from your hand. This
+    /// spell costs {`generic_each`} less to cast for each card exiled this
+    /// way."
+    ExileAnyNumberFromHand {
+        colors: Vec<Color>,
+        generic_each: u32,
+    },
 }
 
 impl CostComponent {
@@ -369,6 +377,7 @@ impl CostComponent {
                 ))
             }
             Self::Discard(ONE_CARD) => Some(DISCARD_ONE.into()),
+            Self::ExileAnyNumberFromHand { .. } => Some(EXILE_ANY_FROM_HAND.into()),
             Self::Discard(count) => Some(format!("{DISCARD_PREFIX}{count}{DISCARD_SUFFIX}")),
             Self::PayLife(_)
             | Self::PayLifeX
@@ -388,6 +397,7 @@ impl CostComponent {
             | Self::PayLifeX
             | Self::Sacrifice { .. }
             | Self::ExileFromHand { .. }
+            | Self::ExileAnyNumberFromHand { .. }
             | Self::Discard(_) => None,
         }
     }
@@ -665,6 +675,8 @@ pub enum CastChoice {
     Casualty,
     /// CR 702.47a
     Splice,
+    /// CR 601.2c: the next target that a spliced card adds.
+    SpliceTargets,
 }
 
 #[cfg(test)]
