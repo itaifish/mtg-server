@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::blink::BlinkEffect;
 use super::combo::ComboEffect;
 use super::control::ControlEffect;
+use super::living_end::LivingEndEffect;
 use super::ramp::RampEffect;
 use super::supplemental::SupplementalEffect;
 use super::tempo::TempoEffect;
@@ -308,6 +309,7 @@ pub enum ExtendedEffect {
     Blink(BlinkEffect),
     Combo(ComboEffect),
     Ramp(RampEffect),
+    LivingEnd(LivingEndEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -692,6 +694,7 @@ impl ExtendedEffect {
             Self::Blink(effect) => effect.name(),
             Self::Combo(effect) => effect.name(),
             Self::Ramp(effect) => effect.name(),
+            Self::LivingEnd(effect) => effect.name(),
         }
     }
 }

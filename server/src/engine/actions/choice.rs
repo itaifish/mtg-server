@@ -16,7 +16,9 @@ use super::ability_cost::pay_fixed_costs;
 use super::combat::answer_damage_division;
 use super::etb::put_on_battlefield;
 use super::land::turn_modal_land_face_up;
-use super::legality::{check_targets_from, illegal, validate_player, ILLEGAL_TARGET};
+use super::legality::{
+    check_target_count, fewest_effect_targets, illegal, validate_player, ILLEGAL_TARGET,
+};
 use super::priority::process_auto_passes;
 use super::resolve::resume_resolution;
 use super::{check_state_and_triggers, ActionError};
@@ -327,12 +329,15 @@ fn answer_trigger_targets(
         .get(trigger_index)
         .ok_or_else(|| illegal(NOT_A_TARGET_CHOICE))?;
     let requirements = target_requirements(&trigger.effect);
+    // CR 603.3d: "up to N targets" can be put on the stack with fewer.
+    let fewest = fewest_effect_targets(&trigger.effect, requirements.len());
     if !targets.is_empty() || !trigger.target_optional {
-        check_targets_from(
+        check_target_count(
             state,
             &decision.player_id,
             Some(trigger.source_id),
             &requirements,
+            fewest,
             &targets,
         )?;
     }

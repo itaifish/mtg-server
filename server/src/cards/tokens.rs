@@ -6,6 +6,9 @@ use crate::game::card::CardType;
 use crate::game::effect::{Effect, PlayerSpec, TokenDefinition, Value};
 use crate::game::mana::{Color, ManaCost, ManaProduction, ManaSymbol, ManaType};
 
+const FOOD_MANA: u32 = 2;
+const FOOD_LIFE: u32 = 3;
+
 /// CR 111.10a
 pub(crate) fn treasure() -> TokenDefinition {
     TokenDefinition {
@@ -89,6 +92,35 @@ pub(crate) fn clue() -> TokenDefinition {
     }
 }
 
+/// CR 111.10b: "{2}, {T}, Sacrifice this token: You gain 3 life."
+pub(crate) fn food() -> TokenDefinition {
+    TokenDefinition {
+        name: "Food".into(),
+        card_types: vec![CardType::Artifact],
+        subtypes: subtypes(&["Food"]),
+        colors: vec![],
+        power: None,
+        toughness: None,
+        keywords: BTreeMap::new(),
+        abilities: Abilities {
+            activated: on_battlefield(vec![ActivatedAbility::on_stack(
+                vec![
+                    AbilityCost::Mana(ManaCost {
+                        symbols: vec![ManaSymbol::Generic(FOOD_MANA)],
+                    }),
+                    AbilityCost::TapSelf,
+                    AbilityCost::SacrificeSelf,
+                ],
+                Effect::GainLife {
+                    amount: Value::Constant(FOOD_LIFE),
+                    player: PlayerSpec::Controller,
+                },
+            )]),
+            ..Default::default()
+        },
+    }
+}
+
 /// CR 701.47a: a 0/0 black [subtype] Army creature token.
 pub(crate) fn army(subtype: &str) -> TokenDefinition {
     let mut token = creature_token(
@@ -148,6 +180,7 @@ pub(crate) fn by_name(name: &str) -> Option<TokenDefinition> {
         "Warrior" => warrior(),
         "Eldrazi Spawn" => eldrazi_spawn(),
         "Clue" => clue(),
+        "Food" => food(),
         _ => return None,
     };
     Some(token)

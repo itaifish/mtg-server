@@ -6,8 +6,8 @@ use rand_chacha::ChaCha8Rng;
 use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, AMULET_MAIN, AMULET_SIDEBOARD, BLINK_MAIN,
     BLINK_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
-    DIMIR_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, STORM_MAIN,
-    STORM_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    DIMIR_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD,
+    RAKDOS_MAIN, RAKDOS_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -42,10 +42,11 @@ pub(crate) enum Deck {
     DimirControl,
     RubyStorm,
     AmuletTitan,
+    LivingEnd,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 10] = [
+const DECK_NAMES: [(&str, Deck); 11] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -56,6 +57,7 @@ const DECK_NAMES: [(&str, Deck); 10] = [
     ("dimir", Deck::DimirControl),
     ("storm", Deck::RubyStorm),
     ("amulet", Deck::AmuletTitan),
+    ("living-end", Deck::LivingEnd),
 ];
 
 impl Deck {
@@ -95,6 +97,7 @@ impl Deck {
             Deck::DimirControl => (&DIMIR_MAIN, &DIMIR_SIDEBOARD),
             Deck::RubyStorm => (&STORM_MAIN, &STORM_SIDEBOARD),
             Deck::AmuletTitan => (&AMULET_MAIN, &AMULET_SIDEBOARD),
+            Deck::LivingEnd => (&LIVING_END_MAIN, &LIVING_END_SIDEBOARD),
         }
     }
 }
@@ -667,6 +670,95 @@ pub(crate) const AMULET_MATCHUPS: [Matchup; 19] = [
 
 /// Every card name the soak plays from the frozen lists, sideboards
 /// included.
+/// The matchups the Living End deck adds: each other deck from both seats,
+/// and the mirror.
+pub(crate) const LIVING_END_MATCHUPS: [Matchup; 21] = [
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::LivingEnd,
+    },
+];
+
 pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
     [
         &BOROS_MAIN[..],
@@ -689,6 +781,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &STORM_SIDEBOARD[..],
         &AMULET_MAIN[..],
         &AMULET_SIDEBOARD[..],
+        &LIVING_END_MAIN[..],
+        &LIVING_END_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

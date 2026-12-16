@@ -130,6 +130,15 @@ pub(in crate::game::effect) fn for_each_target(
         ExtendedEffect::Ramp(RampEffect::PlayerExilesGraveyardCard { player }) => {
             visit_player_spec(player, visit);
         }
+        ExtendedEffect::LivingEnd(effect) => {
+            let (player, nested) = effect.target_parts();
+            if let Some(player) = player {
+                visit_player_spec(player, visit);
+            }
+            if let Some(effect) = nested {
+                for_each_effect_target(effect, visit);
+            }
+        }
         ExtendedEffect::Ramp(effect) => {
             let (targets, nested) = effect.target_parts();
             for target in targets {
@@ -423,6 +432,15 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
         ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
         ExtendedEffect::Ramp(RampEffect::PlayerExilesGraveyardCard { player }) => {
             player_slot(player, visit);
+        }
+        ExtendedEffect::LivingEnd(effect) => {
+            let (player, nested) = effect.target_parts_mut();
+            if let Some(player) = player {
+                player_slot(player, visit);
+            }
+            if let Some(effect) = nested {
+                for_each_target_slot(effect, visit);
+            }
         }
         ExtendedEffect::Ramp(effect) => {
             let (targets, nested) = effect.target_parts_mut();

@@ -257,6 +257,21 @@ pub(super) fn colors_spent(payments: &[SymbolPayment]) -> Vec<Color> {
         .collect()
 }
 
+/// CR 601.2h: the color of each colored mana in `payments`, one entry for
+/// each mana.
+pub(super) fn colored_mana_spent(payments: &[SymbolPayment]) -> Vec<Color> {
+    payments
+        .iter()
+        .flat_map(|payment| &payment.paid_with)
+        .filter_map(|mana_type| {
+            MANA_COLORS
+                .iter()
+                .find(|(colored, _)| colored == mana_type)
+                .map(|(_, color)| *color)
+        })
+        .collect()
+}
+
 /// CR 106.6: the mana in the pool that can pay for `purpose`.
 pub(super) fn pool_total(pool: &ManaPool, purpose: &SpendPurpose) -> u32 {
     MANA_TYPES

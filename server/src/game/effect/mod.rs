@@ -15,6 +15,7 @@ pub mod blink;
 pub mod combo;
 pub mod control;
 pub mod extended;
+pub mod living_end;
 mod names;
 pub mod ramp;
 pub mod supplemental;

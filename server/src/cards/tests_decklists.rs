@@ -387,3 +387,44 @@ pub(crate) const AMULET_SIDEBOARD: [(&str, u32); 9] = [
     ("Boil", 1),
     ("Firespout", 2),
 ];
+
+/// Living End, mtgtop8 deck 924330: fradev1988, 2nd at MTGO Challenge 16 on
+/// 15/12/26 (https://www.mtgtop8.com/event?e=95481&d=924330&f=MO).
+pub(crate) const LIVING_END_MAIN: [(&str, u32); 27] = [
+    ("Thundering Falls", 1),
+    ("Colossal Skyturtle", 1),
+    ("Temple Garden", 1),
+    ("Endurance", 4),
+    ("Street Wraith", 4),
+    ("Stomping Ground", 1),
+    ("Generous Ent", 3),
+    ("Hedge Maze", 1),
+    ("Steam Vents", 1),
+    ("Shardless Agent", 4),
+    ("Sacred Foundry", 1),
+    ("Oliphaunt", 4),
+    ("Misty Rainforest", 4),
+    ("Seasoned Cryomancer", 2),
+    ("Living End", 3),
+    ("Sink into Stupor", 1),
+    ("Island", 1),
+    ("Forest", 1),
+    ("Force of Negation", 4),
+    ("Striped Riverwinder", 2),
+    ("Subtlety", 4),
+    ("Commercial District", 1),
+    ("Breeding Pool", 1),
+    ("Valakut Awakening", 1),
+    ("Violent Outburst", 4),
+    ("Waker of Waves", 1),
+    ("Wistfulness", 4),
+];
+
+pub(crate) const LIVING_END_SIDEBOARD: [(&str, u32); 6] = [
+    ("Brotherhood's End", 1),
+    ("Clarion Conqueror", 3),
+    ("Force of Vigor", 3),
+    ("Inevitable Betrayal", 2),
+    ("Mystical Dispute", 4),
+    ("Teferi, Time Raveler", 2),
+];

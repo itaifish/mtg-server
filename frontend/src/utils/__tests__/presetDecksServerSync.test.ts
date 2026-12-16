@@ -16,6 +16,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'dimir-control': 'DIMIR',
   'ruby-storm': 'STORM',
   'amulet-titan': 'AMULET',
+  'living-end': 'LIVING_END',
 };
 
 const RUST_LIST_END = '];';
@@ -40,7 +41,7 @@ function copies(entries: DecklistEntry[]): Record<string, number> {
 
 /** Every `_MAIN` constant in the Rust file, by its prefix. */
 function rustDecks(): string[] {
-  return [...rustDecklists.matchAll(/pub\(crate\) const ([A-Z]+)_MAIN:/g)].map((match) => match[1]);
+  return [...rustDecklists.matchAll(/pub\(crate\) const ([A-Z_]+)_MAIN:/g)].map((match) => match[1]);
 }
 
 describe('the preset decks and the decks the server tests', () => {

@@ -26,6 +26,8 @@ pub enum Keyword {
     Reach,
     /// CR 702.88
     Rebound,
+    /// CR 702.85
+    Cascade,
     Scry,
     /// CR 702.40
     Storm,
