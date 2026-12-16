@@ -6,6 +6,7 @@ import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { Button, Input } from '@/components/shared';
 import { DeckPicker } from './DeckPicker';
+import { rememberDeckName } from './deckNames';
 import { parseDeckText } from '@/utils/decklist';
 
 /** The server records every game under one format, so the lobby does not offer a choice. Both preset decks are Modern decks. */
@@ -41,6 +42,7 @@ export function CreateGameForm() {
   const [deckText, setDeckText] = useState('');
   const [decklist, setDecklist] = useState<DecklistEntry[]>([]);
   const [sideboard, setSideboard] = useState<DecklistEntry[]>([]);
+  const [deckName, setDeckName] = useState<string | null>(null);
   const [timeBank, setTimeBank] = useState<TimeBankValue | undefined>(undefined);
   const [matchLength, setMatchLength] = useState<MatchLengthValue | undefined>(undefined);
   const [error, setError] = useState('');
@@ -49,13 +51,15 @@ export function CreateGameForm() {
     entries: DecklistEntry[],
     sideboardEntries: DecklistEntry[],
     text: string,
+    name: string,
   ) => {
     setDecklist(entries);
     setSideboard(sideboardEntries);
     setDeckText(text);
+    setDeckName(name);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!gameName.trim()) { setError('Game name is required'); return; }
     if (!playerName.trim()) { setError('Player name is required'); return; }
@@ -65,16 +69,18 @@ export function CreateGameForm() {
     if (finalDecklist.length === 0) { setError('Decklist must have at least one card'); return; }
     setError('');
     if (matchLength) {
-      createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard, timeBank, matchLength);
+      await createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard, timeBank, matchLength);
     } else if (timeBank) {
-      createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard, timeBank);
+      await createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard, timeBank);
     } else {
-      createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard);
+      await createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard);
     }
+    const createdGameId = useLobbyStore.getState().gameId;
+    if (createdGameId && deckName) rememberDeckName(createdGameId, deckName);
   };
 
   return (
-    <form onSubmit={handleSubmit} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <form onSubmit={(e) => void handleSubmit(e)} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <h3>Create Game</h3>
       <Input label="Game Name" value={gameName} onChange={(e) => setGameName(e.target.value)} placeholder="Friday Night Magic" />
       <Input label="Player Name" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="Your name" />
@@ -84,7 +90,7 @@ export function CreateGameForm() {
         <textarea
           id="decklist"
           value={deckText}
-          onChange={(e) => { setDeckText(e.target.value); setDecklist([]); setSideboard([]); }}
+          onChange={(e) => { setDeckText(e.target.value); setDecklist([]); setSideboard([]); setDeckName(null); }}
           placeholder={'4 Lightning Bolt\n4 Mountain'}
           rows={6}
           style={{ padding: '8px 12px', borderRadius: 'var(--radius)', border: 'var(--border-width) var(--border-style) var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text)', resize: 'vertical' }}

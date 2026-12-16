@@ -70,7 +70,7 @@ describe.each(stages)('MtgServerStack (%s)', (stage) => {
 		});
 	}
 
-	if (stage === 'prod') {
+	if (stage === 'gamma' || stage === 'prod') {
 		it('enables deletion protection', () => {
 			template.hasResourceProperties('AWS::RDS::DBInstance', {
 				DeletionProtection: true,

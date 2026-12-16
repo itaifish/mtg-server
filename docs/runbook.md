@@ -1,0 +1,207 @@
+# MTG Server runbook
+
+Every command runs in `us-east-1` with credentials for the stage account. The pipeline names a stage stack `Deploy-<stage>-MtgServer-<stage>` (`Deploy-beta-MtgServer-beta`). A standalone stack is named `MtgServer-<stage>`.
+
+None of the procedures below has been run against a deployed stage yet. Treat the first run as a rehearsal on `test` or `beta`.
+
+## Backups and what survives a delete
+
+`infra/lib/stage-durability.ts` holds one row per stage.
+
+| Stage | RDS backup retention | RDS deletion protection | RDS on stack delete | Card image bucket |
+|---|---|---|---|---|
+| test | 1 day | off | final snapshot | deleted with the stack |
+| beta | 7 days | off | final snapshot | deleted with the stack |
+| gamma, prod | 14 days | on | final snapshot, automated backups kept | versioned, retained |
+| scratch | 1 day | off | deleted (it is a copy) | deleted with the stack |
+
+The retention period is also how far back a point-in-time restore reaches. On gamma and prod a stack delete fails until someone turns deletion protection off by hand, and the card image bucket stays in the account after the stack is gone.
+
+## Restore the database
+
+The restore goes through three steps: restore to a point in time, check the copy in a scratch stack, then cut the stage over to it. Writes made after the restore time are lost.
+
+### 1. Restore to a point in time
+
+```bash
+STAGE=beta
+STACK=Deploy-$STAGE-MtgServer-$STAGE
+SOURCE_DB=$(aws cloudformation describe-stack-resources --stack-name "$STACK" \
+  --query "StackResources[?ResourceType=='AWS::RDS::DBInstance'].PhysicalResourceId" --output text)
+
+# The earliest and latest times the backups can restore to
+aws rds describe-db-instance-automated-backups --db-instance-identifier "$SOURCE_DB" \
+  --query 'DBInstanceAutomatedBackups[0].RestoreWindow'
+
+read -r SUBNET_GROUP INSTANCE_CLASS < <(aws rds describe-db-instances --db-instance-identifier "$SOURCE_DB" \
+  --query 'DBInstances[0].[DBSubnetGroup.DBSubnetGroupName,DBInstanceClass]' --output text)
+DB_SECURITY_GROUP=$(aws rds describe-db-instances --db-instance-identifier "$SOURCE_DB" \
+  --query 'DBInstances[0].VpcSecurityGroups[0].VpcSecurityGroupId' --output text)
+RESTORE_ID=mtg-$STAGE-restore-$(date -u +%Y%m%d%H%M)
+
+aws rds restore-db-instance-to-point-in-time \
+  --source-db-instance-identifier "$SOURCE_DB" \
+  --target-db-instance-identifier "$RESTORE_ID" \
+  --restore-time 2026-12-15T18:00:00Z \
+  --db-subnet-group-name "$SUBNET_GROUP" \
+  --vpc-security-group-ids "$DB_SECURITY_GROUP" \
+  --db-instance-class "$INSTANCE_CLASS" \
+  --no-multi-az --no-publicly-accessible
+aws rds wait db-instance-available --db-instance-identifier "$RESTORE_ID"
+```
+
+Use `--use-latest-restorable-time` in place of `--restore-time` to restore to the last moment the backups cover. The restored instance sits in the stage's subnets with the stage's database security group, so the stage's tasks can reach it in step 3.
+
+### 2. Check the copy in a scratch stack
+
+Snapshot the restored instance and deploy the `scratch` stage from that snapshot. The scratch stack has a VPC, database, service and API separate from every other stage, and its database gets a new password in a secret that CDK names.
+
+```bash
+aws rds create-db-snapshot --db-instance-identifier "$RESTORE_ID" --db-snapshot-identifier "$RESTORE_ID"
+aws rds wait db-snapshot-available --db-snapshot-identifier "$RESTORE_ID"
+
+cd infra
+CDK_DEFAULT_ACCOUNT=<account> CDK_DEFAULT_REGION=us-east-1 \
+  npx cdk deploy -c standalone=scratch -c restoreSnapshot="$RESTORE_ID" MtgServer-scratch
+```
+
+The app refuses `restoreSnapshot` on every stage but `scratch`, and refuses `scratch` without it. Only one scratch stack can exist in an account at a time, because its resource names are fixed.
+
+Then run the action-log replay check against the scratch database. **That check has no command yet.** It has to read every game with a `starting_state`, rebuild it with `store::replay::replay` over `Store::game_log`, and compare the result with the stored `state`. Until a `replay-check` binary exists in `server/`, the copy gets these weaker checks:
+
+- `curl -s "$SCRATCH_API_URL/ping"` returns 200.
+- With the scratch API key (`aws apigateway get-api-key --api-key <ApiKeyId output> --include-value --query value --output text`), `GET /games?status=FINISHED&limit=50` and `GET /games?status=IN_PROGRESS&limit=50` list the games the source stage listed at the restore time.
+- `GET /games/<gameId>` answers for a few of those games.
+- The integration tests pass against the scratch API: `cd integration-tests && API_URL=<scratch ApiUrl> INTEG_TEST_API_KEY=<scratch integ key> npm test`. They only create new games, so they prove the schema and the service work, not that old games are intact.
+
+Once the copy passes, delete the scratch stack:
+
+```bash
+npx cdk destroy -c standalone=scratch -c restoreSnapshot="$RESTORE_ID" MtgServer-scratch
+```
+
+### 3. Cut over
+
+The cutover swaps the identifiers of the two instances. The endpoint hostname comes from the identifier, so the stage's secret, which holds that hostname and the admin password the restored instance inherited, keeps working.
+
+```bash
+CLUSTER=$(aws cloudformation describe-stack-resources --stack-name "$STACK" \
+  --query "StackResources[?ResourceType=='AWS::ECS::Cluster'].PhysicalResourceId" --output text)
+SERVICE=$(aws cloudformation describe-stack-resources --stack-name "$STACK" \
+  --query "StackResources[?ResourceType=='AWS::ECS::Service'].PhysicalResourceId" --output text)
+
+# Stop the writes
+aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --desired-count 0
+aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+
+aws rds modify-db-instance --db-instance-identifier "$SOURCE_DB" \
+  --new-db-instance-identifier "$SOURCE_DB-old" --apply-immediately
+aws rds wait db-instance-available --db-instance-identifier "$SOURCE_DB-old"
+aws rds modify-db-instance --db-instance-identifier "$RESTORE_ID" \
+  --new-db-instance-identifier "$SOURCE_DB" --apply-immediately
+aws rds wait db-instance-available --db-instance-identifier "$SOURCE_DB"
+```
+
+The `wait` can return before the rename finishes. Check that `aws rds describe-db-instances --db-instance-identifier "$SOURCE_DB" --query 'DBInstances[0].Endpoint.Address'` names the original hostname before going on.
+
+Give the restored instance the stage's settings. For gamma and prod:
+
+```bash
+aws rds modify-db-instance --db-instance-identifier "$SOURCE_DB" --apply-immediately \
+  --multi-az --backup-retention-period 14 --deletion-protection
+```
+
+For beta, `--backup-retention-period 7`. For test, `1`. Then start the service again with the stage's task count (1 for test and beta, 2 for gamma and prod), and check it:
+
+```bash
+aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --desired-count 1
+aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+curl -s "$STAGE_API_URL/ping"
+```
+
+CloudFormation now tracks the restored instance under the original identifier. Run drift detection on the stage stack (`aws cloudformation detect-stack-drift --stack-name "$STACK"`); the next pipeline deploy sets any property that drifted back to the template.
+
+Keep `$SOURCE_DB-old` until the stage has run cleanly for a day. Deleting it needs deletion protection off on gamma and prod, and that is a decision for a person, not a script. Delete the `$RESTORE_ID` snapshot at the same time.
+
+## Alarm responses
+
+Each stage has these alarms, named `mtg-server-<stage>-<Name>`, and the dashboard `mtg-server-<stage>`. The service logs are in the stack's `AWS::Logs::LogGroup`:
+
+```bash
+LOG_GROUP=$(aws cloudformation describe-stack-resources --stack-name "$STACK" \
+  --query "StackResources[?ResourceType=='AWS::Logs::LogGroup'].PhysicalResourceId" --output text)
+aws logs tail "$LOG_GROUP" --since 30m --filter-pattern ERROR
+```
+
+| Alarm | Fires when | First checks | Response |
+|---|---|---|---|
+| `FaultRate` | More than 5% of requests return a 5xx in 3 of 5 minutes | The `5xx rate` and `Database errors` graphs; `ERROR` lines in the log group; the pipeline's last deploy time | A deploy within the hour is the first suspect: roll back by releasing the previous commit through the pipeline. A database cause goes to `DatabaseErrors`. |
+| `P99Latency` | p99 latency is above 1000 ms in 3 of 5 minutes | `Active games` and `Version conflict retries` graphs; RDS `CPUUtilization` and `DatabaseConnections` | Retries climbing means two writers fight over one game; find the game id in the logs. A busy database with many active games needs more tasks or a larger instance, which is a stack change. |
+| `UnimplementedHits` | Any request reaches a rules path the engine does not implement | The log line names the card or rule | Not an outage. File a bug with the game id and the log line. The player sees an error for that action only. |
+| `DatabaseErrors` | Any Postgres query or connection fails | `aws rds describe-events --source-identifier "$SOURCE_DB" --source-type db-instance --duration 60`; the instance status; `FreeStorageSpace` | A failover or a maintenance reboot clears without action within minutes. Full storage needs `maxAllocatedStorage` raised in `infra-stack.ts`. Lost data goes to the restore above. |
+| `RunningTasks` | Fewer tasks run than the stage wants, in 3 of 5 minutes, or Container Insights sends nothing | `aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query 'services[0].events[:5]'`; the `stoppedReason` of recent tasks from `aws ecs describe-tasks` | An image pull or secret error points at the last deploy. A task that exits on start logs why in the log group; a bad `DB_SECRET` or an unreachable database shows there. |
+| `AlbUnhealthyHosts` | The ALB marks a task unhealthy in 3 of 5 minutes | Whether `/ping` answers in the task logs; `RunningTasks` | ECS replaces tasks that fail the health check. If it keeps happening, the task starts but cannot serve `/ping`, which usually means the database is unreachable. |
+| `NlbUnhealthyHosts` | The NLB marks the ALB unhealthy in 3 of 5 minutes | The ALB listener and its security group; whether `AlbUnhealthyHosts` fires too | With healthy tasks behind the ALB, the path from the NLB to the ALB is broken: check the NLB security group rule for the VPC CIDR on port 80. |
+
+## Add an alarm subscription
+
+Every alarm of a stage notifies the topic `mtg-server-<stage>-alarms`. The topic has no subscriber until one is set in context. The pipeline synthesizes with no `-c` flags, so pipeline stages read subscribers only from `infra/cdk.json`:
+
+```json
+{
+  "context": {
+    "alarmEmail": "ops@example.com",
+    "alarmHttpsEndpoint": "https://example.com/sns/mtg-alarms"
+  }
+}
+```
+
+Commit the change to `main`; the pipeline updates itself and then every stage. The email address gets a confirmation message, and no alarm arrives until someone opens its link. An HTTPS endpoint has to confirm the SNS `SubscriptionConfirmation` message. For a standalone stack, `-c alarmEmail=...` on `cdk deploy` works too. `infra/README.md` has the details.
+
+To send a test alarm to the subscribers:
+
+```bash
+aws cloudwatch set-alarm-state --alarm-name mtg-server-$STAGE-UnimplementedHits \
+  --state-value ALARM --state-reason "Subscription test"
+```
+
+The alarm returns to OK at its next evaluation.
+
+## Rotate the GitHub token
+
+The pipeline's source action reads the token from the secret `mtg-server/github-token`. CloudFormation reads the secret only when it updates the source action, so a new secret value does nothing until the pipeline stack is deployed with a reference that changed.
+
+1. Create a new token in GitHub with the scopes in the README's first-time setup.
+2. Store it without putting it in the shell history:
+
+   ```bash
+   read -rs GITHUB_TOKEN
+   aws secretsmanager put-secret-value --secret-id mtg-server/github-token \
+     --secret-string "$GITHUB_TOKEN" --query VersionId --output text
+   unset GITHUB_TOKEN
+   ```
+
+3. Deploy the pipeline stack with the version id that the last command printed:
+
+   ```bash
+   cd infra
+   CDK_DEFAULT_ACCOUNT=<account> CDK_DEFAULT_REGION=us-east-1 \
+     npx cdk deploy MtgServerPipeline -c githubTokenVersionId=<VersionId>
+   ```
+
+   The next self-mutation synthesizes without the version id, which reads the current version. That is the new token, so it is safe.
+
+4. Release a change in the pipeline and check that the Source action succeeds.
+5. Revoke the old token in GitHub.
+
+## Adding gamma and prod to the pipeline
+
+The pipeline deploys `test` and then `beta`, and it ends there. The service stack already gives gamma and prod the larger database, Multi-AZ, two tasks, deletion protection and the retained card bucket. Adding them would take:
+
+- Accounts. Prod should live in an account separate from test and beta. Bootstrap it with `npx cdk bootstrap aws://<account>/us-east-1 --trust <pipeline account>`, and pass that `env` to the new `MtgServerStage`.
+- The stage list. Add the stages to `PIPELINE_STAGES` in `infra/lib/pipeline-stack.ts`, with a `pipelines.ManualApprovalStep` as a `pre` step on prod.
+- The post-deploy tests. The integration tests create games through the API. Decide whether that is acceptable on prod, or run a read-only smoke test (`/ping`, `GET /games`) there instead.
+- A subscriber in `cdk.json` before prod takes traffic, so its alarms reach someone.
+- No standalone copy. A standalone `MtgServer-gamma` or `MtgServer-prod` in the same account collides with the pipeline's copy, because the resource names are fixed. Delete a standalone stack before the pipeline deploys that stage.
+- The two checks the roadmap still lists as open: the NLB ingress change on a deployed stage, and the first real run of the CI workflow.
+- Cost. Gamma and prod each run an `r6g.large` Multi-AZ database and two NAT gateways.

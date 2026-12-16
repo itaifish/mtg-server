@@ -6,6 +6,7 @@ import { Node } from 'constructs';
 export const ALARM_EMAIL_CONTEXT_KEY = 'alarmEmail';
 export const ALARM_HTTPS_ENDPOINT_CONTEXT_KEY = 'alarmHttpsEndpoint';
 export const STANDALONE_STAGE_CONTEXT_KEY = 'standalone';
+export const GITHUB_TOKEN_VERSION_CONTEXT_KEY = 'githubTokenVersionId';
 
 const HTTPS_SCHEME = 'https://';
 
@@ -22,7 +23,8 @@ export interface AlarmSubscribers {
 	readonly alarmHttpsEndpoint?: string;
 }
 
-function contextString(node: Node, key: string): string | undefined {
+/** The context value at `key`, or undefined when it is missing or empty. */
+export function contextString(node: Node, key: string): string | undefined {
 	const value: unknown = node.tryGetContext(key);
 	if (value === undefined || value === null || value === '') {
 		return undefined;

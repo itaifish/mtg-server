@@ -37,6 +37,12 @@ export interface MtgPipelineStackProps extends cdk.StackProps, AlarmSubscribers 
 	readonly githubBranch?: string;
 	/** Name of the Secrets Manager secret holding the GitHub OAuth token (plaintext). */
 	readonly githubTokenSecretName: string;
+	/**
+	 * Secrets Manager version of the GitHub token. CloudFormation reads the secret only when it
+	 * updates the source action, so naming the new version after a rotation is what makes the
+	 * pipeline pick up the new token. Without it the pipeline reads the current version.
+	 */
+	readonly githubTokenSecretVersionId?: string;
 	/** `YYYY-MM-DD` build arg that moves the container asset hash weekly. See `os-patch-epoch.ts`. */
 	readonly osPatchEpoch: string;
 }
@@ -50,7 +56,9 @@ export class MtgPipelineStack extends cdk.Stack {
 			`${props.githubOwner}/${props.githubRepo}`,
 			props.githubBranch ?? 'main',
 			{
-				authentication: cdk.SecretValue.secretsManager(props.githubTokenSecretName),
+				authentication: cdk.SecretValue.secretsManager(props.githubTokenSecretName, {
+					versionId: props.githubTokenSecretVersionId,
+				}),
 			},
 		);
 

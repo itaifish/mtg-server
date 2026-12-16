@@ -151,10 +151,10 @@ git commit -m "Update smithy-rs to release-YYYY-MM-DD"
 ### AWS resources per stage
 
 - VPC with NAT gateways
-- RDS PostgreSQL 16 (T4G.micro for test and beta, R6G.large for gamma and prod)
+- RDS PostgreSQL 16 (T4G.micro for test and beta, R6G.large for gamma and prod). Automated backups are kept 1 day on test, 7 days on beta and 14 days on gamma and prod. Deleting the stack takes a final snapshot, and gamma and prod have deletion protection on.
 - ECS Fargate behind an internal Application Load Balancer
 - API Gateway REST API, reaching the ALB through a VPC Link and an NLB. `/ping` is open. Every other route needs an API key in the `x-api-key` header. The key selects the usage plan that throttles the caller; it does not authenticate a player. The player token in `x-mtg-player-token` is the only player authentication.
-- S3 bucket for card images
+- S3 bucket for card images. On gamma and prod it is versioned and stays in the account when the stack is deleted.
 - Secrets Manager secret for the database credentials
 - CloudWatch alarms and an SNS alarm topic. Set `alarmEmail` or `alarmHttpsEndpoint` in `infra/cdk.json` to give the topic a subscriber.
 
@@ -207,6 +207,10 @@ npm run cdk deploy -c standalone=test MtgServer-test
 ```
 
 This builds the container image locally, so it needs Docker. The CDK app sets the image asset platform to `linux/amd64` (`ecr_assets.Platform.LINUX_AMD64`), so a build on an Apple Silicon Mac still produces an x86_64 image for Fargate. The Dockerfile itself has no `--platform` flag.
+
+### Operations
+
+[docs/runbook.md](docs/runbook.md) covers restoring the database into a scratch stack and cutting a stage over to it, what to do for each alarm, adding alarm subscribers, rotating the GitHub token, and what adding gamma and prod to the pipeline would take.
 
 ## Comprehensive Rules
 

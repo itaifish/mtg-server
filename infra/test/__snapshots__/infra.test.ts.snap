@@ -1047,16 +1047,17 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
       "Type": "AWS::CloudWatch::Dashboard",
     },
     "MtgDatabase64C4CEAE": {
-      "DeletionPolicy": "Delete",
+      "DeletionPolicy": "Snapshot",
       "Properties": {
         "AllocatedStorage": "20",
-        "BackupRetentionPeriod": 1,
+        "BackupRetentionPeriod": 7,
         "CopyTagsToSnapshot": true,
         "DBInstanceClass": "db.t4g.micro",
         "DBName": "mtg",
         "DBSubnetGroupName": {
           "Ref": "MtgDatabaseSubnetGroup6519A9CA",
         },
+        "DeleteAutomatedBackups": true,
         "DeletionProtection": false,
         "Engine": "postgres",
         "EngineVersion": "16",
@@ -1088,7 +1089,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
         ],
       },
       "Type": "AWS::RDS::DBInstance",
-      "UpdateReplacePolicy": "Delete",
+      "UpdateReplacePolicy": "Snapshot",
     },
     "MtgDatabaseSecretAttachment81454F84": {
       "Properties": {
@@ -2510,27 +2511,8 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
       },
       "Type": "AWS::CloudWatch::Alarm",
     },
-    "CardImagesBucketAutoDeleteObjectsCustomResourceEE3C3AC6": {
-      "DeletionPolicy": "Delete",
-      "DependsOn": [
-        "CardImagesBucketPolicy72C2DA5E",
-      ],
-      "Properties": {
-        "BucketName": {
-          "Ref": "CardImagesBucketE37ABA68",
-        },
-        "ServiceToken": {
-          "Fn::GetAtt": [
-            "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F",
-            "Arn",
-          ],
-        },
-      },
-      "Type": "Custom::S3AutoDeleteObjects",
-      "UpdateReplacePolicy": "Delete",
-    },
     "CardImagesBucketE37ABA68": {
-      "DeletionPolicy": "Delete",
+      "DeletionPolicy": "Retain",
       "Properties": {
         "BucketEncryption": {
           "ServerSideEncryptionConfiguration": [
@@ -2548,15 +2530,12 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
           "IgnorePublicAcls": true,
           "RestrictPublicBuckets": true,
         },
-        "Tags": [
-          {
-            "Key": "aws-cdk:auto-delete-objects",
-            "Value": "true",
-          },
-        ],
+        "VersioningConfiguration": {
+          "Status": "Enabled",
+        },
       },
       "Type": "AWS::S3::Bucket",
-      "UpdateReplacePolicy": "Delete",
+      "UpdateReplacePolicy": "Retain",
     },
     "CardImagesBucketPolicy72C2DA5E": {
       "Properties": {
@@ -2599,106 +2578,11 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
                 },
               ],
             },
-            {
-              "Action": [
-                "s3:PutBucketPolicy",
-                "s3:GetBucket*",
-                "s3:List*",
-                "s3:DeleteObject*",
-              ],
-              "Effect": "Allow",
-              "Principal": {
-                "AWS": {
-                  "Fn::GetAtt": [
-                    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
-                    "Arn",
-                  ],
-                },
-              },
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
-                    "CardImagesBucketE37ABA68",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "CardImagesBucketE37ABA68",
-                          "Arn",
-                        ],
-                      },
-                      "/*",
-                    ],
-                  ],
-                },
-              ],
-            },
           ],
           "Version": "2012-10-17",
         },
       },
       "Type": "AWS::S3::BucketPolicy",
-    },
-    "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F": {
-      "DependsOn": [
-        "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
-      ],
-      "Properties": {
-        "Code": {
-          "S3Bucket": "cdk-hnb659fds-assets-123456789012-us-east-1",
-          "S3Key": "<asset-hash>.zip",
-        },
-        "Description": {
-          "Fn::Join": [
-            "",
-            [
-              "Lambda function for auto-deleting objects in ",
-              {
-                "Ref": "CardImagesBucketE37ABA68",
-              },
-              " S3 bucket.",
-            ],
-          ],
-        },
-        "Handler": "index.handler",
-        "MemorySize": 128,
-        "Role": {
-          "Fn::GetAtt": [
-            "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
-            "Arn",
-          ],
-        },
-        "Runtime": "nodejs22.x",
-        "Timeout": 900,
-      },
-      "Type": "AWS::Lambda::Function",
-    },
-    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092": {
-      "Properties": {
-        "AssumeRolePolicyDocument": {
-          "Statement": [
-            {
-              "Action": "sts:AssumeRole",
-              "Effect": "Allow",
-              "Principal": {
-                "Service": "lambda.amazonaws.com",
-              },
-            },
-          ],
-          "Version": "2012-10-17",
-        },
-        "ManagedPolicyArns": [
-          {
-            "Fn::Sub": "arn:\${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
-          },
-        ],
-      },
-      "Type": "AWS::IAM::Role",
     },
     "DatabaseErrorsAlarmE05CAEAD": {
       "Properties": {
@@ -3272,7 +3156,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
       "Type": "AWS::CloudWatch::Dashboard",
     },
     "MtgDatabase64C4CEAE": {
-      "DeletionPolicy": "Delete",
+      "DeletionPolicy": "Snapshot",
       "Properties": {
         "AllocatedStorage": "20",
         "BackupRetentionPeriod": 14,
@@ -3282,7 +3166,8 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
         "DBSubnetGroupName": {
           "Ref": "MtgDatabaseSubnetGroup6519A9CA",
         },
-        "DeletionProtection": false,
+        "DeleteAutomatedBackups": false,
+        "DeletionProtection": true,
         "Engine": "postgres",
         "EngineVersion": "16",
         "MasterUserPassword": {
@@ -3313,7 +3198,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
         ],
       },
       "Type": "AWS::RDS::DBInstance",
-      "UpdateReplacePolicy": "Delete",
+      "UpdateReplacePolicy": "Snapshot",
     },
     "MtgDatabaseSecretAttachment81454F84": {
       "Properties": {
@@ -4771,27 +4656,8 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
       },
       "Type": "AWS::CloudWatch::Alarm",
     },
-    "CardImagesBucketAutoDeleteObjectsCustomResourceEE3C3AC6": {
-      "DeletionPolicy": "Delete",
-      "DependsOn": [
-        "CardImagesBucketPolicy72C2DA5E",
-      ],
-      "Properties": {
-        "BucketName": {
-          "Ref": "CardImagesBucketE37ABA68",
-        },
-        "ServiceToken": {
-          "Fn::GetAtt": [
-            "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F",
-            "Arn",
-          ],
-        },
-      },
-      "Type": "Custom::S3AutoDeleteObjects",
-      "UpdateReplacePolicy": "Delete",
-    },
     "CardImagesBucketE37ABA68": {
-      "DeletionPolicy": "Delete",
+      "DeletionPolicy": "Retain",
       "Properties": {
         "BucketEncryption": {
           "ServerSideEncryptionConfiguration": [
@@ -4809,15 +4675,12 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
           "IgnorePublicAcls": true,
           "RestrictPublicBuckets": true,
         },
-        "Tags": [
-          {
-            "Key": "aws-cdk:auto-delete-objects",
-            "Value": "true",
-          },
-        ],
+        "VersioningConfiguration": {
+          "Status": "Enabled",
+        },
       },
       "Type": "AWS::S3::Bucket",
-      "UpdateReplacePolicy": "Delete",
+      "UpdateReplacePolicy": "Retain",
     },
     "CardImagesBucketPolicy72C2DA5E": {
       "Properties": {
@@ -4860,106 +4723,11 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
                 },
               ],
             },
-            {
-              "Action": [
-                "s3:PutBucketPolicy",
-                "s3:GetBucket*",
-                "s3:List*",
-                "s3:DeleteObject*",
-              ],
-              "Effect": "Allow",
-              "Principal": {
-                "AWS": {
-                  "Fn::GetAtt": [
-                    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
-                    "Arn",
-                  ],
-                },
-              },
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
-                    "CardImagesBucketE37ABA68",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "CardImagesBucketE37ABA68",
-                          "Arn",
-                        ],
-                      },
-                      "/*",
-                    ],
-                  ],
-                },
-              ],
-            },
           ],
           "Version": "2012-10-17",
         },
       },
       "Type": "AWS::S3::BucketPolicy",
-    },
-    "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F": {
-      "DependsOn": [
-        "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
-      ],
-      "Properties": {
-        "Code": {
-          "S3Bucket": "cdk-hnb659fds-assets-123456789012-us-east-1",
-          "S3Key": "<asset-hash>.zip",
-        },
-        "Description": {
-          "Fn::Join": [
-            "",
-            [
-              "Lambda function for auto-deleting objects in ",
-              {
-                "Ref": "CardImagesBucketE37ABA68",
-              },
-              " S3 bucket.",
-            ],
-          ],
-        },
-        "Handler": "index.handler",
-        "MemorySize": 128,
-        "Role": {
-          "Fn::GetAtt": [
-            "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
-            "Arn",
-          ],
-        },
-        "Runtime": "nodejs22.x",
-        "Timeout": 900,
-      },
-      "Type": "AWS::Lambda::Function",
-    },
-    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092": {
-      "Properties": {
-        "AssumeRolePolicyDocument": {
-          "Statement": [
-            {
-              "Action": "sts:AssumeRole",
-              "Effect": "Allow",
-              "Principal": {
-                "Service": "lambda.amazonaws.com",
-              },
-            },
-          ],
-          "Version": "2012-10-17",
-        },
-        "ManagedPolicyArns": [
-          {
-            "Fn::Sub": "arn:\${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
-          },
-        ],
-      },
-      "Type": "AWS::IAM::Role",
     },
     "DatabaseErrorsAlarmE05CAEAD": {
       "Properties": {
@@ -5533,7 +5301,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
       "Type": "AWS::CloudWatch::Dashboard",
     },
     "MtgDatabase64C4CEAE": {
-      "DeletionPolicy": "Retain",
+      "DeletionPolicy": "Snapshot",
       "Properties": {
         "AllocatedStorage": "20",
         "BackupRetentionPeriod": 14,
@@ -5543,6 +5311,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
         "DBSubnetGroupName": {
           "Ref": "MtgDatabaseSubnetGroup6519A9CA",
         },
+        "DeleteAutomatedBackups": false,
         "DeletionProtection": true,
         "Engine": "postgres",
         "EngineVersion": "16",
@@ -5574,7 +5343,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
         ],
       },
       "Type": "AWS::RDS::DBInstance",
-      "UpdateReplacePolicy": "Retain",
+      "UpdateReplacePolicy": "Snapshot",
     },
     "MtgDatabaseSecretAttachment81454F84": {
       "Properties": {
@@ -5589,7 +5358,6 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
       "Type": "AWS::SecretsManager::SecretTargetAttachment",
     },
     "MtgDatabaseSubnetGroup6519A9CA": {
-      "DeletionPolicy": "Retain",
       "Properties": {
         "DBSubnetGroupDescription": "Subnet group for MtgDatabase database",
         "SubnetIds": [
@@ -5602,7 +5370,6 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
         ],
       },
       "Type": "AWS::RDS::DBSubnetGroup",
-      "UpdateReplacePolicy": "Retain",
     },
     "MtgNlbFC396503": {
       "Properties": {
@@ -7796,7 +7563,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
       "Type": "AWS::CloudWatch::Dashboard",
     },
     "MtgDatabase64C4CEAE": {
-      "DeletionPolicy": "Delete",
+      "DeletionPolicy": "Snapshot",
       "Properties": {
         "AllocatedStorage": "20",
         "BackupRetentionPeriod": 1,
@@ -7806,6 +7573,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
         "DBSubnetGroupName": {
           "Ref": "MtgDatabaseSubnetGroup6519A9CA",
         },
+        "DeleteAutomatedBackups": true,
         "DeletionProtection": false,
         "Engine": "postgres",
         "EngineVersion": "16",
@@ -7837,7 +7605,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
         ],
       },
       "Type": "AWS::RDS::DBInstance",
-      "UpdateReplacePolicy": "Delete",
+      "UpdateReplacePolicy": "Snapshot",
     },
     "MtgDatabaseSecretAttachment81454F84": {
       "Properties": {
