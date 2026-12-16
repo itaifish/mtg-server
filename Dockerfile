@@ -9,7 +9,7 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY server/ server/
 COPY mtg-server-sdk/ mtg-server-sdk/
-RUN cargo build --release --manifest-path server/Cargo.toml --bin mtg-server
+RUN cargo build --release --manifest-path server/Cargo.toml --bin mtg-server --bin mtg-admin
 
 FROM public.ecr.aws/docker/library/debian:13-slim@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a
 # Minimal runtime base: drops the Rust toolchain from the shipped image to shrink
@@ -28,6 +28,8 @@ ARG APP_USER=mtg
 ARG APP_UID=10001
 RUN useradd --system --uid "$APP_UID" --no-create-home --shell /usr/sbin/nologin "$APP_USER"
 COPY --from=builder /app/target/release/mtg-server /usr/local/bin/mtg-server
+# The restore runbook runs mtg-admin as a one-off task from this image.
+COPY --from=builder /app/target/release/mtg-admin /usr/local/bin/mtg-admin
 USER $APP_UID
 EXPOSE 13734
 CMD ["mtg-server"]

@@ -32,3 +32,12 @@ path = "src/main.rs"
 [[bin]]
 name = "seed-cards"
 path = "src/seed.rs"
+
+[[bin]]
+name = "mtg-admin"
+path = "src/bin/mtg-admin.rs"
+# The modules this binary shares with mtg-server are tested there. `test`
+# would run those tests a second time, and `bench` makes
+# `cargo clippy --all-targets` compile them a second time.
+test = false
+bench = false

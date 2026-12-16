@@ -67,7 +67,44 @@ CDK_DEFAULT_ACCOUNT=<account> CDK_DEFAULT_REGION=us-east-1 \
 
 The app refuses `restoreSnapshot` on every stage but `scratch`, and refuses `scratch` without it. Only one scratch stack can exist in an account at a time, because its resource names are fixed.
 
-Then run the action-log replay check against the scratch database. **That check has no command yet.** It has to read every game with a `starting_state`, rebuild it with `store::replay::replay` over `Store::game_log`, and compare the result with the stored `state`. Until a `replay-check` binary exists in `server/`, the copy gets these weaker checks:
+Then run the action-log replay check against the scratch database. `mtg-admin replay-check` reads every game that has a `starting_state`, replays its action log through the engine, and compares the result with the stored `state`. It opens a read-only session, so it cannot change the copy. The image carries `mtg-admin` next to the server. Run it as a one-off task from the scratch service's task definition, which gives it the scratch database secret and the service's security group:
+
+```bash
+SCRATCH=MtgServer-scratch
+SCRATCH_CLUSTER=$(aws cloudformation describe-stack-resources --stack-name "$SCRATCH" \
+  --query "StackResources[?ResourceType=='AWS::ECS::Cluster'].PhysicalResourceId" --output text)
+SCRATCH_SERVICE=$(aws cloudformation describe-stack-resources --stack-name "$SCRATCH" \
+  --query "StackResources[?ResourceType=='AWS::ECS::Service'].PhysicalResourceId" --output text)
+SCRATCH_LOG_GROUP=$(aws cloudformation describe-stack-resources --stack-name "$SCRATCH" \
+  --query "StackResources[?ResourceType=='AWS::Logs::LogGroup'].PhysicalResourceId" --output text)
+TASK_DEFINITION=$(aws ecs describe-services --cluster "$SCRATCH_CLUSTER" --services "$SCRATCH_SERVICE" \
+  --query 'services[0].taskDefinition' --output text)
+NETWORK=$(aws ecs describe-services --cluster "$SCRATCH_CLUSTER" --services "$SCRATCH_SERVICE" \
+  --query 'services[0].networkConfiguration' --output json)
+
+TASK=$(aws ecs run-task --cluster "$SCRATCH_CLUSTER" --task-definition "$TASK_DEFINITION" \
+  --launch-type FARGATE --network-configuration "$NETWORK" \
+  --overrides '{"containerOverrides":[{"name":"web","command":["mtg-admin","replay-check","--all"]}]}' \
+  --query 'tasks[0].taskArn' --output text)
+aws ecs wait tasks-stopped --cluster "$SCRATCH_CLUSTER" --tasks "$TASK"
+aws ecs describe-tasks --cluster "$SCRATCH_CLUSTER" --tasks "$TASK" \
+  --query 'tasks[0].containers[0].exitCode' --output text
+aws logs tail "$SCRATCH_LOG_GROUP" --since 1h --log-stream-names "MtgService/web/${TASK##*/}"
+```
+
+`aws ecs wait tasks-stopped` gives up after 10 minutes. Run it again if the task is still running. The exit code decides the step:
+
+| Exit code | Meaning | Next |
+|---|---|---|
+| 0 | Every started game replays to its stored state. The log ends with `games checked: N, matching: N, mismatches: 0`. | Go on. |
+| 1 | At least one game does not. Each `MISMATCH <game id>: ...` line names the game and the first field that differs, an action the engine refused, or a log with missing actions. | Do not cut over to this copy. |
+| 2 | The check did not run to the end. The `error:` line says why, such as a database it could not reach. | Fix the cause and run the task again. |
+
+Deploy the scratch stack from the commit the stage runs. A newer engine can replay an old log to a different state, and that reads as a mismatch in a copy that is intact. To look at one game again, replace `"--all"` with `"--game-id","<game id>"`. On a large database, `"--all","--since","2026-12-01"` checks only the games saved at or after that UTC date, and `"--limit","500"` checks only the 500 newest. `mtg-admin --help` lists every option.
+
+Against a database that a shell can reach, such as the local one, the same check is `cargo run --bin mtg-admin -- replay-check --all --database-url "host=localhost port=5432 user=mtg_admin password=localdev dbname=mtg"`.
+
+Then check the API on the copy:
 
 - `curl -s "$SCRATCH_API_URL/ping"` returns 200.
 - With the scratch API key (`aws apigateway get-api-key --api-key <ApiKeyId output> --include-value --query value --output text`), `GET /games?status=FINISHED&limit=50` and `GET /games?status=IN_PROGRESS&limit=50` list the games the source stage listed at the restore time.

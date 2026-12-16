@@ -10,6 +10,8 @@ use crate::game::counter::CounterType;
 use crate::game::state::tests_helper::{add_creature, add_object, add_to_hand, two_player_game};
 use crate::game::state::GameState;
 
+mod embedded_rows;
+
 const ALICE: &str = "alice";
 const BOLT: &str = "Lightning Bolt";
 const MOUNTAIN: &str = "Mountain";

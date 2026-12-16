@@ -14,6 +14,10 @@ use crate::game_seed::{GameSeed, GAME_SEED_ENV_VAR};
 use crate::store::GameStore;
 use crate::telemetry::TelemetryLayer;
 
+// The mtg-admin binary compiles this module. The server compiles it only to
+// run its tests.
+#[cfg(test)]
+mod admin;
 mod body_limit;
 mod cards;
 mod conversions;

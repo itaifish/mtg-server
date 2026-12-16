@@ -1,0 +1,505 @@
+{
+  "action_count": 0,
+  "active_player_index": 0,
+  "additional_combat_phases": 0,
+  "batch_triggers": [],
+  "battlefield": [
+    1,
+    2
+  ],
+  "combat": null,
+  "command": [],
+  "continuous_effects": {
+    "cast_records": {},
+    "delayed": [],
+    "effects": [],
+    "next_delayed_id": 0,
+    "next_timestamp": 0,
+    "rule_effects": [],
+    "step_batches": {
+      "step": null,
+      "triggered": []
+    }
+  },
+  "event_log": {
+    "entries": [],
+    "next_sequence": 0
+  },
+  "exile": [],
+  "first_upkeeps_started": [],
+  "game_id": "game1",
+  "lands_played_this_turn": 0,
+  "living_turn_order": [
+    "alice",
+    "bob"
+  ],
+  "name": "Test Game",
+  "next_object_id": 3,
+  "objects": {
+    "1": {
+      "attached_to": {
+        "object_id": 2,
+        "zone_timestamp": 0
+      },
+      "controller": "alice",
+      "counters": [],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {
+            "Battlefield": [
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  {
+                    "Mana": {
+                      "symbols": [
+                        {
+                          "Generic": 1
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "effect": {
+                  "Effect": {
+                    "Sequence": [
+                      {
+                        "Extended": {
+                          "Continuous": {
+                            "duration": "UntilEndOfTurn",
+                            "layer": "Ability",
+                            "modification": {
+                              "RemoveKeyword": "Hexproof"
+                            },
+                            "target": {
+                              "Each": {
+                                "Permanents": {
+                                  "controller": "Opponent",
+                                  "filters": []
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "Extended": {
+                          "Continuous": {
+                            "duration": "UntilEndOfTurn",
+                            "layer": "Ability",
+                            "modification": {
+                              "RemoveKeyword": "Indestructible"
+                            },
+                            "target": {
+                              "Each": {
+                                "Permanents": {
+                                  "controller": "Opponent",
+                                  "filters": []
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": true,
+                "condition": null,
+                "costs": [
+                  {
+                    "Mana": {
+                      "symbols": [
+                        {
+                          "Generic": 2
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "effect": {
+                  "Effect": {
+                    "Extended": {
+                      "Attach": {
+                        "target": {
+                          "Chosen": {
+                            "index": 0,
+                            "valid_kinds": [
+                              {
+                                "Extended": {
+                                  "Restricted": {
+                                    "controller": "You",
+                                    "filters": [],
+                                    "kind": "Creature"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              }
+            ]
+          },
+          "static_abilities": {
+            "Battlefield": [
+              {
+                "Continuous": {
+                  "affected": "AttachedTo",
+                  "condition": null,
+                  "layer": "PowerToughnessC",
+                  "modification": {
+                    "ModifyPT": {
+                      "power": 1,
+                      "toughness": 1
+                    }
+                  }
+                }
+              },
+              {
+                "Continuous": {
+                  "affected": "AttachedTo",
+                  "condition": null,
+                  "layer": "Ability",
+                  "modification": {
+                    "AddKeyword": "Trample"
+                  }
+                }
+              },
+              {
+                "Continuous": {
+                  "affected": "AttachedTo",
+                  "condition": null,
+                  "layer": "Ability",
+                  "modification": {
+                    "AddKeyword": "Lifelink"
+                  }
+                }
+              }
+            ]
+          },
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Artifact"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [],
+        "defense": null,
+        "keywords": [],
+        "loyalty": null,
+        "mana_cost": {
+          "symbols": [
+            {
+              "Generic": 1
+            }
+          ]
+        },
+        "modal": false,
+        "name": "Shadowspear",
+        "oracle_id": "8b27326f-e7b8-4a4d-b589-df459246d19a",
+        "power": null,
+        "rules_text": "Equipped creature gets +1/+1 and has trample and lifelink.\n{1}: Permanents your opponents control lose hexproof and indestructible until end of turn.\nEquip {2}",
+        "spell_effect": null,
+        "subtypes": [
+          "Equipment"
+        ],
+        "supertypes": [
+          "Legendary"
+        ],
+        "token_source": null,
+        "toughness": null
+      },
+      "id": 1,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": false,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 0
+    },
+    "2": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {},
+          "static_abilities": {},
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Creature"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [
+          "White"
+        ],
+        "defense": null,
+        "keywords": [],
+        "loyalty": null,
+        "mana_cost": {
+          "symbols": [
+            {
+              "Colored": "White"
+            }
+          ]
+        },
+        "modal": false,
+        "name": "Savannah Lions",
+        "oracle_id": "60ba93eb-39e6-4af2-9c66-cd38f72daff2",
+        "power": 2,
+        "rules_text": "",
+        "spell_effect": null,
+        "subtypes": [
+          "Cat"
+        ],
+        "supertypes": [],
+        "token_source": null,
+        "toughness": 1
+      },
+      "id": 2,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": false,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 0
+    }
+  },
+  "opening_hand_revealed": [],
+  "pending_decision": null,
+  "pending_triggers": [],
+  "pending_zone_changes": [],
+  "phase": "PrecombatMain",
+  "play_order_chooser": null,
+  "player_zones": {
+    "alice": {
+      "graveyard": [],
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    },
+    "bob": {
+      "graveyard": [],
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "players": [
+    {
+      "auto_pass": "None",
+      "city_blessing": false,
+      "drew_from_empty_library": false,
+      "energy": 0,
+      "has_lost": false,
+      "id": "alice",
+      "life_total": 20,
+      "mana_pool": {
+        "black": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "blue": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "colorless": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "green": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "red": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "white": {
+          "restricted": [],
+          "unrestricted": 0
+        }
+      },
+      "maximum_hand_size": 7,
+      "name": "Alice",
+      "poison_counters": 0,
+      "pregame": {
+        "has_kept": false,
+        "mulligan_count": 0,
+        "opening_hand": [],
+        "ready": false
+      }
+    },
+    {
+      "auto_pass": "None",
+      "city_blessing": false,
+      "drew_from_empty_library": false,
+      "energy": 0,
+      "has_lost": false,
+      "id": "bob",
+      "life_total": 20,
+      "mana_pool": {
+        "black": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "blue": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "colorless": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "green": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "red": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "white": {
+          "restricted": [],
+          "unrestricted": 0
+        }
+      },
+      "maximum_hand_size": 7,
+      "name": "Bob",
+      "poison_counters": 0,
+      "pregame": {
+        "has_kept": false,
+        "mulligan_count": 0,
+        "opening_hand": [],
+        "ready": false
+      }
+    }
+  ],
+  "players_passed": [],
+  "priority_index": 0,
+  "rng": {
+    "seed": [
+      164,
+      143,
+      161,
+      123,
+      88,
+      50,
+      61,
+      10,
+      234,
+      184,
+      161,
+      204,
+      105,
+      1,
+      20,
+      184,
+      43,
+      140,
+      200,
+      117,
+      24,
+      180,
+      247,
+      84,
+      141,
+      68,
+      110,
+      161,
+      228,
+      223,
+      32,
+      242
+    ],
+    "stream": 0,
+    "word_pos": 0
+  },
+  "stack": {
+    "entries": []
+  },
+  "starting_turn_order": [
+    "alice",
+    "bob"
+  ],
+  "status": "InProgress",
+  "timing": {
+    "clock": null,
+    "lobby_changed_at": null
+  },
+  "triggers_ordered_by": null,
+  "turn_number": 1,
+  "turn_trackers": {
+    "attacks_declared": {},
+    "cards_drawn_this_step": {},
+    "creatures_cast": {},
+    "creatures_left_battlefield": [],
+    "lands_played": {},
+    "last_cost_tapped_power": {},
+    "life_gained": {},
+    "life_lost": {},
+    "loyalty_activated_at": {},
+    "permanents_entered_battlefield": {},
+    "permanents_left_battlefield": [],
+    "permanents_left_under": {},
+    "spells_cast": {}
+  }
+}
