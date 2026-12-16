@@ -290,6 +290,13 @@ fn entering_value(state: &GameState, object_id: ObjectId, value: &Value) -> u32 
                 .unwrap_or(u32::MAX)
             })
         }
+        Value::Extended(ExtendedValue::InstantsAndSorceriesCastThisTurn) => {
+            state.objects.get(&object_id).map_or(0, |card| {
+                state
+                    .turn_trackers
+                    .instants_and_sorceries_cast_by(card.controller())
+            })
+        }
         Value::Extended(_) => 0,
     }
 }

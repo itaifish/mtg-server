@@ -9,6 +9,7 @@ mod deck_control;
 mod deck_dimir;
 mod deck_prowess;
 mod deck_rakdos;
+mod deck_storm;
 mod deck_tron;
 pub(crate) mod lands;
 mod lifegain;
@@ -106,6 +107,8 @@ mod tests_decklist_prowess;
 #[cfg(test)]
 mod tests_decklist_rakdos;
 #[cfg(test)]
+mod tests_decklist_storm;
+#[cfg(test)]
 pub(crate) mod tests_decklists;
 #[cfg(test)]
 mod tests_dimir_creatures;
@@ -171,6 +174,12 @@ mod tests_spells_eldrazi;
 mod tests_spells_hate;
 #[cfg(test)]
 mod tests_split_card_halves;
+#[cfg(test)]
+mod tests_storm;
+#[cfg(test)]
+mod tests_storm_engine;
+#[cfg(test)]
+mod tests_storm_oracle;
 #[cfg(test)]
 mod tests_sundering_titan_choices;
 #[cfg(test)]

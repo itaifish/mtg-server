@@ -1,12 +1,13 @@
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::continuous::Duration;
 use crate::game::event::TriggerPlayerRef;
+use crate::game::mana::Color;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 use super::{
     chosen_name, controller_matches, CastWindow, CostChanges, RuleAbility, RuleEffectKind,
-    ACTIVATED_ABILITIES_CANT_BE_ACTIVATED, CANT_CAST_FROM_ZONE, CANT_CAST_SPELLS,
+    SpellFilter, ACTIVATED_ABILITIES_CANT_BE_ACTIVATED, CANT_CAST_FROM_ZONE, CANT_CAST_SPELLS,
     SPELL_LIMIT_REACHED,
 };
 
@@ -63,6 +64,8 @@ impl GameState {
                 | RuleAbility::LandManaBecomesOneColorless
                 | RuleAbility::SpellsCostMorePerSpellThisTurn { .. }
                 | RuleAbility::Control(_)
+                | RuleAbility::AtClassLevel { .. }
+                | RuleAbility::NoncombatDamageBonus { .. }
                 | RuleAbility::DrawsExtraWithSmallHand { .. } => {}
             }
         }
@@ -71,20 +74,52 @@ impl GameState {
 
     /// CR 601.2f: the cost changes from static abilities for a spell with
     /// `spell_types` that `caster` casts.
+    /// CR 601.2f: the cost changes from static abilities for a spell with
+    /// `spell_types` that `caster` casts.
+    #[cfg(test)]
     pub fn spell_cost_changes(&self, caster: &str, spell_types: &[CardType]) -> CostChanges {
+        self.spell_cost_changes_with_colors(caster, spell_types, &[])
+    }
+
+    fn spell_cost_changes_with_colors(
+        &self,
+        caster: &str,
+        spell_types: &[CardType],
+        spell_colors: &[Color],
+    ) -> CostChanges {
         let mut changes = CostChanges::default();
+        let color_matches = |spells: &SpellFilter| spells.matches_colors(spell_colors);
+        for kind in self.rule_effects() {
+            if let RuleEffectKind::SpellsCostLess {
+                player,
+                card_types,
+                amount,
+            } = kind
+            {
+                let type_matches = card_types
+                    .iter()
+                    .any(|card_type| spell_types.contains(card_type));
+                if player == caster && type_matches {
+                    changes.reduction += amount;
+                }
+            }
+        }
         for (source_id, rule) in self.rule_abilities() {
             let Some(source) = self.objects.get(&source_id) else {
                 continue;
             };
             match rule {
                 RuleAbility::SpellsCostMore { spells, amount } => {
-                    if spells.matches(spell_types, caster, source.controller()) {
+                    if spells.matches(spell_types, caster, source.controller())
+                        && color_matches(&spells)
+                    {
                         changes.increase += amount;
                     }
                 }
                 RuleAbility::SpellsCostLess { spells, amount } => {
-                    if spells.matches(spell_types, caster, source.controller()) {
+                    if spells.matches(spell_types, caster, source.controller())
+                        && color_matches(&spells)
+                    {
                         changes.reduction += amount;
                     }
                 }
@@ -110,6 +145,8 @@ impl GameState {
                 | RuleAbility::CantAttackIfPowerGreaterThanControllersHand
                 | RuleAbility::CreaturesEnteringDontTrigger
                 | RuleAbility::Control(_)
+                | RuleAbility::AtClassLevel { .. }
+                | RuleAbility::NoncombatDamageBonus { .. }
                 | RuleAbility::DrawsExtraWithSmallHand { .. } => {}
             }
         }
@@ -123,7 +160,8 @@ impl GameState {
         caster: &str,
         definition: &CardDefinition,
     ) -> CostChanges {
-        let mut changes = self.spell_cost_changes(caster, &definition.card_types);
+        let mut changes =
+            self.spell_cost_changes_with_colors(caster, &definition.card_types, &definition.colors);
         for (source_id, rule) in self.rule_abilities() {
             let RuleAbility::NamedSpellsCostMore { amount } = rule else {
                 continue;

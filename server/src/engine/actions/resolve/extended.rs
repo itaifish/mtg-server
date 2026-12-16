@@ -14,6 +14,7 @@ use super::search::search_step;
 
 mod blink;
 mod choices;
+mod combo;
 mod control;
 mod lasting;
 mod mobilize;
@@ -114,6 +115,7 @@ pub(super) fn resolve(
         }
         ExtendedEffect::Tempo(effect) => tempo::resolve(state, effect, context, work, completion),
         ExtendedEffect::Blink(effect) => blink::resolve(state, effect, context, work, completion),
+        ExtendedEffect::Combo(effect) => combo::resolve(state, effect, context, work, completion),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,
@@ -195,6 +197,22 @@ pub(super) fn eval(
                 .get(&context.controller)
                 .map_or(0, |zones| zones.library.len());
             count(library.div_ceil(2))
+        }
+        ExtendedValue::InstantsAndSorceriesCastThisTurn => state
+            .turn_trackers
+            .instants_and_sorceries_cast_by(&context.controller),
+        ExtendedValue::ByCastZone {
+            from_hand,
+            otherwise,
+        } => {
+            let cast_from_hand = state
+                .cast_record(context.source_id)
+                .is_some_and(|record| record.from_hand);
+            if cast_from_hand {
+                *from_hand
+            } else {
+                *otherwise
+            }
         }
     })
 }

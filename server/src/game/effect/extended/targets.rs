@@ -119,7 +119,7 @@ pub(in crate::game::effect) fn for_each_target(
             | ControlEffect::CastImprintedCopy { .. }
             | ControlEffect::SetController { .. } => {}
         },
-        ExtendedEffect::Tempo(_) => {}
+        ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
         ExtendedEffect::Blink(effect) => {
             if let Some(target) = effect.clone().target_slot() {
                 visit_target_spec(target, visit);
@@ -395,7 +395,7 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             | ControlEffect::CastImprintedCopy { .. }
             | ControlEffect::SetController { .. } => {}
         },
-        ExtendedEffect::Tempo(_) => {}
+        ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
         ExtendedEffect::Blink(effect) => {
             if let Some(target) = effect.target_slot() {
                 target_slot(target, visit);

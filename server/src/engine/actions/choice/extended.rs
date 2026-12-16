@@ -52,6 +52,19 @@ pub(super) fn apply(
                 |state: &mut GameState, objects: Vec<ObjectId>| put_on_bottom(state, &objects);
             on_chosen(state, &targets, continuation, decision, act)
         }
+        (ExtendedAnswer::DividedDamage { amount }, DecisionAnswer::Objects(targets)) => {
+            let source_id = continuation.context.source_id;
+            state.pending_decision = None;
+            state.deal_divided_damage(source_id, amount, &targets);
+            resume_continuation(state, continuation, decision)
+        }
+        (ExtendedAnswer::BottomFromHand, DecisionAnswer::Objects(targets)) => {
+            let act = |state: &mut GameState, objects: Vec<ObjectId>| {
+                move_all(state, objects.clone(), ZoneType::Library);
+                put_on_bottom(state, &objects);
+            };
+            on_chosen(state, &targets, continuation, decision, act)
+        }
         (ExtendedAnswer::WishForArtifact, DecisionAnswer::Objects(targets)) => {
             let player_id = decision.player_id.clone();
             let act = |state: &mut GameState, objects| wish(state, &player_id, objects);

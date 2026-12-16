@@ -15,6 +15,7 @@ mod matchup;
 mod pregame;
 mod runner;
 mod sideboarding;
+mod storm;
 mod style;
 mod summary;
 mod sweepers;
@@ -36,6 +37,7 @@ mod tests_soak_control;
 mod tests_soak_dimir;
 mod tests_soak_matchup;
 mod tests_soak_prowess;
+mod tests_soak_storm;
 mod tests_stall;
 mod tests_style_mix;
 mod tests_survivable_sources;
@@ -51,7 +53,7 @@ pub(crate) use bot::Bot;
 pub(crate) use matchup::Matchup;
 pub(crate) use matchup::{
     new_lobby, Lobby, BLINK_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS,
-    RAKDOS_MATCHUPS,
+    RAKDOS_MATCHUPS, STORM_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
 use runner::{play_traced, GameReport, Limits};

@@ -52,6 +52,13 @@ pub struct TurnTrackers {
     /// CR 121.1: the cards each player has drawn this turn.
     #[serde(default)]
     pub cards_drawn_this_turn: BTreeMap<PlayerId, u32>,
+    /// The instant and sorcery spells each player has cast this turn.
+    #[serde(default)]
+    pub instants_and_sorceries_cast: BTreeMap<PlayerId, u32>,
+    /// CR 702.40a: the number of spells cast before each storm spell this
+    /// turn.
+    #[serde(default)]
+    pub storm_counts: Vec<u32>,
 }
 
 impl TurnTrackers {
@@ -70,6 +77,8 @@ impl TurnTrackers {
         self.life_lost.clear();
         self.attacks_declared.clear();
         self.cards_drawn_this_turn.clear();
+        self.instants_and_sorceries_cast.clear();
+        self.storm_counts.clear();
     }
 
     pub fn start_step(&mut self) {
@@ -85,6 +94,21 @@ impl TurnTrackers {
         if is_creature {
             Self::increment(&mut self.creatures_cast, player_id);
         }
+    }
+
+    pub fn record_storm_count(&mut self, spells_before: u32) {
+        self.storm_counts.push(spells_before);
+    }
+
+    pub fn record_instant_or_sorcery_cast(&mut self, player_id: &str) {
+        Self::increment(&mut self.instants_and_sorceries_cast, player_id);
+    }
+
+    pub fn instants_and_sorceries_cast_by(&self, player_id: &str) -> u32 {
+        self.instants_and_sorceries_cast
+            .get(player_id)
+            .copied()
+            .unwrap_or(0)
     }
 
     pub fn record_life_gained(&mut self, player_id: &str, amount: u32) {

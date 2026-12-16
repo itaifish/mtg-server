@@ -6,7 +6,8 @@ use rand_chacha::ChaCha8Rng;
 use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, BLINK_MAIN, BLINK_SIDEBOARD, BOROS_MAIN,
     BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN, DIMIR_SIDEBOARD, PROWESS_MAIN,
-    PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TRON_MAIN,
+    TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -39,10 +40,11 @@ pub(crate) enum Deck {
     IzzetProwess,
     EsperBlink,
     DimirControl,
+    RubyStorm,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 8] = [
+const DECK_NAMES: [(&str, Deck); 9] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -51,6 +53,7 @@ const DECK_NAMES: [(&str, Deck); 8] = [
     ("prowess", Deck::IzzetProwess),
     ("blink", Deck::EsperBlink),
     ("dimir", Deck::DimirControl),
+    ("storm", Deck::RubyStorm),
 ];
 
 impl Deck {
@@ -88,6 +91,7 @@ impl Deck {
             Deck::IzzetProwess => (&PROWESS_MAIN, &PROWESS_SIDEBOARD),
             Deck::EsperBlink => (&BLINK_MAIN, &BLINK_SIDEBOARD),
             Deck::DimirControl => (&DIMIR_MAIN, &DIMIR_SIDEBOARD),
+            Deck::RubyStorm => (&STORM_MAIN, &STORM_SIDEBOARD),
         }
     }
 }
@@ -491,6 +495,79 @@ pub(crate) const DIMIR_MATCHUPS: [Matchup; 15] = [
     },
 ];
 
+/// The matchups the Ruby Storm deck adds: each other deck from both seats,
+/// and the mirror.
+pub(crate) const STORM_MATCHUPS: [Matchup; 17] = [
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::RubyStorm,
+    },
+];
+
 /// Every card name the soak plays from the frozen lists, sideboards
 /// included.
 pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
@@ -511,6 +588,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &BLINK_SIDEBOARD[..],
         &DIMIR_MAIN[..],
         &DIMIR_SIDEBOARD[..],
+        &STORM_MAIN[..],
+        &STORM_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

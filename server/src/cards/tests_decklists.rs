@@ -263,6 +263,41 @@ pub(crate) const BLINK_SIDEBOARD: [(&str, u32); 6] = [
 
 /// Dimir Control, mtgtop8 deck 924234: Daniele Fabiani, 3-4 at Winter
 /// Edition @ Gartèn San Severino Marche on 13/12/26.
+pub(crate) const STORM_MAIN: [(&str, u32); 22] = [
+    ("Scalding Tarn", 2),
+    ("Artist's Talent", 1),
+    ("Blood Crypt", 1),
+    ("Ruby Medallion", 4),
+    ("Elegant Parlor", 1),
+    ("Ral, Monsoon Mage", 4),
+    ("Hex Magic", 4),
+    ("Past in Flames", 3),
+    ("Raucous Theater", 1),
+    ("Pyretic Ritual", 4),
+    ("Manamorphose", 4),
+    ("Reckless Impulse", 4),
+    ("Desperate Ritual", 4),
+    ("Bloodstained Mire", 3),
+    ("Sacred Foundry", 1),
+    ("Twinned Vision", 2),
+    ("Valakut Awakening", 2),
+    ("Wish", 2),
+    ("Arid Mesa", 3),
+    ("Wrenn's Resolve", 4),
+    ("Wooded Foothills", 3),
+    ("Mountain", 3),
+];
+
+pub(crate) const STORM_SIDEBOARD: [(&str, u32); 7] = [
+    ("Past in Flames", 1),
+    ("Grapeshot", 1),
+    ("Empty the Warrens", 1),
+    ("Prismatic Ending", 4),
+    ("Wear // Tear", 3),
+    ("Thoughtseize", 4),
+    ("Brotherhood's End", 1),
+];
+
 pub(crate) const DIMIR_MAIN: [(&str, u32); 27] = [
     ("Preordain", 1),
     ("Drown in the Loch", 1),

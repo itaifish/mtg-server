@@ -27,6 +27,8 @@ pub enum Keyword {
     /// CR 702.88
     Rebound,
     Scry,
+    /// CR 702.40
+    Storm,
     Surveil,
     Trample,
     Transform,

@@ -66,6 +66,12 @@ impl GameState {
 
         let source_card = self.objects.get(&source);
         let source_controller = source_card.map(|card| card.controller().clone());
+        let amount = amount
+            + source_controller
+                .as_ref()
+                .filter(|_| !is_combat)
+                .filter(|controller| self.damages_an_opponent_of(controller, &target))
+                .map_or(0, |controller| self.noncombat_damage_bonus(controller));
         let source_effective = self.effective_card(source);
         let source_has_lifelink = source_effective
             .as_ref()
@@ -89,6 +95,18 @@ impl GameState {
 
         self.mark_damage(target, amount, source_has_deathtouch);
         gain
+    }
+
+    /// The damage goes to an opponent of `controller` or to a permanent an
+    /// opponent of `controller` controls.
+    fn damages_an_opponent_of(&self, controller: &str, target: &DamageTarget) -> bool {
+        match target {
+            DamageTarget::Player(player_id) => player_id != controller,
+            DamageTarget::Object(object_id) => self
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.controller() != controller),
+        }
     }
 
     fn mark_damage(&mut self, target: DamageTarget, amount: u32, source_has_deathtouch: bool) {

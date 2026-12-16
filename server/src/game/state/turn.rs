@@ -170,7 +170,11 @@ impl GameState {
             }
         }
         let battlefield = self.battlefield.clone();
+        self.return_unplayed_outside_cards();
         self.continuous_effects.cleanup_end_of_turn(&battlefield);
+        let active_player = self.active_player().id.clone();
+        self.continuous_effects
+            .expire_until_end_of_next_turn(&active_player, self.turn_number);
         // CR 514.3: "this turn" facts end with the cleanup step.
         self.turn_trackers.reset_for_new_turn();
         self.lands_played_this_turn = 0;
