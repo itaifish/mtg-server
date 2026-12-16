@@ -23,6 +23,7 @@ mod sweepers;
 mod trace;
 
 mod tests_bot;
+mod tests_bot_fewest_targets;
 mod tests_bot_trample;
 mod tests_capped_games;
 mod tests_coverage;

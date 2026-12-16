@@ -101,6 +101,7 @@ fn cast_spell_cost_is_the_total_cost_of_the_action_and_not_the_printed_cost() {
     let action = LegalAction::CastSpell {
         object_id: bolt,
         target_requirements: vec![],
+        fewest_targets: None,
         mana_cost: ManaCost {
             symbols: vec![ManaSymbol::Generic(2), ManaSymbol::Colored(Color::Red)],
         },

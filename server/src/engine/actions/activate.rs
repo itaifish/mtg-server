@@ -3,7 +3,6 @@ use crate::game::ability::{
 };
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::counter::CounterType;
-use crate::game::effect::combo::fewest_targets;
 use crate::game::effect::{target_requirements, Condition, Effect, TargetKind, Value};
 use crate::game::mana::{ManaProduction, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
@@ -17,8 +16,8 @@ use super::ability_cost::{
     can_pay_costs, check_mana_payment, cost_choices, pay_costs, NOT_ENOUGH_OBJECTS,
 };
 use super::legality::{
-    check_activation_condition, check_priority_action, check_sorcery_speed, check_targets_from,
-    illegal, validate_player, NOT_YOUR_PERMANENT,
+    check_activation_condition, check_priority_action, check_sorcery_speed, check_target_count,
+    fewest_ability_targets, illegal, validate_player, NOT_YOUR_PERMANENT,
 };
 use super::resolve::resolve_without_stack;
 use super::selector::condition_holds;
@@ -31,8 +30,8 @@ const NO_SUCH_CHOICE: &str = "the chosen object cannot pay this cost";
 pub(crate) const LOYALTY_ALREADY_ACTIVATED: &str =
     "a loyalty ability of this permanent was already activated this turn";
 const ADD_MANA: &str = "Add mana";
-pub(crate) const VARIABLE_TARGET_COUNT: &str =
-    "the ability takes that many different targets, between its fewest and its most";
+#[cfg(test)]
+pub(crate) use super::legality::VARIABLE_TARGET_COUNT;
 
 /// CR 602.2: activates an ability that is not a mana ability. Costs that
 /// need objects are asked as decisions before the ability goes on the stack.
@@ -376,27 +375,15 @@ pub(crate) fn check_ability_targets(
     targets: &[SpellTarget],
 ) -> Result<(), ActionError> {
     let requirements = target_kinds(&ability.effect);
-    if ability.target_optional && targets.is_empty() {
-        return Ok(());
-    }
-    let fewest = match &ability.effect {
-        AbilityEffect::Effect(effect) => fewest_targets(effect),
-        _ => None,
-    };
-    let Some(fewest) = fewest else {
-        return check_targets_from(state, player_id, Some(source_id), &requirements, targets);
-    };
-    // CR 115.3: one instance of the word "target" chooses each object or
-    // player at most once.
-    let distinct = targets
-        .iter()
-        .enumerate()
-        .all(|(position, target)| !targets[..position].contains(target));
-    if !(fewest..=requirements.len()).contains(&targets.len()) || !distinct {
-        return Err(illegal(VARIABLE_TARGET_COUNT));
-    }
-    let declared = &requirements[..targets.len()];
-    check_targets_from(state, player_id, Some(source_id), declared, targets)
+    let fewest = fewest_ability_targets(ability, requirements.len());
+    check_target_count(
+        state,
+        player_id,
+        Some(source_id),
+        &requirements,
+        fewest,
+        targets,
+    )
 }
 
 pub(crate) fn ability_description(ability: &ActivatedAbility) -> String {

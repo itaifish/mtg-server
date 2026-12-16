@@ -47,6 +47,7 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
         object_id: None,
         ability_index: None,
         target_requirements: None,
+        fewest_targets: None,
         bestow_target: None,
         mana_cost: None,
         mana_produced: None,
@@ -179,12 +180,14 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
         LegalAction::CastSpell {
             object_id,
             target_requirements,
+            fewest_targets,
             mana_cost,
             targeted_cost,
             bestow_target,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
+            fewest_targets: fewest_targets.map(|fewest| fewest as i32),
             bestow_target: bestow_target.map(Into::into),
             mana_cost: Some(mana_cost.symbol_strings()),
             target_costs: targeted_cost
@@ -209,6 +212,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             object_id,
             ability_index,
             target_requirements,
+            fewest_targets,
             mana_cost_symbols,
             costs,
             description,
@@ -216,6 +220,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             object_id: Some(object_id as i64),
             ability_index: Some(ability_index as i32),
             target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
+            fewest_targets: fewest_targets.map(|fewest| fewest as i32),
             mana_cost: (!mana_cost_symbols.is_empty()).then_some(mana_cost_symbols),
             costs: Some(costs.iter().filter_map(ability_cost_info).collect()),
             description: Some(description),
@@ -246,6 +251,8 @@ mod tests_battle_kind;
 mod tests_bestow_target;
 #[cfg(test)]
 mod tests_carried_cost;
+#[cfg(test)]
+mod tests_fewest_targets;
 #[cfg(test)]
 mod tests_target_costs;
 #[cfg(test)]

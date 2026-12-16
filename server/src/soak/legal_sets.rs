@@ -63,6 +63,12 @@ pub(crate) enum Mismatch {
     LegalBlockRefused,
     /// The engine accepted a block that the blocking rules forbid.
     IllegalBlockAccepted,
+    /// CR 601.2c: the engine refused the action with the fewest targets it
+    /// listed.
+    FewestTargetsRefused,
+    /// The engine accepted the action with fewer targets than it listed
+    /// as the fewest.
+    FewerTargetsAccepted,
     /// The engine panicked during a check.
     Panic,
 }
@@ -102,6 +108,8 @@ pub(crate) struct Tally {
     /// Unlisted targets whose trials stopped before the target check, even
     /// with a filled pool, so nothing showed whether the engine refuses them.
     pub(crate) unsettled_unlisted: u64,
+    /// Actions whose fewest targets and one fewer were tried.
+    pub(crate) target_counts: u64,
     /// Pending decisions that choose players or objects.
     pub(crate) choice_decisions: u64,
     pub(crate) listed_choices: u64,
@@ -130,6 +138,7 @@ impl AddAssign for Tally {
         self.unpaid += other.unpaid;
         self.unsettled += other.unsettled;
         self.unsettled_unlisted += other.unsettled_unlisted;
+        self.target_counts += other.target_counts;
         self.choice_decisions += other.choice_decisions;
         self.listed_choices += other.listed_choices;
         self.unlisted_choices += other.unlisted_choices;
@@ -225,25 +234,30 @@ pub(crate) fn check_actions(
             LegalAction::CastSpell {
                 object_id,
                 target_requirements,
+                fewest_targets,
                 mana_cost,
                 bestow_target,
                 ..
             } => {
-                let ways = if target_requirements.is_empty() {
-                    targets::modal(state, player, *object_id, mana_cost, &sources)
+                if target_requirements.is_empty() {
+                    for way in targets::modal(state, player, *object_id, mana_cost, &sources) {
+                        tally.casts += 1;
+                        found.extend(way.check(tally));
+                    }
                 } else {
-                    targets::cast(
+                    let ways = targets::cast(
                         state,
                         player,
                         *object_id,
-                        target_requirements,
+                        (target_requirements, *fewest_targets),
                         mana_cost,
                         &sources,
-                    )
-                };
-                for way in ways {
-                    tally.casts += 1;
-                    found.extend(way.check(tally));
+                    );
+                    for way in ways {
+                        tally.casts += 1;
+                        found.extend(way.check(tally));
+                        found.extend(way.check_count(tally));
+                    }
                 }
                 if let Some(requirement) = bestow_target {
                     tally.bestow_casts += 1;
@@ -257,6 +271,7 @@ pub(crate) fn check_actions(
                 object_id,
                 ability_index,
                 target_requirements,
+                fewest_targets,
                 costs,
                 ..
             } if !target_requirements.is_empty() => {
@@ -265,11 +280,12 @@ pub(crate) fn check_actions(
                     state,
                     player,
                     (*object_id, *ability_index),
-                    target_requirements,
+                    (target_requirements, *fewest_targets),
                     costs,
                     &sources,
                 );
                 found.extend(ability.check(tally));
+                found.extend(ability.check_count(tally));
             }
             LegalAction::DeclareAttackers {
                 attack_targets,

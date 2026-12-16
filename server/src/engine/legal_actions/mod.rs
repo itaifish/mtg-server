@@ -15,7 +15,8 @@ use super::actions::combat::{legal_attackers, must_declare_attackers};
 use super::actions::concede::check_concede;
 use super::actions::legality::{
     bestow_target_kinds, castable_ways, check_declare_attackers, check_declare_blockers,
-    check_land_play, check_mana_ability, check_priority, is_bestow, legal_targets_from,
+    check_land_play, check_mana_ability, check_priority, fewest_ability_targets,
+    fewest_effect_targets, is_bestow, legal_targets_from,
 };
 
 mod costs;
@@ -67,6 +68,9 @@ pub enum LegalAction {
         /// Empty for a modal spell, which asks for the targets of the
         /// modes its caster chooses (CR 601.2c).
         target_requirements: Vec<TargetRequirement>,
+        /// CR 601.2c: the fewest of `target_requirements` the caster must
+        /// choose. `None` when every target is required.
+        fewest_targets: Option<usize>,
         /// CR 601.2f: the total cost with X as zero, after the cost
         /// changes that apply now. A cost that is lower for some targets is
         /// listed lower only when every choice of targets pays it.
@@ -87,6 +91,9 @@ pub enum LegalAction {
         object_id: ObjectId,
         ability_index: usize,
         target_requirements: Vec<TargetRequirement>,
+        /// CR 601.2c, 602.2b: the fewest of `target_requirements` the
+        /// player must choose. `None` when every target is required.
+        fewest_targets: Option<usize>,
         mana_cost_symbols: Vec<String>,
         costs: Vec<AbilityCost>,
         description: String,
@@ -217,6 +224,7 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
             actions.push(LegalAction::ActivateAbility {
                 object_id,
                 ability_index,
+                fewest_targets: fewest_ability_targets(&ability, requirements.len()),
                 target_requirements: requirements,
                 mana_cost_symbols,
                 description: ability_description(&ability),
@@ -292,9 +300,11 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 .then(|| {
                     TargetRequirement::new(state, player_id, object_id, bestow_target_kinds())
                 });
+            let fewest_targets = spell_fewest_targets(definition, target_requirements.len());
             has_targets.then_some(LegalAction::CastSpell {
                 object_id,
                 target_requirements,
+                fewest_targets,
                 mana_cost: listed.mana_cost,
                 targeted_cost: listed.targeted,
                 bestow_target,
@@ -313,6 +323,17 @@ fn spell_target_requirements(definition: &CardDefinition) -> Vec<Vec<TargetKind>
             .as_ref()
             .map(target_requirements)
             .unwrap_or_default(),
+    }
+}
+
+/// CR 601.2c: the fewest of `slots` targets of a spell that is not modal.
+fn spell_fewest_targets(definition: &CardDefinition, slots: usize) -> Option<usize> {
+    match &definition.casting.modes {
+        Some(_) => None,
+        None => definition
+            .spell_effect
+            .as_ref()
+            .and_then(|effect| fewest_effect_targets(effect, slots)),
     }
 }
 
@@ -348,6 +369,8 @@ mod tests_attackers;
 mod tests_casting;
 #[cfg(test)]
 mod tests_cost_changes;
+#[cfg(test)]
+mod tests_fewest_targets;
 #[cfg(test)]
 mod tests_legal_targets;
 #[cfg(test)]

@@ -153,18 +153,17 @@ type Attempt<'a> = dyn Fn(&GameState) -> GameAction + 'a;
 
 /// A legal cast: the spell, its target requirements, its cost, and the
 /// lower cost that only some targets give (CR 601.2f).
-type SpellOption = (
-    ObjectId,
-    Vec<Vec<TargetKind>>,
-    ManaCost,
-    Option<TargetedCost>,
-);
+type SpellOption = (ObjectId, TargetSlots, ManaCost, Option<TargetedCost>);
+
+/// The kinds of each target, and the fewest of them the action takes when
+/// it takes a variable number (CR 601.2c).
+type TargetSlots = (Vec<Vec<TargetKind>>, Option<usize>);
 
 /// A legal activated ability and whether it is a loyalty ability.
 type AbilityOption = (
     ObjectId,
     usize,
-    Vec<Vec<TargetKind>>,
+    TargetSlots,
     ManaCost,
     Vec<AbilityCost>,
     bool,
@@ -599,12 +598,13 @@ impl Bot {
                 LegalAction::CastSpell {
                     object_id,
                     target_requirements,
+                    fewest_targets,
                     mana_cost,
                     targeted_cost,
                     ..
                 } => Some((
                     *object_id,
-                    target_kinds_of(target_requirements),
+                    (target_kinds_of(target_requirements), *fewest_targets),
                     mana_cost.clone(),
                     targeted_cost.clone(),
                 )),
@@ -633,9 +633,11 @@ impl Bot {
             spells.truncate(1);
         }
         let sources = survivable_sources(state, player, mana_sources(actions));
-        for (object_id, requirements, cost, targeted_cost) in spells {
+        for (object_id, (requirements, fewest), cost, targeted_cost) in spells {
             let card = card_name(state, object_id);
-            let Some(targets) = self.choose_targets(state, player, object_id, &requirements) else {
+            let Some(targets) =
+                self.choose_targets(state, player, object_id, (&requirements, fewest))
+            else {
                 self.anomalies
                     .push(format!("{card} was listed with no legal target"));
                 continue;
@@ -724,12 +726,13 @@ impl Bot {
                     object_id,
                     ability_index,
                     target_requirements,
+                    fewest_targets,
                     costs,
                     ..
                 } => Some((
                     *object_id,
                     *ability_index,
-                    target_kinds_of(target_requirements),
+                    (target_kinds_of(target_requirements), *fewest_targets),
                     mana_cost_of(costs),
                     costs.clone(),
                     costs
@@ -750,7 +753,9 @@ impl Bot {
             });
         }
         abilities.shuffle(&mut self.rng);
-        for (object_id, ability_index, requirements, cost, raw_costs, is_loyalty) in abilities {
+        for (object_id, ability_index, (requirements, fewest), cost, raw_costs, is_loyalty) in
+            abilities
+        {
             // An earlier activation in this loop may have changed the
             // board. Do not use the copy of the action list from before it.
             let still_listed = for_player(state, player).iter().any(|action| {
@@ -767,7 +772,9 @@ impl Bot {
                 continue;
             }
             let card = card_name(state, object_id);
-            let Some(targets) = self.choose_targets(state, player, object_id, &requirements) else {
+            let Some(targets) =
+                self.choose_targets(state, player, object_id, (&requirements, fewest))
+            else {
                 self.anomalies.push(format!(
                     "ability {ability_index} of {card} was listed with no legal target"
                 ));
@@ -913,13 +920,15 @@ impl Bot {
 
     /// A legal target for each requirement, different from the targets
     /// already chosen where possible, and on the opponent's side most of the
-    /// time. `None` when a requirement has no legal target.
-    fn choose_targets(
+    /// time. `None` when a requirement has no legal target. An action with a
+    /// fewest stops at the first requirement with no different target once
+    /// it has that many, since CR 115.3 refuses a repeat.
+    pub(super) fn choose_targets(
         &mut self,
         state: &GameState,
         player: &str,
         source: ObjectId,
-        requirements: &[Vec<TargetKind>],
+        (requirements, fewest): (&[Vec<TargetKind>], Option<usize>),
     ) -> Option<Vec<SpellTarget>> {
         let mut chosen: Vec<SpellTarget> = vec![];
         for kinds in requirements {
@@ -928,6 +937,9 @@ impl Bot {
                 .iter()
                 .filter(|target| !chosen.contains(target))
                 .collect();
+            if fresh.is_empty() && fewest.is_some_and(|fewest| chosen.len() >= fewest) {
+                break;
+            }
             let candidates = if fresh.is_empty() {
                 legal.iter().collect()
             } else {

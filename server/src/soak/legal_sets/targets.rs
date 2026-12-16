@@ -2,17 +2,15 @@ use std::iter;
 use std::slice;
 
 use crate::engine::actions::ability_cost::mana_costs;
-use crate::engine::actions::activate::ability_at;
 use crate::engine::actions::cast::cost_to_cast;
 use crate::engine::actions::legality::{
     castable_ways, check_targets_from, choosable_modes, is_bestow, legal_targets_from,
     ILLEGAL_TARGET,
 };
 use crate::engine::legal_actions::TargetRequirement;
-use crate::game::ability::{AbilityCost, AbilityEffect};
+use crate::game::ability::AbilityCost;
 use crate::game::card::ObjectId;
 use crate::game::casting::{CastWay, ExileRequirement, ModeEffect, Modes};
-use crate::game::effect::combo::fewest_targets;
 use crate::game::effect::extended::bind_x_in_kinds;
 use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, ManaSymbol};
@@ -156,7 +154,7 @@ fn spell<'a>(
     player: &'a str,
     label: String,
     requirements: Vec<TargetRequirement>,
-    plan: CastPlan,
+    (plan, fewest): (CastPlan, Option<usize>),
     cost: ManaCost,
     sources: &[ManaSource],
 ) -> Targeted<'a> {
@@ -170,18 +168,19 @@ fn spell<'a>(
         x_values: x_values(state, object_id, &cost),
         sources: tapping_order(&apart_from(sources, &[object_id]), &cost),
         cost,
-        fewest: None,
+        fewest,
         act: Box::new(move |trial, targets, x| cast_trial(trial, player, &plan, targets, x)),
     }
 }
 
-/// The spell cast each way the player can cast it now. Empty when there is
-/// no way, which the bot reports when it casts the spell.
+/// The spell cast each way the player can cast it now, with the fewest
+/// targets the engine listed. Empty when there is no way, which the bot
+/// reports when it casts the spell.
 pub(super) fn cast<'a>(
     state: &'a GameState,
     player: &'a str,
     object_id: ObjectId,
-    requirements: &[TargetRequirement],
+    (requirements, fewest): (&[TargetRequirement], Option<usize>),
     cost: &ManaCost,
     sources: &[ManaSource],
 ) -> Vec<Targeted<'a>> {
@@ -199,7 +198,7 @@ pub(super) fn cast<'a>(
                 player,
                 way_label(state, object_id, way),
                 requirements.to_vec(),
-                plan,
+                (plan, fewest),
                 cost_of_way(state, player, object_id, way, cost),
                 sources,
             )
@@ -330,7 +329,7 @@ pub(super) fn modal<'a>(
                 player,
                 format!("{} with modes {chosen:?}", way_label(state, object_id, way)),
                 mode_requirements(state, player, object_id, modes, chosen, x),
-                plan,
+                (plan, None),
                 cost_of_way(state, player, object_id, way, cost),
                 sources,
             ));
@@ -389,17 +388,18 @@ pub(super) fn bestow<'a>(
         player,
         format!("casting {} with bestow", card_name(state, object_id)),
         vec![requirement.clone()],
-        plan,
+        (plan, None),
         cost,
         sources,
     ))
 }
 
+/// The ability activated with the fewest targets the engine listed.
 pub(super) fn ability<'a>(
     state: &'a GameState,
     player: &'a str,
     (object_id, ability_index): (ObjectId, usize),
-    requirements: &[TargetRequirement],
+    (requirements, fewest): (&[TargetRequirement], Option<usize>),
     costs: &[AbilityCost],
     sources: &[ManaSource],
 ) -> Targeted<'a> {
@@ -416,12 +416,6 @@ pub(super) fn ability<'a>(
         excluded.extend(state.unblocked_attackers_of(player));
     }
     let payment = cost.clone();
-    let fewest = ability_at(state, object_id, ability_index)
-        .ok()
-        .and_then(|(_, ability)| match &ability.effect {
-            AbilityEffect::Effect(effect) => fewest_targets(effect),
-            _ => None,
-        });
     Targeted {
         state,
         player,
@@ -766,6 +760,12 @@ impl Targeted<'_> {
     }
 }
 
+#[path = "target_count.rs"]
+mod count;
+
+#[cfg(test)]
+#[path = "tests_target_count.rs"]
+mod tests_target_count;
 #[cfg(test)]
 #[path = "tests_variable_targets.rs"]
 mod tests_variable_targets;

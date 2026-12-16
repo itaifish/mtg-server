@@ -14,8 +14,8 @@ use crate::game::stack::{SpellTarget, StackEntry};
 use crate::game::state::{DecisionAnswer, GameState};
 
 use super::legality::{
-    castable_ways, castable_ways_in_resolution, check_targets_from, illegal, validate_player,
-    NOT_ENOUGH_LIFE,
+    castable_ways, castable_ways_in_resolution, check_target_count, check_targets_from,
+    fewest_effect_targets, illegal, validate_player, NOT_ENOUGH_LIFE,
 };
 use super::{check_state_and_triggers, ActionError};
 
@@ -641,6 +641,12 @@ fn spell_effect_and_targets(
     } = shape;
     let Some(modes) = &definition.casting.modes else {
         let effect = effect_as_cast(definition.spell_effect.as_ref(), None, &[], &[], x);
+        // CR 702.47b: spliced effects add their targets after the targets of
+        // the spell, so a shorter list would give their targets to the spell.
+        let fewest = effect
+            .as_ref()
+            .filter(|_| spliced.is_empty())
+            .and_then(|effect| fewest_effect_targets(effect, target_requirements(effect).len()));
         let effect = with_spliced_effects(state, effect, spliced);
         let targets = request.targets.clone().unwrap_or_default();
         let targets = if let CastWay::Alternative(index) = way {
@@ -663,7 +669,7 @@ fn spell_effect_and_targets(
         } else {
             targets
         };
-        return checked_targets(state, player_id, request.object_id, effect, targets);
+        return checked_targets(state, player_id, request.object_id, effect, fewest, targets);
     };
     let Some(per_mode) = mode_targets(state, player_id, request, modes, chosen_modes, x)? else {
         return Ok(ControlFlow::Break(()));
@@ -676,6 +682,7 @@ fn spell_effect_and_targets(
         player_id,
         request.object_id,
         effect,
+        None,
         per_mode.concat(),
     )
 }
@@ -685,10 +692,18 @@ fn checked_targets(
     player_id: &str,
     object_id: ObjectId,
     effect: Option<Effect>,
+    fewest: Option<usize>,
     targets: Vec<SpellTarget>,
 ) -> Step<(Option<Effect>, Vec<SpellTarget>)> {
     let requirements = effect.as_ref().map(target_requirements).unwrap_or_default();
-    check_targets_from(state, player_id, Some(object_id), &requirements, &targets)?;
+    check_target_count(
+        state,
+        player_id,
+        Some(object_id),
+        &requirements,
+        fewest,
+        &targets,
+    )?;
     Ok(ControlFlow::Continue((effect, targets)))
 }
 

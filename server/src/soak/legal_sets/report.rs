@@ -146,6 +146,7 @@ impl fmt::Display for LegalSetsReport {
             tally.unsettled_unlisted,
             percent(tally.unsettled_unlisted, tally.unlisted_targets)
         )?;
+        writeln!(formatter, "target counts: {} actions", tally.target_counts)?;
         writeln!(
             formatter,
             "choices: {} decisions, {} listed, {} unlisted, {} unsettled",

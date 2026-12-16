@@ -20,12 +20,16 @@ use super::ActionError;
 
 mod bestow;
 mod modes;
+mod target_count;
 mod targets;
 #[cfg(test)]
 mod tests_priority_windows;
 
 pub(crate) use bestow::{bestow_target_kinds, bestow_targets, is_bestow};
 pub(crate) use modes::{check_enough_modes, choosable_modes, TOO_FEW_MODES, UNANNOUNCED_X};
+#[cfg(test)]
+pub(crate) use target_count::VARIABLE_TARGET_COUNT;
+pub(crate) use target_count::{check_target_count, fewest_ability_targets, fewest_effect_targets};
 #[cfg(test)]
 pub(crate) use targets::is_legal_target;
 pub(crate) use targets::{

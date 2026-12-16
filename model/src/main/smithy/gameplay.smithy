@@ -759,6 +759,13 @@ structure LegalAction {
     /// bestowTarget has the target of the bestowed spell.
     targetRequirements: TargetRequirementList
 
+    /// For CAST_SPELL and ACTIVATE_ABILITY: the fewest targets the player
+    /// must choose, for "up to N targets" and "one or two targets" (CR
+    /// 601.2c). The action accepts the first fewestTargets
+    /// requirements up to all of them, each target different (CR 115.3).
+    /// Absent when every requirement needs a target.
+    fewestTargets: Integer
+
     /// For CAST_SPELL: present when the card can be cast now with bestow
     /// (CR 702.103a). The bestowed spell is an Aura spell with this one
     /// target. A client that casts the card with bestow sends one of

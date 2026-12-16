@@ -136,6 +136,8 @@ mod tests_dimir_spells;
 #[cfg(test)]
 mod tests_flute_as_enters;
 #[cfg(test)]
+mod tests_force_of_vigor_targets;
+#[cfg(test)]
 mod tests_greedy_player;
 #[cfg(test)]
 mod tests_karn_wish_exile;

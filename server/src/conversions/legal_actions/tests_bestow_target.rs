@@ -19,6 +19,7 @@ fn a_cast_action_sends_the_target_of_the_bestowed_spell() {
     let action = LegalAction::CastSpell {
         object_id: phoenix,
         target_requirements: vec![],
+        fewest_targets: None,
         mana_cost: ManaCost { symbols: vec![] },
         targeted_cost: None,
         bestow_target: Some(TargetRequirement {
@@ -48,6 +49,7 @@ fn a_cast_action_without_bestow_sends_no_bestow_target() {
     let action = LegalAction::CastSpell {
         object_id: bolt,
         target_requirements: vec![],
+        fewest_targets: None,
         mana_cost: ManaCost { symbols: vec![] },
         targeted_cost: None,
         bestow_target: None,

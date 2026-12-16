@@ -40,6 +40,7 @@ fn the_target_costs_are_those_of_the_action() {
     let action = LegalAction::CastSpell {
         object_id: bolt,
         target_requirements: vec![],
+        fewest_targets: None,
         mana_cost: cost(&[ManaSymbol::Generic(2), blue]),
         targeted_cost: Some(TargetedCost {
             mana_cost: cost(&[ManaSymbol::Generic(0), blue]),
