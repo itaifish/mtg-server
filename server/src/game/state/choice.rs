@@ -158,12 +158,15 @@ pub enum AnswerContinuation {
     },
     /// CR 614.12a: yes pays `costs` and enters with `tapped`; no enters
     /// tapped without paying. `then` resumes the effect that made the
-    /// permanent.
+    /// permanent. `back_face_up` turns a modal double-faced card that waits
+    /// in the hand over to its land face as it enters (CR 712.12).
     EnterBattlefield {
         object_id: ObjectId,
         tapped: bool,
         costs: Vec<AbilityCost>,
         then: Option<Box<Continuation>>,
+        #[serde(default)]
+        back_face_up: bool,
     },
     /// CR 510.1c: the attacking player divides the combat damage of
     /// `attacker` among its blockers. Each chosen entry is one point of

@@ -15,6 +15,7 @@ use crate::game::zone::ZoneType;
 use super::ability_cost::pay_fixed_costs;
 use super::combat::answer_damage_division;
 use super::etb::put_on_battlefield;
+use super::land::turn_modal_land_face_up;
 use super::legality::{check_targets_from, illegal, validate_player, ILLEGAL_TARGET};
 use super::priority::process_auto_passes;
 use super::resolve::resume_resolution;
@@ -166,6 +167,7 @@ fn apply_answer(
                 tapped,
                 costs,
                 then,
+                back_face_up,
             },
             DecisionAnswer::YesNo(yes),
         ) => {
@@ -174,6 +176,7 @@ fn apply_answer(
                 tapped: *tapped,
                 costs,
                 then: then.as_deref(),
+                back_face_up: *back_face_up,
             };
             answer_enter_battlefield(state, &entry, yes, decision)
         }
@@ -240,6 +243,7 @@ struct PendingEntry<'a> {
     tapped: bool,
     costs: &'a [AbilityCost],
     then: Option<&'a Continuation>,
+    back_face_up: bool,
 }
 
 fn answer_enter_battlefield(
@@ -251,6 +255,9 @@ fn answer_enter_battlefield(
     let object_id = entry.object_id;
     if yes {
         pay_fixed_costs(state, &decision.player_id, object_id, entry.costs)?;
+    }
+    if entry.back_face_up {
+        turn_modal_land_face_up(state, object_id);
     }
     let waiting = WaitingEntry {
         object_id,

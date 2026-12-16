@@ -37,7 +37,7 @@ impl GameState {
             // another cleanup step begins.
             self.begin_step();
         } else if let Some(next) = self.next_phase() {
-            tracing::info!("Advancing phase from {:#?} to {:#?}", self.phase, next);
+            tracing::debug!(from = ?self.phase, to = ?next, "advancing phase");
             // CR 510.4: there is a first strike damage step only if a
             // combatant has first strike or double strike.
             self.phase = if next == Phase::Combat(CombatStep::FirstStrikeDamage)
@@ -49,7 +49,7 @@ impl GameState {
             };
             self.begin_step();
         } else {
-            tracing::info!("Advancing turn");
+            tracing::debug!(turn = self.turn_number, "advancing turn");
             self.advance_turn();
         }
         self.reset_priority_to_active();
@@ -166,7 +166,7 @@ impl GameState {
         match self.phase {
             // CR 502.3
             Phase::Beginning(BeginningStep::Untap) => {
-                tracing::info!("Untapping permanents");
+                tracing::debug!("untapping permanents");
                 // CR 701.43a
                 let exerted = self.take_exerted(&active_id);
                 let to_untap: Vec<ObjectId> = self

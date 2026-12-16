@@ -356,6 +356,7 @@ fn payment_choice(
             tapped,
             costs,
             then: resume.map(Box::new),
+            back_face_up: false,
         }),
     })
 }

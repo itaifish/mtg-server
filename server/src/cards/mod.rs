@@ -42,6 +42,8 @@ mod tests_audit_split_card;
 #[cfg(test)]
 mod tests_audit_sundering_titan;
 #[cfg(test)]
+mod tests_aura_legality;
+#[cfg(test)]
 mod tests_boros_vs_tron_game;
 #[cfg(test)]
 mod tests_builders;
@@ -80,6 +82,10 @@ mod tests_karn_wish_exile;
 #[cfg(test)]
 mod tests_land_mana;
 #[cfg(test)]
+mod tests_modal_land_in_hand;
+#[cfg(test)]
+mod tests_ninjutsu_from_hand;
+#[cfg(test)]
 mod tests_rakdos_cycling;
 #[cfg(test)]
 mod tests_rakdos_delirium;
@@ -101,6 +107,8 @@ mod tests_rakdos_phoenix;
 mod tests_rakdos_spells;
 #[cfg(test)]
 mod tests_rakdos_support;
+#[cfg(test)]
+mod tests_sacrifice_events;
 #[cfg(test)]
 mod tests_spells;
 #[cfg(test)]

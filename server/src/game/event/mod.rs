@@ -87,6 +87,11 @@ pub enum GameEvent {
         entry_id: ObjectId,
         controller: PlayerId,
     },
+    /// CR 701.21a: `controller` sacrificed the permanent.
+    Sacrificed {
+        object_id: ObjectId,
+        controller: PlayerId,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,6 +129,8 @@ pub enum TriggerEvent {
     Chapter(u32),
     /// CR 702.21a: the source became the target of a spell or ability.
     BecomesTarget,
+    /// CR 701.21a: "whenever you sacrifice a permanent".
+    Sacrifices,
 }
 
 /// Narrows which events match a trigger.

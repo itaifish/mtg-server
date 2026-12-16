@@ -65,7 +65,7 @@ pub(super) fn resolve(
                     continue;
                 }
                 match action {
-                    ObjectAction::Sacrifice => state.send_to_graveyard(object.object_id),
+                    ObjectAction::Sacrifice => state.sacrifice_by_controller(object.object_id),
                     ObjectAction::ReturnToHand => {
                         state.move_object(object.object_id, ZoneType::Hand);
                     }

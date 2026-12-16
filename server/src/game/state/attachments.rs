@@ -29,7 +29,8 @@ impl GameState {
     }
 
     /// CR 301.5c: an Equipment that is not a creature can equip a creature
-    /// on the battlefield other than itself.
+    /// on the battlefield other than itself. CR 702.16d: it can't equip a
+    /// creature with protection from it.
     fn can_equip(&self, equipment_id: ObjectId, target_id: ObjectId) -> bool {
         let is_equipment = self.effective_card(equipment_id).is_some_and(|card| {
             card.subtypes
@@ -44,9 +45,10 @@ impl GameState {
             && is_creature
             && equipment_id != target_id
             && self.battlefield.contains(&target_id)
+            && !self.is_protected_from(target_id, equipment_id)
     }
 
-    /// CR 704.5n: an Equipment attached to an illegal or missing permanent
+    /// CR 704.5n, 702.16d: an Equipment attached to an illegal or missing permanent
     /// becomes unattached and stays on the battlefield. Returns whether any
     /// did.
     pub(crate) fn unattach_illegal_equipment(&mut self) -> bool {
@@ -58,7 +60,7 @@ impl GameState {
                 let is_equipment = self.effective_card(*equipment_id).is_some_and(|card| {
                     card.subtypes
                         .iter()
-                        .any(|subtype| subtype == super::attachments::EQUIPMENT_SUBTYPE)
+                        .any(|subtype| subtype == EQUIPMENT_SUBTYPE)
                 });
                 is_equipment
                     && self

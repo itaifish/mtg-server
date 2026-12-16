@@ -28,7 +28,9 @@ mod graveyard;
 mod ninjutsu;
 mod player;
 mod priority;
+mod protection;
 mod resources;
+mod sacrifice;
 mod sagas;
 mod targeting;
 mod tracking;
@@ -238,6 +240,8 @@ mod tests_damage;
 #[cfg(test)]
 mod tests_damage_pipeline;
 #[cfg(test)]
+mod tests_equipment_protection;
+#[cfg(test)]
 mod tests_event_log;
 #[cfg(test)]
 mod tests_events;
@@ -246,9 +250,13 @@ mod tests_player;
 #[cfg(test)]
 mod tests_resources;
 #[cfg(test)]
+mod tests_sacrifice;
+#[cfg(test)]
 mod tests_sagas;
 #[cfg(test)]
 mod tests_tracking;
+#[cfg(test)]
+mod tests_turn_log_level;
 #[cfg(test)]
 mod tests_untap_step;
 #[cfg(test)]

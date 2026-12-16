@@ -242,6 +242,14 @@ impl GameState {
                 self.object_name(*object_id)
             )),
             GameEvent::BecameTarget { .. } => None,
+            GameEvent::Sacrificed {
+                object_id,
+                controller,
+            } => Some(format!(
+                "{} sacrificed {}",
+                self.player_name(controller),
+                self.object_name(*object_id)
+            )),
             GameEvent::Attacking {
                 player_id,
                 attackers,

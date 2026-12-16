@@ -16,7 +16,7 @@ use crate::deck::format::Format;
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions;
 use crate::game::casting::CastRequest;
-use crate::game::state::{DecisionAnswer, GameState, Timestamp};
+use crate::game::state::{DecisionAnswer, GameState, GameStatus, Timestamp};
 use crate::handler_helpers::{
     authenticate, authorize_player, get_game, mutate_game, Commit, NotFound, ServerErr,
 };
@@ -25,6 +25,8 @@ use crate::store::replay::has_started;
 use crate::store::{GameStore, StoredGame};
 
 pub(super) const OUT_OF_TIME_MESSAGE: &str = "the game ended because a player ran out of time";
+pub(super) const SUBMITTER_OUT_OF_TIME_MESSAGE: &str =
+    "you lost the game because you ran out of time";
 
 /// The only place the gameplay handlers read the wall clock. The engine
 /// gets the value as an argument.
@@ -161,19 +163,24 @@ pub async fn get_game_state(
     ))
 }
 
-/// What a request to act did to the game. Either way the game changed and
-/// the action goes to the log.
+/// What a request to act did to the game. Every outcome changed the game
+/// and goes to the log.
 pub(super) enum Submission {
     Applied(LoggedAction),
-    /// A player had no time left, so that player lost and the requested
-    /// action was not applied.
+    /// A player had no time left and lost. The requested action was not
+    /// applied, because the game ended or because that player sent it.
     OutOfTime(LoggedAction),
+    /// CR 104.3a, 800.4a: another player had no time left and left the game,
+    /// which goes on. The requested action still waits to be applied.
+    OtherPlayerOutOfTime(LoggedAction),
 }
 
 impl Submission {
     fn into_logged(self) -> LoggedAction {
         match self {
-            Self::Applied(logged) | Self::OutOfTime(logged) => logged,
+            Self::Applied(logged)
+            | Self::OutOfTime(logged)
+            | Self::OtherPlayerOutOfTime(logged) => logged,
         }
     }
 }
@@ -188,7 +195,12 @@ pub(super) fn submit(
     now: Timestamp,
 ) -> Result<Submission, ActionError> {
     if let Some(loss) = lose_on_time(state, now)? {
-        return Ok(Submission::OutOfTime(loss));
+        let refused = state.status == GameStatus::Finished || loss.player_id == player_id;
+        return Ok(if refused {
+            Submission::OutOfTime(loss)
+        } else {
+            Submission::OtherPlayerOutOfTime(loss)
+        });
     }
     let logged = LoggedAction::at(player_id, game_action(state, action, hold_priority)?, now);
     logged.apply(state)?;
@@ -334,39 +346,71 @@ pub async fn submit_action(
 ) -> Result<output::SubmitActionOutput, SubmitActionError> {
     let hold_priority = input.hold_priority.unwrap_or(false);
     let now = wall_clock();
-    let applied = mutate_game::<_, SubmitActionError, _>(&store, &input.game_id, |game| {
-        authorize_player::<SubmitActionError>(&game.tokens, &input.player_id, &input.player_token)?;
-        if game.state.out_of_time(now).is_none() {
-            check_expected_action_count(&game.state, input.expected_action_count)?;
+    // Each pass saves one loss on time or the requested action. Every loss
+    // removes a player, so the loop ends. After a loss, the request expects
+    // the game as that loss left it.
+    let mut expected = input.expected_action_count;
+    loop {
+        let outcome = mutate_game::<_, SubmitActionError, _>(&store, &input.game_id, |game| {
+            authorize_player::<SubmitActionError>(
+                &game.tokens,
+                &input.player_id,
+                &input.player_token,
+            )?;
+            if game.state.out_of_time(now).is_none() {
+                check_expected_action_count(&game.state, expected)?;
+            }
+            let submission = submit(
+                &mut game.state,
+                &input.player_id,
+                &input.action,
+                hold_priority,
+                now,
+            )?;
+            let outcome = match &submission {
+                Submission::Applied(_) => {
+                    Outcome::Applied(game.state.action_count as i32, game.state.status)
+                }
+                Submission::OutOfTime(_) if game.state.status == GameStatus::Finished => {
+                    Outcome::Refused(OUT_OF_TIME_MESSAGE)
+                }
+                Submission::OutOfTime(_) => Outcome::Refused(SUBMITTER_OUT_OF_TIME_MESSAGE),
+                Submission::OtherPlayerOutOfTime(_) => {
+                    Outcome::Retry(game.state.action_count as i32)
+                }
+            };
+            Ok((
+                outcome,
+                Commit::SaveAction(Box::new(submission.into_logged())),
+            ))
+        })
+        .await?;
+        match outcome {
+            Outcome::Applied(action_count, status) => {
+                return Ok(output::SubmitActionOutput {
+                    game_id: input.game_id,
+                    action_count,
+                    status: status.into(),
+                });
+            }
+            Outcome::Refused(message) => {
+                return Err(SubmitActionError::IllegalActionError(IllegalActionError {
+                    message: message.into(),
+                }));
+            }
+            Outcome::Retry(action_count) => {
+                expected = expected.map(|_| action_count);
+            }
         }
-        let submission = submit(
-            &mut game.state,
-            &input.player_id,
-            &input.action,
-            hold_priority,
-            now,
-        )?;
-        let applied = match &submission {
-            Submission::Applied(_) => Some((game.state.action_count as i32, game.state.status)),
-            Submission::OutOfTime(_) => None,
-        };
-        Ok((
-            applied,
-            Commit::SaveAction(Box::new(submission.into_logged())),
-        ))
-    })
-    .await?;
+    }
+}
 
-    let Some((action_count, status)) = applied else {
-        return Err(SubmitActionError::IllegalActionError(IllegalActionError {
-            message: OUT_OF_TIME_MESSAGE.into(),
-        }));
-    };
-    Ok(output::SubmitActionOutput {
-        game_id: input.game_id,
-        action_count,
-        status: status.into(),
-    })
+/// What one pass of `submit_action` saved.
+enum Outcome {
+    Applied(i32, GameStatus),
+    Refused(&'static str),
+    /// Another player lost on time, and the game is at this action count.
+    Retry(i32),
 }
 
 /// The legal actions of `player_id`, or the short answer for a client that

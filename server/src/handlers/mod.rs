@@ -62,4 +62,6 @@ mod tests_lobby_seating;
 #[cfg(test)]
 mod tests_lobby_validation;
 #[cfg(test)]
+mod tests_out_of_time_multiplayer;
+#[cfg(test)]
 mod tests_realtime;
