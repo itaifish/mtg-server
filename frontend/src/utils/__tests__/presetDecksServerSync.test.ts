@@ -14,6 +14,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'izzet-prowess': 'PROWESS',
   'esper-blink': 'BLINK',
   'dimir-control': 'DIMIR',
+  'ruby-storm': 'STORM',
 };
 
 const RUST_LIST_END = '];';

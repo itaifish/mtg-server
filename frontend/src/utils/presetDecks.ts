@@ -263,6 +263,37 @@ Sideboard
 4 Consign to Memory
 2 Harbinger of the Seas`;
 
+const RUBY_STORM = `2 Scalding Tarn
+1 Artist's Talent
+1 Blood Crypt
+4 Ruby Medallion
+1 Elegant Parlor
+4 Ral, Monsoon Mage
+4 Hex Magic
+3 Past in Flames
+1 Raucous Theater
+4 Pyretic Ritual
+4 Manamorphose
+4 Reckless Impulse
+4 Desperate Ritual
+3 Bloodstained Mire
+1 Sacred Foundry
+2 Twinned Vision
+2 Valakut Awakening
+2 Wish
+3 Arid Mesa
+4 Wrenn's Resolve
+3 Wooded Foothills
+3 Mountain
+Sideboard
+1 Past in Flames
+1 Grapeshot
+1 Empty the Warrens
+4 Prismatic Ending
+3 Wear // Tear
+4 Thoughtseize
+1 Brotherhood's End`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -273,4 +304,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'izzet-prowess', name: 'Izzet Prowess', text: IZZET_PROWESS },
   { id: 'esper-blink', name: 'Esper Blink', text: ESPER_BLINK },
   { id: 'dimir-control', name: 'Dimir Control', text: DIMIR_CONTROL },
+  { id: 'ruby-storm', name: 'Ruby Storm', text: RUBY_STORM },
 ];
