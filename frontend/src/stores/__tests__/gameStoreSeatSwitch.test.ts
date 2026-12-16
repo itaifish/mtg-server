@@ -133,4 +133,52 @@ describe('gameStore across games and seats', () => {
     expect(gameState?.priorityPlayerId).toBe(BOB);
     expect(legalActionsActionCount).toBe(gameState?.actionCount);
   });
+
+  it('switches to another seat of the same game in the same tab at an equal action count', async () => {
+    vi.useFakeTimers();
+    await holdSeat(FIRST_GAME, ALICE, SHARED_COUNT);
+    const client = serverAt({ [FIRST_GAME]: SHARED_COUNT });
+
+    useGameStore.getState().startPolling(client, FIRST_GAME, BOB, POLL_MS);
+    expect(useGameStore.getState().gameState).toBeNull();
+    expect(useGameStore.getState().legalActions).toEqual([]);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    useGameStore.getState().stopPolling();
+
+    expect(client.getGameState).toHaveBeenCalledWith({ gameId: FIRST_GAME, playerId: BOB });
+    expect(client.getLegalActions).toHaveBeenCalledWith({ gameId: FIRST_GAME, playerId: BOB });
+    const { gameState, legalActions } = useGameStore.getState();
+    expect(gameState?.hand).toEqual([BOB_CARD]);
+    expect(legalActions).toEqual(actionsFor(FIRST_GAME, SHARED_COUNT, BOB).actions);
+  });
+
+  it('switches to another game in the same tab at an equal action count', async () => {
+    vi.useFakeTimers();
+    await holdSeat(FIRST_GAME, BOB, SHARED_COUNT);
+    const client = serverAt({ [SECOND_GAME]: SHARED_COUNT });
+
+    useGameStore.getState().startPolling(client, SECOND_GAME, BOB, POLL_MS);
+    expect(useGameStore.getState().gameState).toBeNull();
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    useGameStore.getState().stopPolling();
+
+    expect(client.getGameState).toHaveBeenCalledWith({ gameId: SECOND_GAME, playerId: BOB });
+    expect(useGameStore.getState().gameState?.gameId).toBe(SECOND_GAME);
+    expect(useGameStore.getState().legalActionsActionCount).toBe(SHARED_COUNT);
+  });
+
+  it('switches from a seat to the spectator view at an equal action count', async () => {
+    vi.useFakeTimers();
+    await holdSeat(FIRST_GAME, ALICE, SHARED_COUNT);
+    const client = serverAt({ [FIRST_GAME]: SHARED_COUNT });
+
+    useGameStore.getState().startSpectating(client, FIRST_GAME, POLL_MS);
+    await vi.advanceTimersByTimeAsync(0);
+    useGameStore.getState().stopPolling();
+
+    expect(client.getGameState).toHaveBeenCalledWith({ gameId: FIRST_GAME, playerId: undefined });
+    const { gameState, legalActions } = useGameStore.getState();
+    expect(gameState?.hand).toBeUndefined();
+    expect(legalActions).toEqual([]);
+  });
 });

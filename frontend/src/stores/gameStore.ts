@@ -184,6 +184,17 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
   let latestStateSeat: Seat | null = null;
   let latestActionsSeat: Seat | null = null;
 
+  /** Clears the state and legal actions of any game or player other than `seat`, so nothing of them shows. */
+  const clearOtherViews = (seat: Seat) => {
+    const { gameStateSeat, legalActionsSeat } = get();
+    if (gameStateSeat !== null && !canStandIn(gameStateSeat, seat)) {
+      set({ gameState: null, gameStateSeat: null });
+    }
+    if (legalActionsSeat !== null && !sameSeat(legalActionsSeat, seat)) {
+      set({ legalActions: [], legalActionsActionCount: null, legalActionsSeat: null });
+    }
+  };
+
   const recordError = (message: string, state: Partial<GameState> = {}) => {
     set({ ...state, error: message });
   };
@@ -298,6 +309,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
 
     startPolling: (client, gameId, playerId, intervalMs = GAME_POLL_INTERVAL_MS) => {
       get().stopPolling();
+      clearOtherViews({ gameId, playerId });
       // A slow response must not let requests pile up, so a tick is skipped
       // while the previous one is still waiting for the server.
       let inFlight = false;
@@ -315,6 +327,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
 
     startSpectating: (client, gameId, intervalMs = GAME_POLL_INTERVAL_MS) => {
       get().stopPolling();
+      clearOtherViews({ gameId, playerId: null });
       latestActionsSeat = null;
       set({ legalActions: [], legalActionsActionCount: null, legalActionsSeat: null });
       let inFlight = false;
