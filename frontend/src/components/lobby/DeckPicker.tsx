@@ -6,19 +6,21 @@ import { PRESET_DECKS } from '@/utils/presetDecks';
 import type { DecklistEntry } from '@/types/models';
 
 interface DeckPickerProps {
-  onSelect: (decklist: DecklistEntry[], sideboard: DecklistEntry[], deckText: string) => void;
+  onSelect: (decklist: DecklistEntry[], sideboard: DecklistEntry[], deckText: string, deckName: string) => void;
 }
 
 const PRESET_VALUE_PREFIX = 'preset:';
 const SAVED_VALUE_PREFIX = 'saved:';
-const PRESET_TEXT_BY_VALUE: Readonly<Record<string, string>> = Object.fromEntries(
-  PRESET_DECKS.map((deck) => [`${PRESET_VALUE_PREFIX}${deck.id}`, deck.text]),
+const PRESET_BY_VALUE: Readonly<Record<string, { name: string; text: string }>> = Object.fromEntries(
+  PRESET_DECKS.map((deck) => [`${PRESET_VALUE_PREFIX}${deck.id}`, deck]),
 );
 
-async function deckTextFor(value: string): Promise<string | null> {
-  const preset = PRESET_TEXT_BY_VALUE[value];
+async function deckFor(value: string): Promise<{ name: string; text: string } | null> {
+  const preset = PRESET_BY_VALUE[value];
   if (preset !== undefined) return preset;
-  return storage.loadDeck(value.slice(SAVED_VALUE_PREFIX.length));
+  const name = value.slice(SAVED_VALUE_PREFIX.length);
+  const text = await storage.loadDeck(name);
+  return text === null ? null : { name, text };
 }
 
 export function DeckPicker({ onSelect }: DeckPickerProps) {
@@ -33,11 +35,11 @@ export function DeckPicker({ onSelect }: DeckPickerProps) {
   const handleChange = async (value: string) => {
     setSelected(value);
     if (!value) { setSummary(''); return; }
-    const content = await deckTextFor(value);
-    if (content) {
-      const deck = parseDeckText(content);
+    const picked = await deckFor(value);
+    if (picked?.text) {
+      const deck = parseDeckText(picked.text);
       setSummary(`${countCards(deck.main)} cards, ${countCards(deck.sideboard)} in the sideboard`);
-      onSelect(deck.main, deck.sideboard, content);
+      onSelect(deck.main, deck.sideboard, picked.text, picked.name);
     }
   };
 

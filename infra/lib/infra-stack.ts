@@ -16,14 +16,26 @@ import * as sns from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
 import { AlarmSubscribers, subscribeToAlarms } from './alarm-subscriptions';
 import { OS_PATCH_EPOCH_BUILD_ARG } from './os-patch-epoch';
+import { STAGE_DURABILITY } from './stage-durability';
 
-export type StageName = 'test' | 'beta' | 'gamma' | 'prod';
+export type StageName = 'test' | 'beta' | 'gamma' | 'prod' | 'scratch';
+
+/** The stage that a restored snapshot is deployed into before anyone trusts the restore. */
+export const SCRATCH_STAGE = 'scratch' satisfies StageName;
 
 export interface MtgServerStackProps extends cdk.StackProps, AlarmSubscribers {
 	readonly stage: StageName;
 	/** `YYYY-MM-DD` build arg that moves the container asset hash weekly. See `os-patch-epoch.ts`. */
 	readonly osPatchEpoch: string;
+	/**
+	 * RDS snapshot identifier or ARN that the database is created from. Only the scratch stage
+	 * takes one, because a new value replaces the database of the stack it is set on.
+	 */
+	readonly restoreSnapshotIdentifier?: string;
 }
+
+const DB_ADMIN_USER = 'mtg_admin';
+const DB_NAME = 'mtg';
 
 /**
  * ECS keeps every running task in service until its replacement passes the load balancer
@@ -77,7 +89,7 @@ function isProdLike(stage: StageName): boolean {
 
 export class MtgServerStack extends cdk.Stack {
 	public readonly vpc: ec2.Vpc;
-	public readonly database: rds.DatabaseInstance;
+	public readonly database: rds.DatabaseInstance | rds.DatabaseInstanceFromSnapshot;
 	public readonly dbSecurityGroup: ec2.SecurityGroup;
 	public readonly cardImagesBucket: s3.Bucket;
 	public readonly fargateService: ecs_patterns.ApplicationLoadBalancedFargateService;
@@ -90,6 +102,7 @@ export class MtgServerStack extends cdk.Stack {
 
 		const { stage } = props;
 		const prodLike = isProdLike(stage);
+		const durability = STAGE_DURABILITY[stage];
 
 		// VPC
 		this.vpc = new ec2.Vpc(this, 'MtgVpc', {
@@ -105,7 +118,13 @@ export class MtgServerStack extends cdk.Stack {
 			allowAllOutbound: false,
 		});
 
-		this.database = new rds.DatabaseInstance(this, 'MtgDatabase', {
+		if (props.restoreSnapshotIdentifier !== undefined && stage !== SCRATCH_STAGE) {
+			throw new Error(
+				`Only the ${SCRATCH_STAGE} stage restores from a snapshot, got stage ${stage}.`,
+			);
+		}
+
+		const databaseProps = {
 			engine: rds.DatabaseInstanceEngine.postgres({
 				version: rds.PostgresEngineVersion.VER_16,
 			}),
@@ -115,28 +134,45 @@ export class MtgServerStack extends cdk.Stack {
 			vpc: this.vpc,
 			vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
 			securityGroups: [this.dbSecurityGroup],
-			databaseName: 'mtg',
-			credentials: rds.Credentials.fromGeneratedSecret('mtg_admin', {
-				secretName: `mtg-server/${stage}/db-credentials`,
-			}),
 			multiAz: prodLike,
 			allocatedStorage: 20,
 			maxAllocatedStorage: prodLike ? 100 : 40,
 			storageEncrypted: true,
-			backupRetention: prodLike ? cdk.Duration.days(14) : cdk.Duration.days(1),
-			deletionProtection: stage === 'prod',
-			removalPolicy: stage === 'prod' ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
-		});
+			backupRetention: cdk.Duration.days(durability.backupRetentionDays),
+			deleteAutomatedBackups: !durability.keepAutomatedBackupsAfterDelete,
+			deletionProtection: durability.databaseDeletionProtection,
+			removalPolicy: durability.databaseRemovalPolicy,
+		};
+
+		// A snapshot already holds the database and the admin user, so the restored instance
+		// keeps them and only gets a new generated password. CDK names that secret, so it cannot
+		// collide with the secret of the stage the snapshot came from.
+		this.database =
+			props.restoreSnapshotIdentifier === undefined
+				? new rds.DatabaseInstance(this, 'MtgDatabase', {
+						...databaseProps,
+						databaseName: DB_NAME,
+						credentials: rds.Credentials.fromGeneratedSecret(DB_ADMIN_USER, {
+							secretName: `mtg-server/${stage}/db-credentials`,
+						}),
+					})
+				: new rds.DatabaseInstanceFromSnapshot(this, 'MtgDatabase', {
+						...databaseProps,
+						snapshotIdentifier: props.restoreSnapshotIdentifier,
+						credentials: rds.SnapshotCredentials.fromGeneratedSecret(DB_ADMIN_USER),
+					});
 
 		// --- S3 ---
 
+		const destroyCardImages = durability.cardImagesRemovalPolicy === cdk.RemovalPolicy.DESTROY;
 		this.cardImagesBucket = new s3.Bucket(this, 'CardImagesBucket', {
 			bucketName: `mtg-card-images-${stage}-${this.account}`,
 			blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
 			encryption: s3.BucketEncryption.S3_MANAGED,
 			enforceSSL: true,
-			removalPolicy: cdk.RemovalPolicy.DESTROY,
-			autoDeleteObjects: true,
+			versioned: durability.cardImagesVersioned,
+			removalPolicy: durability.cardImagesRemovalPolicy,
+			autoDeleteObjects: destroyCardImages,
 		});
 
 		// --- ECS Fargate (internal ALB) ---

@@ -8,7 +8,13 @@ import { useGameStore } from '@/stores/gameStore';
 import { GameStatus } from '@/types/enums';
 
 vi.mock('@/api/hooks', () => {
-  const client = {};
+  // Answers with whatever games the test put in the store, so the poll keeps them.
+  const client = {
+    listGames: async () => {
+      const { useLobbyStore: store } = await import('@/stores/lobbyStore');
+      return { games: store.getState().games };
+    },
+  };
   return { useApiClient: () => client };
 });
 

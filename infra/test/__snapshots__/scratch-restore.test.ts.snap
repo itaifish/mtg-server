@@ -1,0 +1,2224 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`scratch restore stack matches snapshot 1`] = `
+{
+  "Outputs": {
+    "AlarmTopicArn": {
+      "Description": "SNS topic that every alarm notifies",
+      "Value": {
+        "Ref": "AlarmTopicD01E77F9",
+      },
+    },
+    "ApiKeyId": {
+      "Description": "API Key ID (retrieve value with: aws apigateway get-api-key --api-key <id> --include-value)",
+      "Value": {
+        "Ref": "MtgApiMtgApiKey50FAE616",
+      },
+    },
+    "ApiUrl": {
+      "Description": "API Gateway URL for the MTG server",
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "MtgApi521633AE",
+            },
+            ".execute-api.us-east-1.",
+            {
+              "Ref": "AWS::URLSuffix",
+            },
+            "/",
+            {
+              "Ref": "MtgApiDeploymentStagescratch940A9CD3",
+            },
+            "/",
+          ],
+        ],
+      },
+    },
+    "CardImagesBucketName": {
+      "Description": "S3 bucket for card images",
+      "Value": {
+        "Ref": "CardImagesBucketE37ABA68",
+      },
+    },
+    "DbEndpoint": {
+      "Description": "RDS PostgreSQL endpoint",
+      "Value": {
+        "Fn::GetAtt": [
+          "MtgDatabase64C4CEAE",
+          "Endpoint.Address",
+        ],
+      },
+    },
+    "DbSecretArn": {
+      "Description": "ARN of the Secrets Manager secret for DB credentials",
+      "Value": {
+        "Ref": "MtgDatabaseSecretAttachment81454F84",
+      },
+    },
+    "IntegTestApiKeyId": {
+      "Description": "Integration test API Key ID",
+      "Value": {
+        "Ref": "MtgApiIntegTestApiKey790A917F",
+      },
+    },
+    "LoadBalancerDns": {
+      "Description": "Internal ALB DNS name (not publicly accessible)",
+      "Value": {
+        "Fn::GetAtt": [
+          "MtgServiceLB727DC4CB",
+          "DNSName",
+        ],
+      },
+    },
+    "MtgApiEndpoint5E694A79": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "MtgApi521633AE",
+            },
+            ".execute-api.us-east-1.",
+            {
+              "Ref": "AWS::URLSuffix",
+            },
+            "/",
+            {
+              "Ref": "MtgApiDeploymentStagescratch940A9CD3",
+            },
+            "/",
+          ],
+        ],
+      },
+    },
+    "MtgServiceLoadBalancerDNSBB92C30E": {
+      "Value": {
+        "Fn::GetAtt": [
+          "MtgServiceLB727DC4CB",
+          "DNSName",
+        ],
+      },
+    },
+    "MtgServiceServiceURLBAF75C06": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "http://",
+            {
+              "Fn::GetAtt": [
+                "MtgServiceLB727DC4CB",
+                "DNSName",
+              ],
+            },
+          ],
+        ],
+      },
+    },
+  },
+  "Parameters": {
+    "BootstrapVersion": {
+      "Default": "/cdk-bootstrap/hnb659fds/version",
+      "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]",
+      "Type": "AWS::SSM::Parameter::Value<String>",
+    },
+  },
+  "Resources": {
+    "AlarmTopicD01E77F9": {
+      "Properties": {
+        "TopicName": "mtg-server-scratch-alarms",
+      },
+      "Type": "AWS::SNS::Topic",
+    },
+    "AlarmTopicPolicy309DB5F8": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": "*",
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowPublishThroughSSLOnly",
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:",
+                        {
+                          "Ref": "AWS::Partition",
+                        },
+                        ":cloudwatch:us-east-1:123456789012:alarm:mtg-server-scratch-*",
+                      ],
+                    ],
+                  },
+                },
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com",
+              },
+              "Resource": {
+                "Ref": "AlarmTopicD01E77F9",
+              },
+              "Sid": "AllowStageAlarmsToPublish",
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Topics": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+      },
+      "Type": "AWS::SNS::TopicPolicy",
+    },
+    "AlbUnhealthyHostsAlarm892BE066": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The ALB reports an unhealthy ECS task.",
+        "AlarmName": "mtg-server-scratch-AlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "ALB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/ApplicationELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "CardImagesBucketAutoDeleteObjectsCustomResourceEE3C3AC6": {
+      "DeletionPolicy": "Delete",
+      "DependsOn": [
+        "CardImagesBucketPolicy72C2DA5E",
+      ],
+      "Properties": {
+        "BucketName": {
+          "Ref": "CardImagesBucketE37ABA68",
+        },
+        "ServiceToken": {
+          "Fn::GetAtt": [
+            "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F",
+            "Arn",
+          ],
+        },
+      },
+      "Type": "Custom::S3AutoDeleteObjects",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "CardImagesBucketE37ABA68": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256",
+              },
+            },
+          ],
+        },
+        "BucketName": "mtg-card-images-scratch-123456789012",
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true,
+        },
+        "Tags": [
+          {
+            "Key": "aws-cdk:auto-delete-objects",
+            "Value": "true",
+          },
+        ],
+      },
+      "Type": "AWS::S3::Bucket",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "CardImagesBucketPolicy72C2DA5E": {
+      "Properties": {
+        "Bucket": {
+          "Ref": "CardImagesBucketE37ABA68",
+        },
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "s3:*",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "CardImagesBucketE37ABA68",
+                    "Arn",
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "CardImagesBucketE37ABA68",
+                          "Arn",
+                        ],
+                      },
+                      "/*",
+                    ],
+                  ],
+                },
+              ],
+            },
+            {
+              "Action": [
+                "s3:PutBucketPolicy",
+                "s3:GetBucket*",
+                "s3:List*",
+                "s3:DeleteObject*",
+              ],
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::GetAtt": [
+                    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
+                    "Arn",
+                  ],
+                },
+              },
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "CardImagesBucketE37ABA68",
+                    "Arn",
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "CardImagesBucketE37ABA68",
+                          "Arn",
+                        ],
+                      },
+                      "/*",
+                    ],
+                  ],
+                },
+              ],
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+      },
+      "Type": "AWS::S3::BucketPolicy",
+    },
+    "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F": {
+      "DependsOn": [
+        "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
+      ],
+      "Properties": {
+        "Code": {
+          "S3Bucket": "cdk-hnb659fds-assets-123456789012-us-east-1",
+          "S3Key": "<asset-hash>.zip",
+        },
+        "Description": {
+          "Fn::Join": [
+            "",
+            [
+              "Lambda function for auto-deleting objects in ",
+              {
+                "Ref": "CardImagesBucketE37ABA68",
+              },
+              " S3 bucket.",
+            ],
+          ],
+        },
+        "Handler": "index.handler",
+        "MemorySize": 128,
+        "Role": {
+          "Fn::GetAtt": [
+            "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
+            "Arn",
+          ],
+        },
+        "Runtime": "nodejs22.x",
+        "Timeout": 900,
+      },
+      "Type": "AWS::Lambda::Function",
+    },
+    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:\${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "DatabaseErrorsAlarmE05CAEAD": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A Postgres query or connection failed.",
+        "AlarmName": "mtg-server-scratch-DatabaseErrors",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Database errors",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "scratch",
+                  },
+                ],
+                "MetricName": "DatabaseErrors",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "DbSecurityGroupE9D701AD": {
+      "Properties": {
+        "GroupDescription": "Security group for MTG Server RDS instance (scratch)",
+        "SecurityGroupEgress": [
+          {
+            "CidrIp": "255.255.255.255/32",
+            "Description": "Disallow all traffic",
+            "FromPort": 252,
+            "IpProtocol": "icmp",
+            "ToPort": 86,
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::SecurityGroup",
+    },
+    "DbSecurityGroupfromMtgServerscratchMtgServiceSecurityGroup860CFDB95432BEDFFC3F": {
+      "Properties": {
+        "Description": "Allow Postgres from Fargate tasks",
+        "FromPort": 5432,
+        "GroupId": {
+          "Fn::GetAtt": [
+            "DbSecurityGroupE9D701AD",
+            "GroupId",
+          ],
+        },
+        "IpProtocol": "tcp",
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "MtgServiceSecurityGroup42D3C015",
+            "GroupId",
+          ],
+        },
+        "ToPort": 5432,
+      },
+      "Type": "AWS::EC2::SecurityGroupIngress",
+    },
+    "FaultRateAlarm464F5434": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "More than 5% of requests returned a 5xx status.",
+        "AlarmName": "mtg-server-scratch-FaultRate",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "5xx rate",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "scratch",
+                  },
+                ],
+                "MetricName": "Faults",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Average",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0.05,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "MtgApi521633AE": {
+      "Properties": {
+        "Name": "mtg-server-scratch",
+      },
+      "Type": "AWS::ApiGateway::RestApi",
+    },
+    "MtgApiAccount3CFB526A": {
+      "DeletionPolicy": "Retain",
+      "DependsOn": [
+        "MtgApi521633AE",
+      ],
+      "Properties": {
+        "CloudWatchRoleArn": {
+          "Fn::GetAtt": [
+            "MtgApiCloudWatchRole2D7195D7",
+            "Arn",
+          ],
+        },
+      },
+      "Type": "AWS::ApiGateway::Account",
+      "UpdateReplacePolicy": "Retain",
+    },
+    "MtgApiCloudWatchRole2D7195D7": {
+      "DeletionPolicy": "Retain",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "apigateway.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition",
+                },
+                ":iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs",
+              ],
+            ],
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+      "UpdateReplacePolicy": "Retain",
+    },
+    "MtgApiDeploymentC718C16A661d0ee1106a7712ddb1c9c32f17b417": {
+      "DependsOn": [
+        "MtgApiproxyANY6946CC1C",
+        "MtgApiproxyF237E1E6",
+        "MtgApipingGETAE177988",
+        "MtgApiping2582AE19",
+      ],
+      "Metadata": {
+        "aws:cdk:do-not-refactor": true,
+      },
+      "Properties": {
+        "Description": "Automatically created by the RestApi construct",
+        "RestApiId": {
+          "Ref": "MtgApi521633AE",
+        },
+      },
+      "Type": "AWS::ApiGateway::Deployment",
+    },
+    "MtgApiDeploymentStagescratch940A9CD3": {
+      "DependsOn": [
+        "MtgApiAccount3CFB526A",
+      ],
+      "Properties": {
+        "DeploymentId": {
+          "Ref": "MtgApiDeploymentC718C16A661d0ee1106a7712ddb1c9c32f17b417",
+        },
+        "MethodSettings": [
+          {
+            "DataTraceEnabled": false,
+            "HttpMethod": "*",
+            "ResourcePath": "/*",
+            "ThrottlingBurstLimit": 1000,
+            "ThrottlingRateLimit": 500,
+          },
+        ],
+        "RestApiId": {
+          "Ref": "MtgApi521633AE",
+        },
+        "StageName": "scratch",
+      },
+      "Type": "AWS::ApiGateway::Stage",
+    },
+    "MtgApiIntegTestApiKey790A917F": {
+      "Properties": {
+        "Enabled": true,
+        "Name": "mtg-server-scratch-integ-test-key",
+        "StageKeys": [
+          {
+            "RestApiId": {
+              "Ref": "MtgApi521633AE",
+            },
+            "StageName": {
+              "Ref": "MtgApiDeploymentStagescratch940A9CD3",
+            },
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::ApiKey",
+    },
+    "MtgApiMtgApiKey50FAE616": {
+      "Properties": {
+        "Enabled": true,
+        "Name": "mtg-server-scratch-key",
+        "StageKeys": [
+          {
+            "RestApiId": {
+              "Ref": "MtgApi521633AE",
+            },
+            "StageName": {
+              "Ref": "MtgApiDeploymentStagescratch940A9CD3",
+            },
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::ApiKey",
+    },
+    "MtgApiMtgUsagePlanF24DE3D3": {
+      "Properties": {
+        "ApiStages": [
+          {
+            "ApiId": {
+              "Ref": "MtgApi521633AE",
+            },
+            "Stage": {
+              "Ref": "MtgApiDeploymentStagescratch940A9CD3",
+            },
+            "Throttle": {},
+          },
+        ],
+        "Throttle": {
+          "BurstLimit": 1000,
+          "RateLimit": 500,
+        },
+        "UsagePlanName": "mtg-server-scratch-usage-plan",
+      },
+      "Type": "AWS::ApiGateway::UsagePlan",
+    },
+    "MtgApiMtgUsagePlanUsagePlanKeyResourceMtgServerscratchMtgApiIntegTestApiKeyC166E090A301979E": {
+      "Properties": {
+        "KeyId": {
+          "Ref": "MtgApiIntegTestApiKey790A917F",
+        },
+        "KeyType": "API_KEY",
+        "UsagePlanId": {
+          "Ref": "MtgApiMtgUsagePlanF24DE3D3",
+        },
+      },
+      "Type": "AWS::ApiGateway::UsagePlanKey",
+    },
+    "MtgApiMtgUsagePlanUsagePlanKeyResourceMtgServerscratchMtgApiMtgApiKey0CEA21754662042A": {
+      "Properties": {
+        "KeyId": {
+          "Ref": "MtgApiMtgApiKey50FAE616",
+        },
+        "KeyType": "API_KEY",
+        "UsagePlanId": {
+          "Ref": "MtgApiMtgUsagePlanF24DE3D3",
+        },
+      },
+      "Type": "AWS::ApiGateway::UsagePlanKey",
+    },
+    "MtgApiping2582AE19": {
+      "Properties": {
+        "ParentId": {
+          "Fn::GetAtt": [
+            "MtgApi521633AE",
+            "RootResourceId",
+          ],
+        },
+        "PathPart": "ping",
+        "RestApiId": {
+          "Ref": "MtgApi521633AE",
+        },
+      },
+      "Type": "AWS::ApiGateway::Resource",
+    },
+    "MtgApipingGETAE177988": {
+      "Properties": {
+        "ApiKeyRequired": false,
+        "AuthorizationType": "NONE",
+        "HttpMethod": "GET",
+        "Integration": {
+          "ConnectionId": {
+            "Ref": "VpcLink42ED6FF0",
+          },
+          "ConnectionType": "VPC_LINK",
+          "IntegrationHttpMethod": "GET",
+          "Type": "HTTP_PROXY",
+          "Uri": {
+            "Fn::Join": [
+              "",
+              [
+                "http://",
+                {
+                  "Fn::GetAtt": [
+                    "MtgNlbFC396503",
+                    "DNSName",
+                  ],
+                },
+                "/ping",
+              ],
+            ],
+          },
+        },
+        "ResourceId": {
+          "Ref": "MtgApiping2582AE19",
+        },
+        "RestApiId": {
+          "Ref": "MtgApi521633AE",
+        },
+      },
+      "Type": "AWS::ApiGateway::Method",
+    },
+    "MtgApiproxyANY6946CC1C": {
+      "Properties": {
+        "ApiKeyRequired": true,
+        "AuthorizationType": "NONE",
+        "HttpMethod": "ANY",
+        "Integration": {
+          "ConnectionId": {
+            "Ref": "VpcLink42ED6FF0",
+          },
+          "ConnectionType": "VPC_LINK",
+          "IntegrationHttpMethod": "ANY",
+          "RequestParameters": {
+            "integration.request.path.proxy": "method.request.path.proxy",
+          },
+          "Type": "HTTP_PROXY",
+          "Uri": {
+            "Fn::Join": [
+              "",
+              [
+                "http://",
+                {
+                  "Fn::GetAtt": [
+                    "MtgNlbFC396503",
+                    "DNSName",
+                  ],
+                },
+                "/{proxy}",
+              ],
+            ],
+          },
+        },
+        "RequestParameters": {
+          "method.request.path.proxy": true,
+        },
+        "ResourceId": {
+          "Ref": "MtgApiproxyF237E1E6",
+        },
+        "RestApiId": {
+          "Ref": "MtgApi521633AE",
+        },
+      },
+      "Type": "AWS::ApiGateway::Method",
+    },
+    "MtgApiproxyF237E1E6": {
+      "Properties": {
+        "ParentId": {
+          "Fn::GetAtt": [
+            "MtgApi521633AE",
+            "RootResourceId",
+          ],
+        },
+        "PathPart": "{proxy+}",
+        "RestApiId": {
+          "Ref": "MtgApi521633AE",
+        },
+      },
+      "Type": "AWS::ApiGateway::Resource",
+    },
+    "MtgClusterDD54BADF": {
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled",
+          },
+        ],
+      },
+      "Type": "AWS::ECS::Cluster",
+    },
+    "MtgDashboardC9BCF63F": {
+      "Properties": {
+        "DashboardBody": {
+          "Fn::Join": [
+            "",
+            [
+              "{"widgets":[{"type":"metric","width":8,"height":6,"x":0,"y":0,"properties":{"view":"timeSeries","title":"Requests","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Requests","Stage","scratch",{"label":"Requests","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":0,"properties":{"view":"timeSeries","title":"5xx rate","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Faults","Stage","scratch",{"label":"5xx rate","period":60}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":0,"properties":{"view":"timeSeries","title":"Latency (ms)","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","Latency","Stage","scratch",{"label":"p50 latency","period":60,"stat":"p50"}],["MtgServer","Latency","Stage","scratch",{"label":"p99 latency","period":60,"stat":"p99"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":6,"properties":{"view":"timeSeries","title":"Unimplemented hits","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","UnimplementedHits","Stage","scratch",{"label":"Unimplemented hits","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":6,"properties":{"view":"timeSeries","title":"Database errors","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","DatabaseErrors","Stage","scratch",{"label":"Database errors","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":6,"properties":{"view":"timeSeries","title":"Version conflict retries","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","VersionConflictRetries","Stage","scratch",{"label":"Version conflict retries","period":60,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":12,"properties":{"view":"timeSeries","title":"Active games","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["MtgServer","ActiveGames","Stage","scratch",{"label":"Active games","period":60,"stat":"Maximum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":12,"properties":{"view":"timeSeries","title":"Running tasks","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["ECS/ContainerInsights","RunningTaskCount","ClusterName","",
+              {
+                "Ref": "MtgClusterDD54BADF",
+              },
+              "","ServiceName","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceD0BF3F86",
+                  "Name",
+                ],
+              },
+              "",{"label":"Running tasks","period":60,"stat":"Minimum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":16,"y":12,"properties":{"view":"timeSeries","title":"Unhealthy hosts","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","metrics":[["AWS/ApplicationELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgServiceLBPublicListener6EB1F6FB",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceLBPublicListenerECSGroup351BEA4C",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"ALB unhealthy hosts","period":60,"stat":"Maximum"}],["AWS/NetworkELB","UnHealthyHostCount","LoadBalancer","",
+              {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  2,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "/",
+              {
+                "Fn::Select": [
+                  3,
+                  {
+                    "Fn::Split": [
+                      "/",
+                      {
+                        "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                      },
+                    ],
+                  },
+                ],
+              },
+              "","TargetGroup","",
+              {
+                "Fn::GetAtt": [
+                  "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                  "TargetGroupFullName",
+                ],
+              },
+              "",{"label":"NLB unhealthy hosts","period":60,"stat":"Maximum"}]],"yAxis":{}}}]}",
+            ],
+          ],
+        },
+        "DashboardName": "mtg-server-scratch",
+      },
+      "Type": "AWS::CloudWatch::Dashboard",
+    },
+    "MtgDatabase64C4CEAE": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "AllocatedStorage": "20",
+        "BackupRetentionPeriod": 1,
+        "CopyTagsToSnapshot": true,
+        "DBInstanceClass": "db.t4g.micro",
+        "DBSnapshotIdentifier": "mtg-beta-restore-2026-12-15",
+        "DBSubnetGroupName": {
+          "Ref": "MtgDatabaseSubnetGroup6519A9CA",
+        },
+        "DeleteAutomatedBackups": true,
+        "DeletionProtection": false,
+        "Engine": "postgres",
+        "EngineVersion": "16",
+        "MasterUserPassword": {
+          "Fn::Join": [
+            "",
+            [
+              "{{resolve:secretsmanager:",
+              {
+                "Ref": "MtgServerscratchMtgDatabaseSecretF0D6E7CA3fdaad7efa858a3daf9490cf0a702aeb",
+              },
+              ":SecretString:password::}}",
+            ],
+          ],
+        },
+        "MaxAllocatedStorage": 40,
+        "MultiAZ": false,
+        "PubliclyAccessible": false,
+        "StorageType": "gp2",
+        "VPCSecurityGroups": [
+          {
+            "Fn::GetAtt": [
+              "DbSecurityGroupE9D701AD",
+              "GroupId",
+            ],
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBInstance",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "MtgDatabaseSecretAttachment81454F84": {
+      "Properties": {
+        "SecretId": {
+          "Ref": "MtgServerscratchMtgDatabaseSecretF0D6E7CA3fdaad7efa858a3daf9490cf0a702aeb",
+        },
+        "TargetId": {
+          "Ref": "MtgDatabase64C4CEAE",
+        },
+        "TargetType": "AWS::RDS::DBInstance",
+      },
+      "Type": "AWS::SecretsManager::SecretTargetAttachment",
+    },
+    "MtgDatabaseSubnetGroup6519A9CA": {
+      "Properties": {
+        "DBSubnetGroupDescription": "Subnet group for MtgDatabase database",
+        "SubnetIds": [
+          {
+            "Ref": "MtgVpcPrivateSubnet1Subnet419C8450",
+          },
+          {
+            "Ref": "MtgVpcPrivateSubnet2SubnetB7A4FF12",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBSubnetGroup",
+    },
+    "MtgNlbFC396503": {
+      "Properties": {
+        "EnforceSecurityGroupInboundRulesOnPrivateLinkTraffic": "off",
+        "LoadBalancerAttributes": [
+          {
+            "Key": "deletion_protection.enabled",
+            "Value": "false",
+          },
+          {
+            "Key": "load_balancing.cross_zone.enabled",
+            "Value": "true",
+          },
+        ],
+        "Scheme": "internal",
+        "SecurityGroups": [
+          {
+            "Fn::GetAtt": [
+              "NlbSecurityGroup08F7DC4B",
+              "GroupId",
+            ],
+          },
+        ],
+        "Subnets": [
+          {
+            "Ref": "MtgVpcPrivateSubnet1Subnet419C8450",
+          },
+          {
+            "Ref": "MtgVpcPrivateSubnet2SubnetB7A4FF12",
+          },
+        ],
+        "Type": "network",
+      },
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+    },
+    "MtgNlbNlbListenerAlbTargetGroup2BEADC38": {
+      "DependsOn": [
+        "MtgServiceLBPublicListenerECSGroup351BEA4C",
+        "MtgServiceLBPublicListener6EB1F6FB",
+      ],
+      "Properties": {
+        "HealthCheckPath": "/ping",
+        "HealthCheckProtocol": "HTTP",
+        "Port": 80,
+        "Protocol": "TCP",
+        "TargetType": "alb",
+        "Targets": [
+          {
+            "Id": {
+              "Ref": "MtgServiceLB727DC4CB",
+            },
+            "Port": 80,
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+    },
+    "MtgNlbNlbListenerD4B5C9FA": {
+      "Properties": {
+        "DefaultActions": [
+          {
+            "TargetGroupArn": {
+              "Ref": "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+            },
+            "Type": "forward",
+          },
+        ],
+        "LoadBalancerArn": {
+          "Ref": "MtgNlbFC396503",
+        },
+        "Port": 80,
+        "Protocol": "TCP",
+      },
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+    },
+    "MtgServerscratchMtgDatabaseSecretF0D6E7CA3fdaad7efa858a3daf9490cf0a702aeb": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "Description": {
+          "Fn::Join": [
+            "",
+            [
+              "Generated by the CDK for stack: ",
+              {
+                "Ref": "AWS::StackName",
+              },
+            ],
+          ],
+        },
+        "GenerateSecretString": {
+          "ExcludeCharacters": " %+~\`#$&*()|[]{}:;<>?!'/@"\\",
+          "GenerateStringKey": "password",
+          "PasswordLength": 30,
+          "SecretStringTemplate": "{"username":"mtg_admin"}",
+        },
+      },
+      "Type": "AWS::SecretsManager::Secret",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "MtgServiceD0BF3F86": {
+      "DependsOn": [
+        "MtgServiceLBPublicListenerECSGroup351BEA4C",
+        "MtgServiceLBPublicListener6EB1F6FB",
+        "MtgServiceTaskDefTaskRole0D4FCAB0",
+      ],
+      "Properties": {
+        "Cluster": {
+          "Ref": "MtgClusterDD54BADF",
+        },
+        "DeploymentConfiguration": {
+          "Alarms": {
+            "AlarmNames": [],
+            "Enable": false,
+            "Rollback": false,
+          },
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true,
+          },
+          "MaximumPercent": 200,
+          "MinimumHealthyPercent": 100,
+        },
+        "DeploymentController": {
+          "Type": "ECS",
+        },
+        "DesiredCount": 1,
+        "EnableECSManagedTags": false,
+        "HealthCheckGracePeriodSeconds": 60,
+        "LaunchType": "FARGATE",
+        "LoadBalancers": [
+          {
+            "ContainerName": "web",
+            "ContainerPort": 13734,
+            "TargetGroupArn": {
+              "Ref": "MtgServiceLBPublicListenerECSGroup351BEA4C",
+            },
+          },
+        ],
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "SecurityGroups": [
+              {
+                "Fn::GetAtt": [
+                  "MtgServiceSecurityGroup42D3C015",
+                  "GroupId",
+                ],
+              },
+            ],
+            "Subnets": [
+              {
+                "Ref": "MtgVpcPrivateSubnet1Subnet419C8450",
+              },
+              {
+                "Ref": "MtgVpcPrivateSubnet2SubnetB7A4FF12",
+              },
+            ],
+          },
+        },
+        "TaskDefinition": {
+          "Ref": "MtgServiceTaskDef43D3C00D",
+        },
+      },
+      "Type": "AWS::ECS::Service",
+    },
+    "MtgServiceLB727DC4CB": {
+      "Properties": {
+        "LoadBalancerAttributes": [
+          {
+            "Key": "deletion_protection.enabled",
+            "Value": "false",
+          },
+        ],
+        "Scheme": "internal",
+        "SecurityGroups": [
+          {
+            "Fn::GetAtt": [
+              "MtgServiceLBSecurityGroupFA79AD6E",
+              "GroupId",
+            ],
+          },
+        ],
+        "Subnets": [
+          {
+            "Ref": "MtgVpcPrivateSubnet1Subnet419C8450",
+          },
+          {
+            "Ref": "MtgVpcPrivateSubnet2SubnetB7A4FF12",
+          },
+        ],
+        "Type": "application",
+      },
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+    },
+    "MtgServiceLBPublicListener6EB1F6FB": {
+      "Properties": {
+        "DefaultActions": [
+          {
+            "TargetGroupArn": {
+              "Ref": "MtgServiceLBPublicListenerECSGroup351BEA4C",
+            },
+            "Type": "forward",
+          },
+        ],
+        "LoadBalancerArn": {
+          "Ref": "MtgServiceLB727DC4CB",
+        },
+        "Port": 80,
+        "Protocol": "HTTP",
+      },
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+    },
+    "MtgServiceLBPublicListenerECSGroup351BEA4C": {
+      "Properties": {
+        "HealthCheckPath": "/ping",
+        "Matcher": {
+          "HttpCode": "200",
+        },
+        "Port": 80,
+        "Protocol": "HTTP",
+        "TargetGroupAttributes": [
+          {
+            "Key": "stickiness.enabled",
+            "Value": "false",
+          },
+        ],
+        "TargetType": "ip",
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+    },
+    "MtgServiceLBSecurityGroupFA79AD6E": {
+      "Properties": {
+        "GroupDescription": "Automatically created Security Group for ELB MtgServerscratchMtgServiceLB0758753E",
+        "SecurityGroupIngress": [
+          {
+            "CidrIp": "0.0.0.0/0",
+            "Description": "Allow from anyone on port 80",
+            "FromPort": 80,
+            "IpProtocol": "tcp",
+            "ToPort": 80,
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::SecurityGroup",
+    },
+    "MtgServiceLBSecurityGrouptoMtgServerscratchMtgServiceSecurityGroup860CFDB9137341AB570AD": {
+      "Properties": {
+        "Description": "Load balancer to target",
+        "DestinationSecurityGroupId": {
+          "Fn::GetAtt": [
+            "MtgServiceSecurityGroup42D3C015",
+            "GroupId",
+          ],
+        },
+        "FromPort": 13734,
+        "GroupId": {
+          "Fn::GetAtt": [
+            "MtgServiceLBSecurityGroupFA79AD6E",
+            "GroupId",
+          ],
+        },
+        "IpProtocol": "tcp",
+        "ToPort": 13734,
+      },
+      "Type": "AWS::EC2::SecurityGroupEgress",
+    },
+    "MtgServiceSecurityGroup42D3C015": {
+      "DependsOn": [
+        "MtgServiceTaskDefTaskRole0D4FCAB0",
+      ],
+      "Properties": {
+        "GroupDescription": "MtgServer-scratch/MtgService/Service/SecurityGroup",
+        "SecurityGroupEgress": [
+          {
+            "CidrIp": "0.0.0.0/0",
+            "Description": "Allow all outbound traffic by default",
+            "IpProtocol": "-1",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::SecurityGroup",
+    },
+    "MtgServiceSecurityGroupfromMtgServerscratchMtgServiceLBSecurityGroupF69D521913734D382CF2B": {
+      "DependsOn": [
+        "MtgServiceTaskDefTaskRole0D4FCAB0",
+      ],
+      "Properties": {
+        "Description": "Load balancer to target",
+        "FromPort": 13734,
+        "GroupId": {
+          "Fn::GetAtt": [
+            "MtgServiceSecurityGroup42D3C015",
+            "GroupId",
+          ],
+        },
+        "IpProtocol": "tcp",
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "MtgServiceLBSecurityGroupFA79AD6E",
+            "GroupId",
+          ],
+        },
+        "ToPort": 13734,
+      },
+      "Type": "AWS::EC2::SecurityGroupIngress",
+    },
+    "MtgServiceTaskDef43D3C00D": {
+      "Properties": {
+        "ContainerDefinitions": [
+          {
+            "Environment": [
+              {
+                "Name": "RUST_LOG",
+                "Value": "info",
+              },
+              {
+                "Name": "STAGE",
+                "Value": "scratch",
+              },
+            ],
+            "Essential": true,
+            "Image": {
+              "Fn::Sub": "123456789012.dkr.ecr.us-east-1.\${AWS::URLSuffix}/cdk-hnb659fds-container-assets-123456789012-us-east-1:<asset-hash>",
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "ServiceLogs24DEC314",
+                },
+                "awslogs-region": "us-east-1",
+                "awslogs-stream-prefix": "MtgService",
+              },
+            },
+            "Name": "web",
+            "PortMappings": [
+              {
+                "ContainerPort": 13734,
+                "Protocol": "tcp",
+              },
+            ],
+            "Secrets": [
+              {
+                "Name": "DB_SECRET",
+                "ValueFrom": {
+                  "Ref": "MtgDatabaseSecretAttachment81454F84",
+                },
+              },
+            ],
+          },
+        ],
+        "Cpu": "256",
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "MtgServiceTaskDefExecutionRole657C40A4",
+            "Arn",
+          ],
+        },
+        "Family": "MtgServerscratchMtgServiceTaskDefB012C5E3",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE",
+        ],
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "MtgServiceTaskDefTaskRole0D4FCAB0",
+            "Arn",
+          ],
+        },
+      },
+      "Type": "AWS::ECS::TaskDefinition",
+    },
+    "MtgServiceTaskDefExecutionRole657C40A4": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "MtgServiceTaskDefExecutionRoleDefaultPolicy46637495": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "ecr:BatchCheckLayerAvailability",
+                "ecr:GetDownloadUrlForLayer",
+                "ecr:BatchGetImage",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":ecr:us-east-1:123456789012:repository/cdk-hnb659fds-container-assets-123456789012-us-east-1",
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": "ecr:GetAuthorizationToken",
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "ServiceLogs24DEC314",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": [
+                "secretsmanager:GetSecretValue",
+                "secretsmanager:DescribeSecret",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Ref": "MtgDatabaseSecretAttachment81454F84",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "MtgServiceTaskDefExecutionRoleDefaultPolicy46637495",
+        "Roles": [
+          {
+            "Ref": "MtgServiceTaskDefExecutionRole657C40A4",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
+    "MtgServiceTaskDefTaskRole0D4FCAB0": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "MtgVpc2242639D": {
+      "Properties": {
+        "CidrBlock": "10.0.0.0/16",
+        "EnableDnsHostnames": true,
+        "EnableDnsSupport": true,
+        "InstanceTenancy": "default",
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc",
+          },
+        ],
+      },
+      "Type": "AWS::EC2::VPC",
+    },
+    "MtgVpcIGWA33FAFDD": {
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc",
+          },
+        ],
+      },
+      "Type": "AWS::EC2::InternetGateway",
+    },
+    "MtgVpcPrivateSubnet1DefaultRouteFA45CE04": {
+      "Properties": {
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "NatGatewayId": {
+          "Ref": "MtgVpcPublicSubnet1NATGateway8FF1F51C",
+        },
+        "RouteTableId": {
+          "Ref": "MtgVpcPrivateSubnet1RouteTableEA956BF3",
+        },
+      },
+      "Type": "AWS::EC2::Route",
+    },
+    "MtgVpcPrivateSubnet1RouteTableAssociationB3D0FA71": {
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "MtgVpcPrivateSubnet1RouteTableEA956BF3",
+        },
+        "SubnetId": {
+          "Ref": "MtgVpcPrivateSubnet1Subnet419C8450",
+        },
+      },
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+    },
+    "MtgVpcPrivateSubnet1RouteTableEA956BF3": {
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PrivateSubnet1",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::RouteTable",
+    },
+    "MtgVpcPrivateSubnet1Subnet419C8450": {
+      "Properties": {
+        "AvailabilityZone": "dummy1a",
+        "CidrBlock": "10.0.128.0/18",
+        "MapPublicIpOnLaunch": false,
+        "Tags": [
+          {
+            "Key": "aws-cdk:subnet-name",
+            "Value": "Private",
+          },
+          {
+            "Key": "aws-cdk:subnet-type",
+            "Value": "Private",
+          },
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PrivateSubnet1",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::Subnet",
+    },
+    "MtgVpcPrivateSubnet2DefaultRoute06036717": {
+      "Properties": {
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "NatGatewayId": {
+          "Ref": "MtgVpcPublicSubnet1NATGateway8FF1F51C",
+        },
+        "RouteTableId": {
+          "Ref": "MtgVpcPrivateSubnet2RouteTableE0CBC84D",
+        },
+      },
+      "Type": "AWS::EC2::Route",
+    },
+    "MtgVpcPrivateSubnet2RouteTableAssociationDBF1E622": {
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "MtgVpcPrivateSubnet2RouteTableE0CBC84D",
+        },
+        "SubnetId": {
+          "Ref": "MtgVpcPrivateSubnet2SubnetB7A4FF12",
+        },
+      },
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+    },
+    "MtgVpcPrivateSubnet2RouteTableE0CBC84D": {
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PrivateSubnet2",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::RouteTable",
+    },
+    "MtgVpcPrivateSubnet2SubnetB7A4FF12": {
+      "Properties": {
+        "AvailabilityZone": "dummy1b",
+        "CidrBlock": "10.0.192.0/18",
+        "MapPublicIpOnLaunch": false,
+        "Tags": [
+          {
+            "Key": "aws-cdk:subnet-name",
+            "Value": "Private",
+          },
+          {
+            "Key": "aws-cdk:subnet-type",
+            "Value": "Private",
+          },
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PrivateSubnet2",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::Subnet",
+    },
+    "MtgVpcPublicSubnet1DefaultRoute177F3219": {
+      "DependsOn": [
+        "MtgVpcVPCGW8441F645",
+      ],
+      "Properties": {
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "GatewayId": {
+          "Ref": "MtgVpcIGWA33FAFDD",
+        },
+        "RouteTableId": {
+          "Ref": "MtgVpcPublicSubnet1RouteTable3C061B9E",
+        },
+      },
+      "Type": "AWS::EC2::Route",
+    },
+    "MtgVpcPublicSubnet1EIP01E06F1E": {
+      "Properties": {
+        "Domain": "vpc",
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PublicSubnet1",
+          },
+        ],
+      },
+      "Type": "AWS::EC2::EIP",
+    },
+    "MtgVpcPublicSubnet1NATGateway8FF1F51C": {
+      "DependsOn": [
+        "MtgVpcPublicSubnet1DefaultRoute177F3219",
+        "MtgVpcPublicSubnet1RouteTableAssociation6BB0F351",
+      ],
+      "Properties": {
+        "AllocationId": {
+          "Fn::GetAtt": [
+            "MtgVpcPublicSubnet1EIP01E06F1E",
+            "AllocationId",
+          ],
+        },
+        "SubnetId": {
+          "Ref": "MtgVpcPublicSubnet1Subnet5289BC50",
+        },
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PublicSubnet1",
+          },
+        ],
+      },
+      "Type": "AWS::EC2::NatGateway",
+    },
+    "MtgVpcPublicSubnet1RouteTable3C061B9E": {
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PublicSubnet1",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::RouteTable",
+    },
+    "MtgVpcPublicSubnet1RouteTableAssociation6BB0F351": {
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "MtgVpcPublicSubnet1RouteTable3C061B9E",
+        },
+        "SubnetId": {
+          "Ref": "MtgVpcPublicSubnet1Subnet5289BC50",
+        },
+      },
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+    },
+    "MtgVpcPublicSubnet1Subnet5289BC50": {
+      "Properties": {
+        "AvailabilityZone": "dummy1a",
+        "CidrBlock": "10.0.0.0/18",
+        "MapPublicIpOnLaunch": true,
+        "Tags": [
+          {
+            "Key": "aws-cdk:subnet-name",
+            "Value": "Public",
+          },
+          {
+            "Key": "aws-cdk:subnet-type",
+            "Value": "Public",
+          },
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PublicSubnet1",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::Subnet",
+    },
+    "MtgVpcPublicSubnet2DefaultRoute81A3E0FF": {
+      "DependsOn": [
+        "MtgVpcVPCGW8441F645",
+      ],
+      "Properties": {
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "GatewayId": {
+          "Ref": "MtgVpcIGWA33FAFDD",
+        },
+        "RouteTableId": {
+          "Ref": "MtgVpcPublicSubnet2RouteTable649CEE74",
+        },
+      },
+      "Type": "AWS::EC2::Route",
+    },
+    "MtgVpcPublicSubnet2RouteTable649CEE74": {
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PublicSubnet2",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::RouteTable",
+    },
+    "MtgVpcPublicSubnet2RouteTableAssociation19ECDFD9": {
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "MtgVpcPublicSubnet2RouteTable649CEE74",
+        },
+        "SubnetId": {
+          "Ref": "MtgVpcPublicSubnet2SubnetC2F18AE7",
+        },
+      },
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+    },
+    "MtgVpcPublicSubnet2SubnetC2F18AE7": {
+      "Properties": {
+        "AvailabilityZone": "dummy1b",
+        "CidrBlock": "10.0.64.0/18",
+        "MapPublicIpOnLaunch": true,
+        "Tags": [
+          {
+            "Key": "aws-cdk:subnet-name",
+            "Value": "Public",
+          },
+          {
+            "Key": "aws-cdk:subnet-type",
+            "Value": "Public",
+          },
+          {
+            "Key": "Name",
+            "Value": "MtgServer-scratch/MtgVpc/PublicSubnet2",
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::Subnet",
+    },
+    "MtgVpcVPCGW8441F645": {
+      "Properties": {
+        "InternetGatewayId": {
+          "Ref": "MtgVpcIGWA33FAFDD",
+        },
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::VPCGatewayAttachment",
+    },
+    "NlbSecurityGroup08F7DC4B": {
+      "Properties": {
+        "GroupDescription": "Security group for NLB in front of ALB",
+        "SecurityGroupEgress": [
+          {
+            "CidrIp": "0.0.0.0/0",
+            "Description": "Allow all outbound traffic by default",
+            "IpProtocol": "-1",
+          },
+        ],
+        "SecurityGroupIngress": [
+          {
+            "CidrIp": {
+              "Fn::GetAtt": [
+                "MtgVpc2242639D",
+                "CidrBlock",
+              ],
+            },
+            "Description": "Allow inbound HTTP from inside the VPC",
+            "FromPort": 80,
+            "IpProtocol": "tcp",
+            "ToPort": 80,
+          },
+        ],
+        "VpcId": {
+          "Ref": "MtgVpc2242639D",
+        },
+      },
+      "Type": "AWS::EC2::SecurityGroup",
+    },
+    "NlbUnhealthyHostsAlarmB8ABDDC1": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "The NLB reports the ALB as unhealthy.",
+        "AlarmName": "mtg-server-scratch-NlbUnhealthyHosts",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "NLB unhealthy hosts",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Fn::Select": [
+                              1,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              2,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                          "/",
+                          {
+                            "Fn::Select": [
+                              3,
+                              {
+                                "Fn::Split": [
+                                  "/",
+                                  {
+                                    "Ref": "MtgNlbNlbListenerD4B5C9FA",
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  },
+                  {
+                    "Name": "TargetGroup",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgNlbNlbListenerAlbTargetGroup2BEADC38",
+                        "TargetGroupFullName",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "UnHealthyHostCount",
+                "Namespace": "AWS/NetworkELB",
+              },
+              "Period": 60,
+              "Stat": "Maximum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "P99LatencyAlarmBD96C843": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "p99 request latency is above 1000 ms.",
+        "AlarmName": "mtg-server-scratch-P99Latency",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "p99 latency",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "scratch",
+                  },
+                ],
+                "MetricName": "Latency",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "p99",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 1000,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "RunningTasksAlarmF0C8A8AA": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "Fewer than 1 ECS tasks are running.",
+        "AlarmName": "mtg-server-scratch-RunningTasks",
+        "ComparisonOperator": "LessThanThreshold",
+        "DatapointsToAlarm": 3,
+        "EvaluationPeriods": 5,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Running tasks",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "ClusterName",
+                    "Value": {
+                      "Ref": "MtgClusterDD54BADF",
+                    },
+                  },
+                  {
+                    "Name": "ServiceName",
+                    "Value": {
+                      "Fn::GetAtt": [
+                        "MtgServiceD0BF3F86",
+                        "Name",
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "RunningTaskCount",
+                "Namespace": "ECS/ContainerInsights",
+              },
+              "Period": 60,
+              "Stat": "Minimum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 1,
+        "TreatMissingData": "breaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "ServiceLogs24DEC314": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "RetentionInDays": 30,
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "UnimplementedHitsAlarm635D420B": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "AlarmDescription": "A request reached a rules path the engine does not implement yet.",
+        "AlarmName": "mtg-server-scratch-UnimplementedHits",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "DatapointsToAlarm": 1,
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Id": "m1",
+            "Label": "Unimplemented hits",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "Stage",
+                    "Value": "scratch",
+                  },
+                ],
+                "MetricName": "UnimplementedHits",
+                "Namespace": "MtgServer",
+              },
+              "Period": 60,
+              "Stat": "Sum",
+            },
+            "ReturnData": true,
+          },
+        ],
+        "Threshold": 0,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "VpcLink42ED6FF0": {
+      "Properties": {
+        "Name": "MtgServerscratchVpcLinkE7566C58",
+        "TargetArns": [
+          {
+            "Ref": "MtgNlbFC396503",
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::VpcLink",
+    },
+  },
+  "Rules": {
+    "CheckBootstrapVersion": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Contains": [
+                  [
+                    "1",
+                    "2",
+                    "3",
+                    "4",
+                    "5",
+                  ],
+                  {
+                    "Ref": "BootstrapVersion",
+                  },
+                ],
+              },
+            ],
+          },
+          "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI.",
+        },
+      ],
+    },
+  },
+}
+`;

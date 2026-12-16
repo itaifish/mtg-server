@@ -54,6 +54,16 @@ Both values are optional and independent. `alarmHttpsEndpoint` must start with `
 
 The topic policy lets CloudWatch publish only for alarms named `mtg-server-<stage>-*` in the stack account and Region.
 
+## Restoring into a scratch stack
+
+The `scratch` stage exists only to check a restored database. It needs a snapshot and no other stage accepts one:
+
+```bash
+npx cdk deploy -c standalone=scratch -c restoreSnapshot=<snapshot id or ARN> MtgServer-scratch
+```
+
+[docs/runbook.md](../docs/runbook.md) has the whole restore, the per-stage backup settings from `lib/stage-durability.ts`, and the GitHub token rotation that uses `-c githubTokenVersionId=<VersionId>`.
+
 ## API keys
 
 The stack creates two API keys and prints their ids as outputs. Retrieve a key value with:
