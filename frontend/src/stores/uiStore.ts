@@ -4,6 +4,7 @@ import type { GamePhase } from '../types/enums';
 import type { SpellTarget } from '../types/actions';
 import type { LegalAction, TargetCost, TargetRequirement } from '../types/models';
 import { PHASE_ORDER, loadPhaseStops, savePhaseStops } from '../utils/phaseStops';
+import { canChooseTarget, isSameTarget, legalPrefix } from '../utils/targetLegality';
 import { useGameStore } from './gameStore';
 import type { GameState } from './gameStore';
 
@@ -11,6 +12,11 @@ export interface TargetingMode {
   actionType: LegalActionType;
   requiredTargets: number;
   selectedTargets: SpellTarget[];
+  /**
+   * The server's legal targets, one list for each target in order. With
+   * them a target outside the list for its place is not added.
+   */
+  legalTargets?: SpellTarget[][];
 }
 
 export interface ChatMessage {
@@ -30,6 +36,8 @@ export interface PendingCast {
   targetCosts?: TargetCost[];
   /** The server's sentence about `targetCosts`, shown while the player chooses targets. */
   targetCostNote?: string;
+  /** CR 702.103a: the creature the spell targets when it is cast with bestow. */
+  bestowTarget?: TargetRequirement;
   /** Set when the player activates an ability of the object instead of casting it. */
   abilityIndex?: number;
   /** What the ability does, shown in place of the card name while paying. */
@@ -138,12 +146,6 @@ const initialState: UiState = {
   announcedX: null,
 };
 
-function targetsEqual(a: SpellTarget, b: SpellTarget): boolean {
-  if ('player' in a && 'player' in b) return a.player.playerId === b.player.playerId;
-  if ('object' in a && 'object' in b) return a.object.objectId === b.object.objectId;
-  return false;
-}
-
 export const useUiStore = create<UiState & UiActions>()((set, get) => ({
   ...initialState,
 
@@ -160,7 +162,7 @@ export const useUiStore = create<UiState & UiActions>()((set, get) => ({
 
   addTarget: (target) => {
     const { targetingMode } = get();
-    if (!targetingMode) return;
+    if (!targetingMode || !canChooseTarget(targetingMode, target)) return;
     set({
       targetingMode: {
         ...targetingMode,
@@ -175,8 +177,9 @@ export const useUiStore = create<UiState & UiActions>()((set, get) => ({
     set({
       targetingMode: {
         ...targetingMode,
-        selectedTargets: targetingMode.selectedTargets.filter(
-          (t) => !targetsEqual(t, target),
+        selectedTargets: legalPrefix(
+          targetingMode.selectedTargets.filter((chosen) => !isSameTarget(chosen, target)),
+          targetingMode.legalTargets,
         ),
       },
     });

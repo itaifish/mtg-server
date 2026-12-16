@@ -18,7 +18,7 @@ import type { CardData } from '@/types/game3d';
 import { useCardImage } from '@/hooks/useCardImage';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useManaTap } from '@/components/game/GameInteractionContext';
-import { toggleTarget } from '@/components/game/targeting';
+import { isOpenTarget, isTargetSelected, showsLegalTargets, toggleTarget } from '@/components/game/targeting';
 
 export interface Card3DCard extends CardData {
   isToken?: boolean;
@@ -38,6 +38,7 @@ interface Card3DProps {
 const DRAG_THRESHOLD_PX = 5;
 const TAP_ROTATION_LERP = 0.12;
 const ATTACK_SCOOT = 0.7;
+export const TARGETED_BADGE = 'Targeted';
 const BADGE_BOTTOM_OFFSET = 0.28;
 
 function CardFaceTexture({ url }: { url: string }) {
@@ -135,6 +136,10 @@ export function Card3D({
   const targetingMode = useUiStore((s) => s.targetingMode);
   const addTarget = useUiStore((s) => s.addTarget);
   const removeTarget = useUiStore((s) => s.removeTarget);
+  const asTarget = { object: { objectId: card.objectId } };
+  const showsTargets = showsLegalTargets(targetingMode);
+  const isOpen = isOpenTarget(targetingMode, asTarget);
+  const isChosenTarget = targetingMode !== null && isTargetSelected(targetingMode.selectedTargets, asTarget);
   const isDeclaredAttacker = useUiStore((s) => s.declaredAttackerIds.has(card.objectId));
   const isCombatAttacker = useGameStore(
     (s) => s.gameState?.combat?.attackers?.some((a) => a.objectId === card.objectId) ?? false,
@@ -287,7 +292,7 @@ export function Card3D({
     (e as unknown as { stopPropagation: () => void }).stopPropagation();
     if (didDrag.current) return;
     if (targetingMode) {
-      toggleTarget(targetingMode, { object: { objectId: card.objectId } }, addTarget, removeTarget);
+      toggleTarget(targetingMode, asTarget, addTarget, removeTarget);
       return;
     }
     if (useUiStore.getState().manaAbilityIds.has(card.objectId)) {
@@ -310,7 +315,9 @@ export function Card3D({
     (e as unknown as { stopPropagation: () => void }).stopPropagation();
     setHovered(true);
     hoverObject(card.objectId);
-    if (isIneligibleAttacker) {
+    if (showsTargets) {
+      document.body.style.cursor = isOpen || isChosenTarget ? 'pointer' : 'not-allowed';
+    } else if (isIneligibleAttacker) {
       document.body.style.cursor = 'not-allowed';
     } else if (combatSelectionMode === 'attackers' && isEligibleAttacker) {
       document.body.style.cursor = 'pointer';
@@ -328,6 +335,7 @@ export function Card3D({
   if (card.tapped) badges.push({ label: 'Tapped', color: '#f0c040' });
   if (card.summoningSick) badges.push({ label: 'Summoning sick', color: '#f09040' });
   if (showAttackerGlow) badges.push({ label: 'Attacking', color: 'var(--color-danger)' });
+  if (isChosenTarget) badges.push({ label: TARGETED_BADGE, color: 'var(--color-gold)' });
   for (const counter of card.counters ?? []) {
     const label = counter.counterType.startsWith('PowerToughness')
       ? `+${counter.count}/+${counter.count}`
@@ -357,8 +365,8 @@ export function Card3D({
         </mesh>
 
         {showAttackerGlow && <PlayableGlow color="#ff2d2d" margin={0.4} />}
-        {highlighted && !selected && !showAttackerGlow && <PlayableGlow color={scene.cardHighlight} />}
-        {selected && !showAttackerGlow && <PlayableGlow color={scene.cardGlowSelected} />}
+        {(showsTargets ? isOpen : highlighted) && !selected && !showAttackerGlow && <PlayableGlow color={scene.cardHighlight} />}
+        {(selected || isChosenTarget) && !showAttackerGlow && <PlayableGlow color={scene.cardGlowSelected} />}
 
         {imageUrl && (
           <Suspense fallback={null}>

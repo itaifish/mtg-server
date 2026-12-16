@@ -279,6 +279,48 @@ export const ESPER_BLINK: Deck = {
 	]),
 };
 
+/// Dimir Control (mtgtop8 deck 924234) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const DIMIR_CONTROL: Deck = {
+	decklist: entries([
+		['Preordain', 1],
+		['Drown in the Loch', 1],
+		['Kaito, Bane of Nightmares', 1],
+		['Cling to Dust', 1],
+		['Sink into Stupor', 2],
+		['Spell Snare', 2],
+		['Counterspell', 3],
+		['Force of Negation', 4],
+		['Fatal Push', 4],
+		['Thoughtseize', 4],
+		['Harbinger of the Seas', 1],
+		['Murktide Regent', 1],
+		['Orcish Bowmasters', 2],
+		['Tamiyo, Inquisitive Student', 2],
+		['Subtlety', 3],
+		['Quantum Riddler', 4],
+		['Psychic Frog', 4],
+		['Otawara, Soaring City', 1],
+		['Marsh Flats', 1],
+		['Flooded Strand', 1],
+		['Swamp', 1],
+		["Theorist's Sanctum", 1],
+		['Undercity Sewers', 2],
+		['Island', 2],
+		['Bloodstained Mire', 3],
+		['Polluted Delta', 4],
+		['Watery Grave', 4],
+	]),
+	sideboard: entries([
+		['Toxic Deluge', 1],
+		['Mystical Dispute', 3],
+		['Leyline of the Void', 4],
+		['Engineered Explosives', 1],
+		['Consign to Memory', 4],
+		['Harbinger of the Seas', 2],
+	]),
+};
+
 export function cardCount(list: DecklistEntry[]): number {
 	return list.reduce((sum, entry) => sum + (entry.count ?? 0), 0);
 }

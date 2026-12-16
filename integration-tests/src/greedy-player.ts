@@ -7,6 +7,7 @@ import type {
 	PermanentInfo,
 } from '@mtg-server/client';
 
+import { planCast } from './cast-plan';
 import { defaultAnswer } from './decision-answers';
 import {
 	castWithPlan,
@@ -16,9 +17,7 @@ import {
 	type GameView,
 } from './game-helpers';
 import { LogCollector } from './game-log';
-import { chooseTargets } from './greedy-targets';
-import { manaSourcesIn, planPayment, unrestrictedCounts } from './mana-plan';
-import { costForTargets } from './target-cost';
+import { manaSourcesIn, unrestrictedCounts } from './mana-plan';
 import { timeoutForRoundTrips } from './test-helpers';
 
 const MAIN_PHASES = new Set(['PRECOMBAT_MAIN', 'POSTCOMBAT_MAIN']);
@@ -281,9 +280,9 @@ async function castSpell(session: Session, turn: Turn, tried: Set<string>): Prom
 		.filter((action) => action.actionType === 'CAST_SPELL')
 		.filter((spell) => !tried.has(`${turn.state.turnNumber}:${spell.objectId}`));
 	for (const spell of spells) {
-		const targets = chooseTargets(spell, turn.opponent, turn.state.battlefield ?? []);
-		const plan = targets && planPayment(costForTargets(spell, targets), pool, sources);
-		if (!targets || !plan) continue;
+		const cast = planCast(spell, turn.opponent, turn.state.battlefield ?? [], pool, sources);
+		if (!cast) continue;
+		const { targets, plan } = cast;
 		tried.add(`${turn.state.turnNumber}:${spell.objectId}`);
 		spend(session, plan.taps.length + 1);
 		await accepted({ cast: spell.objectId, targets }, () =>

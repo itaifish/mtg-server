@@ -72,11 +72,14 @@ export function emptyCombatDeclaration(
   battlefield: readonly CombatPermanent[],
   playerId: string,
 ): EmptyCombatDeclaration | null {
-  const asked = (type: LegalActionType) => actions.some((action) => action.actionType === type);
+  const asked = (type: LegalActionType) => actions.find((action) => action.actionType === type);
   const creatures = untappedCreatures(battlefield, playerId);
   if (asked(LegalActionType.DECLARE_BLOCKERS) && creatures.length === 0) return 'blockers';
-  if (asked(LegalActionType.DECLARE_ATTACKERS) && !creatures.some(canAttackNow)) return 'attackers';
-  return null;
+  const attack = asked(LegalActionType.DECLARE_ATTACKERS);
+  if (attack === undefined) return null;
+  // CR 508.1a: the server's list is the creatures that can attack. An older server sends none.
+  const canDeclare = attack.attackers !== undefined ? attack.attackers.length > 0 : creatures.some(canAttackNow);
+  return canDeclare ? null : 'attackers';
 }
 
 export interface SkipStepInput {

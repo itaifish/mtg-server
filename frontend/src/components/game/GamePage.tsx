@@ -40,12 +40,19 @@ import type { GamePhase } from '@/types/enums';
 
 export const REMATCH_STARTING_MESSAGE = 'Starting the rematch...';
 
+/** Whether this page saw a rematch start for the game in its route. */
+interface RematchSeen {
+  gameId: string | undefined;
+  started: boolean;
+}
+
 export function GamePage() {
   const { gameId } = useParams<{ gameId: string }>();
   const client = useApiClient();
   const playerId = useLobbyStore((s) => s.playerId);
   const lobbyGameId = useLobbyStore((s) => s.gameId);
   const restoreSeat = useLobbyStore((s) => s.restoreSeat);
+  const rematchPendingFor = useLobbyStore((s) => s.rematchPendingFor);
   const {
     gameState,
     legalActions,
@@ -60,6 +67,7 @@ export function GamePage() {
   const togglePhaseStop = useUiStore((s) => s.togglePhaseStop);
   const gameActions = useGameActions();
   const [match, setMatch] = useState<MatchView | null>(null);
+  const [rematchSeen, setRematchSeen] = useState<RematchSeen>({ gameId, started: false });
 
   // A reload empties the lobby store. The browser still holds the player
   // token, so the seat in the route's game is taken back from it.
@@ -74,9 +82,20 @@ export function GamePage() {
   }, [gameId, playerId, lobbyGameId, restoreSeat]);
 
   const seatedHere = Boolean(gameId) && playerId !== null && lobbyGameId === gameId;
+  const rematchPendingHere = gameId !== undefined && rematchPendingFor === gameId;
   // A rematch moves the lobby store to the new lobby before the route leaves
-  // the finished game.
-  const rematchStarting = Boolean(gameId) && playerId !== null && lobbyGameId !== null && lobbyGameId !== gameId;
+  // the finished game, and the spinner covers that time. RematchButton
+  // clears `rematchPendingFor` right after it navigates, and BrowserRouter
+  // applies a navigation as a React transition, so this page renders once
+  // more with no rematch pending. `rematchSeen` keeps the spinner up for
+  // that render. A page opened with browser Back on the finished game saw no
+  // rematch start, and shows the links out.
+  const sawRematchStart = rematchSeen.gameId === gameId && rematchSeen.started;
+  const rematchStarted = rematchPendingHere || (sawRematchStart && !seatedHere);
+  if (rematchSeen.gameId !== gameId || rematchSeen.started !== rematchStarted) {
+    setRematchSeen({ gameId, started: rematchStarted });
+  }
+  const rematchStarting = rematchStarted && !seatedHere;
 
   useEffect(() => {
     if (!gameId || !playerId || !seatedHere) return;

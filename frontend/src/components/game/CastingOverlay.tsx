@@ -27,7 +27,8 @@ import { CastChoicesPanel } from './CastChoicesPanel';
 import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
-import { targetCandidates } from './targetCandidates';
+import { candidatesFor } from './targetCandidates';
+import { legalTargetLists } from '@/utils/targetLegality';
 import type { SpellTarget } from '@/types/actions';
 import type { PendingDecisionInfo } from '@/types/api';
 import type { LegalAction } from '@/types/models';
@@ -36,6 +37,9 @@ const AUTO_TAP_BLOCKED_MESSAGE =
   'Auto-tap cannot cover this cost. Tap lands yourself or cancel.';
 const TARGET_COST_LABEL = 'Cost with these targets:';
 const CONFIRM_TARGETS_LABEL = 'Confirm Targets';
+const CAST_AS_CREATURE_LABEL = 'Cast as a creature';
+const BESTOW_LABEL = 'Bestow onto a creature';
+const NO_BESTOW_TARGET_HINT = 'No creature can be the target.';
 
 function abilityKey(ability: LegalAction): string {
   return `${ability.objectId}:${ability.abilityIndex ?? 0}`;
@@ -47,6 +51,7 @@ function asksForNumber(pending: PendingDecisionInfo | undefined, playerId: strin
 
 /** The steps of paying for a spell or ability. Keyboard focus follows a change of step. */
 const CastStage = {
+  WAY: 'way',
   CHOICES: 'choices',
   AUTO_TAP: 'auto-tap',
   TARGETS: 'targets',
@@ -85,6 +90,12 @@ interface AnnouncedChoices {
   confirmed: boolean;
 }
 
+/** CR 702.103a: whether the caster bestows one pending cast onto a creature. */
+interface BestowChoice {
+  cast: PendingCast;
+  bestowed: boolean;
+}
+
 /** The targets the caster settled on for one pending cast, before paying. */
 interface ConfirmedTargets {
   cast: PendingCast;
@@ -108,6 +119,7 @@ export function CastingOverlay() {
   const attemptedManaAbilities = useRef(new WeakMap<PendingCast, Set<string>>());
   const [announced, setAnnounced] = useState<AnnouncedChoices | null>(null);
   const [confirmedTargets, setConfirmedTargets] = useState<ConfirmedTargets | null>(null);
+  const [bestowChoice, setBestowChoice] = useState<BestowChoice | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const lastTapActionCount = useRef<number | null>(null);
   const actionCount = gameState?.actionCount;
@@ -132,7 +144,14 @@ export function CastingOverlay() {
   const pool = player?.manaPool ?? EMPTY_POOL;
   const listedCost = useMemo(() => pendingCast?.manaCost ?? [], [pendingCast]);
   const targetCosts = useMemo(() => pendingCast?.targetCosts ?? [], [pendingCast]);
-  const targetReqs = useMemo(() => pendingCast?.targetRequirements ?? [], [pendingCast]);
+  const bestowTarget = pendingCast?.bestowTarget;
+  const wayChosen = pendingCast && bestowChoice?.cast === pendingCast ? bestowChoice : null;
+  const awaitingWay = bestowTarget !== undefined && wayChosen === null;
+  const bestowed = wayChosen?.bestowed ?? false;
+  const targetReqs = useMemo(
+    () => (bestowed && bestowTarget ? [bestowTarget] : pendingCast?.targetRequirements ?? []),
+    [bestowed, bestowTarget, pendingCast],
+  );
   const needsTargets = targetReqs.length > 0;
   // CR 601.2c, 601.2f: the targets come before the payment when they change the cost.
   const targetsSetCost = needsTargets && targetCosts.length > 0;
@@ -202,8 +221,9 @@ export function CastingOverlay() {
     enterTargetingMode({
       actionType: LegalActionType.CAST_SPELL,
       requiredTargets: targetReqs.length,
+      legalTargets: legalTargetLists(targetReqs),
     });
-  }, [targetReqs.length, enterTargetingMode]);
+  }, [targetReqs, enterTargetingMode]);
 
   const proceedAfterMana = useCallback(() => {
     if (costTargets) {
@@ -222,8 +242,8 @@ export function CastingOverlay() {
   }, [pendingCast, exitTargetingMode]);
 
   useEffect(() => {
-    if (pendingCast && choicesMade && awaitingTargets && !targetingMode) chooseTargets();
-  }, [pendingCast, choicesMade, awaitingTargets, targetingMode, chooseTargets]);
+    if (pendingCast && !awaitingWay && choicesMade && awaitingTargets && !targetingMode) chooseTargets();
+  }, [pendingCast, awaitingWay, choicesMade, awaitingTargets, targetingMode, chooseTargets]);
 
   const tap = useCallback(async (objectId: number, abilityIndex: number, seenActionCount: number) => {
     lastTapActionCount.current = seenActionCount;
@@ -238,7 +258,7 @@ export function CastingOverlay() {
   }, [activateManaAbility]);
 
   useEffect(() => {
-    if (!pendingCast || !autoTapLands || targetingMode || awaitingTargets || !choicesMade || isLoading || submitting) return;
+    if (!pendingCast || awaitingWay || !autoTapLands || targetingMode || awaitingTargets || !choicesMade || isLoading || submitting) return;
 
     if (canPay) {
       proceedAfterMana();
@@ -256,6 +276,7 @@ export function CastingOverlay() {
     }
   }, [
     pendingCast,
+    awaitingWay,
     autoTapLands,
     targetingMode,
     awaitingTargets,
@@ -285,6 +306,48 @@ export function CastingOverlay() {
   const heading = isAbility
     ? `Activating ${pendingCast.cardName}${pendingCast.abilityDescription ? `: ${pendingCast.abilityDescription}` : ''}`
     : `Casting: ${pendingCast.cardName}`;
+
+  if (awaitingWay) {
+    const hasBestowTarget = bestowTarget.legalTargets === undefined || bestowTarget.legalTargets.length > 0;
+    return (
+      <CastingFrame label={heading} stage={CastStage.WAY}>
+        <div className="casting-panel" style={{
+          position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+          background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
+          display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(280px, 90vw)',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
+        }}>
+          <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{heading}</div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+            {pendingCast.cardName} has bestow. A bestowed spell targets a creature and enchants it. Press Esc to cancel.
+          </div>
+          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+              Cancel
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!hasBestowTarget}
+              title={hasBestowTarget ? undefined : NO_BESTOW_TARGET_HINT}
+              onClick={() => setBestowChoice({ cast: pendingCast, bestowed: true })}
+              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+            >
+              {BESTOW_LABEL}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => setBestowChoice({ cast: pendingCast, bestowed: false })}
+              {...AUTOFOCUS}
+              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+            >
+              {CAST_AS_CREATURE_LABEL}
+            </Button>
+          </div>
+        </div>
+      </CastingFrame>
+    );
+  }
 
   if (!choicesMade) {
     const reachable = poolWithSources(pool, manaAbilities, purpose);
@@ -343,7 +406,7 @@ export function CastingOverlay() {
     const selected = targetingMode?.selectedTargets ?? [];
     const allChosen = selected.length >= targetReqs.length;
     const candidates = gameState && !allChosen
-      ? targetCandidates(gameState, targetReqs[selected.length].validKinds)
+      ? candidatesFor(gameState, targetReqs[selected.length])
       : [];
     const firstOpen = candidates.findIndex((target) => !isTargetSelected(selected, target));
     return (

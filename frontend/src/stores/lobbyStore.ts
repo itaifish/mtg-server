@@ -185,6 +185,12 @@ export interface LobbyState {
    * comes back with the result screen reads the text from here.
    */
   rematchNotice: RematchNotice | null;
+  /**
+   * The finished game whose Rematch button is waiting for the server. The
+   * game page shows a spinner for that game only, because the store names
+   * another game for the length of the attempt.
+   */
+  rematchPendingFor: string | null;
 }
 
 export interface LobbyActions {
@@ -249,6 +255,7 @@ export interface LobbyActions {
   /** On a lobby poll, moves a player waiting alone into the recorded lobby. */
   yieldRematch: (client: MtgApiClient) => Promise<string | null>;
   setRematchNotice: (notice: RematchNotice | null) => void;
+  setRematchPendingFor: (gameId: string | null) => void;
   setPlayerName: (name: string) => void;
   reset: () => void;
   clearError: () => void;
@@ -267,6 +274,7 @@ const initialState: LobbyState = {
   notice: null,
   rematchContext: null,
   rematchNotice: null,
+  rematchPendingFor: null,
 };
 
 function forgetFinishedSeat(context: RematchContext | null): void {
@@ -483,6 +491,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => {
   },
 
   setRematchNotice: (notice) => set({ rematchNotice: notice }),
+  setRematchPendingFor: (gameId) => set({ rematchPendingFor: gameId }),
 
   setPlayerName: (name) => set({ playerName: name }),
   reset: () => {

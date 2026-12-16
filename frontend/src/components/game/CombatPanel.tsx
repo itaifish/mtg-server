@@ -7,7 +7,7 @@ import { LegalActionType } from '@/types/enums';
 import { Button, WithShortcut } from '@/components/shared';
 import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import { ConfirmDialog } from './ConfirmDialog';
-import { canAttackNow } from '@/utils/idleAutoPass';
+import { declarableAttackers } from '@/utils/declarableAttackers';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
 
 const SELECTED_MARK = '✓';
@@ -30,20 +30,17 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
   const clearDeclaredAttackers = useUiStore((s) => s.clearDeclaredAttackers);
   const toggleDeclaredAttacker = useUiStore((s) => s.toggleDeclaredAttacker);
 
+  const listedAttackers = legalActions.find((a) => a.actionType === LegalActionType.DECLARE_ATTACKERS)?.attackers;
   const isAttacking = legalActions.some((a) => a.actionType === LegalActionType.DECLARE_ATTACKERS);
   const isBlocking = legalActions.some((a) => a.actionType === LegalActionType.DECLARE_BLOCKERS);
 
   const [blockers, setBlockers] = useState<BlockerEntry[]>([]);
   const [confirmingAttack, setConfirmingAttack] = useState(false);
 
-  // Eligible attackers: our creatures that are untapped and not summoning sick
-  const eligibleAttackers = useMemo(() =>
-    (gameState?.battlefield ?? []).filter((p) =>
-      p.controller === playerId &&
-      p.cardTypes.some((t) => t.toLowerCase() === 'creature') &&
-      !p.tapped &&
-      canAttackNow(p)
-    ), [gameState?.battlefield, playerId]);
+  const eligibleAttackers = useMemo(
+    () => declarableAttackers(gameState?.battlefield ?? [], playerId, listedAttackers),
+    [gameState?.battlefield, playerId, listedAttackers],
+  );
 
   // Sync combat mode + eligible attacker IDs to uiStore so Card3D can handle clicks/highlights.
   // This is idempotent and does NOT clear the player's current selection (important across polls).
@@ -89,19 +86,25 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
     [],
   );
 
+  // A creature the player picked can leave the list before the player confirms.
+  const declaredIds = useMemo(() => {
+    const eligibleIds = new Set(eligibleAttackers.map((creature) => creature.objectId));
+    return Array.from(declaredAttackerIds).filter((objectId) => eligibleIds.has(objectId));
+  }, [declaredAttackerIds, eligibleAttackers]);
+
   const confirmAttackers = useCallback(() => {
     const defaultTarget = opponents[0]?.playerId ?? '';
-    const entries: AttackerEntry[] = Array.from(declaredAttackerIds).map((objectId) => ({
+    const entries: AttackerEntry[] = declaredIds.map((objectId) => ({
       objectId,
       targetPlayerId: defaultTarget,
     }));
     declareAttackers(entries);
     clearDeclaredAttackers();
     setConfirmingAttack(false);
-  }, [opponents, declaredAttackerIds, declareAttackers, clearDeclaredAttackers]);
+  }, [opponents, declaredIds, declareAttackers, clearDeclaredAttackers]);
 
   const attackSummary = eligibleAttackers
-    .filter((creature) => declaredAttackerIds.has(creature.objectId))
+    .filter((creature) => declaredIds.includes(creature.objectId))
     .map((creature) => `${creature.name} (${creature.effectivePower ?? creature.power}/${creature.effectiveToughness ?? creature.toughness})`)
     .join(', ');
   const attackTargetNames = opponents.map((opponent) => opponent.name).join(', ');
@@ -128,7 +131,7 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
           {eligibleAttackers.length > 0 && (
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
               {eligibleAttackers.map((creature, index) => {
-                const attacking = declaredAttackerIds.has(creature.objectId);
+                const attacking = declaredIds.includes(creature.objectId);
                 return (
                   <WithShortcut key={creature.objectId} shortcut={shortcutFor(shortcutOffset + index)}>
                   <Button
@@ -154,7 +157,7 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
               onClick={() => setConfirmingAttack(true)}
               {...shortcutProps(shortcutOffset + eligibleAttackers.length)}
             >
-              Confirm Attackers ({declaredAttackerIds.size})
+              Confirm Attackers ({declaredIds.length})
             </Button>
           </WithShortcut>
         </>

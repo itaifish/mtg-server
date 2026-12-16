@@ -2,12 +2,9 @@ import type { SpellTarget } from '@/types/actions';
 import type { GetGameStateResponse } from '@/types/api';
 import type { TargetingMode } from '@/stores/uiStore';
 import type { TargetCost } from '@/types/models';
+import { canChooseTarget, isSameTarget } from '@/utils/targetLegality';
 
-export function isSameTarget(a: SpellTarget, b: SpellTarget): boolean {
-  if ('player' in a && 'player' in b) return a.player.playerId === b.player.playerId;
-  if ('object' in a && 'object' in b) return a.object.objectId === b.object.objectId;
-  return false;
-}
+export { isSameTarget };
 
 export function isTargetSelected(selected: SpellTarget[], target: SpellTarget): boolean {
   return selected.some((candidate) => isSameTarget(candidate, target));
@@ -27,6 +24,21 @@ export function costForTargets(
   return match?.manaCost ?? manaCost;
 }
 
+/**
+ * Whether a click on `target` chooses it now. False outside a targeting
+ * step, for a chosen target, and for a target the server does not list.
+ */
+export function isOpenTarget(targetingMode: TargetingMode | null, target: SpellTarget): boolean {
+  return targetingMode !== null
+    && !isTargetSelected(targetingMode.selectedTargets, target)
+    && canChooseTarget(targetingMode, target);
+}
+
+/** Whether the targeting step has the server's legal targets, so the table can show them. */
+export function showsLegalTargets(targetingMode: TargetingMode | null): boolean {
+  return targetingMode?.legalTargets !== undefined;
+}
+
 export function toggleTarget(
   targetingMode: TargetingMode | null,
   target: SpellTarget,
@@ -36,7 +48,7 @@ export function toggleTarget(
   if (!targetingMode) return;
   if (isTargetSelected(targetingMode.selectedTargets, target)) {
     removeTarget(target);
-  } else {
+  } else if (canChooseTarget(targetingMode, target)) {
     addTarget(target);
   }
 }

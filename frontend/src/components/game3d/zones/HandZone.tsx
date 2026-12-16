@@ -97,7 +97,7 @@ export function HandZone({ cards }: HandZoneProps) {
       if (playLandIds.has(card.objectId)) { playLand(card.objectId); return; }
       if (castSpellIds.has(card.objectId)) {
         const action = castSpellActions.get(card.objectId);
-        startCasting({ objectId: card.objectId, cardName: card.name, manaValue: card.manaValue ?? 0, manaCost: action?.manaCost ?? card.manaCost, targetRequirements: action?.targetRequirements, targetCosts: action?.targetCosts, targetCostNote: action?.description });
+        startCasting({ objectId: card.objectId, cardName: card.name, manaValue: card.manaValue ?? 0, manaCost: action?.manaCost ?? card.manaCost, targetRequirements: action?.targetRequirements, targetCosts: action?.targetCosts, targetCostNote: action?.description, bestowTarget: action?.bestowTarget });
         return;
       }
     }

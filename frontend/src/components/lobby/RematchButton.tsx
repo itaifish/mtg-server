@@ -27,24 +27,28 @@ export function RematchButton({ client }: RematchButtonProps) {
   const [busy, setBusy] = useState(false);
 
   const handleRematch = async () => {
-    const { gameId: finishedGameId } = useLobbyStore.getState();
+    const { gameId: finishedGameId, setRematchNotice, setRematchPendingFor } = useLobbyStore.getState();
     if (!client || !finishedGameId) return;
-    const { setRematchNotice } = useLobbyStore.getState();
     setBusy(true);
     setRematchNotice(null);
-    const outcome = await startRematch(client, finishedGameId);
-    if (outcome.kind === 'created' || outcome.kind === 'joined') {
-      // The token of the finished game stays: while this player waits alone
-      // in the rematch lobby, each lobby poll asks the server with it whether
-      // the opponent offered another lobby first.
-      resetGame();
-      // A new lobby waits for both players to say they are ready. The lobby
-      // page shows that room and moves into the game when it starts.
-      navigate('/');
-      return;
+    setRematchPendingFor(finishedGameId);
+    try {
+      const outcome = await startRematch(client, finishedGameId);
+      if (outcome.kind === 'created' || outcome.kind === 'joined') {
+        // The token of the finished game stays: while this player waits alone
+        // in the rematch lobby, each lobby poll asks the server with it whether
+        // the opponent offered another lobby first.
+        resetGame();
+        // A new lobby waits for both players to say they are ready. The lobby
+        // page shows that room and moves into the game when it starts.
+        navigate('/');
+        return;
+      }
+      setBusy(false);
+      if (outcome.kind !== 'noDeck') setRematchNotice({ gameId: finishedGameId, text: noticeText(outcome) });
+    } finally {
+      setRematchPendingFor(null);
     }
-    setBusy(false);
-    if (outcome.kind !== 'noDeck') setRematchNotice({ gameId: finishedGameId, text: noticeText(outcome) });
   };
 
   return (
