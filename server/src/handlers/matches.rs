@@ -372,6 +372,10 @@ pub async fn concede_match(
 #[cfg(test)]
 mod tests_rematch;
 #[cfg(test)]
+mod tests_rematch_lobby;
+#[cfg(test)]
+mod tests_rematch_unrecorded;
+#[cfg(test)]
 mod tests_retry;
 #[cfg(test)]
 mod tests_seat_sync;

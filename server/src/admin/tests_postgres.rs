@@ -153,6 +153,18 @@ impl Seeded {
             .expect("change the build that saved the row");
     }
 
+    /// Makes the row look as the save that started the game by `build`
+    /// leaves it. `None` is a game that started before the column existed.
+    pub(super) async fn set_started_by(&self, game_id: &str, build: Option<&str>) {
+        self.client
+            .execute(
+                "UPDATE games SET started_by = $2 WHERE game_id = $1",
+                &[&game_id, &build],
+            )
+            .await
+            .expect("change the build that started the game");
+    }
+
     async fn lose_first_action(&self, game_id: &str) {
         self.client
             .execute(

@@ -2,7 +2,7 @@
 
 use super::args::Selection;
 use super::test_games::{changed, intact, ran_over, MemoryGames, BUILD, EVERY_GAME, OTHER_BUILD};
-use super::{EXIT_MATCH, EXIT_MISMATCH};
+use super::{EXIT_ERROR, EXIT_MATCH, EXIT_MISMATCH, NOTHING_COMPARED};
 
 const SAVED_HERE: &str = "game-1";
 const SAVED_ELSEWHERE: &str = "game-2";
@@ -21,7 +21,7 @@ async fn a_full_run_skips_the_games_another_build_saved_and_passes() {
     assert_eq!(
         ran.out,
         "games checked: 1, matching: 1, mismatches: 0\n\
-         skipped (saved by another build): 2\n"
+         skipped (started or saved by another build): 2\n"
     );
     assert!(ran.err.is_empty(), "{}", ran.err);
 }
@@ -43,7 +43,7 @@ async fn a_changed_game_this_build_saved_fails_the_run_beside_skipped_games() {
         ran.out
     );
     assert_eq!(lines[1], "games checked: 1, matching: 0, mismatches: 1");
-    assert_eq!(lines[2], "skipped (saved by another build): 1");
+    assert_eq!(lines[2], "skipped (started or saved by another build): 1");
 }
 
 #[tokio::test]
@@ -56,7 +56,7 @@ async fn one_game_another_build_saved_is_skipped() {
     assert_eq!(
         ran.out,
         "games checked: 0, matching: 0, mismatches: 0\n\
-         skipped (saved by another build): 1\n"
+         skipped (started or saved by another build): 1\n"
     );
 }
 
@@ -67,11 +67,12 @@ async fn a_game_another_build_saved_after_the_listing_is_skipped() {
 
     let ran = ran_over(&games, &EVERY_GAME).await;
 
-    assert_eq!(ran.exit_code, EXIT_MATCH, "{}", ran.err);
+    assert_eq!(ran.exit_code, EXIT_ERROR);
+    assert!(ran.err.contains(NOTHING_COMPARED), "{}", ran.err);
     assert_eq!(
         ran.out,
         "games checked: 0, matching: 0, mismatches: 0\n\
-         skipped (saved by another build): 1\n"
+         skipped (started or saved by another build): 1\n"
     );
 }
 
@@ -92,7 +93,7 @@ async fn the_limit_counts_only_the_games_this_build_saved() {
     assert_eq!(
         ran.out,
         "games checked: 1, matching: 1, mismatches: 0\n\
-         skipped (saved by another build): 1\n\
+         skipped (started or saved by another build): 1\n\
          started games not checked: 1 (raise --limit to check them)\n"
     );
 }

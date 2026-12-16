@@ -11,7 +11,9 @@ use crate::reconnect::Db;
 use self::action::LoggedAction;
 use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
-use self::matches::{delete_games_with_matches, delete_orphan_matches, MATCH_SCHEMA};
+use self::matches::{
+    delete_games_with_matches, delete_orphan_matches, is_rematch_lobby, MATCH_SCHEMA,
+};
 use self::replay::{has_started, GameLog};
 use self::saved_by::THIS_BUILD;
 use self::search::contains_pattern;
@@ -41,6 +43,25 @@ const ALL_STATUSES: [GameStatus; 5] = [
 const CACHE_TTL: Duration = Duration::from_secs(30 * 60);
 const CACHE_CAPACITY: usize = 1000;
 const INITIAL_VERSION: i64 = 0;
+
+const LISTED_STATUS_IS: &str = "status = $1";
+const LISTED_STATUS_IS_NOT: &str = "status != $1";
+
+/// The statement behind `GameStore::list`. `$1` is the status that
+/// `status_condition` compares, `$2` the name pattern or NULL for every
+/// name, `$3` the status of a lobby, and `$4` and `$5` the page.
+fn list_statement(status_condition: &str) -> String {
+    format!(
+        "SELECT game_id, name, status, player_count, format, created_at
+         FROM games
+         WHERE {status_condition}
+           AND ($2::text IS NULL OR name ILIKE $2 ESCAPE '\\')
+           AND NOT {rematch_lobby}
+         ORDER BY created_at DESC
+         LIMIT $4 OFFSET $5",
+        rematch_lobby = is_rematch_lobby("$3"),
+    )
+}
 
 /// The text in the `status` column. Existing rows hold these values, so a
 /// change here needs a data migration.
@@ -164,14 +185,17 @@ impl GameStore {
             db.execute(statement, &[]).await?;
         }
 
-        // Every save names this column, so a failure here must stop the
-        // server. The column is NULL in a row until a build that has the
-        // column saves it.
-        db.execute(
+        // Every save names these columns, so a failure here must stop the
+        // server. `saved_by` is NULL in a row until a build that has the
+        // column saves it. `started_by` is NULL in a game that has not
+        // started, and stays NULL in a game that started before the column
+        // existed.
+        for statement in &[
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS saved_by TEXT",
-            &[],
-        )
-        .await?;
+            "ALTER TABLE games ADD COLUMN IF NOT EXISTS started_by TEXT",
+        ] {
+            db.execute(statement, &[]).await?;
+        }
 
         for statement in &MATCH_SCHEMA {
             db.execute(statement, &[]).await?;
@@ -220,8 +244,9 @@ impl GameStore {
             .send_write(
                 "INSERT INTO games
                  (game_id, name, status, player_count, format, state, player_tokens, version,
-                  starting_state, last_write_id, saved_by)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::uuid, $11)
+                  starting_state, last_write_id, saved_by, started_by)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::uuid, $11,
+                         CASE WHEN $9::jsonb IS NOT NULL THEN $11 END)
                  ON CONFLICT (game_id) DO NOTHING",
                 &[
                     &state.game_id,
@@ -345,10 +370,11 @@ impl GameStore {
     }
 
     /// The first save of a started game stores its state as the start of the
-    /// log. The shared client cannot open a transaction while other requests
-    /// use it, so the update and the append are one statement. The version
-    /// check makes a second send of the statement change nothing, and the
-    /// write id tells whether a send whose reply was lost landed.
+    /// log, and this build as the one that started it. The shared client
+    /// cannot open a transaction while other requests use it, so the update
+    /// and the append are one statement. The version check makes a second
+    /// send of the statement change nothing, and the write id tells whether
+    /// a send whose reply was lost landed.
     async fn write(
         &self,
         game: &StoredGame,
@@ -375,6 +401,9 @@ impl GameStore {
                          version = version + 1, updated_at = NOW(),
                          last_write_id = $10::text::uuid, saved_by = $11,
                          starting_state = COALESCE(starting_state, $7),
+                         started_by = CASE WHEN starting_state IS NULL
+                                                AND $7::jsonb IS NOT NULL
+                                           THEN $11 ELSE started_by END,
                          logged_actions = logged_actions
                              + CASE WHEN starting_state IS NOT NULL AND $8::jsonb IS NOT NULL
                                     THEN 1 ELSE 0 END
@@ -497,7 +526,10 @@ impl GameStore {
     }
 
     /// Lists games, newest first. Without a status filter, finished games
-    /// are left out. Reads the indexed columns and never the JSONB state.
+    /// are left out. A lobby recorded as the rematch lobby of a finished
+    /// game is left out too, so that only the players of that game, who are
+    /// told its id, take its seats. Reads the indexed columns and never the
+    /// JSONB state.
     pub async fn list(
         &self,
         status: Option<GameStatus>,
@@ -505,57 +537,24 @@ impl GameStore {
         limit: i64,
         offset: i64,
     ) -> Result<Vec<GameListItem>, anyhow::Error> {
-        let status_filter = status.map(status_name);
-        let finished = status_name(GameStatus::Finished);
-
-        let rows = if let Some(name_search) = search {
-            let pattern = contains_pattern(name_search);
-            if let Some(status_str) = &status_filter {
-                self.db
-                    .query(
-                        "SELECT game_id, name, status, player_count, format, created_at
-                         FROM games
-                         WHERE status = $1 AND name ILIKE $2 ESCAPE '\\'
-                         ORDER BY created_at DESC
-                         LIMIT $3 OFFSET $4",
-                        &[status_str, &pattern, &limit, &offset],
-                    )
-                    .await?
-            } else {
-                self.db
-                    .query(
-                        "SELECT game_id, name, status, player_count, format, created_at
-                         FROM games
-                         WHERE status != $1 AND name ILIKE $2 ESCAPE '\\'
-                         ORDER BY created_at DESC
-                         LIMIT $3 OFFSET $4",
-                        &[&finished, &pattern, &limit, &offset],
-                    )
-                    .await?
-            }
-        } else if let Some(status_str) = &status_filter {
-            self.db
-                .query(
-                    "SELECT game_id, name, status, player_count, format, created_at
-                     FROM games
-                     WHERE status = $1
-                     ORDER BY created_at DESC
-                     LIMIT $2 OFFSET $3",
-                    &[status_str, &limit, &offset],
-                )
-                .await?
-        } else {
-            self.db
-                .query(
-                    "SELECT game_id, name, status, player_count, format, created_at
-                     FROM games
-                     WHERE status != $1
-                     ORDER BY created_at DESC
-                     LIMIT $2 OFFSET $3",
-                    &[&finished, &limit, &offset],
-                )
-                .await?
+        let (status_condition, status) = match status {
+            Some(status) => (LISTED_STATUS_IS, status),
+            None => (LISTED_STATUS_IS_NOT, GameStatus::Finished),
         };
+        let pattern = search.map(contains_pattern);
+        let rows = self
+            .db
+            .query(
+                &list_statement(status_condition),
+                &[
+                    &status_name(status),
+                    &pattern,
+                    &status_name(GameStatus::WaitingForPlayers),
+                    &limit,
+                    &offset,
+                ],
+            )
+            .await?;
 
         Ok(rows
             .iter()
@@ -621,6 +620,8 @@ pub struct UnknownStoredFormat {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_action_priority;
+#[cfg(test)]
 mod tests_cache;
 #[cfg(test)]
 mod tests_format;
@@ -640,6 +641,8 @@ mod tests_postgres_matches;
 mod tests_postgres_reconnect;
 #[cfg(test)]
 mod tests_postgres_saved_by;
+#[cfg(test)]
+mod tests_postgres_started_by;
 #[cfg(test)]
 mod tests_postgres_unconfirmed;
 #[cfg(test)]

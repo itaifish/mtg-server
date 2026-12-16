@@ -260,8 +260,9 @@ structure ConcedeMatchOutput {
 /// in one lobby. The server keeps one rematch lobby for each finished game,
 /// or for the whole match when the game is part of one.
 ///
-/// - With `rematchGameId`, the server records that lobby unless it already
-///   holds another lobby that still waits for players.
+/// - With `rematchGameId` and the `x-mtg-lobby-token` of this player's seat
+///   in that lobby, the server records the lobby unless it already holds
+///   another lobby that still has a free seat.
 /// - Without it, the server changes nothing.
 ///
 /// Both answer with the lobby the server holds. A player who opened another
@@ -296,11 +297,16 @@ structure OfferRematchInput {
 
     /// The lobby this player opened for the rematch.
     rematchGameId: String
+
+    /// The token of this player's seat in `rematchGameId`. An offer without
+    /// it is refused, so a player can offer only a lobby they sit in.
+    @httpHeader("x-mtg-lobby-token")
+    lobbyToken: PlayerToken
 }
 
 @output
 structure OfferRematchOutput {
     /// The lobby both players join. Missing when no player has offered a
-    /// lobby that still waits for players.
+    /// lobby that still has a free seat.
     rematchGameId: String
 }

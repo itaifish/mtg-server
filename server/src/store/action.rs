@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::engine::actions::combat::must_declare_attackers;
 use crate::engine::actions::{self, combat, pregame, ActionError};
 use crate::engine::triggers::is_target_decision;
 use crate::game::card::ObjectId;
@@ -75,8 +76,7 @@ impl GameAction {
                 actions::cast_spell_with(state, player_id, request.clone())?;
                 // CR 117.3c: the caster gets priority back. Most players pass
                 // it at once, so the server does that unless the client asks to
-                // hold. A cast that waits on a choice of the caster is not
-                // finished.
+                // hold.
                 pass_unless_held(state, player_id, *hold_priority)
             }
             Self::ActivateManaAbility {
@@ -98,8 +98,6 @@ impl GameAction {
                     targets.clone(),
                     payment,
                 )?;
-                // CR 117.3c: the activator gets priority back unless the client
-                // asked to hold it or a cost still needs a decision.
                 pass_unless_held(state, player_id, *hold_priority)
             }
             Self::DeclareAttackers { attackers } => {
@@ -141,12 +139,27 @@ impl GameAction {
     }
 }
 
-fn pass_unless_held(
+/// Passes priority after a cast or an activation, unless the client asked
+/// to hold it. The player also keeps priority when:
+///
+/// - a choice of that player is still open, so the action is not finished;
+/// - the stack is empty, as after a special action (CR 116.3) or an ability
+///   that only made mana, because the pass could end the step;
+/// - a creature of that player must attack and no attackers are declared
+///   (CR 508.1d), because the pass would declare none and be refused. The
+///   engine allows no cast or activation in that state now
+///   (`DECLARATIONS_FIRST`), so this protects the pass alone.
+pub(super) fn pass_unless_held(
     state: &mut GameState,
     player_id: &str,
     hold_priority: bool,
 ) -> Result<(), ActionError> {
-    if !hold_priority && state.pending_decision.is_none() && state.has_priority(player_id) {
+    let passes = !hold_priority
+        && state.pending_decision.is_none()
+        && state.has_priority(player_id)
+        && !state.stack.is_empty()
+        && !must_declare_attackers(state, player_id);
+    if passes {
         actions::pass_priority(state, player_id)?;
     }
     Ok(())

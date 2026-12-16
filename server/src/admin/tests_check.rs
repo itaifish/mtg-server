@@ -52,6 +52,7 @@ pub(super) fn row_after(actions: &[LoggedAction]) -> GameRow {
         actions: serde_json::to_value(actions).expect("the actions serialize"),
         state: as_json(&state),
         logged_actions: i64::try_from(actions.len()).expect("a short log"),
+        started_by: None,
         saved_by: None,
     }
 }
@@ -153,6 +154,7 @@ fn a_row_with_embedded_definitions_matches_the_same_game_stored_by_name() {
             actions: json!([]),
             state,
             logged_actions: 0,
+            started_by: None,
             saved_by: None,
         };
         check(&row).expect("both shapes hold the same game");

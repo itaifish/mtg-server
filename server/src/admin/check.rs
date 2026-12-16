@@ -24,17 +24,25 @@ pub struct GameRow {
     pub state: Value,
     /// How many actions the game row says were logged.
     pub logged_actions: i64,
+    /// The build that made the save that started the game. `None` in a
+    /// row that started before the column existed.
+    pub started_by: Option<String>,
     /// The build that made the last save. `None` in a row last saved
     /// before the column existed.
     pub saved_by: Option<String>,
 }
 
 impl GameRow {
-    /// Whether `build` made the last save of the row. Only such a row can
-    /// be compared. A row that an earlier build saved lacks every state
-    /// field added since, and the replay fills those fields.
-    pub fn was_saved_by(&self, build: &str) -> bool {
-        self.saved_by.as_deref() == Some(build)
+    /// Whether `build` started the game and made the last save of the row.
+    /// Only such a row can be compared:
+    ///
+    /// - The replay runs the whole log through the engine of this build. An
+    ///   action that an earlier engine played can end differently in this
+    ///   one, or be refused.
+    /// - A row that an earlier build saved last lacks every state field
+    ///   added since, and the replay fills those fields.
+    pub fn was_played_by(&self, build: &str) -> bool {
+        self.started_by.as_deref() == Some(build) && self.saved_by.as_deref() == Some(build)
     }
 }
 

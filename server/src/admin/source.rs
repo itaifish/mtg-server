@@ -18,23 +18,25 @@ const SESSION_SETTINGS: &str = "SELECT set_config('default_transaction_read_only
             set_config('statement_timeout', $1, false),
             set_config('TimeZone', 'UTC', false)";
 
-/// `$3` is the build that asks. A row with no `saved_by` was last saved by
-/// a build from before the column, so it counts as saved by another build.
+/// `$3` is the build that asks. A row with no `started_by` or no `saved_by`
+/// was started or last saved by a build from before the column, so it
+/// counts as a row of another build.
 const STARTED_GAMES: &str = "WITH started AS (
-         SELECT game_id, updated_at, COALESCE(saved_by = $3, FALSE) AS saved_by_asker
+         SELECT game_id, updated_at,
+                COALESCE(started_by = $3 AND saved_by = $3, FALSE) AS comparable
          FROM games
          WHERE starting_state IS NOT NULL
            AND ($1::text IS NULL OR updated_at >= $1::text::timestamptz)
      )
-     SELECT (SELECT COUNT(*) FROM started WHERE saved_by_asker),
-            (SELECT COUNT(*) FROM started WHERE NOT saved_by_asker),
-            ARRAY(SELECT game_id FROM started WHERE saved_by_asker
+     SELECT (SELECT COUNT(*) FROM started WHERE comparable),
+            (SELECT COUNT(*) FROM started WHERE NOT comparable),
+            ARRAY(SELECT game_id FROM started WHERE comparable
                   ORDER BY updated_at DESC, game_id
                   LIMIT $2)";
 
 /// One statement reads the row and its log, so the two come from one
 /// snapshot even while a server saves the game.
-const GAME: &str = "SELECT g.starting_state, g.state, g.logged_actions, g.saved_by,
+const GAME: &str = "SELECT g.starting_state, g.state, g.logged_actions, g.started_by, g.saved_by,
             COALESCE(
                 (SELECT jsonb_agg(
                             jsonb_build_object('playerId', a.player_id, 'action', a.action)
@@ -46,17 +48,20 @@ const GAME: &str = "SELECT g.starting_state, g.state, g.logged_actions, g.saved_
 /// The started games that match the filter of a run.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Listing {
-    /// The games the asking build saved, newest first, up to the limit.
+    /// The games the asking build started and saved last, newest first, up
+    /// to the limit.
     pub game_ids: Vec<String>,
-    /// How many games the asking build saved, before the limit.
-    pub saved_by_asker: i64,
-    pub saved_by_another_build: i64,
+    /// How many games the asking build started and saved last, before the
+    /// limit.
+    pub comparable: i64,
+    /// How many games another build started or saved last.
+    pub of_another_build: i64,
 }
 
 /// Where a run reads the games from.
 pub(super) trait Games {
     /// The started games last saved at or after `since`. Only the games
-    /// that `build` saved are listed by id.
+    /// that `build` started and saved last are listed by id.
     async fn started_games(
         &self,
         since: Option<&str>,
@@ -133,8 +138,8 @@ impl Games for Source {
             .await
             .context("could not list the started games")?;
         Ok(Listing {
-            saved_by_asker: row.get(0),
-            saved_by_another_build: row.get(1),
+            comparable: row.get(0),
+            of_another_build: row.get(1),
             game_ids: row.get(2),
         })
     }
@@ -155,8 +160,9 @@ impl Games for Source {
                 starting_state,
                 state: row.get(1),
                 logged_actions: row.get(2),
-                saved_by: row.get(3),
-                actions: row.get(4),
+                started_by: row.get(3),
+                saved_by: row.get(4),
+                actions: row.get(5),
             }),
         })
     }

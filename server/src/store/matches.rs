@@ -7,8 +7,10 @@ use crate::game::match_state::MatchState;
 use crate::player_tokens::PlayerTokens;
 use crate::reconnect::Db;
 
-use self::rematch::REMATCH_SCHEMA;
+pub(super) use self::rematch::is_rematch_lobby;
+use self::rematch::{REMATCH_LOBBY_INDEX, REMATCH_SCHEMA};
 use super::replay::has_started;
+use super::saved_by::THIS_BUILD;
 use super::write::{Base, Landed, Reply, WriteId};
 use super::{status_name, GameStore, StoredGame, WriteOutcome, INITIAL_VERSION};
 
@@ -16,7 +18,7 @@ mod rematch;
 
 /// The schema of the match table and of the rematch table. A failure here
 /// must stop the server, because no match could be saved.
-pub(super) const MATCH_SCHEMA: [&str; 4] = [
+pub(super) const MATCH_SCHEMA: [&str; 5] = [
     "CREATE TABLE IF NOT EXISTS matches (
         match_id TEXT PRIMARY KEY,
         format TEXT NOT NULL,
@@ -30,6 +32,7 @@ pub(super) const MATCH_SCHEMA: [&str; 4] = [
     "CREATE INDEX IF NOT EXISTS idx_matches_game_ids ON matches USING GIN (game_ids)",
     "ALTER TABLE matches ADD COLUMN IF NOT EXISTS last_write_id UUID",
     REMATCH_SCHEMA,
+    REMATCH_LOBBY_INDEX,
 ];
 
 /// The last game of a match row, which is the game the match is playing or
@@ -59,12 +62,14 @@ pub(super) fn delete_orphan_matches() -> String {
 }
 
 /// Inserts a game row with the same columns as `GameStore::create`, after
-/// the match statement before it succeeds. `$1` to `$9` are the game and
-/// `$15` is the write id.
+/// the match statement before it succeeds. `$1` to `$9` are the game,
+/// `$15` is the write id and `$16` is this build.
 const INSERT_GAME_AFTER_MATCH: &str = "INSERT INTO games
      (game_id, name, status, player_count, format, state, player_tokens, version,
-      starting_state, last_write_id)
-     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $15::text::uuid FROM written";
+      starting_state, last_write_id, saved_by, started_by)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $15::text::uuid, $16::text,
+            CASE WHEN $9::jsonb IS NOT NULL THEN $16::text END
+     FROM written";
 
 const SELECT_MATCH: &str =
     "SELECT state, player_tokens, version, format FROM matches WHERE match_id = $1";
@@ -181,6 +186,7 @@ impl GameStore {
                     &game_ids,
                     &stored.version,
                     &write_id.as_str(),
+                    &THIS_BUILD,
                 ],
                 Reply::RowsAffected,
                 Landed::MatchWrite {
@@ -283,6 +289,7 @@ impl GameStore {
                     &game_ids,
                     &stored.version,
                     &write_id.as_str(),
+                    &THIS_BUILD,
                 ],
                 Reply::CountColumn,
                 Landed::MatchWrite {

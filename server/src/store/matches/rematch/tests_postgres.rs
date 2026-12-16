@@ -11,8 +11,9 @@ use crate::store::{GameStore, StoredGame};
 
 const ALICE: &str = "alice";
 const TEST_RNG_SEED: u64 = 41;
+pub(super) const SEATS: usize = 2;
 
-async fn create(store: &GameStore, status: GameStatus) -> String {
+pub(super) async fn create(store: &GameStore, status: GameStatus) -> String {
     let mut state = GameState::new(
         Uuid::new_v4().to_string(),
         "Rematch",
@@ -32,11 +33,11 @@ async fn create(store: &GameStore, status: GameStatus) -> String {
     game_id
 }
 
-async fn lobby(store: &GameStore) -> String {
+pub(super) async fn lobby(store: &GameStore) -> String {
     create(store, GameStatus::WaitingForPlayers).await
 }
 
-async fn start(game_id: &str) {
+pub(super) async fn start(game_id: &str) {
     connect()
         .await
         .execute(
@@ -67,16 +68,23 @@ async fn the_first_offered_lobby_is_the_one_both_players_get() {
     let first = lobby(&store).await;
     let second = lobby(&store).await;
 
-    assert_eq!(store.open_rematch(&finished).await.unwrap(), None);
-    let offered_first = store.offer_rematch(&finished, &first).await.unwrap();
-    let offered_second = store.offer_rematch(&finished, &second).await.unwrap();
-    let offered_again = store.offer_rematch(&finished, &first).await.unwrap();
+    assert_eq!(store.open_rematch(&finished, SEATS).await.unwrap(), None);
+    let offered_first = store.offer_rematch(&finished, &first, SEATS).await.unwrap();
+    let offered_second = store
+        .offer_rematch(&finished, &second, SEATS)
+        .await
+        .unwrap();
+    let offered_again = store.offer_rematch(&finished, &first, SEATS).await.unwrap();
 
     assert_eq!(offered_first.as_deref(), Some(first.as_str()));
     assert_eq!(offered_second.as_deref(), Some(first.as_str()));
     assert_eq!(offered_again.as_deref(), Some(first.as_str()));
     assert_eq!(
-        store.open_rematch(&finished).await.unwrap().as_deref(),
+        store
+            .open_rematch(&finished, SEATS)
+            .await
+            .unwrap()
+            .as_deref(),
         Some(first.as_str())
     );
     for game_id in [finished, first, second] {
@@ -91,11 +99,11 @@ async fn a_recorded_lobby_that_is_gone_gives_way_to_the_next_offer() {
     let finished = create(&store, GameStatus::Finished).await;
     let gone = lobby(&store).await;
     let next = lobby(&store).await;
-    store.offer_rematch(&finished, &gone).await.unwrap();
+    store.offer_rematch(&finished, &gone, SEATS).await.unwrap();
     remove(&gone).await;
 
-    assert_eq!(store.open_rematch(&finished).await.unwrap(), None);
-    let offered = store.offer_rematch(&finished, &next).await.unwrap();
+    assert_eq!(store.open_rematch(&finished, SEATS).await.unwrap(), None);
+    let offered = store.offer_rematch(&finished, &next, SEATS).await.unwrap();
 
     assert_eq!(offered.as_deref(), Some(next.as_str()));
     for game_id in [finished, next] {
@@ -110,11 +118,14 @@ async fn a_recorded_lobby_that_started_gives_way_to_the_next_offer() {
     let finished = create(&store, GameStatus::Finished).await;
     let started = lobby(&store).await;
     let next = lobby(&store).await;
-    store.offer_rematch(&finished, &started).await.unwrap();
+    store
+        .offer_rematch(&finished, &started, SEATS)
+        .await
+        .unwrap();
     start(&started).await;
 
-    assert_eq!(store.open_rematch(&finished).await.unwrap(), None);
-    let offered = store.offer_rematch(&finished, &next).await.unwrap();
+    assert_eq!(store.open_rematch(&finished, SEATS).await.unwrap(), None);
+    let offered = store.offer_rematch(&finished, &next, SEATS).await.unwrap();
 
     assert_eq!(offered.as_deref(), Some(next.as_str()));
     for game_id in [finished, started, next] {
@@ -128,7 +139,10 @@ async fn the_pairing_is_deleted_with_its_finished_game() {
     let store = store().await;
     let finished = create(&store, GameStatus::Finished).await;
     let offered = lobby(&store).await;
-    store.offer_rematch(&finished, &offered).await.unwrap();
+    store
+        .offer_rematch(&finished, &offered, SEATS)
+        .await
+        .unwrap();
 
     remove(&finished).await;
 

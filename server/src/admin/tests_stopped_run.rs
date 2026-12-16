@@ -5,7 +5,7 @@ use super::args::{Selection, SINCE_FLAG};
 use super::test_games::{
     changed, intact, ran_over, MemoryGames, BUILD, EVERY_GAME, OTHER_BUILD, READ_ERROR,
 };
-use super::{EXIT_ERROR, EXIT_MATCH};
+use super::{EXIT_ERROR, EXIT_MATCH, NOTHING_COMPARED};
 
 const CHANGED_GAME: &str = "game-1";
 const INTACT_GAME: &str = "game-2";
@@ -44,16 +44,34 @@ async fn a_full_run_with_a_date_over_no_started_game_passes() {
 }
 
 #[tokio::test]
-async fn a_full_run_over_started_games_of_other_builds_only_passes() {
+async fn a_full_run_that_skips_every_started_game_is_an_error() {
     let games = MemoryGames::default().with(CHANGED_GAME, changed(Some(OTHER_BUILD)));
 
     let ran = ran_over(&games, &EVERY_GAME).await;
+
+    assert_eq!(ran.exit_code, EXIT_ERROR);
+    assert_eq!(
+        ran.out,
+        "games checked: 0, matching: 0, mismatches: 0\n\
+         skipped (started or saved by another build): 1\n"
+    );
+    assert_eq!(
+        ran.err,
+        format!("error: {NOTHING_COMPARED} (pass {SINCE_FLAG} if that is expected)\n")
+    );
+}
+
+#[tokio::test]
+async fn a_full_run_with_a_date_that_skips_every_started_game_passes() {
+    let games = MemoryGames::default().with(CHANGED_GAME, changed(Some(OTHER_BUILD)));
+
+    let ran = ran_over(&games, &every_game_since()).await;
 
     assert_eq!(ran.exit_code, EXIT_MATCH, "{}", ran.err);
     assert_eq!(
         ran.out,
         "games checked: 0, matching: 0, mismatches: 0\n\
-         skipped (saved by another build): 1\n"
+         skipped (started or saved by another build): 1\n"
     );
 }
 

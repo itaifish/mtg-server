@@ -26,6 +26,8 @@ pub const EXIT_ERROR: u8 = 2;
 const OPTION_WIDTH: usize = 28;
 const REQUIRE_TLS: &str = "sslmode=require";
 const SINCE_EXAMPLE: &str = "2026-12-15 or 2026-12-15T18:00:00Z";
+pub(super) const NOTHING_COMPARED: &str =
+    "another build started or last saved every started game, so the run compared none";
 
 /// Each option as it is typed and what it does.
 fn options() -> [(String, String); 7] {
@@ -73,12 +75,14 @@ pub fn usage() -> String {
 Replays the action log of each started game from its starting state and
 compares the result with the stored state. It only reads the database.
 
-It compares only the games that this build saved last, and counts the rest
-as skipped: a row that an earlier build saved lacks the state fields added
-since. This build is {THIS_BUILD}.
+It compares only the games that this build started and saved last, and
+counts the rest as skipped: another engine played part of such a log, and
+a row that an earlier build saved lacks the state fields added since. This
+build is {THIS_BUILD}.
 
 Exit code: {EXIT_MATCH} when every compared game matches, {EXIT_MISMATCH} when a game does not, {EXIT_ERROR} on any other error.
-With {ALL_FLAG} and no {SINCE_FLAG}, a database with no started game is an error.
+With {ALL_FLAG} and no {SINCE_FLAG}, a database with no started game is an error,
+and so is a run that skipped every started game.
 
 "
     );
@@ -89,15 +93,15 @@ With {ALL_FLAG} and no {SINCE_FLAG}, a database with no started game is an error
 }
 
 fn examine(report: &mut Report, game_id: &str, row: &GameRow, build: &str) {
-    if row.was_saved_by(build) {
+    if row.was_played_by(build) {
         report.record(game_id, guarded(|| check(row)));
     } else {
         report.skip(1);
     }
 }
 
-/// Checks the selected games that `build` saved and adds what it finds to
-/// `report`. After an error the report still holds the games checked
+/// Checks the selected games that `build` started and saved last, and adds
+/// what it finds to `report`. After an error the report still holds the games checked
 /// before it.
 async fn check_games(
     games: &impl Games,
@@ -116,16 +120,16 @@ async fn check_games(
         },
         Selection::All { since, limit } => {
             let listing = games.started_games(since.as_deref(), *limit, build).await?;
-            let started = listing.saved_by_asker + listing.saved_by_another_build;
+            let started = listing.comparable + listing.of_another_build;
             if started == 0 && since.is_none() {
                 return Err(anyhow!(
                     "the database holds no started game, as a copy that lost its games would \
                      (pass {SINCE_FLAG} if none is expected)"
                 ));
             }
-            report.skip(listing.saved_by_another_build);
+            report.skip(listing.of_another_build);
             let listed = i64::try_from(listing.game_ids.len()).unwrap_or(i64::MAX);
-            report.leave_unchecked(listing.saved_by_asker.saturating_sub(listed));
+            report.leave_unchecked(listing.comparable.saturating_sub(listed));
             for (index, game_id) in listing.game_ids.iter().enumerate() {
                 match games.game(game_id).await {
                     Ok(Lookup::Started(row)) => examine(report, game_id, &row, build),
@@ -136,6 +140,11 @@ async fn check_games(
                         return Err(error);
                     }
                 }
+            }
+            if since.is_none() && report.only_skipped() {
+                return Err(anyhow!(
+                    "{NOTHING_COMPARED} (pass {SINCE_FLAG} if that is expected)"
+                ));
             }
             Ok(())
         }
@@ -209,10 +218,14 @@ mod tests_postgres;
 #[cfg(test)]
 mod tests_postgres_saved_by;
 #[cfg(test)]
+mod tests_postgres_started_by;
+#[cfg(test)]
 mod tests_report;
 #[cfg(test)]
 mod tests_run;
 #[cfg(test)]
 mod tests_saved_by;
+#[cfg(test)]
+mod tests_started_by;
 #[cfg(test)]
 mod tests_stopped_run;

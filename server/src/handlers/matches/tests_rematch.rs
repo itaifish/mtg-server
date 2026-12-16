@@ -48,7 +48,7 @@ fn a_match_between_games_has_no_rematch() {
     let between_games = new_match(MatchLength::BestOfThree);
 
     assert_eq!(
-        rematch_key(&finished, Some(&between_games)),
+        rematch_key(&finished, Some((&between_games, &finished))),
         Err(MATCH_CONTINUES)
     );
 }
@@ -59,7 +59,7 @@ fn a_finished_match_is_keyed_by_its_last_game_before_the_row_records_the_result(
     let unrecorded = new_match(MatchLength::BestOfOne);
 
     assert_eq!(
-        rematch_key(&finished, Some(&unrecorded)),
+        rematch_key(&finished, Some((&unrecorded, &finished))),
         Ok(FIRST_GAME.to_string())
     );
 }
@@ -68,12 +68,13 @@ fn a_finished_match_is_keyed_by_its_last_game_before_the_row_records_the_result(
 fn an_earlier_game_of_a_finished_match_shares_the_key_of_the_last_game() {
     let first = game(FIRST_GAME, GameStatus::Finished);
     let mut state = new_match(MatchLength::BestOfThree);
+    let second = game(SECOND_GAME, GameStatus::Finished);
     state.record_game(&first);
     state.begin_game(SECOND_GAME);
-    state.record_game(&game(SECOND_GAME, GameStatus::Finished));
+    state.record_game(&second);
 
     assert_eq!(
-        rematch_key(&first, Some(&state)),
+        rematch_key(&first, Some((&state, &second))),
         Ok(SECOND_GAME.to_string())
     );
 }
@@ -82,8 +83,12 @@ fn an_earlier_game_of_a_finished_match_shares_the_key_of_the_last_game() {
 fn an_earlier_game_of_a_running_match_has_no_rematch() {
     let first = game(FIRST_GAME, GameStatus::Finished);
     let mut state = new_match(MatchLength::BestOfThree);
+    let second = game(SECOND_GAME, GameStatus::InProgress);
     state.record_game(&first);
     state.begin_game(SECOND_GAME);
 
-    assert_eq!(rematch_key(&first, Some(&state)), Err(MATCH_CONTINUES));
+    assert_eq!(
+        rematch_key(&first, Some((&state, &second))),
+        Err(MATCH_CONTINUES)
+    );
 }

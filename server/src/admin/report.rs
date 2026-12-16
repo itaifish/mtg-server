@@ -21,8 +21,8 @@ impl Report {
         }
     }
 
-    /// Counts started games that another build saved last. This build
-    /// cannot compare them, and they do not fail the run.
+    /// Counts started games that another build started or saved last. This
+    /// build cannot compare them, and they are not mismatches.
     pub fn skip(&mut self, games: i64) {
         self.skipped += games;
     }
@@ -40,6 +40,12 @@ impl Report {
 
     pub fn passed(&self) -> bool {
         self.failures.is_empty()
+    }
+
+    /// Whether the run compared no game and skipped at least one, so it
+    /// says nothing about the database.
+    pub fn only_skipped(&self) -> bool {
+        self.checked == 0 && self.skipped > 0
     }
 
     /// Whether the run looked at no game, so there is nothing to print
@@ -60,7 +66,11 @@ impl Report {
             self.failures.len()
         )?;
         if self.skipped > 0 {
-            writeln!(out, "skipped (saved by another build): {}", self.skipped)?;
+            writeln!(
+                out,
+                "skipped (started or saved by another build): {}",
+                self.skipped
+            )?;
         }
         if self.not_checked > 0 {
             writeln!(

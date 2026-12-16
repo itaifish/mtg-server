@@ -19,25 +19,37 @@ pub(super) const EVERY_GAME: Selection = Selection::All {
     limit: None,
 };
 
-/// A row whose log replays to its state.
-pub(super) fn intact(saved_by: Option<&str>) -> GameRow {
+/// A row whose log replays to its state. `build` started the game and
+/// saved it last.
+pub(super) fn intact(build: Option<&str>) -> GameRow {
     GameRow {
-        saved_by: saved_by.map(str::to_string),
+        started_by: build.map(str::to_string),
+        saved_by: build.map(str::to_string),
         ..row_after(&played_actions())
     }
 }
 
 /// A row whose stored state differs from the replay of its log.
-pub(super) fn changed(saved_by: Option<&str>) -> GameRow {
-    let mut row = intact(saved_by);
+pub(super) fn changed(build: Option<&str>) -> GameRow {
+    let mut row = intact(build);
     row.state[TURN_FIELD] = json!(CHANGED_TURN);
     row
 }
 
+/// `row` as it is when `build` started the game. `None` is a game that
+/// started before the column existed.
+pub(super) fn started_by(build: Option<&str>, row: GameRow) -> GameRow {
+    GameRow {
+        started_by: build.map(str::to_string),
+        ..row
+    }
+}
+
 struct StoredGame {
     game_id: String,
-    /// The build the listing finds in the row.
-    listed_saver: Option<String>,
+    /// The build the listing finds as the one that started the game and
+    /// saved it last.
+    listed_build: Option<String>,
     row: Option<GameRow>,
 }
 
@@ -51,7 +63,10 @@ impl MemoryGames {
     pub(super) fn with(mut self, game_id: &str, row: GameRow) -> Self {
         self.games.push(StoredGame {
             game_id: game_id.to_string(),
-            listed_saver: row.saved_by.clone(),
+            listed_build: row
+                .saved_by
+                .clone()
+                .filter(|build| row.was_played_by(build)),
             row: Some(row),
         });
         self
@@ -61,7 +76,7 @@ impl MemoryGames {
     pub(super) fn with_saved_since_listed(mut self, game_id: &str, row: GameRow) -> Self {
         self.games.push(StoredGame {
             game_id: game_id.to_string(),
-            listed_saver: Some(BUILD.to_string()),
+            listed_build: Some(BUILD.to_string()),
             row: Some(row),
         });
         self
@@ -71,7 +86,7 @@ impl MemoryGames {
     pub(super) fn with_unreadable(mut self, game_id: &str) -> Self {
         self.games.push(StoredGame {
             game_id: game_id.to_string(),
-            listed_saver: Some(BUILD.to_string()),
+            listed_build: Some(BUILD.to_string()),
             row: None,
         });
         self
@@ -85,19 +100,19 @@ impl Games for MemoryGames {
         limit: Option<i64>,
         build: &str,
     ) -> Result<Listing, anyhow::Error> {
-        let (saved_by_asker, others): (Vec<_>, Vec<_>) = self
+        let (comparable, others): (Vec<_>, Vec<_>) = self
             .games
             .iter()
-            .partition(|game| game.listed_saver.as_deref() == Some(build));
+            .partition(|game| game.listed_build.as_deref() == Some(build));
         let limit = limit.map_or(usize::MAX, |limit| usize::try_from(limit).unwrap_or(0));
         Ok(Listing {
-            game_ids: saved_by_asker
+            game_ids: comparable
                 .iter()
                 .take(limit)
                 .map(|game| game.game_id.clone())
                 .collect(),
-            saved_by_asker: i64::try_from(saved_by_asker.len())?,
-            saved_by_another_build: i64::try_from(others.len())?,
+            comparable: i64::try_from(comparable.len())?,
+            of_another_build: i64::try_from(others.len())?,
         })
     }
 

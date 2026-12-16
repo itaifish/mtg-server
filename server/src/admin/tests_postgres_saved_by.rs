@@ -30,13 +30,13 @@ async fn changed_games_that_other_builds_saved_are_skipped() {
     assert_eq!(
         all.out,
         "games checked: 1, matching: 1, mismatches: 0\n\
-         skipped (saved by another build): 2\n"
+         skipped (started or saved by another build): 2\n"
     );
     assert_eq!(one.exit_code, EXIT_MATCH, "{}", one.err);
     assert_eq!(
         one.out,
         "games checked: 0, matching: 0, mismatches: 0\n\
-         skipped (saved by another build): 1\n"
+         skipped (started or saved by another build): 1\n"
     );
     seeded.drop().await;
 }
@@ -56,7 +56,7 @@ async fn the_limit_counts_only_the_games_this_build_saved() {
     assert_eq!(
         limited.out,
         "games checked: 1, matching: 1, mismatches: 0\n\
-         skipped (saved by another build): 1\n\
+         skipped (started or saved by another build): 1\n\
          started games not checked: 1 (raise --limit to check them)\n"
     );
     seeded.drop().await;
