@@ -3,11 +3,11 @@ use std::sync::LazyLock;
 
 use super::{
     basics, boros_energy, creatures, deck_affinity, deck_blink, deck_boros, deck_control,
-    deck_prowess, deck_rakdos, deck_tron, lands, lifegain, spells, starter,
+    deck_dimir, deck_prowess, deck_rakdos, deck_tron, lands, lifegain, spells, starter,
 };
 use crate::game::card::CardDefinition;
 
-pub(super) const CARD_SETS: [fn() -> Vec<CardDefinition>; 14] = [
+pub(super) const CARD_SETS: [fn() -> Vec<CardDefinition>; 15] = [
     basics::cards,
     starter::cards,
     lifegain::cards,
@@ -19,6 +19,7 @@ pub(super) const CARD_SETS: [fn() -> Vec<CardDefinition>; 14] = [
     deck_control::cards,
     deck_prowess::cards,
     deck_blink::cards,
+    deck_dimir::cards,
     creatures::cards,
     spells::cards,
     lands::cards,

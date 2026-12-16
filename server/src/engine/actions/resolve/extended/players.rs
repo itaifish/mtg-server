@@ -59,6 +59,13 @@ pub(super) fn resolve(
                 Duration::UntilEndOfTurn,
             );
         }
+        ExtendedEffect::NoMaximumHandSize { player } => {
+            for player_id in referenced_players(state, player, context) {
+                if let Some(player) = state.get_player_mut(&player_id) {
+                    player.maximum_hand_size = None;
+                }
+            }
+        }
         _ => return Err(unhandled(effect)),
     }
     Ok(())

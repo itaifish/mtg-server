@@ -43,7 +43,8 @@ pub(crate) use payment::cost_to_cast;
 pub(crate) use sacrifice::sacrifice_candidates;
 
 use ask::{
-    ask_casualty, ask_cost_objects, ask_modes, ask_optional_costs, ask_replicate, ask_way, ask_x,
+    ask_casualty, ask_cost_objects, ask_life_x, ask_modes, ask_optional_costs, ask_replicate,
+    ask_way, ask_x,
 };
 use checks::{check_cost_objects, check_modes};
 use cost::{announced_x, colors_spent, mana_spent, reduce_generic};
@@ -258,8 +259,14 @@ fn cast_steps(
     // A cast that asked a decision pays from the mana pool, since the
     // payment sent with the action was made before the choice.
     let explicit = request.payment.clone().filter(|_| !request.asked);
-    let ControlFlow::Continue(x) =
-        announce_x(state, player_id, &request, &base, explicit.as_deref())?
+    let ControlFlow::Continue(x) = announce_x(
+        state,
+        player_id,
+        &request,
+        &base,
+        explicit.as_deref(),
+        definition.casting.announces_x,
+    )?
     else {
         return Ok(CastProgress::AwaitsChoice);
     };
@@ -305,7 +312,7 @@ fn cast_steps(
         improvised: improvised_count,
     };
     let (total, payments) = plan_payment(state, player_id, &definition, payment, &purpose)?;
-    let life = costs.life_to_pay(&total, &payments);
+    let life = costs.life_to_pay(&total, &payments, x);
     if !state.can_pay_life(player_id, life) {
         return Err(illegal(NOT_ENOUGH_LIFE));
     }
@@ -320,6 +327,7 @@ fn cast_steps(
         tapped: improvised,
         sacrificed,
     };
+    let exiled_cost_cards = objects.exiled.clone();
     let gains_haste = pay_cost(state, player_id, &total, &payments, &purpose, life, objects)?;
 
     // CR 601.2a
@@ -341,6 +349,7 @@ fn cast_steps(
         replicate_count: choices.replicate,
         casualty_power,
         from_hand,
+        exiled_cost_cards,
     };
     let is_creature = definition.card_types.contains(&CardType::Creature);
     finish_cast(state, player_id, entry, record, is_creature);
@@ -497,13 +506,18 @@ fn announce_x(
     request: &CastRequest,
     base: &ManaCost,
     explicit: Option<&[SymbolPayment]>,
+    announces_x: bool,
 ) -> Step<u32> {
-    let has_x = base.symbols.contains(&ManaSymbol::X);
+    let has_x = announces_x || base.symbols.contains(&ManaSymbol::X);
     Ok(match announced_x(base, explicit, request.x)? {
         _ if !has_x => ControlFlow::Continue(0),
         Some(x) => ControlFlow::Continue(x),
         None => {
-            ask_x(state, player_id, request.clone(), base);
+            if announces_x && !base.symbols.contains(&ManaSymbol::X) {
+                ask_life_x(state, player_id, request.clone());
+            } else {
+                ask_x(state, player_id, request.clone(), base);
+            }
             ControlFlow::Break(())
         }
     })

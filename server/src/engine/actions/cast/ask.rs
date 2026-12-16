@@ -207,6 +207,23 @@ pub(super) fn ask_x(state: &mut GameState, player_id: &str, request: CastRequest
     )
 }
 
+/// CR 119.4, 601.2b: an X that is paid in life, such as Toxic Deluge's, is
+/// at most the caster's life total.
+pub(super) fn ask_life_x(state: &mut GameState, player_id: &str, request: CastRequest) {
+    let max = state.get_player(player_id).map_or(0, |player| {
+        u32::try_from(player.life_total.max(0)).unwrap_or(0)
+    });
+    let kind = DecisionKind::ChooseNumber { min: 0, max };
+    ask(
+        state,
+        player_id,
+        request,
+        CastChoice::X,
+        kind,
+        X_PROMPT.into(),
+    )
+}
+
 /// CR 702.126a: the caster may tap up to `most` of `candidates`.
 pub(super) fn ask_improvise(
     state: &mut GameState,

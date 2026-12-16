@@ -14,7 +14,8 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::super::refs::{eval_value, referenced_players};
+use super::super::decision::choose_one;
+use super::super::refs::{eval_value, referenced_objects, referenced_players};
 use super::{continuation, count, unhandled};
 
 const SCRY_PROMPT: &str = "Choose the cards to put on the bottom of your library";
@@ -71,6 +72,48 @@ pub(super) fn resolve(
             if let Some(target) = target {
                 let purpose = NameChoicePurpose::StoneBrain { player: target };
                 ask_card_name(state, controller, purpose, resume);
+            }
+        }
+        ExtendedEffect::PutSpellOnLibrary { target } => {
+            let Some(object_id) = referenced_objects(state, target, context)?
+                .into_iter()
+                .next()
+            else {
+                return Ok(());
+            };
+            let Some(owner) = state.objects.get(&object_id).map(|card| card.owner.clone()) else {
+                return Ok(());
+            };
+            let top: Effect = ExtendedEffect::PutObjectOnLibrary {
+                object_id,
+                bottom: false,
+            }
+            .into();
+            let bottom: Effect = ExtendedEffect::PutObjectOnLibrary {
+                object_id,
+                bottom: true,
+            }
+            .into();
+            state.pending_decision = Some(choose_one(
+                owner,
+                "Put the spell on the top or bottom of your library",
+                vec!["Top".into(), "Bottom".into()],
+                vec![top, bottom],
+            ));
+        }
+        ExtendedEffect::PutObjectOnLibrary { object_id, bottom } => {
+            if state.find_zone(*object_id).is_none() {
+                return Ok(());
+            }
+            state.move_object(*object_id, ZoneType::Library);
+            if *bottom {
+                for zones in state.player_zones.values_mut() {
+                    if let Some(index) = zones.library.iter().position(|id| id == object_id) {
+                        zones.library.remove(index);
+                        zones.library.insert(0, *object_id);
+                        break;
+                    }
+                }
             }
         }
         _ => return Err(unhandled(effect)),

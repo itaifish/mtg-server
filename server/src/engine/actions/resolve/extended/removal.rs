@@ -1,8 +1,11 @@
 use crate::engine::actions::ActionError;
 use crate::game::card::{CardType, ObjectId};
+use crate::game::continuous::{
+    AffectedFilter, AffectedSelector, ContinuousEffect, Duration, Layer, Modification,
+};
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{ExtendedEffect, ObjectAction, ObjectRef};
-use crate::game::effect::Effect;
+use crate::game::effect::{ControllerFilter, Effect, Selector, TargetSpec};
 use crate::game::state::{GameState, ResolutionCompletion, ResolutionContext};
 use crate::game::zone::ZoneType;
 
@@ -34,6 +37,112 @@ pub(super) fn resolve(
             for object_id in spells {
                 state.counter_stack_entry(object_id);
             }
+        }
+        ExtendedEffect::CounterSpellExiling { spell } => {
+            let spells = match spell {
+                ObjectRef::Spec(spec) => referenced_objects(state, spec, context)?,
+                ObjectRef::Bound(object_id) => vec![*object_id],
+                ObjectRef::EventObject => vec![],
+            };
+            for object_id in spells {
+                state.counter_stack_entry_to(object_id, ZoneType::Exile);
+            }
+        }
+        ExtendedEffect::ExileGraveyardCard {
+            target,
+            life_if_creature,
+            draw_if_noncreature,
+        } => {
+            for object_id in referenced_objects(state, target, context)? {
+                let was_creature = state
+                    .objects
+                    .get(&object_id)
+                    .is_some_and(|card| card.definition.card_types.contains(&CardType::Creature));
+                if state.find_zone(object_id).is_some() {
+                    state.move_object(object_id, ZoneType::Exile);
+                }
+                if was_creature {
+                    state.gain_life(&context.controller, *life_if_creature);
+                } else {
+                    state.draw_cards(&context.controller, *draw_if_noncreature);
+                }
+            }
+        }
+        // CR 701.6a, 701.7a: the target's mode follows the zone it is in.
+        ExtendedEffect::DrownInTheLoch { target } => {
+            for object_id in referenced_objects(state, target, context)? {
+                let on_stack = state.stack.contains(&object_id);
+                let controller = if on_stack {
+                    state
+                        .stack
+                        .entry(object_id)
+                        .map(|entry| entry.controller.clone())
+                } else {
+                    state
+                        .objects
+                        .get(&object_id)
+                        .map(|card| card.controller().clone())
+                };
+                let Some(controller) = controller else {
+                    continue;
+                };
+                let graveyard_size = state
+                    .player_zones
+                    .get(&controller)
+                    .map_or(0, |zones| zones.graveyard.len());
+                if state.mana_value(object_id) > super::count(graveyard_size) {
+                    continue;
+                }
+                if on_stack {
+                    state.counter_stack_entry(object_id);
+                } else if state.battlefield.contains(&object_id) {
+                    state.destroy(object_id);
+                }
+            }
+        }
+        ExtendedEffect::ModifyPowerToughnessByX {
+            target,
+            power_per_x,
+            toughness_per_x,
+        } => {
+            let power = i32::try_from(context.x)
+                .unwrap_or(i32::MAX)
+                .saturating_mul(*power_per_x);
+            let toughness = i32::try_from(context.x)
+                .unwrap_or(i32::MAX)
+                .saturating_mul(*toughness_per_x);
+            let controller = match target {
+                TargetSpec::Each(Selector::Creatures { controller, .. }) => controller.clone(),
+                _ => ControllerFilter::Any,
+            };
+            let affected = AffectedFilter {
+                controller,
+                card_types: vec![CardType::Creature],
+                subtypes: vec![],
+                supertypes: vec![],
+                excluded_supertypes: vec![],
+                exclude_source: false,
+            };
+            state.add_continuous_effect(ContinuousEffect::new(
+                context.source_id,
+                Layer::PowerToughnessC,
+                Duration::UntilEndOfTurn,
+                AffectedSelector::Filter(affected),
+                Modification::ModifyPT { power, toughness },
+            ));
+        }
+        ExtendedEffect::ContinuousUntilNextTurn {
+            affected,
+            layer,
+            modification,
+        } => {
+            state.add_continuous_effect(ContinuousEffect::new(
+                context.source_id,
+                *layer,
+                Duration::UntilNextTurn(context.controller.clone()),
+                AffectedSelector::Filter(affected.clone()),
+                modification.clone(),
+            ));
         }
         ExtendedEffect::ExileIfManaValueAtMost { target, limit } => {
             let limit = eval_value(state, limit, context)?;

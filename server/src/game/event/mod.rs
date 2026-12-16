@@ -188,6 +188,17 @@ pub enum TriggerFilter {
     /// "Whenever you cast your second spell each turn": the spell is this
     /// number among the spells its controller has cast this turn.
     SpellNumberThisTurn(u32),
+    /// The source attacks the controller of this ability or a planeswalker
+    /// that controller controls.
+    AttacksYouOrYourPlaneswalker,
+    /// The damage went to a player or a planeswalker.
+    DamageTargetIsPlayerOrPlaneswalker,
+    /// The card drawn is this number among the cards the player has drawn
+    /// this turn.
+    DrawnCardNumberThisTurn(u32),
+    /// CR 504.1: an opponent's draw outside the first card they draw in
+    /// each of their draw steps.
+    DrawExceptFirstInDrawStep,
 }
 
 /// A player, relative to the controller of the ability's source.

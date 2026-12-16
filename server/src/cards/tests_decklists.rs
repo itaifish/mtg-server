@@ -261,6 +261,47 @@ pub(crate) const BLINK_SIDEBOARD: [(&str, u32); 6] = [
     ("Damping Sphere", 2),
 ];
 
+/// Dimir Control, mtgtop8 deck 924234: Daniele Fabiani, 3-4 at Winter
+/// Edition @ Gartèn San Severino Marche on 13/12/26.
+pub(crate) const DIMIR_MAIN: [(&str, u32); 27] = [
+    ("Preordain", 1),
+    ("Drown in the Loch", 1),
+    ("Kaito, Bane of Nightmares", 1),
+    ("Cling to Dust", 1),
+    ("Sink into Stupor", 2),
+    ("Spell Snare", 2),
+    ("Counterspell", 3),
+    ("Force of Negation", 4),
+    ("Fatal Push", 4),
+    ("Thoughtseize", 4),
+    ("Harbinger of the Seas", 1),
+    ("Murktide Regent", 1),
+    ("Orcish Bowmasters", 2),
+    ("Tamiyo, Inquisitive Student", 2),
+    ("Subtlety", 3),
+    ("Quantum Riddler", 4),
+    ("Psychic Frog", 4),
+    ("Otawara, Soaring City", 1),
+    ("Marsh Flats", 1),
+    ("Flooded Strand", 1),
+    ("Swamp", 1),
+    ("Theorist's Sanctum", 1),
+    ("Undercity Sewers", 2),
+    ("Island", 2),
+    ("Bloodstained Mire", 3),
+    ("Polluted Delta", 4),
+    ("Watery Grave", 4),
+];
+
+pub(crate) const DIMIR_SIDEBOARD: [(&str, u32); 6] = [
+    ("Toxic Deluge", 1),
+    ("Mystical Dispute", 3),
+    ("Leyline of the Void", 4),
+    ("Engineered Explosives", 1),
+    ("Consign to Memory", 4),
+    ("Harbinger of the Seas", 2),
+];
+
 pub(crate) const CONTROL_SIDEBOARD: [(&str, u32); 5] = [
     ("Consign to Memory", 4),
     ("Mystical Dispute", 3),
