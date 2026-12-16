@@ -91,12 +91,35 @@ pub(super) fn seat_joining_player(
     Ok((player_id, player_token))
 }
 
-fn seated_players(state: &GameState) -> Vec<String> {
-    state
-        .players
-        .iter()
-        .map(|player| player.id.clone())
-        .collect()
+/// Takes back the seat of a player whose join failed after the game was
+/// saved, so that the lobby does not hold a player without a token. Then
+/// syncs the match again in case the failed sync saved the seat.
+async fn unseat(store: &GameStore, game_id: &str, player_id: &str) {
+    let undone = mutate_game::<_, JoinGameError, _>(store, game_id, |game| {
+        if game.state.status != GameStatus::WaitingForPlayers
+            || game.state.get_player(player_id).is_none()
+        {
+            return Ok((false, Commit::Save));
+        }
+        game.state.remove_player(player_id);
+        game.tokens.revoke(player_id);
+        let commit = if game.state.players.is_empty() {
+            Commit::Delete
+        } else {
+            Commit::Save
+        };
+        Ok((true, commit))
+    })
+    .await;
+    match undone {
+        Ok(true) => {
+            if let Err(error) = sync_lobby_seats(store, game_id, None).await {
+                tracing::error!(game_id, player_id, %error, "match seats not synced after unseating");
+            }
+        }
+        Ok(false) => tracing::warn!(game_id, player_id, "the failed join could not be undone"),
+        Err(_) => tracing::error!(game_id, player_id, "undoing the failed join failed"),
+    }
 }
 
 /// The page of games to read, as `(limit, offset)`. Values outside the
@@ -183,24 +206,27 @@ pub async fn join_game(
         .sideboard
         .as_ref()
         .map(|sideboard| sideboard.inner().as_slice());
-    let ((player_id, player_token), tokens, seated) =
+    let deck = requested_deck(input.decklist.inner(), sideboard.unwrap_or_default())
+        .map_err(InvalidInput)?;
+    let (player_id, player_token) =
         update_game::<_, JoinGameError, _>(&store, &input.game_id, |game| {
-            let seat = seat_joining_player(
+            seat_joining_player(
                 game,
                 input.player_name.as_str(),
                 input.decklist.inner(),
                 sideboard,
-            )?;
-            Ok((seat, game.tokens.clone(), seated_players(&game.state)))
+            )
         })
         .await?;
 
-    let deck = requested_deck(input.decklist.inner(), sideboard.unwrap_or_default())
-        .map_err(InvalidInput)?;
     let joined = MatchSeat::new(&player_id, input.player_name.as_str(), deck);
-    let match_id = sync_lobby_seats(&store, &input.game_id, &tokens, &seated, Some(joined))
-        .await
-        .map_err(server_err::<JoinGameError>)?;
+    let match_id = match sync_lobby_seats(&store, &input.game_id, Some(&joined)).await {
+        Ok(match_id) => match_id,
+        Err(error) => {
+            unseat(&store, &input.game_id, &player_id).await;
+            return Err(server_err::<JoinGameError>(error));
+        }
+    };
 
     tracing::info!(game_id = %input.game_id, %player_id, ?match_id, "player joined");
     Ok(output::JoinGameOutput {
@@ -214,37 +240,27 @@ pub async fn leave_game(
     input: input::LeaveGameInput,
     Extension(store): Extension<Arc<GameStore>>,
 ) -> Result<output::LeaveGameOutput, LeaveGameError> {
-    let (players_remaining, tokens, seated) =
-        mutate_game::<_, LeaveGameError, _>(&store, &input.game_id, |game| {
-            authorize_player::<LeaveGameError>(
-                &game.tokens,
-                &input.player_id,
-                &input.player_token,
-            )?;
+    let players_remaining = mutate_game::<_, LeaveGameError, _>(&store, &input.game_id, |game| {
+        authorize_player::<LeaveGameError>(&game.tokens, &input.player_id, &input.player_token)?;
 
-            if game.state.status != GameStatus::WaitingForPlayers {
-                return Err(LeaveGameError::IllegalActionError(IllegalActionError {
-                    message: "can only leave during lobby phase".into(),
-                }));
-            }
+        if game.state.status != GameStatus::WaitingForPlayers {
+            return Err(LeaveGameError::IllegalActionError(IllegalActionError {
+                message: "can only leave during lobby phase".into(),
+            }));
+        }
 
-            game.state.remove_player(&input.player_id);
-            game.tokens.revoke(&input.player_id);
-            let commit = if game.state.players.is_empty() {
-                Commit::Delete
-            } else {
-                Commit::Save
-            };
-            let remaining = (
-                game.state.players.len() as i32,
-                game.tokens.clone(),
-                seated_players(&game.state),
-            );
-            Ok((remaining, commit))
-        })
-        .await?;
+        game.state.remove_player(&input.player_id);
+        game.tokens.revoke(&input.player_id);
+        let commit = if game.state.players.is_empty() {
+            Commit::Delete
+        } else {
+            Commit::Save
+        };
+        Ok((game.state.players.len() as i32, commit))
+    })
+    .await?;
     if players_remaining > 0 {
-        sync_lobby_seats(&store, &input.game_id, &tokens, &seated, None)
+        sync_lobby_seats(&store, &input.game_id, None)
             .await
             .map_err(server_err::<LeaveGameError>)?;
     }

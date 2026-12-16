@@ -3,6 +3,9 @@
 
 use std::time::{Duration, SystemTime};
 
+use tokio::sync::Mutex;
+
+use super::tests_lost_reply::{create, stored, BEST_OF_THREE};
 use super::tests_postgres::{connect, remove, store};
 use super::StoredGame;
 use crate::deck::format::Format;
@@ -13,6 +16,10 @@ const ALICE: &str = "alice";
 const BOB: &str = "bob";
 const TEST_RNG_SEED: u64 = 23;
 const OLDER_THAN_THE_LIMIT: Duration = Duration::from_secs(3600);
+
+/// A purge deletes every idle lobby in the table, so two purge tests at once
+/// would delete each other's lobbies and miscount.
+static PURGES: Mutex<()> = Mutex::const_new(());
 
 fn game(name: &str, status: GameStatus, changed_at: Timestamp) -> StoredGame {
     let mut state = GameState::new(
@@ -43,6 +50,7 @@ async fn age(game_id: &str, age: Duration) {
 #[tokio::test]
 #[ignore = "needs Postgres at MTG_TEST_DATABASE_URL"]
 async fn only_lobbies_idle_past_the_limit_are_purged() {
+    let _purging = PURGES.lock().await;
     let store = store().await;
     let now = SystemTime::now();
     let changed_at = Timestamp::from(now - LOBBY_IDLE_LIMIT);
@@ -75,4 +83,19 @@ async fn only_lobbies_idle_past_the_limit_are_purged() {
     for game_id in game_ids {
         remove(&game_id).await;
     }
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres at MTG_TEST_DATABASE_URL"]
+async fn purging_an_idle_lobby_deletes_its_match() {
+    let _purging = PURGES.lock().await;
+    let store = store().await;
+    let created = create(&store, Some(BEST_OF_THREE)).await;
+    let match_id = created.match_id.clone().expect("a match");
+    age(&created.game_id, OLDER_THAN_THE_LIMIT).await;
+
+    store.purge_idle_lobbies(LOBBY_IDLE_LIMIT).await.unwrap();
+
+    assert!(stored(&created.game_id).await.is_none());
+    assert!(store.get_match(&match_id).await.unwrap().is_none());
 }

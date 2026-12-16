@@ -11,10 +11,10 @@ use crate::reconnect::Db;
 use self::action::LoggedAction;
 use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
-use self::matches::MATCH_SCHEMA;
+use self::matches::{delete_games_with_matches, DELETE_ORPHAN_MATCHES, MATCH_SCHEMA};
 use self::replay::{has_started, GameLog};
 use self::search::contains_pattern;
-use self::write::{Landed, Reply, WriteId};
+use self::write::{Base, Landed, Reply, WriteId};
 
 pub mod action;
 mod cache;
@@ -24,6 +24,8 @@ pub mod matches;
 pub mod replay;
 mod search;
 mod write;
+
+pub use self::write::Unconfirmed;
 
 const ALL_STATUSES: [GameStatus; 5] = [
     GameStatus::WaitingForPlayers,
@@ -163,6 +165,10 @@ impl GameStore {
         for statement in &MATCH_SCHEMA {
             db.execute(statement, &[]).await?;
         }
+        let orphans = db.execute(DELETE_ORPHAN_MATCHES, &[]).await?;
+        if orphans > 0 {
+            tracing::info!(orphans, "deleted matches whose first game is gone");
+        }
 
         let _ = db.execute(
             "CREATE INDEX IF NOT EXISTS idx_games_status_created ON games (status, created_at DESC)",
@@ -222,6 +228,7 @@ impl GameStore {
                 Landed::GameWrite {
                     game_id: &state.game_id,
                     write_id: &write_id,
+                    base: Base::Absent,
                 },
             )
             .await?;
@@ -384,6 +391,7 @@ impl GameStore {
                 Landed::GameWrite {
                     game_id: &state.game_id,
                     write_id: &write_id,
+                    base: Base::Version(game.version),
                 },
             )
             .await?;
@@ -437,14 +445,15 @@ impl GameStore {
         }))
     }
 
-    /// Deletes the game if nobody saved it since it was read at `version`.
-    /// After a lost reply, a row that is gone counts as deleted by this call.
+    /// Deletes the game if nobody saved it since it was read at `version`,
+    /// and the match it is the first game of. After a lost reply, a row that
+    /// is gone counts as deleted by this call.
     pub async fn delete(&self, game_id: &str, version: i64) -> Result<WriteOutcome, anyhow::Error> {
         let outcome = self
             .send_write(
-                "DELETE FROM games WHERE game_id = $1 AND version = $2",
+                &delete_games_with_matches("game_id = $1 AND version = $2"),
                 &[&game_id, &version],
-                Reply::RowsAffected,
+                Reply::CountColumn,
                 Landed::GameDeleted { game_id },
             )
             .await?;
@@ -453,23 +462,25 @@ impl GameStore {
     }
 
     /// Deletes every game that has not started and that nobody has changed
-    /// for `idle_limit`. The age is measured on the DB clock, which also set
-    /// `updated_at`. Returns how many games it deleted.
+    /// for `idle_limit`, with the matches they are the first game of. The
+    /// age is measured on the DB clock, which also set `updated_at`. Returns
+    /// how many games it deleted.
     pub async fn purge_idle_lobbies(&self, idle_limit: Duration) -> Result<u64, anyhow::Error> {
         let not_started: Vec<&str> = ALL_STATUSES
             .into_iter()
             .filter(|status| !has_started(*status))
             .map(status_name)
             .collect();
-        let rows = self
+        let row = self
             .db
-            .execute(
-                "DELETE FROM games
-                 WHERE status = ANY($1) AND updated_at < NOW() - make_interval(secs => $2)",
+            .query_one(
+                &delete_games_with_matches(
+                    "status = ANY($1) AND updated_at < NOW() - make_interval(secs => $2)",
+                ),
                 &[&not_started, &idle_limit.as_secs_f64()],
             )
             .await?;
-        Ok(rows)
+        Ok(row.get::<_, i64>(0).unsigned_abs())
     }
 
     /// Lists games, newest first. Without a status filter, finished games
@@ -609,11 +620,17 @@ mod tests_postgres;
 #[cfg(test)]
 mod tests_postgres_log;
 #[cfg(test)]
+mod tests_postgres_match_seats;
+#[cfg(test)]
 mod tests_postgres_matches;
 #[cfg(test)]
 mod tests_postgres_reconnect;
 #[cfg(test)]
+mod tests_postgres_unconfirmed;
+#[cfg(test)]
 mod tests_purge;
+#[cfg(test)]
+mod tests_read_back;
 #[cfg(test)]
 mod tests_replay;
 #[cfg(test)]

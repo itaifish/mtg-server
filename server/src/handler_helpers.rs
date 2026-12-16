@@ -11,9 +11,12 @@ use crate::game::card::PlayerId;
 use crate::game::state::Timestamp;
 use crate::player_tokens::PlayerTokens;
 use crate::store::action::LoggedAction;
-use crate::store::{GameStore, StoredGame, WriteOutcome};
+use crate::store::{GameStore, StoredGame, Unconfirmed, WriteOutcome};
 
 pub const INTERNAL_ERROR_MESSAGE: &str = "internal error";
+pub const WRITE_UNCONFIRMED_MESSAGE: &str = "the server lost the reply to a write, and the \
+     game or match changed before the server could check whether the write landed: read it \
+     again and retry only if the change is missing";
 /// Each attempt loses only to a write from another server, so a few
 /// attempts are enough.
 const MAX_WRITE_ATTEMPTS: usize = 5;
@@ -21,7 +24,11 @@ const UNAUTHORIZED_MESSAGE: &str = "player token is not valid for this player";
 
 /// Carries the message for the client.
 pub struct NotFound(pub String);
-pub struct ServerErr;
+pub enum ServerErr {
+    Internal,
+    /// The store could not tell whether a write landed.
+    WriteUnconfirmed,
+}
 pub struct Unauthorized;
 /// Carries the message for the client.
 pub struct InvalidInput(pub String);
@@ -54,7 +61,11 @@ where
 
 pub fn server_err<E: From<ServerErr>>(e: anyhow::Error) -> E {
     tracing::error!(%e, "store error");
-    E::from(ServerErr)
+    if e.downcast_ref::<Unconfirmed>().is_some() {
+        E::from(ServerErr::WriteUnconfirmed)
+    } else {
+        E::from(ServerErr::Internal)
+    }
 }
 
 /// What to do with a game once a change to it succeeds.
@@ -96,7 +107,7 @@ where
         MAX_WRITE_ATTEMPTS,
         "game kept changing during the request"
     );
-    Err(E::from(ServerErr))
+    Err(E::from(ServerErr::Internal))
 }
 
 /// Runs `change` on the game with `mutate_game` and saves the result.
@@ -158,23 +169,42 @@ impl_from_helper!(
     ]
 );
 
-impl_from_helper!(
-    ServerErr,
-    |_e| ServerError {
-        message: INTERNAL_ERROR_MESSAGE.into()
-    },
-    ServerError,
-    [
-        CreateGameError,
-        JoinGameError,
-        LeaveGameError,
-        ListGamesError,
-        SetReadyError,
-        GetGameStateError,
-        SubmitActionError,
-        GetLegalActionsError,
-    ]
-);
+/// Implements `From<ServerErr>` for operation errors, whose variants the
+/// service-wide `WriteUnconfirmedError` adds to every operation.
+macro_rules! impl_from_server_err {
+    ([$($err:ty),+ $(,)?]) => {
+        $(
+            impl From<$crate::handler_helpers::ServerErr> for $err {
+                fn from(e: $crate::handler_helpers::ServerErr) -> Self {
+                    match e {
+                        $crate::handler_helpers::ServerErr::Internal => {
+                            Self::ServerError(mtg_server_sdk::error::ServerError {
+                                message: $crate::handler_helpers::INTERNAL_ERROR_MESSAGE.into(),
+                            })
+                        }
+                        $crate::handler_helpers::ServerErr::WriteUnconfirmed => {
+                            Self::WriteUnconfirmedError(mtg_server_sdk::error::WriteUnconfirmedError {
+                                message: $crate::handler_helpers::WRITE_UNCONFIRMED_MESSAGE.into(),
+                            })
+                        }
+                    }
+                }
+            }
+        )+
+    };
+}
+pub(crate) use impl_from_server_err;
+
+impl_from_server_err!([
+    CreateGameError,
+    JoinGameError,
+    LeaveGameError,
+    ListGamesError,
+    SetReadyError,
+    GetGameStateError,
+    SubmitActionError,
+    GetLegalActionsError,
+]);
 
 impl_from_helper!(
     Unauthorized,
@@ -230,5 +260,7 @@ impl_from_action_error!([SubmitActionError, SetReadyError]);
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_unconfirmed;
 #[cfg(test)]
 mod tests_unimplemented;

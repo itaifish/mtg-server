@@ -131,7 +131,7 @@ fn helper_errors_map_to_the_matching_api_errors() {
         GetLegalActionsError::NotFoundError(e) if e.message == "game g not found"
     ));
     assert!(matches!(
-        SetReadyError::from(ServerErr),
+        SetReadyError::from(ServerErr::Internal),
         SetReadyError::ServerError(_)
     ));
     assert!(matches!(

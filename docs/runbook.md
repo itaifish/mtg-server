@@ -180,6 +180,8 @@ aws logs tail "$LOG_GROUP" --since 30m --filter-pattern ERROR
 | `AlbUnhealthyHosts` | The ALB marks a task unhealthy in 3 of 5 minutes | Whether `/ping` answers in the task logs; `RunningTasks` | ECS replaces tasks that fail the health check. If it keeps happening, the task starts but cannot serve `/ping`, which usually means the database is unreachable. |
 | `NlbUnhealthyHosts` | The NLB marks the ALB unhealthy in 3 of 5 minutes | The ALB listener and its security group; whether `AlbUnhealthyHosts` fires too | With healthy tasks behind the ALB, the path from the NLB to the ALB is broken: check the NLB security group rule for the VPC CIDR on port 80. |
 
+During a database failover, a write that lost its reply and then failed to reconnect answers 500 without checking whether it landed, and a write that reconnected but found the row changed by another task answers 503 (`WriteUnconfirmedError`, log line `a write lost its reply and the row changed since`). Either write may have landed. Neither needs action: the server never sends it again, and the player sees the result on the next read of the game.
+
 ## Add an alarm subscription
 
 Every alarm of a stage notifies the topic `mtg-server-<stage>-alarms`. The topic has no subscriber until one is set in context. The pipeline synthesizes with no `-c` flags, so pipeline stages read subscribers only from `infra/cdk.json`:

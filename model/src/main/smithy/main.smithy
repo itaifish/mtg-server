@@ -30,6 +30,9 @@ service MtgService {
         ChoosePlayOrDraw
         ConcedeMatch
     ]
+    errors: [
+        WriteUnconfirmedError
+    ]
 }
 
 // --- Health ---
@@ -217,6 +220,17 @@ string PlayerToken
 @error("server")
 @httpError(500)
 structure ServerError {
+    @required
+    message: String
+}
+
+/// A write lost its reply, and another server changed the same game or match
+/// before this server could check whether the write landed. Read the game or
+/// match again before sending the request again.
+@error("server")
+@httpError(503)
+@retryable
+structure WriteUnconfirmedError {
     @required
     message: String
 }

@@ -61,7 +61,7 @@ where
     mutate_game::<_, E, _>(store, game_id, |game| {
         let loss = lose_on_time(&mut game.state, now).map_err(|error| {
             tracing::error!(%error, game_id, "the loss on time was refused");
-            E::from(ServerErr)
+            E::from(ServerErr::Internal)
         })?;
         // Another request can save the loss first. Then nothing is left to
         // log, and the save only repeats the stored state.

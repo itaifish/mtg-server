@@ -36,7 +36,7 @@ const CREATOR_NAME: &str = "Alice";
 const JOINER_NAME: &str = "Bob";
 const GAME_NAME: &str = "Lost reply";
 const STANDARD: &str = "STANDARD";
-const BEST_OF_THREE: &str = "BEST_OF_THREE";
+pub(super) const BEST_OF_THREE: &str = "BEST_OF_THREE";
 const LAND: &str = "Forest";
 const LAND_COUNT: i32 = 17;
 const TEST_RNG_SEED: u64 = 31;
@@ -44,14 +44,14 @@ const ONE_REPLY: usize = 1;
 const TWO_REPLIES: usize = 2;
 
 /// A store whose client can be told to lose replies.
-async fn lossy_store() -> (Db, Arc<GameStore>) {
+pub(super) async fn lossy_store() -> (Db, Arc<GameStore>) {
     store().await;
     let db = db().await;
     let store = GameStore::new(db.clone()).await.expect("create the store");
     (db, store)
 }
 
-fn seed() -> GameSeed {
+pub(super) fn seed() -> GameSeed {
     GameSeed::parse(None).expect("an unpinned seed")
 }
 
@@ -75,7 +75,7 @@ fn create_input(match_length: Option<&str>) -> CreateGameInput {
     }
 }
 
-fn join_input(game_id: &str) -> JoinGameInput {
+pub(super) fn join_input(game_id: &str) -> JoinGameInput {
     JoinGameInput {
         game_id: game_id.to_string(),
         player_name: PlayerName::try_from(JOINER_NAME.to_string()).unwrap(),
@@ -84,7 +84,7 @@ fn join_input(game_id: &str) -> JoinGameInput {
     }
 }
 
-async fn create(store: &Arc<GameStore>, match_length: Option<&str>) -> CreateGameOutput {
+pub(super) async fn create(store: &Arc<GameStore>, match_length: Option<&str>) -> CreateGameOutput {
     create_game(
         create_input(match_length),
         Extension(store.clone()),
@@ -95,11 +95,11 @@ async fn create(store: &Arc<GameStore>, match_length: Option<&str>) -> CreateGam
 }
 
 /// The row as a store with an empty cache reads it.
-async fn stored(game_id: &str) -> Option<StoredGame> {
+pub(super) async fn stored(game_id: &str) -> Option<StoredGame> {
     store().await.get(game_id).await.expect("read the game")
 }
 
-async fn stored_match(match_id: &str) -> StoredMatch {
+pub(super) async fn stored_match(match_id: &str) -> StoredMatch {
     store()
         .await
         .get_match(match_id)
@@ -108,7 +108,7 @@ async fn stored_match(match_id: &str) -> StoredMatch {
         .expect("the match exists")
 }
 
-async fn remove_match(match_id: &str) {
+pub(super) async fn remove_match(match_id: &str) {
     connect()
         .await
         .execute("DELETE FROM matches WHERE match_id = $1", &[&match_id])
