@@ -9,8 +9,8 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 
 use crate::conversions::{
-    ability_index, announced_x, auto_pass_mode, game_state_output_for_format, legal_action_info,
-    mode_index, object_id, object_ids, pending_decision_info,
+    ability_index, announced_x, auto_pass_mode, cast_way, game_state_output_for_format,
+    legal_action_info, mode_index, object_id, object_ids, pending_decision_info,
 };
 use crate::deck::format::Format;
 use crate::engine::actions::ActionError;
@@ -245,12 +245,19 @@ fn game_action(
                 .as_deref()
                 .map(|modes| modes.iter().copied().map(mode_index).collect())
                 .transpose()?;
+            let object_id = object_id(cast.object_id)?;
+            let way = cast
+                .cast_way
+                .as_ref()
+                .map(|way| cast_way(state, object_id, way))
+                .transpose()?;
             GameAction::CastSpell {
                 request: Box::new(CastRequest {
-                    object_id: object_id(cast.object_id)?,
+                    object_id,
                     payment: Some(payments),
                     targets: Some(targets),
                     modes,
+                    way,
                     x: cast
                         .x
                         .as_ref()

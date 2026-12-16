@@ -103,6 +103,19 @@ pub(crate) struct Matchup {
     pub(crate) second: Deck,
 }
 
+/// Every ordered pair of the decks in `DECK_NAMES`, mirrors included.
+pub(crate) fn every_deck_pair() -> Vec<Matchup> {
+    DECK_NAMES
+        .iter()
+        .flat_map(|(_, first)| {
+            DECK_NAMES.iter().map(|(_, second)| Matchup {
+                first: *first,
+                second: *second,
+            })
+        })
+        .collect()
+}
+
 /// Every pair of decks from both seats, and every mirror.
 pub(crate) const MATCHUPS: [Matchup; 36] = [
     Matchup {

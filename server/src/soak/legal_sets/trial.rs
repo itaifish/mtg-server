@@ -147,6 +147,8 @@ pub(super) struct CastPlan {
     /// The cards that the cost exiles from the graveyard. `None` leaves
     /// the choice to a decision.
     pub(super) cost_objects: Option<Vec<ObjectId>>,
+    /// CR 601.2b: the chosen modes of a modal spell.
+    pub(super) modes: Option<Vec<u32>>,
 }
 
 /// CR 601.2: casts the spell of `plan` with `targets`, with no optional
@@ -163,6 +165,7 @@ pub(super) fn cast(
     let request = CastRequest {
         object_id,
         targets: Some(targets.to_vec()),
+        modes: plan.modes.clone(),
         way: Some(plan.way),
         cost_objects: plan.cost_objects.clone(),
         optional_costs: Some(vec![]),

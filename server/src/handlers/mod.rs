@@ -50,6 +50,8 @@ mod tests_cards_api;
 #[cfg(test)]
 mod tests_cast_choices;
 #[cfg(test)]
+mod tests_cast_way;
+#[cfg(test)]
 mod tests_cast_x;
 #[cfg(test)]
 mod tests_expected_action_count;

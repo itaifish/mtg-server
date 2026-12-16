@@ -56,6 +56,7 @@ fn cast(fixture: &Fixture, mode_choices: Option<Vec<i32>>) -> ActionInput {
         targets: mode_choices.as_ref().map(|_| vec![target]),
         mode_choices,
         x: None,
+        cast_way: None,
     })
 }
 

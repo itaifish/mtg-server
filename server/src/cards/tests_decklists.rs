@@ -261,8 +261,7 @@ pub(crate) const BLINK_SIDEBOARD: [(&str, u32); 6] = [
     ("Damping Sphere", 2),
 ];
 
-/// Dimir Control, mtgtop8 deck 924234: Daniele Fabiani, 3-4 at Winter
-/// Edition @ Gartèn San Severino Marche on 13/12/26.
+/// Ruby Storm, mtgtop8 deck 924454: 5-8 at MTGO Challenge 32 on 14/12/26.
 pub(crate) const STORM_MAIN: [(&str, u32); 22] = [
     ("Scalding Tarn", 2),
     ("Artist's Talent", 1),
@@ -298,6 +297,8 @@ pub(crate) const STORM_SIDEBOARD: [(&str, u32); 7] = [
     ("Brotherhood's End", 1),
 ];
 
+/// Dimir Control, mtgtop8 deck 924234: Daniele Fabiani, 3-4 at Winter
+/// Edition @ Gartèn San Severino Marche on 13/12/26.
 pub(crate) const DIMIR_MAIN: [(&str, u32); 27] = [
     ("Preordain", 1),
     ("Drown in the Loch", 1),
