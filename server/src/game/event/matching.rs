@@ -45,6 +45,10 @@ impl Subject<'_> {
                 self.toughness.is_some_and(|toughness| toughness <= *limit)
             }
             Filter::ManaValueLessOrEqual(limit) => self.mana_value <= *limit,
+            Filter::ManaValueEqual(value) => self.mana_value == *value,
+            // The controller's graveyard needs the game state, so this is
+            // checked in `effective_matches_filters`.
+            Filter::ManaValueAtMostControllerGraveyard => true,
             Filter::Extended(extended) => self.matches_extended(extended),
         }
     }
@@ -179,7 +183,18 @@ pub(crate) fn effective_matches_filters(
         source_id,
         object_id,
     };
-    filters.iter().all(|filter| subject.matches(filter))
+    filters.iter().all(|filter| match filter {
+        Filter::ManaValueAtMostControllerGraveyard => {
+            let controller = state
+                .objects
+                .get(&object_id)
+                .map(|card| card.controller().clone());
+            controller.is_some_and(|controller| {
+                state.mana_value(object_id) <= state.graveyard_size(&controller)
+            })
+        }
+        _ => subject.matches(filter),
+    })
 }
 
 #[cfg(test)]

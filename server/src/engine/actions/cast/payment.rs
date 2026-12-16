@@ -76,11 +76,12 @@ impl<'a> ChosenCosts<'a> {
             })
     }
 
-    fn life(&self) -> u32 {
+    fn life(&self, x: u32) -> u32 {
         self.components
             .iter()
             .map(|component| match component {
                 CostComponent::PayLife(amount) => *amount,
+                CostComponent::PayLifeX => x,
                 _ => 0,
             })
             .sum()
@@ -88,8 +89,8 @@ impl<'a> ChosenCosts<'a> {
 
     /// The life the caster pays: the Phyrexian symbols paid with life and
     /// the life components of the costs.
-    pub(super) fn life_to_pay(&self, total: &ManaCost, payments: &[SymbolPayment]) -> u32 {
-        life_paid_symbols(total, payments) * PHYREXIAN_LIFE + self.life()
+    pub(super) fn life_to_pay(&self, total: &ManaCost, payments: &[SymbolPayment], x: u32) -> u32 {
+        life_paid_symbols(total, payments) * PHYREXIAN_LIFE + self.life(x)
     }
 }
 

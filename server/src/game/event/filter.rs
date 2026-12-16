@@ -1,6 +1,6 @@
 use crate::game::card::ObjectId;
 use crate::game::phases_and_steps::{BeginningStep, Phase};
-use crate::game::state::GameState;
+use crate::game::state::{AttackTarget, GameState};
 
 use super::matching::object_matches_filters;
 use super::{DamageTarget, GameEvent, TriggerEvent, TriggerFilter, TriggerPlayerRef};
@@ -185,6 +185,52 @@ pub(crate) fn check_filter(
                 .objects
                 .get(&source_id)
                 .is_some_and(|source| source.counter_count(counter) == state.mana_value(*object_id))
+        }
+        TriggerFilter::DrawnCardNumberThisTurn(number) => {
+            let GameEvent::CardDrawn { player_id } = event else {
+                return false;
+            };
+            state.turn_trackers.cards_drawn_this_turn_by(player_id) == *number
+        }
+        TriggerFilter::DrawExceptFirstInDrawStep => {
+            let GameEvent::CardDrawn { player_id } = event else {
+                return false;
+            };
+            let in_draw_step = state.phase == Phase::Beginning(BeginningStep::Draw)
+                && state.active_player().id == *player_id;
+            let first_in_draw_step =
+                in_draw_step && state.turn_trackers.cards_drawn_this_step_by(player_id) <= 1;
+            !first_in_draw_step
+        }
+        TriggerFilter::DamageTargetIsPlayerOrPlaneswalker => match event {
+            GameEvent::DamageDealt {
+                target: DamageTarget::Player(_),
+                ..
+            } => true,
+            GameEvent::DamageDealt {
+                target: DamageTarget::Object(object_id),
+                ..
+            } => state.effective_card(*object_id).is_some_and(|card| {
+                card.card_types
+                    .contains(&crate::game::card::CardType::Planeswalker)
+            }),
+            _ => false,
+        },
+        TriggerFilter::AttacksYouOrYourPlaneswalker => {
+            let GameEvent::Attacking { attackers, .. } = event else {
+                return false;
+            };
+            attackers.iter().any(|(attacker, target)| {
+                *attacker == source_id
+                    && match target {
+                        AttackTarget::Player(player_id) => player_id == source_controller,
+                        AttackTarget::Planeswalker(object_id) => state
+                            .objects
+                            .get(object_id)
+                            .is_some_and(|card| card.controller() == source_controller),
+                        AttackTarget::Battle(_) => false,
+                    }
+            })
         }
     }
 }

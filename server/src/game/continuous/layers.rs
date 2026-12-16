@@ -360,6 +360,14 @@ fn apply(
                 .or_default()
                 .push((**ability).clone());
         }
+        (Layer::Ability, Modification::AddTriggeredAbility(ability)) => {
+            effective
+                .abilities
+                .triggered
+                .entry(ZoneType::Battlefield)
+                .or_default()
+                .push((**ability).clone());
+        }
         (Layer::Ability, Modification::AddReplacement(ability)) => {
             effective
                 .abilities

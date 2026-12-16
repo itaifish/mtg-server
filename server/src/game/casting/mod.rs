@@ -7,7 +7,7 @@ use crate::game::effect::extended::{bind_x, shift_target_indices};
 use crate::game::effect::{
     target_requirements, ControllerFilter, Effect, Filter, Selector, TargetKind, Value,
 };
-use crate::game::mana::{Color, ManaCost, SymbolPayment};
+use crate::game::mana::{Color, ManaCost, ManaSymbol, SymbolPayment};
 use crate::game::stack::SpellTarget;
 use crate::game::zone::ZoneType;
 
@@ -17,6 +17,8 @@ const COLLECT_EVIDENCE: &str = "Collect evidence";
 const EXILE_FROM_HAND_PREFIX: &str = "Exile a ";
 const EXILE_FROM_HAND_SUFFIX: &str = " card from your hand";
 const COLOR_SEPARATOR: &str = " or ";
+/// Murktide Regent's generic mana, which delve can pay.
+pub(crate) const DELVE_GENERIC_COST: u32 = 5;
 pub const WRONG_TARGET_COUNT: &str = "the targets do not fit the chosen modes";
 pub const AMBIGUOUS_TARGETS: &str =
     "two chosen modes take a variable number of targets, so the targets must be chosen per mode";
@@ -65,6 +67,10 @@ pub struct CastingRules {
     /// "This spell costs {N} less to cast if it targets ...".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_reduction: Option<TargetReduction>,
+    /// The rules text chooses an X even though the mana cost has no {X},
+    /// such as Toxic Deluge's "pay X life".
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub announces_x: bool,
     /// CR 602.2b: "This ability costs {1} less to activate for each ...",
     /// for the abilities of the card that function in its owner's hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -132,6 +138,17 @@ impl AlternativeCost {
         }
     }
 
+    /// CR 118.9: an alternative cost that exiles a card with one of
+    /// `colors` from the caster's hand.
+    pub fn pitch(colors: Vec<Color>) -> Self {
+        Self {
+            kind: AlternativeCostKind::Pitch,
+            mana: ManaCost { symbols: vec![] },
+            from_zone: ZoneType::Hand,
+            components: vec![CostComponent::ExileFromHand { colors }],
+        }
+    }
+
     /// CR 702.185a
     pub fn warp(mana: ManaCost) -> Self {
         Self::from_hand(AlternativeCostKind::Warp, mana)
@@ -150,6 +167,31 @@ impl AlternativeCost {
             mana,
             from_zone: ZoneType::Graveyard,
             components: vec![CostComponent::ExileOtherCardsFromGraveyard(exiled_cards)],
+        }
+    }
+
+    /// CR 702.66a: delve. Exiling `exiled_cards` pays that much generic
+    /// mana, so the caller offers one of these for each legal number.
+    pub fn delve(exiled_cards: u32) -> Self {
+        let generic = DELVE_GENERIC_COST.saturating_sub(exiled_cards);
+        let mut symbols = Vec::new();
+        if generic > 0 {
+            symbols.push(ManaSymbol::Generic(generic));
+        }
+        symbols.extend([
+            ManaSymbol::Colored(Color::Blue),
+            ManaSymbol::Colored(Color::Blue),
+        ]);
+        let components = if exiled_cards == 0 {
+            vec![]
+        } else {
+            vec![CostComponent::ExileOtherCardsFromGraveyard(exiled_cards)]
+        };
+        Self {
+            kind: AlternativeCostKind::Delve,
+            mana: ManaCost { symbols },
+            from_zone: ZoneType::Hand,
+            components,
         }
     }
 
@@ -236,6 +278,10 @@ pub enum AlternativeCostKind {
     Flashback,
     /// CR 702.176
     Impending,
+    /// CR 702.66
+    Delve,
+    /// CR 118.9: a card exiled from hand.
+    Pitch,
 }
 
 impl AlternativeCostKind {
@@ -249,6 +295,8 @@ impl AlternativeCostKind {
             Self::Bestow => "Bestow",
             Self::Flashback => "Flashback",
             Self::Impending => "Impending",
+            Self::Delve => "Delve",
+            Self::Pitch => "Pitch",
         }
     }
 }
@@ -280,6 +328,8 @@ impl AdditionalCost {
 pub enum CostComponent {
     /// CR 119.4
     PayLife(u32),
+    /// CR 119.4: pay life equal to the announced X.
+    PayLifeX,
     /// CR 702.138a
     ExileOtherCardsFromGraveyard(u32),
     /// CR 701.21a: sacrifice `count` permanents that pass every filter,
@@ -321,6 +371,7 @@ impl CostComponent {
                 ))
             }
             Self::PayLife(_)
+            | Self::PayLifeX
             | Self::ExileOtherCardsFromGraveyard(_)
             | Self::ExileOtherCardsWithCardTypes(_) => None,
         }
@@ -333,7 +384,10 @@ impl CostComponent {
             Self::ExileOtherCardsFromGraveyard(count) => Some(ExileRequirement::Count(*count)),
             Self::ExileOtherCardsWithCardTypes(count) => Some(ExileRequirement::CardTypes(*count)),
             Self::CollectEvidence(amount) => Some(ExileRequirement::TotalManaValue(*amount)),
-            Self::PayLife(_) | Self::Sacrifice { .. } | Self::ExileFromHand { .. } => None,
+            Self::PayLife(_)
+            | Self::PayLifeX
+            | Self::Sacrifice { .. }
+            | Self::ExileFromHand { .. } => None,
         }
     }
 }

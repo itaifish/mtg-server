@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use super::builders::{on_battlefield, subtypes};
 use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility};
 use crate::game::card::CardType;
-use crate::game::effect::TokenDefinition;
-use crate::game::mana::{Color, ManaProduction, ManaType};
+use crate::game::effect::{Effect, PlayerSpec, TokenDefinition, Value};
+use crate::game::mana::{Color, ManaCost, ManaProduction, ManaSymbol, ManaType};
 
 /// CR 111.10a
 pub(crate) fn treasure() -> TokenDefinition {
@@ -45,6 +45,35 @@ pub(crate) fn elemental() -> TokenDefinition {
 
 pub(crate) fn warrior() -> TokenDefinition {
     creature_token("Warrior", &["Warrior"], Color::Red, 1, 1)
+}
+
+/// CR 111.10f: a Clue, which its controller can sacrifice with {2} to draw
+/// a card.
+pub(crate) fn clue() -> TokenDefinition {
+    TokenDefinition {
+        name: "Clue".into(),
+        card_types: vec![CardType::Artifact],
+        subtypes: subtypes(&["Clue"]),
+        colors: vec![],
+        power: None,
+        toughness: None,
+        keywords: BTreeMap::new(),
+        abilities: Abilities {
+            activated: on_battlefield(vec![ActivatedAbility::on_stack(
+                vec![
+                    AbilityCost::Mana(ManaCost {
+                        symbols: vec![ManaSymbol::Generic(2)],
+                    }),
+                    AbilityCost::SacrificeSelf,
+                ],
+                Effect::DrawCards {
+                    count: Value::Constant(1),
+                    player: PlayerSpec::Controller,
+                },
+            )]),
+            ..Default::default()
+        },
+    }
 }
 
 /// CR 701.47a: a 0/0 black [subtype] Army creature token.
@@ -104,6 +133,7 @@ pub(crate) fn by_name(name: &str) -> Option<TokenDefinition> {
         "Elemental" => elemental(),
         "Warrior" => warrior(),
         "Eldrazi Spawn" => eldrazi_spawn(),
+        "Clue" => clue(),
         _ => return None,
     };
     Some(token)

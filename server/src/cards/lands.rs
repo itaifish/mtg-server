@@ -14,6 +14,7 @@ use crate::game::zone::ZoneType;
 const ARID_MESA_ORACLE_ID: &str = "c5acf2a5-40f4-433d-a74d-1cb56c521464";
 const MARSH_FLATS_ORACLE_ID: &str = "dab520d0-20b4-4273-ba6b-eb07f85ea433";
 const FLOODED_STRAND_ORACLE_ID: &str = "f3c7af78-a77d-4134-82a2-a5ce84285a84";
+const MISTY_RAINFOREST_ORACLE_ID: &str = "09dd85aa-47bc-4713-a9b9-8b52ff2285ed";
 const WINDSWEPT_HEATH_ORACLE_ID: &str = "29737a60-3ebd-40d9-b935-c4f54b90d45d";
 const BLOODSTAINED_MIRE_ORACLE_ID: &str = "fc0707c7-d504-4ccf-a0d2-3eb6e26e7a57";
 const POLLUTED_DELTA_ORACLE_ID: &str = "ef86989d-ce80-4e55-aece-7d11710eeffa";
@@ -62,6 +63,11 @@ fn fetch_lands() -> Vec<CardDefinition> {
         ("Arid Mesa", ARID_MESA_ORACLE_ID, [MOUNTAIN, PLAINS]),
         ("Marsh Flats", MARSH_FLATS_ORACLE_ID, [PLAINS, SWAMP]),
         ("Flooded Strand", FLOODED_STRAND_ORACLE_ID, [PLAINS, ISLAND]),
+        (
+            "Misty Rainforest",
+            MISTY_RAINFOREST_ORACLE_ID,
+            [FOREST, ISLAND],
+        ),
         (
             "Windswept Heath",
             WINDSWEPT_HEATH_ORACLE_ID,

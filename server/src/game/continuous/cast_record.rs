@@ -45,6 +45,9 @@ pub struct CastRecord {
     /// CR 702.88a: the spell was cast from its owner's hand.
     #[serde(default)]
     pub from_hand: bool,
+    /// CR 601.2h: the cards exiled to pay the spell's costs.
+    #[serde(default)]
+    pub exiled_cost_cards: Vec<ObjectId>,
 }
 
 impl CastRecord {

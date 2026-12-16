@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use crate::game::card::ObjectId;
 use crate::game::event::GameEvent;
 use crate::game::stack::{SpellTarget, StackEntryKind};
+use crate::game::zone::ZoneType;
 
 use super::GameState;
 
@@ -38,6 +39,12 @@ impl GameState {
     /// CR 701.6a: a countered spell goes to its owner's graveyard,
     /// and a countered ability leaves the stack.
     pub(crate) fn counter_stack_entry(&mut self, entry_id: ObjectId) {
+        self.counter_stack_entry_to(entry_id, ZoneType::Graveyard);
+    }
+
+    /// CR 701.6a: as `counter_stack_entry`, but a spell that is countered
+    /// this way can go to another zone, such as Force of Negation's exile.
+    pub(crate) fn counter_stack_entry_to(&mut self, entry_id: ObjectId, destination: ZoneType) {
         // CR 101.2: a spell that can't be countered stays on the stack.
         let cant_be_countered = self
             .objects
@@ -47,7 +54,11 @@ impl GameState {
             return;
         }
         if self.stack.contains(&entry_id) {
-            self.send_to_graveyard(entry_id);
+            if destination == ZoneType::Graveyard {
+                self.send_to_graveyard(entry_id);
+            } else {
+                self.move_object(entry_id, destination);
+            }
         } else {
             self.stack.remove_ability(entry_id);
         }

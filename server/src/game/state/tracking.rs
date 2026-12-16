@@ -135,7 +135,6 @@ impl TurnTrackers {
         self.life_gained.get(player_id).copied().unwrap_or(0)
     }
 
-    #[cfg(test)]
     pub fn cards_drawn_this_step_by(&self, player_id: &str) -> u32 {
         self.cards_drawn_this_step
             .get(player_id)

@@ -44,6 +44,20 @@ pub(in crate::game::effect) fn for_each_target(
                 visit_target_spec(spec, visit);
             }
         }
+        ExtendedEffect::CounterSpellExiling { spell } => {
+            if let ObjectRef::Spec(spec) = spell {
+                visit_target_spec(spec, visit);
+            }
+        }
+        ExtendedEffect::ExileGraveyardCard { target, .. }
+        | ExtendedEffect::DrownInTheLoch { target }
+        | ExtendedEffect::PutSpellOnLibrary { target }
+        | ExtendedEffect::ModifyPowerToughnessByX { target, .. } => {
+            visit_target_spec(target, visit);
+        }
+        ExtendedEffect::PutObjectOnLibrary { .. }
+        | ExtendedEffect::ContinuousUntilNextTurn { .. } => {}
+        ExtendedEffect::NoMaximumHandSize { player } => visit_player_spec(player, visit),
         ExtendedEffect::DeclareTarget { index, kinds } => visit(*index, kinds),
         ExtendedEffect::May { effect, .. } => for_each_effect_target(effect, visit),
         ExtendedEffect::ExileAndReturnTransformed { target } => visit_target_spec(target, visit),
@@ -300,6 +314,20 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
                 target_slot(spec, visit);
             }
         }
+        ExtendedEffect::CounterSpellExiling { spell } => {
+            if let ObjectRef::Spec(spec) = spell {
+                target_slot(spec, visit);
+            }
+        }
+        ExtendedEffect::ExileGraveyardCard { target, .. }
+        | ExtendedEffect::DrownInTheLoch { target }
+        | ExtendedEffect::PutSpellOnLibrary { target }
+        | ExtendedEffect::ModifyPowerToughnessByX { target, .. } => {
+            target_slot(target, visit);
+        }
+        ExtendedEffect::PutObjectOnLibrary { .. }
+        | ExtendedEffect::ContinuousUntilNextTurn { .. } => {}
+        ExtendedEffect::NoMaximumHandSize { player } => player_slot(player, visit),
         ExtendedEffect::DeclareTarget { index, kinds } => {
             visit(TargetSlot::Object { index, kinds });
         }

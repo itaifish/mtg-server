@@ -1,5 +1,5 @@
 use crate::game::ability::AbilityCost;
-use crate::game::card::ObjectId;
+use crate::game::card::{CardType, ObjectId};
 use crate::game::casting::AlternativeCostKind;
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
@@ -273,6 +273,23 @@ fn entering_value(state: &GameState, object_id: ObjectId, value: &Value) -> u32 
         Value::Extended(ExtendedValue::IfCastFor { kind, amount }) => {
             state.amount_if_cast_for(object_id, *kind, *amount)
         }
+        Value::Extended(ExtendedValue::InstantsAndSorceriesExiledWithSource) => {
+            state.cast_record(object_id).map_or(0, |record| {
+                u32::try_from(
+                    record
+                        .exiled_cost_cards
+                        .iter()
+                        .filter(|card_id| {
+                            state.objects.get(card_id).is_some_and(|card| {
+                                card.definition.card_types.contains(&CardType::Instant)
+                                    || card.definition.card_types.contains(&CardType::Sorcery)
+                            })
+                        })
+                        .count(),
+                )
+                .unwrap_or(u32::MAX)
+            })
+        }
         Value::Extended(_) => 0,
     }
 }
@@ -366,7 +383,9 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
             | AlternativeCostKind::Bestow
             | AlternativeCostKind::Sacrifice
             | AlternativeCostKind::Flashback
-            | AlternativeCostKind::Impending,
+            | AlternativeCostKind::Impending
+            | AlternativeCostKind::Delve
+            | AlternativeCostKind::Pitch,
         )
         | None => {}
     }

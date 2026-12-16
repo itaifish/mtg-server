@@ -316,6 +316,10 @@ pub enum Filter {
     PowerGreaterOrEqual(i32),
     ToughnessLessOrEqual(i32),
     ManaValueLessOrEqual(u32),
+    ManaValueEqual(u32),
+    /// The object's mana value is no greater than the number of cards in
+    /// its controller's graveyard.
+    ManaValueAtMostControllerGraveyard,
     Extended(ExtendedFilter),
 }
 

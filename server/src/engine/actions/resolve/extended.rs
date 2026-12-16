@@ -1,5 +1,5 @@
 use crate::engine::actions::ActionError;
-use crate::game::card::ObjectId;
+use crate::game::card::{CardType, ObjectId};
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::effect::extended::{ExtendedEffect, ExtendedValue};
 use crate::game::effect::{Effect, PlayerSpec, SearchState};
@@ -51,16 +51,24 @@ pub(super) fn resolve(
             mobilize::mobilize(state, context, *count);
             Ok(())
         }
+        ExtendedEffect::NoMaximumHandSize { .. } => players::resolve(state, effect, context),
         ExtendedEffect::ChooseModes { .. }
         | ExtendedEffect::Scry { .. }
         | ExtendedEffect::ChooseFromHand { .. }
         | ExtendedEffect::WishForArtifact
         | ExtendedEffect::DevourerUpkeep
-        | ExtendedEffect::ExileNamedCards { .. } => {
+        | ExtendedEffect::ExileNamedCards { .. }
+        | ExtendedEffect::PutSpellOnLibrary { .. }
+        | ExtendedEffect::PutObjectOnLibrary { .. } => {
             choices::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::Sacrifice { .. }
         | ExtendedEffect::CounterSpell { .. }
+        | ExtendedEffect::CounterSpellExiling { .. }
+        | ExtendedEffect::ExileGraveyardCard { .. }
+        | ExtendedEffect::DrownInTheLoch { .. }
+        | ExtendedEffect::ModifyPowerToughnessByX { .. }
+        | ExtendedEffect::ContinuousUntilNextTurn { .. }
         | ExtendedEffect::ExileIfManaValueAtMost { .. }
         | ExtendedEffect::DestroyNonlandWithManaValueOfSourceCounters { .. }
         | ExtendedEffect::DestroyOneBasicLandOfEachType
@@ -164,6 +172,29 @@ pub(super) fn eval(
         }
         ExtendedValue::IfCastFor { kind, amount } => {
             state.amount_if_cast_for(context.source_id, *kind, *amount)
+        }
+        ExtendedValue::InstantsAndSorceriesExiledWithSource => {
+            state.cast_record(context.source_id).map_or(0, |record| {
+                count(
+                    record
+                        .exiled_cost_cards
+                        .iter()
+                        .filter(|object_id| {
+                            state.objects.get(object_id).is_some_and(|card| {
+                                card.definition.card_types.contains(&CardType::Instant)
+                                    || card.definition.card_types.contains(&CardType::Sorcery)
+                            })
+                        })
+                        .count(),
+                )
+            })
+        }
+        ExtendedValue::LibrarySizeHalfRoundedUp => {
+            let library = state
+                .player_zones
+                .get(&context.controller)
+                .map_or(0, |zones| zones.library.len());
+            count(library.div_ceil(2))
         }
     })
 }

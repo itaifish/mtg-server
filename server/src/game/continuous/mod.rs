@@ -2,7 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::ability::{all_activated, Abilities, ActivatedAbility, StaticAbility};
+use crate::game::ability::{
+    all_activated, Abilities, ActivatedAbility, StaticAbility, TriggeredAbility,
+};
 use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId, PlayerId, Supertype};
 use crate::game::effect::{ControllerFilter, Selector};
 use crate::game::keyword::Keyword;
@@ -191,6 +193,8 @@ pub enum Modification {
     RemoveKeyword(Keyword),
     /// CR 613.1f: "This permanent gains '[ability]'."
     AddActivatedAbility(Box<ActivatedAbility>),
+    /// CR 613.1f: the permanent gains a triggered ability.
+    AddTriggeredAbility(Box<TriggeredAbility>),
     /// CR 613.1f, 614.1a: the permanent gains a replacement ability, such
     /// as "If this creature would die, exile it instead."
     AddReplacement(Box<StaticAbility>),

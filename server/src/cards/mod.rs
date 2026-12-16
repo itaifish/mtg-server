@@ -6,6 +6,7 @@ mod deck_affinity;
 mod deck_blink;
 mod deck_boros;
 mod deck_control;
+mod deck_dimir;
 mod deck_prowess;
 mod deck_rakdos;
 mod deck_tron;
@@ -99,11 +100,21 @@ mod tests_decklist_blink;
 #[cfg(test)]
 mod tests_decklist_control;
 #[cfg(test)]
+mod tests_decklist_dimir;
+#[cfg(test)]
 mod tests_decklist_prowess;
 #[cfg(test)]
 mod tests_decklist_rakdos;
 #[cfg(test)]
 pub(crate) mod tests_decklists;
+#[cfg(test)]
+mod tests_dimir_creatures;
+#[cfg(test)]
+mod tests_dimir_lands;
+#[cfg(test)]
+mod tests_dimir_oracle;
+#[cfg(test)]
+mod tests_dimir_spells;
 #[cfg(test)]
 mod tests_flute_as_enters;
 #[cfg(test)]

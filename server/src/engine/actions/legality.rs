@@ -1,6 +1,8 @@
 use crate::game::ability::ActivatedAbility;
 use crate::game::card::{CardDefinition, CardType, ObjectId};
-use crate::game::casting::{AlternativeCost, CastTiming, CastWay, CostComponent};
+use crate::game::casting::{
+    AlternativeCost, AlternativeCostKind, CastTiming, CastWay, CostComponent,
+};
 use crate::game::mana::{Color, ManaSymbol};
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{AttackTarget, CombatState, GameState};
@@ -199,6 +201,7 @@ fn can_pay_components(
 ) -> bool {
     cost.components.iter().all(|component| match component {
         CostComponent::PayLife(amount) => state.can_pay_life(player_id, *amount),
+        CostComponent::PayLifeX => true,
         CostComponent::ExileOtherCardsFromGraveyard(_)
         | CostComponent::ExileOtherCardsWithCardTypes(_)
         | CostComponent::CollectEvidence(_) => {
@@ -309,7 +312,11 @@ fn castable_ways_with_timing(
             .iter()
             .enumerate()
             .filter(|(_, cost)| {
-                cost.from_zone == zone && can_pay_components(state, player_id, object_id, cost)
+                let timing_allows = cost.kind != AlternativeCostKind::Pitch
+                    || state.active_player().id != player_id;
+                timing_allows
+                    && cost.from_zone == zone
+                    && can_pay_components(state, player_id, object_id, cost)
             })
             .map(|(index, _)| CastWay::Alternative(index)),
     );

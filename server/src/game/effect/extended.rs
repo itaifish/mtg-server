@@ -10,7 +10,7 @@ use super::{
 };
 use crate::game::card::{CardType, ObjectId, PlayerId, Supertype};
 use crate::game::casting::{AlternativeCostKind, CastChoice, CastRequest};
-use crate::game::continuous::{Duration, Layer, Modification};
+use crate::game::continuous::{AffectedFilter, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
 use crate::game::event::{TriggerEvent, TriggerFilter};
 use crate::game::mana::{Color, ManaCost, ManaType};
@@ -95,6 +95,49 @@ pub enum ExtendedEffect {
     /// CR 701.6: counters a spell, or an ability on the stack.
     CounterSpell {
         spell: ObjectRef,
+    },
+    /// CR 614.1a: a countered spell is exiled instead of going to its
+    /// owner's graveyard.
+    CounterSpellExiling {
+        spell: ObjectRef,
+    },
+    /// CR 701.7: exile target card from a graveyard, then apply the part
+    /// that matches what the card was.
+    ExileGraveyardCard {
+        target: TargetSpec,
+        life_if_creature: u32,
+        draw_if_noncreature: u32,
+    },
+    /// CR 700.2: Drown in the Loch's two modes, chosen by the target.
+    DrownInTheLoch {
+        target: TargetSpec,
+    },
+    /// CR 701.20: the owner puts the target spell on the top or bottom of
+    /// their library.
+    PutSpellOnLibrary {
+        target: TargetSpec,
+    },
+    /// Internal: the answer to `PutSpellOnLibrary`.
+    PutObjectOnLibrary {
+        object_id: ObjectId,
+        bottom: bool,
+    },
+    /// CR 611.2: continuous power and toughness changes based on X.
+    ModifyPowerToughnessByX {
+        target: TargetSpec,
+        power_per_x: i32,
+        toughness_per_x: i32,
+    },
+    /// CR 611.2: a continuous effect over every permanent that matches
+    /// `affected`, lasting until the controller's next turn.
+    ContinuousUntilNextTurn {
+        affected: AffectedFilter,
+        layer: Layer,
+        modification: Modification,
+    },
+    /// The player has no maximum hand size.
+    NoMaximumHandSize {
+        player: PlayerSpec,
     },
     /// The players cannot cast spells for the rest of the turn.
     PlayerCantCastSpells {
@@ -353,6 +396,11 @@ pub enum ExtendedValue {
         kind: AlternativeCostKind,
         amount: u32,
     },
+    /// CR 702.66a: the number of instant and sorcery cards exiled to pay
+    /// the source's delve cost.
+    InstantsAndSorceriesExiledWithSource,
+    /// Half the controller's library, rounded up.
+    LibrarySizeHalfRoundedUp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -565,6 +613,14 @@ impl ExtendedEffect {
             Self::ExileGraveyard { .. } => "ExileGraveyard",
             Self::ExileTopOfLibrary { .. } => "ExileTopOfLibrary",
             Self::CounterSpell { .. } => "CounterSpell",
+            Self::CounterSpellExiling { .. } => "CounterSpellExiling",
+            Self::ExileGraveyardCard { .. } => "ExileGraveyardCard",
+            Self::DrownInTheLoch { .. } => "DrownInTheLoch",
+            Self::PutSpellOnLibrary { .. } => "PutSpellOnLibrary",
+            Self::PutObjectOnLibrary { .. } => "PutObjectOnLibrary",
+            Self::ModifyPowerToughnessByX { .. } => "ModifyPowerToughnessByX",
+            Self::ContinuousUntilNextTurn { .. } => "ContinuousUntilNextTurn",
+            Self::NoMaximumHandSize { .. } => "NoMaximumHandSize",
             Self::PlayerCantCastSpells { .. } => "PlayerCantCastSpells",
             Self::CreaturesCantAttack => "CreaturesCantAttack",
             Self::Mobilize { .. } => "Mobilize",
