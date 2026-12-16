@@ -6,6 +6,7 @@ use crate::game::zone::ZoneType;
 
 use super::{
     AnswerContinuation, Continuation, DecisionKind, GameState, GameStatus, PendingDecision,
+    ResolutionCompletion, ZoneMove,
 };
 
 pub(crate) const WRONG_DISCARD_COUNT: &str = "discard exactly the cards over the maximum hand size";
@@ -84,8 +85,10 @@ impl GameState {
     }
 
     /// CR 514.1: the active player discards the chosen cards to get down to
-    /// the maximum hand size, then the cleanup step goes on.
-    pub fn discard_to_hand_size(&mut self, cards: &[ObjectId]) -> Result<(), &'static str> {
+    /// the maximum hand size, then the cleanup step goes on. `Waiting`
+    /// means a discard waits on a CR 616.1 choice that this asked for, and
+    /// the cleanup step goes on once the choice is made.
+    pub fn discard_to_hand_size(&mut self, cards: &[ObjectId]) -> Result<ZoneMove, &'static str> {
         let active_id = self.active_player().id.clone();
         if cards.len() != self.cards_over_hand_size(&active_id) {
             return Err(WRONG_DISCARD_COUNT);
@@ -93,11 +96,20 @@ impl GameState {
         if cards.iter().any(|card| !self.is_in_hand(&active_id, *card)) {
             return Err(DISCARD_NOT_IN_HAND);
         }
+        self.pending_decision = None;
+        let mut waiting = false;
         for card in cards {
-            self.send_to_graveyard(*card);
+            waiting |= self.send_to_graveyard(*card) == ZoneMove::Waiting;
+        }
+        let after_discard = || Continuation {
+            completion: ResolutionCompletion::CleanupDiscard,
+            ..Continuation::default()
+        };
+        if waiting && self.ask_zone_change_choice(after_discard) {
+            return Ok(ZoneMove::Waiting);
         }
         self.end_turn_effects();
-        Ok(())
+        Ok(ZoneMove::Moved)
     }
 
     fn cards_over_hand_size(&self, player_id: &str) -> usize {
@@ -148,7 +160,7 @@ impl GameState {
     }
 
     /// CR 514.2
-    fn end_turn_effects(&mut self) {
+    pub(crate) fn end_turn_effects(&mut self) {
         for id in &self.battlefield {
             if let Some(card) = self.objects.get_mut(id) {
                 card.damage_marked = 0;
@@ -241,7 +253,9 @@ impl GameState {
         let entries: Vec<StackEntry> = self.stack.entries().to_vec();
         for entry in entries {
             match entry.kind {
-                StackEntryKind::Spell { object_id } => self.move_object(object_id, ZoneType::Exile),
+                StackEntryKind::Spell { object_id } => {
+                    self.move_object(object_id, ZoneType::Exile);
+                }
                 StackEntryKind::Ability { .. } => {
                     self.stack.remove_ability(entry.id);
                 }
@@ -273,5 +287,7 @@ impl GameState {
     }
 }
 
+#[cfg(test)]
+mod tests_cleanup_discard;
 #[cfg(test)]
 mod tests_end_of_combat;

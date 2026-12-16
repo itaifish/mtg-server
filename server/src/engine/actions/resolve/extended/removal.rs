@@ -21,9 +21,7 @@ pub(super) fn resolve(
     match effect {
         ExtendedEffect::Sacrifice { target } => {
             for object_id in referenced_objects(state, target, context)? {
-                if state.battlefield.contains(&object_id) {
-                    state.send_to_graveyard(object_id);
-                }
+                state.sacrifice_by_controller(object_id);
             }
         }
         // CR 701.6a
@@ -70,7 +68,9 @@ pub(super) fn resolve(
                         state.move_object(object.object_id, ZoneType::Hand);
                     }
                     ObjectAction::Warp => state.exile_warped(object.object_id),
-                    ObjectAction::Exile => state.move_object(object.object_id, ZoneType::Exile),
+                    ObjectAction::Exile => {
+                        state.move_object(object.object_id, ZoneType::Exile);
+                    }
                 }
             }
         }

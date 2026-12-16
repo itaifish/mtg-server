@@ -4,7 +4,7 @@ use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 
-use super::card::{CardInstance, ObjectId, PlayerId};
+use super::card::{CardInstance, ObjectId, PlayerId, RegistryStamp};
 use super::continuous::ContinuousEffects;
 use super::event::PendingTrigger;
 use super::keyword::Keyword;
@@ -55,7 +55,7 @@ pub use priority::AutoPassMode;
 pub use sagas::lore_counter;
 pub use sagas::{LORE_PER_STEP, SAGA_SUBTYPE};
 pub use tracking::TurnTrackers;
-pub use zones::PlayerZones;
+pub use zones::{PlayerZones, ZoneMove};
 
 const FIRST_OBJECT_ID: ObjectId = 1;
 
@@ -136,6 +136,10 @@ pub struct GameState {
     /// replacement effect applies. The first one is asked next.
     #[serde(default)]
     pub pending_zone_changes: Vec<PendingZoneChange>,
+    /// The card registry that wrote this state, if it stores cards by
+    /// name.
+    #[serde(default, skip_serializing_if = "RegistryStamp::is_omitted")]
+    pub card_registry: RegistryStamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +194,7 @@ impl GameState {
             timing: Timing::default(),
             additional_combat_phases: 0,
             pending_zone_changes: vec![],
+            card_registry: RegistryStamp::default(),
         };
         for player in players {
             state.add_player(player);

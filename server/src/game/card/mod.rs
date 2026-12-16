@@ -14,6 +14,12 @@ use super::map_as_pairs;
 
 mod stored_definition;
 
+#[cfg(test)]
+pub(crate) use stored_definition::test_shape::write_as;
+pub use stored_definition::{
+    set_write_shape, RegistryStamp, WriteShape, STORE_CARDS_BY_NAME_ENV_VAR,
+};
+
 /// Identifies one object in one game. Two copies of the same card have
 /// different ids.
 pub type ObjectId = u64;
@@ -153,83 +159,99 @@ pub struct CardInstance {
     pub controller: Option<PlayerId>,
     #[serde(with = "stored_definition")]
     pub definition: CardDefinition,
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "omits_false")]
     pub tapped: bool,
     /// CR 302.6: true until the start of the controller's next turn.
-    #[serde(default = "starts_summoning_sick", skip_serializing_if = "is_true")]
+    #[serde(default = "starts_summoning_sick", skip_serializing_if = "omits_true")]
     pub summoning_sick: bool,
     /// CR 120.3e: removed in each cleanup step.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "omits_zero")]
     pub damage_marked: u32,
     /// CR 122
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "omits_empty")]
     pub counters: Vec<CounterEntry>,
     /// CR 702: starts as a copy of the definition's keywords. Effects can
     /// change it.
     #[serde(
         default,
         with = "map_as_pairs",
-        skip_serializing_if = "BTreeMap::is_empty"
+        skip_serializing_if = "omits_no_keywords"
     )]
     pub keywords: BTreeMap<Keyword, u32>,
     /// CR 306.5b: loyalty counters on a planeswalker.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "omits_zero")]
     pub loyalty_counters: u32,
     /// CR 310.4b: defense counters on a battle.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "omits_zero")]
     pub defense_counters: u32,
     /// CR 704.5h: a source with deathtouch dealt damage since the last
     /// state-based action check.
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "omits_false")]
     pub damaged_by_deathtouch: bool,
     /// CR 613.7d: when this object last entered the zone it is in.
-    #[serde(default, skip_serializing_if = "is_zero_timestamp")]
+    #[serde(default, skip_serializing_if = "omits_zero_timestamp")]
     pub zone_timestamp: u64,
     /// CR 310.8
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "omits_none")]
     pub protector: Option<PlayerId>,
     /// CR 712: true while the back face is up on the battlefield.
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "omits_false")]
     pub transformed: bool,
     /// CR 712: the face that is down while `transformed` is true.
     #[serde(
         default,
         serialize_with = "stored_definition::serialize_face",
         deserialize_with = "stored_definition::deserialize_face",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "omits_none"
     )]
     pub other_face: Option<Box<CardDefinition>>,
     /// CR 301.5: the permanent this Equipment is attached to, at the stay on
     /// the battlefield it had when the Equipment became attached.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "omits_none")]
     pub attached_to: Option<ObjectEpoch>,
     /// CR 707.10: a copy of a spell. It has no card, and it ceases to exist
     /// when it leaves the stack (CR 707.10a).
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "omits_false")]
     pub is_copy: bool,
     /// CR 702.103: the permanent entered as an Aura attached to
     /// `attached_to`. While this is true the printed creature is an Aura.
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "omits_false")]
     pub is_bestowed: bool,
     /// CR 114: an emblem in the command zone. It is not a card.
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "omits_false")]
     pub is_emblem: bool,
 }
 
-fn is_false(value: &bool) -> bool {
-    !value
+// Each of these leaves a field with its starting value out of a row that
+// stores cards by name. The other shape writes every field, because a
+// build from before cards were stored by name needs some of them.
+
+fn omits_false(value: &bool) -> bool {
+    stored_definition::omits_defaults() && !value
 }
 
-fn is_true(value: &bool) -> bool {
-    *value
+fn omits_true(value: &bool) -> bool {
+    stored_definition::omits_defaults() && *value
 }
 
-fn is_zero(value: &u32) -> bool {
-    *value == 0
+fn omits_zero(value: &u32) -> bool {
+    stored_definition::omits_defaults() && *value == 0
 }
 
-fn is_zero_timestamp(value: &u64) -> bool {
-    *value == 0
+fn omits_zero_timestamp(value: &u64) -> bool {
+    stored_definition::omits_defaults() && *value == 0
+}
+
+fn omits_empty<T>(value: &[T]) -> bool {
+    stored_definition::omits_defaults() && value.is_empty()
+}
+
+fn omits_no_keywords(value: &BTreeMap<Keyword, u32>) -> bool {
+    stored_definition::omits_defaults() && value.is_empty()
+}
+
+fn omits_none<T>(value: &Option<T>) -> bool {
+    stored_definition::omits_defaults() && value.is_none()
 }
 
 fn starts_summoning_sick() -> bool {

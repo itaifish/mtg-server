@@ -346,7 +346,7 @@ fn finish_type_cull(
         })
         .collect();
     for object_id in sacrificed {
-        state.send_to_graveyard(object_id);
+        state.sacrifice_by_controller(object_id);
     }
     if let Some((next, rest)) = cull.remaining_opponents.split_first() {
         let cull = TypeCull::for_opponent(next, rest);

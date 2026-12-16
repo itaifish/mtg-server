@@ -10,6 +10,7 @@ use tower::Layer;
 use tracing::{info, warn};
 
 use crate::body_limit::{BodyLimitLayer, BODY_READ_TIMEOUT, MAX_REQUEST_BODY_BYTES};
+use crate::game::card::{set_write_shape, WriteShape, STORE_CARDS_BY_NAME_ENV_VAR};
 use crate::game_seed::{GameSeed, GAME_SEED_ENV_VAR};
 use crate::store::GameStore;
 use crate::telemetry::TelemetryLayer;
@@ -48,6 +49,11 @@ async fn main() {
     if game_seed.is_pinned() {
         warn!("{GAME_SEED_ENV_VAR} is set, so every new game shuffles the same way");
     }
+
+    let write_shape = WriteShape::parse(env::var(STORE_CARDS_BY_NAME_ENV_VAR).ok().as_deref())
+        .unwrap_or_else(|e| panic!("{STORE_CARDS_BY_NAME_ENV_VAR}: {e}"));
+    set_write_shape(write_shape);
+    info!(?write_shape, "shape of the cards in a stored game");
 
     let db = reconnect::connect()
         .await

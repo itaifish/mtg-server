@@ -6,7 +6,7 @@ use super::tests_support::{
 use crate::engine::actions::activate_ability;
 use crate::engine::state_based;
 use crate::game::card::ObjectId;
-use crate::game::event::{TriggerEvent, TriggerFilter, TriggerPlayerRef};
+use crate::game::event::TriggerEvent;
 use crate::game::mana::ManaType;
 use crate::game::stack::StackEntryKind;
 use crate::game::state::tests_helper::{add_watcher, triggers_from};
@@ -17,13 +17,9 @@ const LILIANA_ULTIMATE_LOYALTY: u32 = 6;
 const URZAS_SAGA_FINAL_CHAPTER: u32 = 3;
 const SECOND_PILE: u32 = 1;
 
-fn sacrifice_watcher(state: &mut GameState, owner: &str, whose: TriggerPlayerRef) -> ObjectId {
-    add_watcher(
-        state,
-        owner,
-        TriggerEvent::Sacrifices,
-        vec![TriggerFilter::ControlledBy(whose)],
-    )
+/// A permanent of `owner` with "Whenever you sacrifice a permanent".
+fn sacrifice_watcher(state: &mut GameState, owner: &str) -> ObjectId {
+    add_watcher(state, owner, TriggerEvent::Sacrifices, vec![])
 }
 
 // CR 701.21a: "That player sacrifices all permanents in the pile of their
@@ -38,7 +34,7 @@ fn liliana_minus_six_makes_the_target_player_sacrifice_the_chosen_pile() {
     state.objects.get_mut(&liliana).unwrap().loyalty_counters = LILIANA_ULTIMATE_LOYALTY;
     let kept = permanent(&mut state, BOB, "Grizzly Bears");
     let sacrificed = permanent(&mut state, BOB, "Swamp");
-    let watcher = sacrifice_watcher(&mut state, ALICE, TriggerPlayerRef::Opponent);
+    let watcher = sacrifice_watcher(&mut state, BOB);
 
     activate_ability(
         &mut state,
@@ -53,7 +49,7 @@ fn liliana_minus_six_makes_the_target_player_sacrifice_the_chosen_pile() {
     answer(
         &mut state,
         ALICE,
-        DecisionAnswer::Objects(vec![object(kept)]),
+        DecisionAnswer::Objects(vec![object(kept), object(watcher)]),
     );
     answer(&mut state, BOB, DecisionAnswer::Modes(vec![SECOND_PILE]));
 
@@ -81,7 +77,7 @@ fn a_finished_saga_is_sacrificed_by_its_controller() {
         .get_mut(&saga)
         .unwrap()
         .add_counters(lore_counter(), URZAS_SAGA_FINAL_CHAPTER);
-    let watcher = sacrifice_watcher(&mut state, ALICE, TriggerPlayerRef::You);
+    let watcher = sacrifice_watcher(&mut state, ALICE);
 
     state_based::check(&mut state);
 

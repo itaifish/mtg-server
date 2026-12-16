@@ -26,22 +26,58 @@ pub(super) fn all_cards() -> Vec<CardDefinition> {
     CARD_SETS.iter().flat_map(|cards| cards()).collect()
 }
 
-static REGISTRY: LazyLock<HashMap<String, CardDefinition>> = LazyLock::new(|| {
-    all_cards()
-        .into_iter()
-        .map(|card| (card.name.clone(), card))
+/// What became of a card name that a stored game may still hold.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no card has been renamed or removed yet")
+)]
+pub(crate) enum Retirement {
+    /// The registry has the card under this name now.
+    RenamedTo(&'static str),
+    /// The card left the registry with this definition.
+    Removed(fn() -> CardDefinition),
+}
+
+pub(crate) struct RetiredName {
+    pub name: &'static str,
+    pub retirement: Retirement,
+}
+
+/// The names that left the registry. A game stored by name holds the name
+/// it was saved with, and no stored game is ever rewritten, so an entry
+/// stays here for good.
+///
+/// Rules for an entry:
+/// - `name` is not the name of a registry card or of a back face.
+/// - `RenamedTo` names a registry card. When that card is renamed again,
+///   point the older entries at the newest name.
+pub(crate) static RETIRED: [RetiredName; 0] = [];
+
+static CARDS: LazyLock<Vec<CardDefinition>> = LazyLock::new(all_cards);
+
+static REGISTRY: LazyLock<HashMap<&'static str, &'static CardDefinition>> = LazyLock::new(|| {
+    CARDS
+        .iter()
+        .map(|card| (card.name.as_str(), card))
         .collect()
 });
 
-static ORACLE_REGISTRY: LazyLock<HashMap<String, &'static CardDefinition>> = LazyLock::new(|| {
-    REGISTRY
-        .values()
-        .map(|card| (card.oracle_id.clone(), card))
-        .collect()
-});
+static ORACLE_REGISTRY: LazyLock<HashMap<&'static str, &'static CardDefinition>> =
+    LazyLock::new(|| {
+        CARDS
+            .iter()
+            .map(|card| (card.oracle_id.as_str(), card))
+            .collect()
+    });
+
+/// Every registry card in the order of `CARD_SETS`, which is the same in
+/// every process.
+pub(crate) fn registry_cards() -> &'static [CardDefinition] {
+    &CARDS
+}
 
 pub fn card_by_name(name: &str) -> Option<&'static CardDefinition> {
-    REGISTRY.get(name)
+    REGISTRY.get(name).copied()
 }
 
 pub fn card_by_oracle_id(oracle_id: &str) -> Option<&'static CardDefinition> {
@@ -49,5 +85,5 @@ pub fn card_by_oracle_id(oracle_id: &str) -> Option<&'static CardDefinition> {
 }
 
 pub fn all_card_names() -> Vec<&'static str> {
-    REGISTRY.keys().map(|name| name.as_str()).collect()
+    REGISTRY.keys().copied().collect()
 }

@@ -260,8 +260,10 @@ impl GameState {
         }
     }
 
-    /// CR 616.1e: the player is asked only when the choice changes the zone
-    /// the object ends in.
+    /// The player is asked only when the choice changes the zone the object
+    /// ends in. When every choice ends in the same zone, the first effect
+    /// found applies. CR 616.1 lets the player choose then too, and the
+    /// object ends in the same zone either way.
     fn choices(&self, change: &PendingZoneChange) -> Choices {
         let redirects = self.candidates(change);
         if redirects.len() > 1 && self.choice_changes_outcome(change, &redirects) {

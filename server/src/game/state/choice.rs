@@ -122,6 +122,9 @@ pub enum ResolutionCompletion {
     /// CR 608.2n: a non-permanent spell goes to its owner's graveyard after
     /// it finishes resolving.
     SendToGraveyard(ObjectId),
+    /// CR 514.2, 514.3a: the cleanup step goes on after a discard that
+    /// waited on a replacement choice.
+    CleanupDiscard,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

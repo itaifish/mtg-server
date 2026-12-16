@@ -64,7 +64,9 @@ pub(super) fn event_triggers(
         (TriggerEvent::BecomesTarget, GameEvent::BecameTarget { object_id, .. }) => {
             *object_id == source_id
         }
-        (TriggerEvent::Sacrifices, GameEvent::Sacrificed { .. }) => true,
+        (TriggerEvent::Sacrifices, GameEvent::Sacrificed { controller, .. }) => {
+            controller == source_controller
+        }
         _ => false,
     };
 
@@ -247,3 +249,6 @@ pub(super) fn event_subject(event: &GameEvent) -> Option<&str> {
         other => event_player(other),
     }
 }
+
+#[cfg(test)]
+mod tests_sacrifices;

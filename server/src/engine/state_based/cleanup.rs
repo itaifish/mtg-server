@@ -1,6 +1,6 @@
 use crate::engine::actions::{check_state_and_triggers, process_auto_passes, ActionError};
 use crate::game::stack::SpellTarget;
-use crate::game::state::{DecisionAnswer, GameState};
+use crate::game::state::{DecisionAnswer, GameState, ZoneMove};
 
 use super::check;
 
@@ -36,11 +36,12 @@ pub(crate) fn answer_cleanup_discard(
             SpellTarget::Player(_) => Err(ActionError::Illegal(NOT_A_DISCARD.into())),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    state
+    let discard = state
         .discard_to_hand_size(&cards)
         .map_err(|reason| ActionError::Illegal(reason.into()))?;
-    state.pending_decision = None;
     state.record_action();
-    check_new_step(state);
+    if discard == ZoneMove::Moved {
+        check_new_step(state);
+    }
     process_auto_passes(state)
 }

@@ -248,7 +248,9 @@ pub(crate) fn pay_costs(
                 }
             }
             // CR 113.6m: the card moves from wherever it is to exile.
-            AbilityCost::ExileSelf => state.move_object(source_id, ZoneType::Exile),
+            AbilityCost::ExileSelf => {
+                state.move_object(source_id, ZoneType::Exile);
+            }
             AbilityCost::PayLife(amount) => {
                 state.pay_life(player_id, *amount);
             }
@@ -286,7 +288,9 @@ pub(crate) fn pay_costs(
                 }
             }
             AbilityCost::ExertSelf => state.exert(source_id),
-            AbilityCost::DiscardSelf => state.move_object(source_id, ZoneType::Graveyard),
+            AbilityCost::DiscardSelf => {
+                state.move_object(source_id, ZoneType::Graveyard);
+            }
             AbilityCost::ReturnUnblockedAttacker => {
                 let chosen_id = choices.next().and_then(|chosen| chosen.first()).copied();
                 if let Some(chosen_id) = chosen_id {

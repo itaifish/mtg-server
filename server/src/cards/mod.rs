@@ -103,6 +103,8 @@ mod tests_modal_land_in_hand;
 #[cfg(test)]
 mod tests_ninjutsu_from_hand;
 #[cfg(test)]
+mod tests_ninjutsu_replacement;
+#[cfg(test)]
 mod tests_rakdos_cycling;
 #[cfg(test)]
 mod tests_rakdos_delirium;
@@ -140,3 +142,4 @@ mod tests_sundering_titan_choices;
 mod tests_support;
 
 pub use registry::{all_card_names, card_by_name, card_by_oracle_id};
+pub(crate) use registry::{registry_cards, RetiredName, Retirement, RETIRED};

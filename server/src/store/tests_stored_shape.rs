@@ -1,16 +1,18 @@
-//! Card definitions in a stored row: registry cards by name, everything
-//! else in full, and rows that embed every definition still load.
+//! Card definitions in a stored row. With the write switch on: registry
+//! cards by name and everything else in full. With it off: every definition
+//! in full. Rows of both shapes load either way.
 
 use serde_json::Value;
 
 use crate::cards::card_by_name;
 use crate::cards::tokens::treasure;
-use crate::game::card::{CardDefinition, CardInstance, ObjectId};
+use crate::game::card::{write_as, CardDefinition, CardInstance, ObjectId, WriteShape};
 use crate::game::counter::CounterType;
 use crate::game::state::tests_helper::{add_creature, add_object, add_to_hand, two_player_game};
 use crate::game::state::GameState;
 
 mod embedded_rows;
+mod write_switch;
 
 const ALICE: &str = "alice";
 const BOLT: &str = "Lightning Bolt";
@@ -88,6 +90,7 @@ fn definition_json(definition: &CardDefinition) -> Value {
 
 #[test]
 fn registry_cards_and_their_faces_are_stored_by_name() {
+    let _by_name = write_as(WriteShape::ByName);
     let fixture = fixture();
 
     let row = row(&fixture.state);
@@ -101,6 +104,7 @@ fn registry_cards_and_their_faces_are_stored_by_name() {
 
 #[test]
 fn tokens_unknown_cards_and_changed_definitions_are_stored_in_full() {
+    let _by_name = write_as(WriteShape::ByName);
     let fixture = fixture();
 
     let row = row(&fixture.state);
@@ -117,6 +121,7 @@ fn tokens_unknown_cards_and_changed_definitions_are_stored_in_full() {
 
 #[test]
 fn a_loaded_row_has_the_same_definitions_and_state() {
+    let _by_name = write_as(WriteShape::ByName);
     let fixture = fixture();
 
     let loaded = load(row(&fixture.state));

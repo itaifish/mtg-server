@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use super::{GameState, GameStatus, Player};
 use crate::cards::card_by_name;
-use crate::game::ability::{Abilities, TriggeredAbility};
+use crate::game::ability::{Abilities, StaticAbility, TriggeredAbility};
 use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId};
 use crate::game::effect::{Effect, PlayerSpec, Value};
-use crate::game::event::{TriggerEvent, TriggerFilter};
+use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
 use crate::game::zone::ZoneType;
 
 const TEST_RNG_SEED: u64 = 42;
@@ -106,6 +106,35 @@ pub fn watcher_definition(
         },
         ..Default::default()
     }
+}
+
+/// Puts an enchantment on the battlefield with "If a card would be put into
+/// `watched`, put it into `instead` instead." Two of them that watch the same
+/// zone and name different zones make the affected player choose (CR 616.1).
+pub fn add_redirect(
+    state: &mut GameState,
+    owner: &str,
+    watched: ZoneType,
+    instead: ZoneType,
+) -> ObjectId {
+    let ability = StaticAbility::Replacement {
+        applies_to: TriggerEvent::EntersZone { zone: watched },
+        filters: vec![],
+        modification: EventModification::RedirectToZone(instead),
+        is_self_replacement: false,
+    };
+    let definition = CardDefinition {
+        name: "Redirect".into(),
+        card_types: vec![CardType::Enchantment],
+        abilities: Abilities {
+            static_abilities: HashMap::from([(ZoneType::Battlefield, vec![ability])]),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let id = add_object(state, owner, definition);
+    state.battlefield.insert(id);
+    id
 }
 
 /// Creates an object that is in no zone yet.

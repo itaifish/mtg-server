@@ -5,6 +5,9 @@ use crate::game::state::{GameState, GameStatus};
 
 use super::action::LoggedAction;
 
+const CARDS_CHANGED: &str = "the log was saved with another card registry, \
+     so the replay may play a card that changed since";
+
 /// A game from the moment it started: the state once every pregame decision
 /// was made, and every action taken after that in order.
 #[cfg_attr(
@@ -43,6 +46,12 @@ pub fn has_started(status: GameStatus) -> bool {
     expect(dead_code, reason = "nothing in the server reads the log yet")
 )]
 pub fn replay(log: &GameLog) -> Result<GameState, ReplayError> {
+    if log.starting_state.card_registry.differs_from_registry() {
+        tracing::warn!(
+            game_id = %log.starting_state.game_id,
+            "{CARDS_CHANGED}"
+        );
+    }
     let mut state = log.starting_state.clone();
     for (sequence, action) in log.actions.iter().enumerate() {
         action

@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 
 use crate::conversions::game_state_output_for_format;
 use crate::deck::format::Format;
-use crate::game::card::{CardDefinition, CardInstance};
+use crate::game::card::{write_as, CardDefinition, CardInstance, WriteShape};
 use crate::game::state::{GameState, GameStatus};
 use crate::soak::{new_lobby, Bot, Style, MATCHUPS};
 
@@ -83,6 +83,7 @@ fn embedded_shape(state: &GameState) -> Value {
 }
 
 fn row_bytes(state: &GameState) -> usize {
+    let _by_name = write_as(WriteShape::ByName);
     serde_json::to_vec(state)
         .expect("the state serializes")
         .len()

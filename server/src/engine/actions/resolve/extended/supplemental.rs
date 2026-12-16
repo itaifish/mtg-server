@@ -205,15 +205,22 @@ pub(super) fn resolve(
             let source = context.source_id;
             if state.is_in_hand(&context.controller, source) {
                 put_on_battlefield(state, source, true);
+                // CR 614.6, 616.1: a replacement effect put the card in
+                // another zone, or the card waits in the hand for a
+                // replacement choice. It attacks in neither case.
+                let entered = state.battlefield.contains(&source);
                 let target = state
                     .combat
                     .as_ref()
                     .and_then(|combat| combat.ninjutsu_targets.get(&source).cloned());
-                if let Some(target) = target {
-                    if state.attack_target_exists(&target) {
+                match target {
+                    Some(target) if entered && state.attack_target_exists(&target) => {
                         state.enter_attacking_for_ninjutsu(source);
-                    } else if let Some(combat) = state.combat.as_mut() {
-                        combat.ninjutsu_targets.remove(&source);
+                    }
+                    _ => {
+                        if let Some(combat) = state.combat.as_mut() {
+                            combat.ninjutsu_targets.remove(&source);
+                        }
                     }
                 }
             }

@@ -1,9 +1,12 @@
+use crate::engine::state_based::check_new_step;
 use crate::game::casting::{bestow_target_requirements, AlternativeCostKind, CastWay};
 use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::ExtendedEffect;
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
-use crate::game::state::{Continuation, GameState, ResolutionCompletion, ResolutionContext};
+use crate::game::state::{
+    Continuation, GameState, ResolutionCompletion, ResolutionContext, ZoneMove,
+};
 
 use super::etb::enter_battlefield_resuming;
 use super::legality::{illegal, is_legal_target_from, OBJECT_NOT_FOUND};
@@ -215,7 +218,7 @@ fn run_work(
             return Ok(());
         }
         let Some(effect) = work.pop() else {
-            complete_resolution(state, completion);
+            complete_resolution(state, &context, completion);
             return Ok(());
         };
         if switch_controller(&effect, &mut context, work) {
@@ -263,12 +266,34 @@ fn switch_controller(
     }
 }
 
-/// CR 608.2n: the spell goes to its owner's graveyard as the last step of
-/// its resolution, if an effect has not moved it from the stack already.
-fn complete_resolution(state: &mut GameState, completion: &ResolutionCompletion) {
-    if let ResolutionCompletion::SendToGraveyard(object_id) = completion {
-        if state.stack.contains(object_id) {
-            state.send_to_graveyard(*object_id);
+fn complete_resolution(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    completion: &ResolutionCompletion,
+) {
+    match completion {
+        ResolutionCompletion::Nothing => {}
+        // CR 608.2n: the spell goes to its owner's graveyard as the last
+        // step of its resolution, if an effect has not moved it from the
+        // stack already.
+        ResolutionCompletion::SendToGraveyard(object_id) => {
+            if state.stack.contains(object_id)
+                && state.send_to_graveyard(*object_id) == ZoneMove::Waiting
+            {
+                // CR 616.1: the card stays on the stack until its
+                // controller chooses. This runs again after the choice
+                // and finds the card gone from the stack.
+                state.ask_zone_change_choice(|| {
+                    Continuation::effects(context.clone(), vec![], completion.clone())
+                });
+            }
+        }
+        // CR 514.2, 514.3a: the discard is done, so the cleanup step
+        // removes damage and ends, or gives priority if something
+        // triggered.
+        ResolutionCompletion::CleanupDiscard => {
+            state.end_turn_effects();
+            check_new_step(state);
         }
     }
 }
@@ -336,3 +361,8 @@ fn resolve_effect(
 fn unimplemented(effect: &Effect) -> ActionError {
     ActionError::Unimplemented(effect.name().into())
 }
+
+#[cfg(test)]
+mod tests_sacrifice_effects;
+#[cfg(test)]
+mod tests_waiting_zone_change;

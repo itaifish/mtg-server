@@ -160,6 +160,42 @@ CloudFormation now tracks the restored instance under the original identifier. R
 
 Keep `$SOURCE_DB-old` until the stage has run cleanly for a day. Deleting it needs deletion protection off on gamma and prod, and that is a decision for a person, not a script. Delete the `$RESTORE_ID` snapshot at the same time.
 
+## Stored game shape and the rollback limit
+
+A game row holds each card in one of two shapes. The server reads both. `STORE_CARDS_BY_NAME` chooses the one it writes, and the server reads the variable once at startup.
+
+| Shape | Written when | A card in the row | Builds that can read it |
+|---|---|---|---|
+| Embedded | `STORE_CARDS_BY_NAME` is unset or `false` (the default) | The full definition and every field | Every build |
+| By name | `STORE_CARDS_BY_NAME=true` | The card name for a registry card, and only the fields that differ from their starting value | Builds from commit `19304c0` (`Store registry cards by name`) on |
+
+A build from before `19304c0` fails to load a row stored by name, and every request for that game answers 500. Two things put such a build next to such a row: a rolling deploy, where old and new tasks serve together (`minHealthyPercent` is 100, and gamma and prod run two tasks), and a rollback. So the shape goes out in two deploys.
+
+1. Deploy the build that reads both shapes, with `STORE_CARDS_BY_NAME` unset. Every task still writes the embedded shape, so the tasks of the build before it can read every row, and a rollback to any earlier build is safe.
+2. In a later deploy, add `STORE_CARDS_BY_NAME: 'true'` to the container `environment` in `infra/lib/infra-stack.ts`. Do this only when the build that runs on every task of the stage, which is the build a rollback goes back to, already reads both shapes.
+
+Check the shape a task writes in its startup log line:
+
+```bash
+aws logs tail "$LOG_GROUP" --since 10m --filter-pattern '"shape of the cards in a stored game"'
+```
+
+The line holds `"write_shape":"Embedded"` or `"write_shape":"ByName"`. A value other than `true` or `false` stops the task at startup with `STORE_CARDS_BY_NAME: "<value>" is neither true nor false`, which shows as `RunningTasks` and as a deploy that the circuit breaker rolls back.
+
+After step 2:
+
+- Roll back only to a build that reads both shapes. A rollback to the build of step 1 is safe: it reads the rows stored by name and writes the embedded shape again.
+- Never roll back to a build from before `19304c0`. Every game saved since step 2 would fail to load, and a finished game is never saved again, so the rows do not heal.
+- To stop writing names without a rollback, remove the variable (or set it to `false`) and deploy. Rows stored by name stay readable.
+
+A stage that ran a build between `19304c0` and the build that added the switch wrote rows by name with no switch. Treat that stage as past step 2.
+
+Rows stored by name tie stored games to the card registry in `server/src/cards/`:
+
+- A card that is renamed or removed needs an entry in `RETIRED` in `server/src/cards/registry.rs` in the same change. Without it, every stored game that holds the old name fails to load.
+- A change to a card's definition changes that card in every game stored by name, and in the replay of every logged game that holds it.
+- A row stored by name carries `card_registry`, a fingerprint of the registry that wrote it. `mtg-admin replay-check` logs `the log was saved with another card registry` for a game whose log was written by a build with a different registry. A replay mismatch on such a game may come from a card that changed, not from an engine bug.
+
 ## Alarm responses
 
 Each stage has these alarms, named `mtg-server-<stage>-<Name>`, and the dashboard `mtg-server-<stage>`. The service logs are in the stack's `AWS::Logs::LogGroup`:
@@ -172,7 +208,7 @@ aws logs tail "$LOG_GROUP" --since 30m --filter-pattern ERROR
 
 | Alarm | Fires when | First checks | Response |
 |---|---|---|---|
-| `FaultRate` | More than 5% of requests return a 5xx in 3 of 5 minutes | The `5xx rate` and `Database errors` graphs; `ERROR` lines in the log group; the pipeline's last deploy time | A deploy within the hour is the first suspect: roll back by releasing the previous commit through the pipeline. A database cause goes to `DatabaseErrors`. |
+| `FaultRate` | More than 5% of requests return a 5xx in 3 of 5 minutes | The `5xx rate` and `Database errors` graphs; `ERROR` lines in the log group; the pipeline's last deploy time | A deploy within the hour is the first suspect: roll back by releasing the previous commit through the pipeline. "Stored game shape and the rollback limit" says which builds a stage can go back to. A database cause goes to `DatabaseErrors`. |
 | `P99Latency` | p99 latency is above 1000 ms in 3 of 5 minutes | `Active games` and `Version conflict retries` graphs; RDS `CPUUtilization` and `DatabaseConnections` | Retries climbing means two writers fight over one game; find the game id in the logs. A busy database with many active games needs more tasks or a larger instance, which is a stack change. |
 | `UnimplementedHits` | Any request reaches a rules path the engine does not implement | The log line names the card or rule | Not an outage. File a bug with the game id and the log line. The player sees an error for that action only. |
 | `DatabaseErrors` | Any Postgres query or connection fails | `aws rds describe-events --source-identifier "$SOURCE_DB" --source-type db-instance --duration 60`; the instance status; `FreeStorageSpace` | A failover or a maintenance reboot clears without action within minutes. Full storage needs `maxAllocatedStorage` raised in `infra-stack.ts`. Lost data goes to the restore above. |

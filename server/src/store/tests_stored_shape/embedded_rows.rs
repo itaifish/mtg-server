@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Map, Value};
 
 use super::{load, row};
-use crate::game::card::{CardDefinition, CardInstance};
+use crate::game::card::{write_as, CardDefinition, CardInstance, WriteShape};
 use crate::game::stack::StackEntryKind;
 use crate::game::state::{lore_counter, GameState};
 
@@ -26,13 +26,13 @@ const DEFINITION_FIELD: &str = "definition";
 const OBJECTS_FIELD: &str = "objects";
 
 /// A row, and what the game in it must still hold once it is loaded.
-struct EmbeddedRow {
-    name: &'static str,
+pub(super) struct EmbeddedRow {
+    pub(super) name: &'static str,
     json: &'static str,
     holds: fn(&GameState),
 }
 
-const ROWS: [EmbeddedRow; 6] = [
+pub(super) const ROWS: [EmbeddedRow; 6] = [
     EmbeddedRow {
         name: "a copied spell on the stack",
         json: include_str!("../fixtures/embedded_copied_spell.json"),
@@ -66,7 +66,7 @@ const ROWS: [EmbeddedRow; 6] = [
 ];
 
 impl EmbeddedRow {
-    fn value(&self) -> Value {
+    pub(super) fn value(&self) -> Value {
         serde_json::from_str(self.json).expect("the fixture is JSON")
     }
 }
@@ -99,7 +99,7 @@ fn embedded_card(card: &CardInstance) -> Value {
 }
 
 /// The row in the shape that embeds every definition in full.
-fn embedded_row(state: &GameState) -> Value {
+pub(super) fn embedded_row(state: &GameState) -> Value {
     let mut row = row(state);
     row[OBJECTS_FIELD] = state
         .objects
@@ -113,7 +113,7 @@ fn embedded_row(state: &GameState) -> Value {
 /// The path of the first value of `old` that `new` lacks or holds
 /// differently. A field that only `new` has is not a loss, so a field added
 /// to the state after the row was saved does not count.
-fn first_loss(old: &Value, new: &Value, path: &str) -> Option<String> {
+pub(super) fn first_loss(old: &Value, new: &Value, path: &str) -> Option<String> {
     match (old, new) {
         (Value::Object(old), Value::Object(new)) => old.iter().find_map(|(key, value)| {
             let path = format!("{path}.{key}");
@@ -273,7 +273,8 @@ fn an_embedded_row_loads_with_nothing_lost() {
 }
 
 #[test]
-fn an_embedded_row_round_trips_through_the_shape_stored_now() {
+fn an_embedded_row_round_trips_through_the_shape_stored_by_name() {
+    let _by_name = write_as(WriteShape::ByName);
     for fixture in &ROWS {
         let embedded = fixture.value();
         let stored = row(&load(embedded.clone()));

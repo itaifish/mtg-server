@@ -9,6 +9,18 @@ use crate::game::zone::ZoneType;
 
 use super::GameState;
 
+/// What a request to move an object did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZoneMove {
+    /// The object is where its replacement effects put it, or it ceased to
+    /// exist.
+    Moved,
+    /// CR 616.1: the object stays where it is until the affected player
+    /// chooses which replacement effect applies first. The caller asks
+    /// with `ask_zone_change_choice` before it goes on.
+    Waiting,
+}
+
 /// CR 400.1: each player has a library, a hand, and a graveyard.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PlayerZones {
@@ -72,14 +84,18 @@ impl GameState {
     /// CR 400.7: an object that changes zones becomes a new object.
     /// CR 108.4a, 110.2a: it is controlled by its owner, unless it enters the
     /// battlefield. Use `move_onto_battlefield` for that.
-    pub fn move_object(&mut self, object_id: ObjectId, to_zone: ZoneType) {
-        self.move_object_controlled_by(object_id, to_zone, None);
+    pub fn move_object(&mut self, object_id: ObjectId, to_zone: ZoneType) -> ZoneMove {
+        self.move_object_controlled_by(object_id, to_zone, None)
     }
 
     /// CR 110.2a: the object enters the battlefield under the control of the
     /// player who puts it there.
-    pub fn move_onto_battlefield(&mut self, object_id: ObjectId, controller: &PlayerId) {
-        self.move_object_controlled_by(object_id, ZoneType::Battlefield, Some(controller));
+    pub fn move_onto_battlefield(
+        &mut self,
+        object_id: ObjectId,
+        controller: &PlayerId,
+    ) -> ZoneMove {
+        self.move_object_controlled_by(object_id, ZoneType::Battlefield, Some(controller))
     }
 
     fn move_object_controlled_by(
@@ -87,7 +103,7 @@ impl GameState {
         object_id: ObjectId,
         to_zone: ZoneType,
         battlefield_controller: Option<&PlayerId>,
-    ) {
+    ) -> ZoneMove {
         let from = self.find_zone(object_id).map(|(zone, _)| zone);
         // CR 707.10a: a copy of a spell that leaves the stack ceases to
         // exist, so it reaches no other zone.
@@ -97,15 +113,16 @@ impl GameState {
             .is_some_and(|card| card.is_copy)
         {
             self.remove_token(object_id);
-            return;
+            return ZoneMove::Moved;
         }
         // CR 614.6
         let Some(to_zone) =
             self.destination_after_replacements(object_id, from, to_zone, battlefield_controller)
         else {
-            return;
+            return ZoneMove::Waiting;
         };
         self.place_object(object_id, from, to_zone, battlefield_controller);
+        ZoneMove::Moved
     }
 
     /// Moves the object to the zone its replacement effects chose.
@@ -243,8 +260,8 @@ impl GameState {
             .unwrap_or(false)
     }
 
-    pub fn send_to_graveyard(&mut self, object_id: ObjectId) {
-        self.move_object(object_id, ZoneType::Graveyard);
+    pub fn send_to_graveyard(&mut self, object_id: ObjectId) -> ZoneMove {
+        self.move_object(object_id, ZoneType::Graveyard)
     }
 
     /// Only a spell changes zones when it goes on the stack. An ability has
@@ -277,3 +294,6 @@ impl GameState {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests_zone_move;
