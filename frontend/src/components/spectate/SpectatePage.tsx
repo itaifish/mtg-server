@@ -4,7 +4,9 @@ import { useApiClient } from '@/api/hooks';
 import { GAME_POLL_INTERVAL_MS, useGameStore } from '@/stores/gameStore';
 import { GameStatus } from '@/types/enums';
 import { gameStatusLabel } from '@/utils/gameStatusLabels';
+import { PHASE_NAMES } from '@/utils/turnHint';
 import { LoadingSpinner } from '@/components/shared';
+import { GameClock } from '@/components/game/clock';
 import { GameBoard } from '@/components/game3d';
 import { PlayerPanel } from '@/components/game/PlayerPanel';
 import { GameLogPanel } from '@/components/game/GameLogPanel';
@@ -14,6 +16,7 @@ import { SpectatorMatchScore } from '@/components/match';
 import { SpectatorGraveyards } from './SpectatorGraveyards';
 
 export const SPECTATING_LABEL = 'Spectating';
+export const SPECTATOR_BOARD_LABEL = 'Game table, shown from the seat of the first player.';
 
 const badgeStyle: React.CSSProperties = {
   padding: '2px 10px',
@@ -60,26 +63,27 @@ export function SpectatePage() {
         <span role="status" style={badgeStyle}>{SPECTATING_LABEL}</span>
         <span>{gameStatusLabel(watched.status)}</span>
         <span>{`Turn ${watched.turnNumber}`}</span>
-        {watched.phase && <span>{watched.phase}</span>}
+        {watched.phase && !finished && <span>{PHASE_NAMES[watched.phase]}</span>}
         {activePlayer && !finished && <span>{`${activePlayer.name}'s turn`}</span>}
         {gameId && <SpectatorMatchScore gameId={gameId} />}
         <Link to="/" style={{ marginLeft: 'auto' }}>Leave</Link>
       </header>
-      <div style={{ display: 'flex', gap: '8px', padding: '0 8px 4px', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: '8px', padding: '0 8px 4px', flexWrap: 'wrap', alignItems: 'center' }}>
         {watched.players.map((player) => (
           <PlayerPanel key={player.playerId} player={player} isActive={watched.activePlayerId === player.playerId} />
         ))}
+        {watched.clock && <GameClock clock={watched.clock} players={watched.players} />}
       </div>
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <GameBoard />
+      <div className="game-board-area" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <div className="game-board" style={{ flex: 1, minWidth: 0, position: 'relative' }}>
+          <GameBoard label={SPECTATOR_BOARD_LABEL} />
+          <StackOverlay />
         </div>
         <div style={{ width: '220px', flexShrink: 0, overflowY: 'auto', padding: '0 8px' }}>
           <SpectatorGraveyards players={watched.players} graveyards={watched.graveyards ?? []} />
         </div>
         <GameLogPanel />
       </div>
-      <StackOverlay />
       <CardPreview />
       <CardHoverPreview />
     </div>

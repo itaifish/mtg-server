@@ -34,6 +34,16 @@ export interface PlayOption {
   copies: number;
 }
 
+/**
+ * The mana a play costs. A spell with no cost on its action costs what the
+ * card says. An ability with no cost on its action costs no mana: Street
+ * Wraith cycles for 2 life, and the {3}{B}{B} on the card is for casting it.
+ */
+function playCost(kind: PlayKind, action: LegalAction, card: CardData | undefined): string[] {
+  if (action.manaCost) return action.manaCost;
+  return kind === LegalActionType.ACTIVATE_ABILITY ? [] : card?.manaCost ?? [];
+}
+
 export const NOT_ENOUGH_MANA = 'You may not have enough untapped mana for this yet.';
 
 function cardsById(state: GetGameStateResponse): Map<number, CardData> {
@@ -73,7 +83,7 @@ export function playOptions(
       const label = kind === LegalActionType.ACTIVATE_ABILITY && action.description
         ? `${verb} ${name}: ${abilityLabel(action.description)}`
         : `${verb} ${name}`;
-      const cost = action.manaCost ?? card?.manaCost ?? [];
+      const cost = playCost(kind, action, card);
       const affordable = possibleCosts(cost, action.targetCosts).some(isAffordable);
       return { action, kind, card, label, affordable, copies: 1 };
     })
@@ -82,7 +92,7 @@ export function playOptions(
 }
 
 export function optionCost(option: PlayOption): string[] {
-  return option.action.manaCost ?? option.card?.manaCost ?? [];
+  return playCost(option.kind, option.action, option.card);
 }
 
 /** CR 601.2f: the server's sentence about a cost that only some targets give. */

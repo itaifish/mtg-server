@@ -55,14 +55,14 @@ describe('startRematch', () => {
   it('needs the deck of the finished game', async () => {
     useLobbyStore.setState({ lastSetup: null });
 
-    await expect(startRematch(client(), FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'noDeck' });
+    await expect(startRematch(client(), FINISHED, noWait)).resolves.toEqual({ kind: 'noDeck' });
   });
 
   it('offers the lobby it creates and stays in it', async () => {
     const api = client();
     rememberDeckName(FINISHED, 'Boros Energy');
 
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'created', gameId: 'new-game' });
+    await expect(startRematch(api, FINISHED, noWait)).resolves.toEqual({ kind: 'created', gameId: 'new-game' });
 
     expect(api.createGame).toHaveBeenCalledWith(expect.objectContaining({
       format: GameFormat.MODERN,
@@ -72,13 +72,14 @@ describe('startRematch', () => {
       sideboard: SIDEBOARD,
       matchLength: undefined,
     }));
-    expect(api.offerRematch).toHaveBeenCalledWith({ gameId: FINISHED, playerId: 'p1', rematchGameId: 'new-game' });
+    expect(api.offerRematch).toHaveBeenCalledWith({ gameId: FINISHED, playerId: 'p1', rematchGameId: 'new-game', lobbyPlayerId: 'p3' });
     expect(api.joinGame).not.toHaveBeenCalled();
     expect(deckNameFor('new-game')).toBe('Boros Energy');
     expect(useLobbyStore.getState().lastSetup?.gameName).toBe(REMATCH_NAME);
     expect(useLobbyStore.getState().rematchContext).toEqual({
       gameId: FINISHED,
       finishedGameId: FINISHED,
+      finishedPlayerId: 'p1',
       lobbyGameId: 'new-game',
     });
   });
@@ -87,7 +88,7 @@ describe('startRematch', () => {
     const recorded: { current?: string } = { current: 'opened' };
     const api = client({ offerRematch: offerRematch(recorded) });
 
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'joined', gameId: 'opened' });
+    await expect(startRematch(api, FINISHED, noWait)).resolves.toEqual({ kind: 'joined', gameId: 'opened' });
 
     expect(api.joinGame).toHaveBeenCalledWith({
       gameId: 'opened', playerName: 'Alice', decklist: DECK, sideboard: SIDEBOARD,
@@ -97,18 +98,13 @@ describe('startRematch', () => {
   });
 
   it('moves to the lobby the opponent offered first', async () => {
-    let offered: string | undefined;
     const api = client({
-      offerRematch: vi.fn((request: Offer) => {
-        if (request.rematchGameId !== undefined) {
-          offered = request.rematchGameId;
-          return Promise.resolve({ rematchGameId: offered });
-        }
-        return Promise.resolve({ rematchGameId: offered === undefined ? undefined : 'theirs' });
-      }),
+      offerRematch: vi.fn((request: Offer) => Promise.resolve({
+        rematchGameId: request.rematchGameId === undefined ? undefined : 'theirs',
+      })),
     });
 
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'joined', gameId: 'theirs' });
+    await expect(startRematch(api, FINISHED, noWait)).resolves.toEqual({ kind: 'joined', gameId: 'theirs' });
 
     expect(api.leaveGame).toHaveBeenCalledWith({ gameId: 'new-game', playerId: 'p3' });
     expect(api.joinGame).toHaveBeenCalledWith({
@@ -129,7 +125,7 @@ describe('startRematch', () => {
       }),
     });
 
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'created', gameId: 'new-game' });
+    await expect(startRematch(api, FINISHED, noWait)).resolves.toEqual({ kind: 'created', gameId: 'new-game' });
 
     expect(api.listGames).not.toHaveBeenCalled();
     expect(api.joinGame).not.toHaveBeenCalled();
@@ -146,11 +142,11 @@ describe('startRematch', () => {
       }),
     });
 
-    await startRematch(api, FINISHED, ['Bob'], noWait);
+    await startRematch(api, FINISHED, noWait);
 
     expect(api.createGame).toHaveBeenCalledWith(expect.objectContaining({ matchLength: MatchLength.BEST_OF_THREE }));
     expect(api.offerRematch).toHaveBeenCalledWith({
-      gameId: FINISHED, playerId: 'p1', rematchGameId: 'new-game',
+      gameId: FINISHED, playerId: 'p1', rematchGameId: 'new-game', lobbyPlayerId: 'p3',
     });
   });
 
@@ -159,7 +155,7 @@ describe('startRematch', () => {
       getMatch: vi.fn().mockResolvedValue({ match: { status: MatchStatus.SIDEBOARDING, length: MatchLength.BEST_OF_THREE } }),
     });
 
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'matchContinues' });
+    await expect(startRematch(api, FINISHED, noWait)).resolves.toEqual({ kind: 'matchContinues' });
 
     expect(api.createGame).not.toHaveBeenCalled();
     expect(api.offerRematch).not.toHaveBeenCalled();
@@ -168,12 +164,12 @@ describe('startRematch', () => {
   it('reports a server error while checking the match', async () => {
     const api = client({ getMatch: vi.fn().mockRejectedValue(new ApiError(500, 'boom', 'ServerError')) });
 
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'failed', message: 'boom' });
+    await expect(startRematch(api, FINISHED, noWait)).resolves.toEqual({ kind: 'failed', message: 'boom' });
   });
 
   it('reports a failed create', async () => {
     const api = client({ createGame: vi.fn().mockRejectedValue(new Error('server down')) });
 
-    await expect(startRematch(api, FINISHED, ['Bob'], noWait)).resolves.toEqual({ kind: 'failed', message: 'server down' });
+    await expect(startRematch(api, FINISHED, noWait)).resolves.toEqual({ kind: 'failed', message: 'server down' });
   });
 });

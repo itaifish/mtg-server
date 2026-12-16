@@ -420,6 +420,8 @@ export interface OfferRematchRequest {
   playerId: string;
   /** The lobby this player opened. Missing reads the recorded lobby. */
   rematchGameId?: string;
+  /** This player's id in `rematchGameId`. The server gives a player a new id in each game. */
+  lobbyPlayerId?: string;
 }
 
 export interface OfferRematchResponse {

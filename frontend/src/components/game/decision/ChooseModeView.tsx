@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, WithShortcut } from '@/components/shared';
 import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import type { ChooseModeDecision } from '@/types/api';
+import { ManaCost } from '../ManaCost';
+import { ConfirmBar } from './ConfirmBar';
+import { labelParts, optionRows } from './modeOptions';
+
+const OPTION_SYMBOL_SIZE = 16;
 
 interface ChooseModeViewProps {
   decision: ChooseModeDecision;
@@ -9,8 +14,19 @@ interface ChooseModeViewProps {
   onAnswer: (indices: number[]) => void;
 }
 
+function OptionLabel({ label }: { label: string }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+      {labelParts(label).map((part, position) => 'text' in part
+        ? <span key={position}>{part.text}</span>
+        : <ManaCost key={position} symbols={part.symbols} size={OPTION_SYMBOL_SIZE} />)}
+    </span>
+  );
+}
+
 export function ChooseModeView({ decision, submitting, onAnswer }: ChooseModeViewProps) {
   const [selected, setSelected] = useState<number[]>([]);
+  const rows = useMemo(() => optionRows(decision.options, decision.max), [decision.options, decision.max]);
 
   const toggle = (index: number) => {
     setSelected((current) => {
@@ -31,28 +47,33 @@ export function ChooseModeView({ decision, submitting, onAnswer }: ChooseModeVie
       <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
         Choose {countLabel}. Selected {selected.length}.
       </div>
-      <div role="group" aria-label="Modes" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        {decision.options.map((option, index) => (
-          <WithShortcut key={`${option.label}-${index}`} shortcut={shortcutFor(index)}>
-          <Button
-            variant={selected.includes(index) ? 'primary' : 'secondary'}
-            aria-pressed={selected.includes(index)}
-            disabled={submitting}
-            onClick={() => toggle(index)}
-            {...shortcutProps(index)}
-            style={{ justifyContent: 'flex-start', textAlign: 'left', flex: 1 }}
-          >
-            {selected.includes(index) ? '✓ ' : ''}
-            {option.label}
-          </Button>
-          </WithShortcut>
-        ))}
+      <div role="group" aria-label="Options" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        {rows.map((row, position) => {
+          const index = row.indices[0];
+          const chosen = selected.includes(index);
+          return (
+            <WithShortcut key={`${row.label}-${index}`} shortcut={shortcutFor(position)}>
+              <Button
+                variant={chosen ? 'primary' : 'secondary'}
+                aria-pressed={chosen}
+                disabled={submitting}
+                onClick={() => toggle(index)}
+                {...shortcutProps(position)}
+                style={{ justifyContent: 'flex-start', textAlign: 'left', flex: 1 }}
+              >
+                {chosen ? '✓ ' : ''}
+                <OptionLabel label={row.label} />
+                {row.indices.length > 1 ? ` (x${row.indices.length})` : ''}
+              </Button>
+            </WithShortcut>
+          );
+        })}
       </div>
-      <div>
+      <ConfirmBar>
         <Button variant="primary" disabled={submitting || !countValid} onClick={() => onAnswer(selected)}>
           Confirm ({selected.length})
         </Button>
-      </div>
+      </ConfirmBar>
     </div>
   );
 }

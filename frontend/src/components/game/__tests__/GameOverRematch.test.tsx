@@ -80,7 +80,7 @@ describe('GameOverOverlay rematch', () => {
       decklist: deck,
       sideboard: [],
     });
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/game/new-game'));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/'));
     expect(useLobbyStore.getState().gameId).toBe('new-game');
   });
 

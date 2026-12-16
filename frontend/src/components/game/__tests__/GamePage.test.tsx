@@ -145,4 +145,15 @@ describe('GamePage', () => {
     await user.click(screen.getByText('Pass Priority'));
     expect(mockPassPriority).toHaveBeenCalled();
   });
+
+  it('does not take back the old game seat after a rematch has moved the store', () => {
+    const restoreSeat = vi.fn(() => false);
+    useGameStore.setState({ gameState: baseState, legalActions: [] });
+    useLobbyStore.setState({ gameId: 'new-game', playerId: 'p2', restoreSeat });
+
+    renderGamePage();
+
+    expect(restoreSeat).not.toHaveBeenCalled();
+    expect(useLobbyStore.getState().gameId).toBe('new-game');
+  });
 });

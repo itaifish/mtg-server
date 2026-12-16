@@ -1,0 +1,33 @@
+import { MatchStatus } from '@/types/enums';
+import type { MatchView } from '@/types/api';
+
+/** The wins of each player, for example "Alice 0 - Bob 1". */
+export function matchScoreLine(match: MatchView): string {
+  return match.players.map((player) => `${player.name} ${player.wins}`).join(' - ');
+}
+
+/** The server records a game's result in the match when the match is next read, so the match can lag the game for a moment. */
+function recordsResultOf(match: MatchView, gameId: string): boolean {
+  return match.games.some((game) => game.gameId === gameId && game.finished);
+}
+
+/**
+ * What the result screen of the game `gameId` says about its match: the final
+ * result, or the score and that sideboarding for the next game follows. Null
+ * until the match has recorded the result of that game.
+ */
+export function matchOutcomeLine(match: MatchView, gameId: string): string | null {
+  if (!recordsResultOf(match, gameId)) return null;
+  if (match.status === MatchStatus.FINISHED) {
+    const winner = match.players.find((player) => player.playerId === match.winnerId);
+    return winner
+      ? `${winner.name} wins the match: ${matchScoreLine(match)}.`
+      : `The match is a draw: ${matchScoreLine(match)}.`;
+  }
+  return `The match goes on at ${matchScoreLine(match)}. Sideboarding for game ${match.games.length + 1} comes next.`;
+}
+
+/** A game outside any match can be played again at once. A game of a match only once the whole match is over. */
+export function matchAllowsRematch(match: MatchView | null | undefined): boolean {
+  return !match || match.status === MatchStatus.FINISHED;
+}

@@ -2,6 +2,13 @@ import { useState } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import { StackCard } from './StackCard';
 
+const STACK_PANEL_INSET = '8px';
+
+/**
+ * The spells and abilities on the stack, newest first. It sits in the top
+ * right corner of the element it is placed in, which must be positioned. The
+ * pages put it over the table, clear of the status boxes above the table.
+ */
 export function StackOverlay() {
   const stack = useGameStore((s) => s.gameState?.stack);
   const [expanded, setExpanded] = useState(true);
@@ -14,7 +21,7 @@ export function StackOverlay() {
       role="region"
       aria-label="Stack"
       style={{
-        position: 'absolute', right: '8px', top: '64px',
+        position: 'absolute', right: STACK_PANEL_INSET, top: STACK_PANEL_INSET,
         background: 'var(--color-surface)', border: '1px solid var(--color-border)',
         borderRadius: 'var(--radius)', padding: '8px', zIndex: 30,
         maxWidth: '270px', width: 'max-content',
