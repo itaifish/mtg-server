@@ -6,6 +6,7 @@ use super::coverage_totals::CoverageTotals;
 use super::failure::FailureKind;
 use super::matchup::{Matchup, FIRST_SEAT};
 use super::runner::{GameReport, Outcome};
+use super::style::Style;
 
 /// Game lengths are grouped into buckets of this many turns.
 const TURN_BUCKET: u32 = 5;
@@ -29,6 +30,7 @@ struct Results {
 #[derive(Debug, Default)]
 pub(crate) struct Summary {
     games: u32,
+    styles: BTreeMap<Style, u32>,
     results: BTreeMap<Matchup, Results>,
     failures: BTreeMap<FailureKind, u32>,
     turn_buckets: BTreeMap<u32, u32>,
@@ -60,9 +62,24 @@ pub(crate) fn print_capped_seeds(reports: &[GameReport]) {
     }
 }
 
+/// The games in which the bot saw something odd, with the last actions of
+/// each.
+pub(crate) fn print_anomaly_seeds(reports: &[GameReport]) {
+    for report in reports.iter().filter(|report| !report.anomalies.is_empty()) {
+        println!(
+            "ANOMALY SEED {:?} seed {} style {:?} step {} turn {}: {:?}",
+            report.matchup, report.seed, report.style, report.steps, report.turns, report.anomalies
+        );
+        for action in &report.trail {
+            println!("  {action:?}");
+        }
+    }
+}
+
 impl Summary {
     pub(crate) fn add(&mut self, report: &GameReport) {
         self.games += 1;
+        *self.styles.entry(report.style).or_default() += 1;
         let results = self.results.entry(report.matchup).or_default();
         match &report.outcome {
             Outcome::Won { seat } if seat == FIRST_SEAT => results.first_seat_wins += 1,
@@ -77,9 +94,10 @@ impl Summary {
                 results.failures += 1;
                 *self.failures.entry(failure.kind).or_default() += 1;
                 self.failing.push(format!(
-                    "{:?} seed {} step {} turn {}: {failure}\n      last actions: {:?}",
+                    "{:?} seed {} style {:?} step {} turn {}: {failure}\n      last actions: {:?}",
                     report.matchup,
                     report.seed,
+                    report.style,
                     report.steps,
                     report.turns,
                     report.trail.iter().rev().take(4).collect::<Vec<_>>()
@@ -124,6 +142,7 @@ impl fmt::Display for Summary {
                 results.failures
             )?;
         }
+        writeln!(out, "  games by style: {:?}", self.styles)?;
         writeln!(out, "  failures by kind: {:?}", self.failures)?;
         let buckets: Vec<String> = self
             .turn_buckets

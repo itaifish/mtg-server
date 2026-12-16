@@ -14,6 +14,8 @@ use super::cost::{
     PHYREXIAN_LIFE,
 };
 
+const NO_LIFE_SYMBOLS: u32 = 0;
+
 /// The costs that the chosen way and optional costs commit the caster to.
 pub(super) struct ChosenCosts<'a> {
     pub(super) alternative: Option<&'a AlternativeCost>,
@@ -158,6 +160,43 @@ pub(super) fn add_replicate_costs(base: &mut ManaCost, rules: &CastingRules, tim
     }
 }
 
+/// CR 601.2f: the total cost when `life_symbols` Phyrexian symbols are paid
+/// with life. CR 702.126a: each tapped artifact pays for {1} of it.
+fn total_after_improvise(
+    state: &GameState,
+    player_id: &str,
+    definition: &CardDefinition,
+    base: &ManaCost,
+    x: u32,
+    improvised: u32,
+    life_symbols: u32,
+) -> ManaCost {
+    let mut total = total_cost(state, player_id, definition, base, x, life_symbols);
+    reduce_generic(&mut total, improvised);
+    total
+}
+
+/// CR 601.2f: the total cost that the pool pays when no payment is sent
+/// and no Phyrexian symbol is paid with life.
+pub(super) fn total_from_pool(
+    state: &GameState,
+    player_id: &str,
+    definition: &CardDefinition,
+    base: &ManaCost,
+    x: u32,
+    improvised: u32,
+) -> ManaCost {
+    total_after_improvise(
+        state,
+        player_id,
+        definition,
+        base,
+        x,
+        improvised,
+        NO_LIFE_SYMBOLS,
+    )
+}
+
 /// CR 601.2f, 601.2g: the total cost and the payment of each symbol.
 /// Without an explicit payment, the engine pays from the pool and pays
 /// Phyrexian symbols with life when the pool has no mana for them.
@@ -180,15 +219,20 @@ pub(super) fn plan_payment(
         .ok_or_else(|| ActionError::PlayerNotFound(player_id.to_string()))?
         .mana_pool
         .clone();
-    // CR 702.126a: each tapped artifact pays for {1} of the total cost.
-    let total_after_improvise = |life_symbols| {
-        let mut total = total_cost(state, player_id, definition, base, x, life_symbols);
-        reduce_generic(&mut total, improvised);
-        total
+    let total_with_life = |life_symbols| {
+        total_after_improvise(
+            state,
+            player_id,
+            definition,
+            base,
+            x,
+            improvised,
+            life_symbols,
+        )
     };
     if let Some(payments) = explicit {
         let life_symbols = life_paid_symbols(base, &payments);
-        let total = total_after_improvise(life_symbols);
+        let total = total_with_life(life_symbols);
         // A payment made for the cost before the reduction for the targets
         // has too much mana on a generic symbol. The pool then pays the
         // reduced cost without a choice.
@@ -196,13 +240,13 @@ pub(super) fn plan_payment(
             return Ok((total, payments));
         }
     }
-    let total = total_after_improvise(0);
+    let total = total_with_life(NO_LIFE_SYMBOLS);
     let payments = automatic_payment(&pool, &total, x, purpose)?;
     let life_symbols = life_paid_symbols(&total, &payments);
     if life_symbols == 0 {
         return Ok((total, payments));
     }
-    let total = total_after_improvise(life_symbols);
+    let total = total_with_life(life_symbols);
     let payments = automatic_payment(&pool, &total, x, purpose)?;
     Ok((total, payments))
 }

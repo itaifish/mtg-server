@@ -33,6 +33,41 @@ const STYLE_NAMES: [(&str, Style); 3] = [
     ("extended", Style::Extended),
     ("purposeful", Style::Purposeful),
 ];
+/// The name of `Styles::Mixed` in `MTG_SOAK_STYLE`.
+const MIXED_NAME: &str = "mixed";
+/// In a mixed soak, one seed in this many plays the extended style.
+pub(crate) const EXTENDED_SEED_PERIOD: u64 = 3;
+
+/// The style of each seed of a soak.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Styles {
+    /// Every seed plays this style.
+    Only(Style),
+    /// Every third seed plays the extended style and the other seeds play
+    /// the purposeful style. The purposeful bot seldom aims at its side,
+    /// sweeps the board while it is ahead, sacrifices a permanent for an
+    /// ability or pays an alternative cost, so the extended seeds keep
+    /// those lines covered.
+    #[default]
+    Mixed,
+}
+
+impl Styles {
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        if name == MIXED_NAME {
+            return Some(Styles::Mixed);
+        }
+        Style::named(name).map(Styles::Only)
+    }
+
+    pub(crate) fn of_seed(self, seed: u64) -> Style {
+        match self {
+            Styles::Only(style) => style,
+            Styles::Mixed if seed.is_multiple_of(EXTENDED_SEED_PERIOD) => Style::Extended,
+            Styles::Mixed => Style::Purposeful,
+        }
+    }
+}
 
 impl Style {
     pub(crate) fn named(name: &str) -> Option<Self> {

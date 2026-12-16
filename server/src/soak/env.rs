@@ -4,13 +4,14 @@ use std::env;
 use std::str::FromStr;
 
 use super::matchup::Deck;
-use super::style::Style;
+use super::style::Styles;
 
 /// The seeds each matchup plays.
 pub(crate) const SEEDS: &str = "MTG_SOAK_SEEDS";
 /// The first seed of a soak, and the seed of a traced game.
 pub(crate) const FIRST_SEED: &str = "MTG_SOAK_FIRST_SEED";
-/// A name in `Style::named`.
+/// A name in `Styles::named`. Every seed plays that style. Without it the
+/// soak plays `Styles::Mixed`.
 pub(crate) const STYLE: &str = "MTG_SOAK_STYLE";
 /// The turn a traced game stops after.
 pub(crate) const TURN_CAP: &str = "MTG_SOAK_TURN_CAP";
@@ -25,10 +26,10 @@ pub(crate) fn number_or<T: FromStr>(name: &str, default: T) -> T {
         .unwrap_or(default)
 }
 
-pub(crate) fn style() -> Style {
+pub(crate) fn styles() -> Styles {
     env::var(STYLE)
         .ok()
-        .and_then(|value| Style::named(value.trim()))
+        .and_then(|value| Styles::named(value.trim()))
         .unwrap_or_default()
 }
 

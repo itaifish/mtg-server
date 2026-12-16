@@ -133,8 +133,9 @@ fn narset_minus_two_may_take_nothing() {
     assert_eq!(library, top);
 }
 
+// CR 701.20e: Alice looks at both cards although she can take neither.
 #[test]
-fn narset_minus_two_with_no_card_to_take_puts_the_cards_on_the_bottom() {
+fn narset_minus_two_with_no_card_to_take_shows_the_cards_and_puts_them_on_the_bottom() {
     let mut state = game();
     let narset = permanent(&mut state, ALICE, "Narset, Parter of Veils");
     in_library(&mut state, ALICE, &["Plains", "Solitude"]);
@@ -142,7 +143,13 @@ fn narset_minus_two_with_no_card_to_take_puts_the_cards_on_the_bottom() {
     activate_ability(&mut state, ALICE, narset, NARSET_LOOK, vec![], &[]).unwrap();
     resolve(&mut state);
 
+    let prompt = &state.pending_decision.as_ref().unwrap().prompt;
+    assert!(prompt.contains("Plains") && prompt.contains("Solitude"));
+    assert!(legal_objects(&state).is_empty());
+    choose_objects(&mut state, ALICE, &[]);
+
     assert!(state.pending_decision.is_none());
+    assert!(hand(&state, ALICE).is_empty());
     assert_eq!(library(&state, ALICE).len(), 2);
 }
 

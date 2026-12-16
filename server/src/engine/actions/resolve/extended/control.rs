@@ -3,6 +3,7 @@ use rand::seq::SliceRandom;
 use crate::engine::actions::cast::{advance_cast, CastProgress};
 use crate::engine::actions::legality::legal_targets_from;
 use crate::engine::actions::ActionError;
+use crate::engine::state_based;
 use crate::game::ability::IMPRINT_COUNTER_PREFIX;
 use crate::game::card::{CardInstance, ObjectId, PlayerId};
 use crate::game::casting::CastRequest;
@@ -14,16 +15,18 @@ use crate::game::effect::{target_requirements, Effect, Filter};
 use crate::game::event::object_matches_filters;
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
-    AnswerContinuation, DecisionKind, GameState, PendingDecision, ResolutionCompletion,
+    AnswerContinuation, DecisionKind, GameState, GameStatus, PendingDecision, ResolutionCompletion,
     ResolutionContext,
 };
 use crate::game::zone::ZoneType;
 
-use super::super::decision::{object_name, yes_no};
+use super::super::decision::{object_name, object_names, yes_no};
 use super::super::refs::{referenced_objects, referenced_players};
 use super::continuation;
 
-const TAKE_PROMPT: &str = "You may reveal one of these cards and put it into your hand";
+const TAKE_PROMPT: &str = "You may reveal one of the cards offered and put it into your hand.";
+const NOTHING_TO_TAKE_PROMPT: &str = "None of them can go to your hand.";
+const NAME_SEPARATOR: &str = ", ";
 const COPY_TARGET_PROMPT: &str = "Choose a target for the copy";
 const NO_CARD: u32 = 0;
 const ONE_CARD: u32 = 1;
@@ -87,7 +90,7 @@ pub(super) fn resolve(
         }
         ControlEffect::EndTheTurnIfYours => {
             if state.active_player().id == context.controller {
-                state.end_the_turn();
+                end_the_turn(state);
             }
         }
         ControlEffect::MayCastSorceriesAsFlash => {
@@ -113,6 +116,21 @@ fn last_known_power(state: &GameState, object_id: ObjectId) -> u32 {
     u32::try_from(power.max(0)).unwrap_or(u32::MAX)
 }
 
+/// CR 723.1: ends the turn.
+fn end_the_turn(state: &mut GameState) {
+    state.exile_stack_to_end_turn();
+    // CR 723.1c: state-based actions are checked before the cleanup step
+    // begins. No player gets priority for them, and no triggered ability
+    // goes on the stack.
+    state_based::check(state);
+    // CR 104.1: a game that the check ended has no cleanup step.
+    if state.status == GameStatus::InProgress {
+        state.skip_to_cleanup();
+    }
+}
+
+/// CR 701.20e: the player looks at every one of the cards, so the choice
+/// names them all and is asked even when no card can be taken.
 fn look_at_top_may_take(
     state: &mut GameState,
     count: u32,
@@ -144,9 +162,12 @@ fn look_at_top_may_take(
         .filter(|card| object_matches_filters(state, *card, filters))
         .map(SpellTarget::Object)
         .collect();
-    if legal.is_empty() {
-        return;
-    }
+    let (max, outcome) = if legal.is_empty() {
+        (NO_CARD, NOTHING_TO_TAKE_PROMPT)
+    } else {
+        (ONE_CARD, TAKE_PROMPT)
+    };
+    let names = object_names(state, &top).join(NAME_SEPARATOR);
     let answer = AnswerContinuation::Extended(ExtendedAnswer::MoveChosen {
         destination: ZoneType::Hand,
     });
@@ -154,12 +175,12 @@ fn look_at_top_may_take(
         player_id: context.controller.clone(),
         kind: DecisionKind::ChooseObjects {
             min: NO_CARD,
-            max: ONE_CARD,
+            max,
             legal,
             reveal_hidden: true,
             allow_repeats: false,
         },
-        prompt: TAKE_PROMPT.into(),
+        prompt: format!("You look at {names}. {outcome}"),
         continuation: continuation(context, work, completion, answer),
     });
 }
@@ -326,3 +347,8 @@ fn cast_imprinted_copy(
         }
     }
 }
+
+#[cfg(test)]
+mod tests_end_the_turn;
+#[cfg(test)]
+mod tests_look;

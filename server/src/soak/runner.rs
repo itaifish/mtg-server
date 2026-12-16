@@ -114,6 +114,9 @@ impl Default for Limits {
 pub(crate) struct GameReport {
     pub(crate) matchup: Matchup,
     pub(crate) seed: u64,
+    /// The style the game was played with. A replay of the seed takes the
+    /// same actions only with this style.
+    pub(crate) style: Style,
     pub(crate) steps: u32,
     pub(crate) turns: u32,
     pub(crate) outcome: Outcome,
@@ -358,6 +361,7 @@ pub(crate) fn play_traced(
     GameReport {
         matchup,
         seed,
+        style,
         steps,
         turns: state.turn_number,
         outcome,

@@ -17,7 +17,7 @@ fn soak_one_matchup_plays_cleanly() {
     };
     let seeds = env::number_or(env::SEEDS, SEEDS);
     let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
-    let (summary, reports) = soak_matchups(&[matchup], first, seeds, env::style());
+    let (summary, reports) = soak_matchups(&[matchup], first, seeds, env::styles());
     println!("{summary}");
     print_capped_seeds(&reports);
     assert_eq!(summary.failure_count(), 0, "{summary}");

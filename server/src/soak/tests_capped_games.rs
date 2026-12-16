@@ -25,8 +25,8 @@ type SeedAndTurn = (u64, u32);
 fn soak_capped_games_end_when_they_are_played_on() {
     let seeds = env::number_or(env::SEEDS, SEEDS_PER_MATCHUP);
     let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
-    let style = env::style();
-    let (summary, reports) = soak_matchups(&CONTROL_MATCHUPS, first, seeds, style);
+    let styles = env::styles();
+    let (summary, reports) = soak_matchups(&CONTROL_MATCHUPS, first, seeds, styles);
     let capped: Vec<(Matchup, u64)> = reports
         .iter()
         .filter(|report| report.outcome == Outcome::Capped)
@@ -36,7 +36,7 @@ fn soak_capped_games_end_when_they_are_played_on() {
         turns: LONG_TURN_CAP,
         ..Default::default()
     };
-    let replayed = play_games(&capped, style, limits);
+    let replayed = play_games(&capped, styles, limits);
 
     let mut ends: BTreeMap<Ending, Vec<SeedAndTurn>> = BTreeMap::new();
     for report in &replayed {

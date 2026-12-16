@@ -240,15 +240,14 @@ impl GameState {
         self.on_phase_enter();
     }
 
-    /// CR 723.1: ends the turn.
+    /// CR 723.1a, 723.1b: the first steps of an effect that ends the turn.
     /// - 723.1a: abilities that triggered and wait to go on the stack are
     ///   gone.
     /// - 723.1b: every spell and ability on the stack is exiled.
-    /// - 723.1d: creatures leave combat, and the game skips to the cleanup
-    ///   step.
-    /// - 723.1f: an ability that triggers during these steps goes on the
-    ///   stack in the cleanup step.
-    pub fn end_the_turn(&mut self) {
+    ///
+    /// CR 723.1c: the caller checks state-based actions next, and then calls
+    /// `skip_to_cleanup`.
+    pub fn exile_stack_to_end_turn(&mut self) {
         self.pending_triggers.clear();
         let entries: Vec<StackEntry> = self.stack.entries().to_vec();
         for entry in entries {
@@ -261,6 +260,13 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// CR 723.1d: creatures leave combat, and the game skips to the cleanup
+    /// step.
+    /// CR 723.1f: an ability that triggers during these steps goes on the
+    /// stack in the cleanup step.
+    pub fn skip_to_cleanup(&mut self) {
         self.combat = None;
         self.empty_mana_pools();
         self.phase = Phase::Ending(EndingStep::Cleanup);
