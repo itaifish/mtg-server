@@ -128,6 +128,9 @@ pub(crate) struct GameReport {
     pub(crate) coverage: Coverage,
     /// The last actions before the game ended, oldest first.
     pub(crate) trail: Vec<BotAction>,
+    /// CR 702.40a: the most spells cast before one storm spell in this
+    /// game.
+    pub(crate) max_storm_count: u32,
 }
 
 impl GameReport {
@@ -273,6 +276,7 @@ pub(crate) fn play_traced(
     let mut lows = Lows::of(&last_marks);
     let mut last_progress = state.turn_number;
     let mut played_on = false;
+    let mut max_storm_count = 0;
     let outcome = loop {
         let is_past_the_cap = state.turn_number > limits.turns;
         if state.status == GameStatus::Finished {
@@ -335,6 +339,11 @@ pub(crate) fn play_traced(
                     || step_mark(&state) != before
             }
         };
+        max_storm_count = state
+            .turn_trackers
+            .storm_counts
+            .iter()
+            .fold(max_storm_count, |most, count| most.max(*count));
         stalled = if progressed { 0 } else { stalled + 1 };
         if stalled >= STALL_LIMIT {
             break Outcome::Failed(Failure::new(
@@ -370,5 +379,6 @@ pub(crate) fn play_traced(
         anomalies: bot.anomalies,
         coverage: bot.coverage,
         trail: trail.into(),
+        max_storm_count,
     }
 }

@@ -21,12 +21,13 @@ mod statics;
 pub use cast_record::CastRecord;
 pub use delayed::DelayedTrigger;
 pub use rules::{
-    chosen_number_counter, CastWindow, ControlRule, RuleAbility, RuleEffect, RuleEffectKind,
+    chosen_number_counter, class_level_counter, CastWindow, ControlRule, RuleAbility, RuleEffect,
+    RuleEffectKind, SpellFilter,
 };
 #[cfg(test)]
 pub use rules::{
-    CostChanges, SpellFilter, ACTIVATED_ABILITIES_CANT_BE_ACTIVATED, CANT_CAST_FROM_ZONE,
-    CANT_CAST_SPELLS, SPELL_LIMIT_REACHED,
+    CostChanges, ACTIVATED_ABILITIES_CANT_BE_ACTIVATED, CANT_CAST_FROM_ZONE, CANT_CAST_SPELLS,
+    SPELL_LIMIT_REACHED,
 };
 pub use statics::{StaticCondition, StaticContinuous};
 
@@ -92,6 +93,9 @@ pub enum Duration {
     Indefinite,
     /// "Until your next turn" for the player who created the effect.
     UntilNextTurn(PlayerId),
+    /// CR 611.2a: "until the end of your next turn". The effect ends in the
+    /// cleanup step of the first turn of `player` after turn `made_on`.
+    UntilEndOfNextTurn { player: PlayerId, made_on: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -256,7 +260,10 @@ impl ContinuousEffect {
 
     pub fn applies(&self, battlefield: &BTreeSet<ObjectId>) -> bool {
         match self.duration {
-            Duration::UntilEndOfTurn | Duration::Indefinite | Duration::UntilNextTurn(_) => true,
+            Duration::UntilEndOfTurn
+            | Duration::Indefinite
+            | Duration::UntilNextTurn(_)
+            | Duration::UntilEndOfNextTurn { .. } => true,
             Duration::WhileSourceOnBattlefield => battlefield.contains(&self.source),
         }
     }
@@ -398,6 +405,20 @@ impl ContinuousEffects {
         self.rule_effects.retain(|effect| {
             !matches!(&effect.duration, Duration::UntilNextTurn(player) if player == active_player)
         });
+    }
+
+    /// CR 611.2a: "until the end of your next turn" effects end in the
+    /// cleanup step of that turn.
+    pub fn expire_until_end_of_next_turn(&mut self, active_player: &str, turn_number: u32) {
+        let ends = |duration: &Duration| {
+            matches!(
+                duration,
+                Duration::UntilEndOfNextTurn { player, made_on }
+                    if player == active_player && turn_number > *made_on
+            )
+        };
+        self.effects.retain(|effect| !ends(&effect.duration));
+        self.rule_effects.retain(|effect| !ends(&effect.duration));
     }
 
     #[cfg(test)]

@@ -13,6 +13,8 @@ const TURN_BUCKET: u32 = 5;
 /// Failing games listed in the report, so a large soak stays readable.
 const LISTED_FAILURES: usize = 40;
 const LISTED_ANOMALIES: usize = 15;
+/// "Above 5" is the storm count the storm deck reports.
+const STORM_COUNT_REPORT_THRESHOLD: u32 = 5;
 
 #[derive(Debug, Default, Clone, Copy)]
 struct Results {
@@ -36,6 +38,7 @@ pub(crate) struct Summary {
     turn_buckets: BTreeMap<u32, u32>,
     failing: Vec<String>,
     anomalies: BTreeMap<String, u32>,
+    storm_counts_over_five: u32,
     pub(crate) coverage: CoverageTotals,
 }
 
@@ -111,6 +114,9 @@ impl Summary {
         for anomaly in &report.anomalies {
             *self.anomalies.entry(anomaly.clone()).or_default() += 1;
         }
+        if report.max_storm_count > STORM_COUNT_REPORT_THRESHOLD {
+            self.storm_counts_over_five += 1;
+        }
         self.coverage.add(&report.coverage);
     }
 
@@ -143,6 +149,11 @@ impl fmt::Display for Summary {
             )?;
         }
         writeln!(out, "  games by style: {:?}", self.styles)?;
+        writeln!(
+            out,
+            "  games with a storm count above {}: {}",
+            STORM_COUNT_REPORT_THRESHOLD, self.storm_counts_over_five
+        )?;
         writeln!(out, "  failures by kind: {:?}", self.failures)?;
         let buckets: Vec<String> = self
             .turn_buckets

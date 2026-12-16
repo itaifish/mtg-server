@@ -48,6 +48,10 @@ pub struct CastRecord {
     /// CR 601.2h: the cards exiled to pay the spell's costs.
     #[serde(default)]
     pub exiled_cost_cards: Vec<ObjectId>,
+    /// CR 702.34a: the spell was cast from a graveyard with flashback that
+    /// an effect gave it, for its mana cost.
+    #[serde(default)]
+    pub granted_flashback: bool,
 }
 
 impl CastRecord {
@@ -65,8 +69,9 @@ impl GameState {
     /// CR 702.34a: the spell on the stack was cast for its flashback cost.
     pub(crate) fn was_cast_with_flashback(&self, object_id: ObjectId) -> bool {
         self.cast_record(object_id).is_some_and(|record| {
-            record.way != CastWay::Normal
-                && record.alternative == Some(AlternativeCostKind::Flashback)
+            record.granted_flashback
+                || (record.way != CastWay::Normal
+                    && record.alternative == Some(AlternativeCostKind::Flashback))
         })
     }
 

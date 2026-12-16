@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::blink::BlinkEffect;
+use super::combo::ComboEffect;
 use super::control::ControlEffect;
 use super::supplemental::SupplementalEffect;
 use super::tempo::TempoEffect;
@@ -304,6 +305,7 @@ pub enum ExtendedEffect {
     Control(ControlEffect),
     Tempo(TempoEffect),
     Blink(BlinkEffect),
+    Combo(ComboEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -401,6 +403,14 @@ pub enum ExtendedValue {
     InstantsAndSorceriesExiledWithSource,
     /// Half the controller's library, rounded up.
     LibrarySizeHalfRoundedUp,
+    /// The instant and sorcery spells the controller has cast this turn.
+    InstantsAndSorceriesCastThisTurn,
+    /// `from_hand` if the source spell was cast from its owner's hand, and
+    /// `otherwise` if it was cast from another zone or is a copy.
+    ByCastZone {
+        from_hand: u32,
+        otherwise: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -464,6 +474,10 @@ pub enum ExtendedCondition {
     /// Revolt (CR 207.2c): a permanent left the battlefield under the
     /// player's control this turn.
     PermanentLeftBattlefieldThisTurn,
+    /// CR 716.2a: the source Class has this level.
+    ClassLevelIs(u32),
+    /// CR 500: it is the turn of the player.
+    DuringYourTurn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -573,6 +587,12 @@ pub enum ExtendedAnswer {
         card_id: ObjectId,
         targets: Vec<SpellTarget>,
     },
+    /// The chosen targets of a divided damage effect.
+    DividedDamage {
+        amount: u32,
+    },
+    /// The chosen cards go from the hand to the bottom of the library.
+    BottomFromHand,
     /// The card the opponent discards.
     DiscardPlayerCard {
         player: PlayerId,
@@ -659,6 +679,7 @@ impl ExtendedEffect {
             Self::Control(effect) => effect.name(),
             Self::Tempo(effect) => effect.name(),
             Self::Blink(effect) => effect.name(),
+            Self::Combo(effect) => effect.name(),
         }
     }
 }

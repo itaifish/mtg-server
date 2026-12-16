@@ -22,6 +22,7 @@ mod combat;
 mod damage;
 mod damage_division;
 mod destroy;
+mod divided_damage;
 mod emblems;
 mod event_log;
 mod events;

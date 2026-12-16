@@ -10,6 +10,7 @@ use crate::game::counter::CounterType;
 use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::ControllerFilter;
 use crate::game::event::TriggerPlayerRef;
+use crate::game::mana::Color;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -23,6 +24,14 @@ pub use control::{chosen_number_counter, ControlRule};
 pub const CANT_CAST_SPELLS: &str = "an effect says you can't cast spells now";
 pub const SPELL_LIMIT_REACHED: &str = "you can't cast another spell this turn";
 pub const CANT_CAST_FROM_ZONE: &str = "an effect says spells can't be cast from that zone";
+/// CR 716.2a: a Class enters at level 1.
+const FIRST_CLASS_LEVEL: u32 = 1;
+const CLASS_LEVEL_COUNTER: &str = "level";
+
+/// CR 716.2a: the counter that records each level a Class gained.
+pub fn class_level_counter() -> CounterType {
+    CounterType::Named(CLASS_LEVEL_COUNTER.into())
+}
 
 /// The shape of a stored `ObjectEpoch`. A build before the permission
 /// carried an epoch wrote only the object id.
@@ -117,6 +126,18 @@ pub enum RuleAbility {
         hand_at_most: u32,
         extra: u32,
     },
+    /// CR 716.2a: a Class ability that functions once the Class has at
+    /// least this level.
+    AtClassLevel {
+        level: u32,
+        rule: Box<RuleAbility>,
+    },
+    /// CR 614.1a: "If a source you control would deal noncombat damage to
+    /// an opponent or a permanent an opponent controls, it deals that much
+    /// damage plus `amount` instead."
+    NoncombatDamageBonus {
+        amount: u32,
+    },
 }
 
 impl From<RuleAbility> for StaticAbility {
@@ -140,6 +161,10 @@ pub struct SpellFilter {
     /// Empty matches every card type.
     pub card_types: Vec<CardType>,
     pub excluded_card_types: Vec<CardType>,
+    /// CR 105.2: the spell must have one of these colors. Empty matches
+    /// every spell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<Color>,
 }
 
 impl SpellFilter {
@@ -148,7 +173,35 @@ impl SpellFilter {
             controller: ControllerFilter::Any,
             card_types: vec![],
             excluded_card_types: vec![],
+            colors: vec![],
         }
+    }
+
+    /// The spells that the controller of the source casts.
+    pub fn yours() -> Self {
+        Self {
+            controller: ControllerFilter::You,
+            ..Self::any()
+        }
+    }
+
+    pub fn with_types(mut self, card_types: &[CardType]) -> Self {
+        self.card_types = card_types.to_vec();
+        self
+    }
+
+    pub fn without_types(mut self, card_types: &[CardType]) -> Self {
+        self.excluded_card_types = card_types.to_vec();
+        self
+    }
+
+    pub fn with_colors(mut self, colors: &[Color]) -> Self {
+        self.colors = colors.to_vec();
+        self
+    }
+
+    fn matches_colors(&self, spell_colors: &[Color]) -> bool {
+        self.colors.is_empty() || self.colors.iter().any(|color| spell_colors.contains(color))
     }
 
     fn matches(&self, spell_types: &[CardType], caster: &str, source_controller: &str) -> bool {
@@ -238,6 +291,25 @@ pub enum RuleEffectKind {
         player: PlayerId,
         exiled_turn: u32,
     },
+    /// CR 702.34a: the card in the graveyard has flashback, and its
+    /// flashback cost is its mana cost.
+    GrantedFlashback {
+        object: ObjectEpoch,
+        player: PlayerId,
+    },
+    /// CR 601.2f: spells with one of `card_types` that the player casts
+    /// cost `amount` generic mana less.
+    SpellsCostLess {
+        player: PlayerId,
+        card_types: Vec<CardType>,
+        amount: u32,
+    },
+    /// CR 400.11b: the card came from outside the game, and it goes back
+    /// there in the cleanup step if it is still in exile.
+    FromOutsideTheGame {
+        object: ObjectEpoch,
+        player: PlayerId,
+    },
 }
 
 /// CR 601.2f: the changes that static abilities make to the cost of one
@@ -287,6 +359,10 @@ impl GameState {
                     .static_in(ZoneType::Battlefield)
                     .iter()
                     .filter_map(|ability| match ability {
+                        StaticAbility::Rule(RuleAbility::AtClassLevel { level, rule }) => {
+                            (self.class_level(source_id) >= *level)
+                                .then(|| (source_id, (**rule).clone()))
+                        }
                         StaticAbility::Rule(rule) => Some((source_id, rule.clone())),
                         _ => None,
                     })
@@ -414,15 +490,78 @@ impl GameState {
 
     /// The player may cast the card from their graveyard now.
     pub fn may_cast_from_graveyard(&self, player_id: &str, object_id: ObjectId) -> bool {
+        self.has_granted_flashback(player_id, object_id)
+            || self.rule_effects().any(|kind| {
+                matches!(
+                    kind,
+                    RuleEffectKind::MayCastFromGraveyard { object, player }
+                        if object.object_id == object_id
+                            && player == player_id
+                            && self.is_same_stay(object)
+                )
+            })
+    }
+
+    /// CR 702.34a: an effect gave the card in the player's graveyard
+    /// flashback with its mana cost as the flashback cost.
+    pub fn has_granted_flashback(&self, player_id: &str, object_id: ObjectId) -> bool {
         self.rule_effects().any(|kind| {
             matches!(
                 kind,
-                RuleEffectKind::MayCastFromGraveyard { object, player }
+                RuleEffectKind::GrantedFlashback { object, player }
                     if object.object_id == object_id
                         && player == player_id
                         && self.is_same_stay(object)
             )
         })
+    }
+
+    /// CR 716.2a: the level of a Class. It starts at 1, and each level
+    /// counter raises it by one.
+    pub fn class_level(&self, object_id: ObjectId) -> u32 {
+        FIRST_CLASS_LEVEL
+            + self
+                .objects
+                .get(&object_id)
+                .map_or(0, |card| card.counter_count(&class_level_counter()))
+    }
+
+    /// CR 614.1a: the damage a noncombat source that `controller` controls
+    /// adds when it deals damage to an opponent or to an opponent's
+    /// permanent.
+    pub fn noncombat_damage_bonus(&self, controller: &str) -> u32 {
+        self.rule_abilities()
+            .into_iter()
+            .filter_map(|(source_id, rule)| match rule {
+                RuleAbility::NoncombatDamageBonus { amount } => self
+                    .controller_of(source_id)
+                    .is_some_and(|source_controller| source_controller == controller)
+                    .then_some(amount),
+                _ => None,
+            })
+            .sum()
+    }
+
+    /// CR 400.11b: the cards that came from outside the game and are still
+    /// in exile go back there.
+    pub(crate) fn return_unplayed_outside_cards(&mut self) {
+        let unplayed: Vec<(ObjectId, PlayerId)> = self
+            .rule_effects()
+            .filter_map(|kind| match kind {
+                RuleEffectKind::FromOutsideTheGame { object, player }
+                    if self.exile.contains(&object.object_id) && self.is_same_stay(object) =>
+                {
+                    Some((object.object_id, player.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        for (object_id, player) in unplayed {
+            self.exile.retain(|card| *card != object_id);
+            if let Some(zones) = self.player_zones.get_mut(&player) {
+                zones.sideboard.insert(object_id);
+            }
+        }
     }
 
     pub(crate) fn is_at_epoch(&self, object: &ObjectEpoch) -> bool {

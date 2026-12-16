@@ -43,6 +43,19 @@ pub(crate) fn elemental() -> TokenDefinition {
     creature_token("Elemental", &["Elemental"], Color::Red, 1, 1)
 }
 
+pub(crate) fn goblin() -> TokenDefinition {
+    TokenDefinition {
+        name: "Goblin".into(),
+        card_types: vec![CardType::Creature],
+        subtypes: subtypes(&["Goblin"]),
+        colors: vec![Color::Red],
+        power: Some(1),
+        toughness: Some(1),
+        keywords: BTreeMap::new(),
+        abilities: Abilities::default(),
+    }
+}
+
 pub(crate) fn warrior() -> TokenDefinition {
     creature_token("Warrior", &["Warrior"], Color::Red, 1, 1)
 }
@@ -126,6 +139,7 @@ fn creature_token(
 /// CR 111.10: the predefined tokens, by name.
 pub(crate) fn by_name(name: &str) -> Option<TokenDefinition> {
     let token = match name {
+        "Goblin" => goblin(),
         "Treasure" => treasure(),
         "Cat Warrior" => cat_warrior(),
         "Cat" => cat(),

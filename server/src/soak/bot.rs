@@ -448,6 +448,7 @@ impl Bot {
             if wish && self.rng.gen_bool(WISH_CHANCE) {
                 answers.extend(wish_answer(&mut self.rng, &decision));
             }
+            answers.extend(super::storm::wish_answer(&decision));
             if let Some(choice) = self.cast_answer(state, &decision) {
                 answers.push(choice);
             }
@@ -611,7 +612,21 @@ impl Bot {
             .collect();
         spells.shuffle(&mut self.rng);
         if most_expensive_first {
-            spells.sort_by_key(|(_, _, cost, _)| Reverse(cost.mana_value()));
+            if spells
+                .iter()
+                .any(|(object_id, ..)| super::storm::is_storm_spell(state, *object_id))
+            {
+                // CR 702.40a: cast the mana spells and the cost reducers
+                // before the storm spell, so it copies for each of them.
+                spells.sort_by_key(|(object_id, _, cost, _)| {
+                    (
+                        super::storm::cast_order(state, *object_id),
+                        cost.mana_value(),
+                    )
+                });
+            } else {
+                spells.sort_by_key(|(_, _, cost, _)| Reverse(cost.mana_value()));
+            }
         } else {
             spells.truncate(1);
         }

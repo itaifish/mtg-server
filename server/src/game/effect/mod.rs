@@ -12,6 +12,7 @@ use super::state::AttackTarget;
 use super::zone::ZoneType;
 
 pub mod blink;
+pub mod combo;
 pub mod control;
 pub mod extended;
 mod names;

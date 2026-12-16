@@ -8,6 +8,7 @@ use crate::game::continuous::CastRecord;
 use crate::game::effect::extended::ExtendedEffect;
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::event::{object_matches_filters, GameEvent, PendingTrigger};
+use crate::game::keyword::Keyword;
 use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry};
 use crate::game::state::{DecisionAnswer, GameState};
@@ -74,6 +75,8 @@ const CASUALTY_TRIGGER: &str =
     "Casualty: copy this spell. The copy becomes a token that isn't legendary and has that much loyalty.";
 const REPLICATE_TRIGGER: &str =
     "Replicate: copy this spell for each time its replicate cost was paid.";
+const STORM_TRIGGER: &str =
+    "Storm: copy this spell for each spell cast before it this turn. You may choose new targets for the copies.";
 const WRONG_CAST_ANSWER: &str = "the answer does not fit the choice of the spell being cast";
 pub(crate) const FUSE_ONLY_FROM_HAND: &str = "both halves can be cast together only from the hand";
 pub(crate) const INVALID_CASUALTY: &str = "that creature cannot be sacrificed for casualty";
@@ -332,6 +335,10 @@ fn cast_steps(
 
     // CR 601.2a
     let from_hand = state.is_in_hand(player_id, object_id);
+    // CR 702.34a: flashback from an effect casts the card for its mana
+    // cost.
+    let granted_flashback =
+        choices.way == CastWay::Normal && state.has_granted_flashback(player_id, object_id);
     let mut entry = StackEntry::spell(object_id, player_id, targets, x);
     entry.mode_choices = choices.modes.clone();
     let record = CastRecord {
@@ -350,9 +357,15 @@ fn cast_steps(
         casualty_power,
         from_hand,
         exiled_cost_cards,
+        granted_flashback,
     };
-    let is_creature = definition.card_types.contains(&CardType::Creature);
-    finish_cast(state, player_id, entry, record, is_creature);
+    let cast = CastFacts {
+        is_creature: definition.card_types.contains(&CardType::Creature),
+        is_instant_or_sorcery: definition.card_types.contains(&CardType::Instant)
+            || definition.card_types.contains(&CardType::Sorcery),
+        has_storm: definition.keywords.contains_key(&Keyword::Storm),
+    };
+    finish_cast(state, player_id, entry, record, cast);
     Ok(CastProgress::Cast)
 }
 
@@ -626,6 +639,15 @@ fn spell_mana_value(definition: &CardDefinition, modes: &[u32], x: u32) -> u32 {
     })
 }
 
+/// What the card that was cast is, for the facts of the turn and the
+/// abilities that trigger as it is cast.
+struct CastFacts {
+    is_creature: bool,
+    is_instant_or_sorcery: bool,
+    /// CR 702.40a
+    has_storm: bool,
+}
+
 /// CR 601.2i: the spell becomes cast. CR 117.3c: the caster receives
 /// priority, and a new round of passes starts.
 fn finish_cast(
@@ -633,7 +655,7 @@ fn finish_cast(
     player_id: &str,
     entry: StackEntry,
     record: CastRecord,
-    is_creature: bool,
+    cast: CastFacts,
 ) {
     let object_id = entry.source_id();
     let targets = entry.targets.clone();
@@ -646,12 +668,39 @@ fn finish_cast(
     // went back to exile would be cast over and over.
     state.revoke_free_cast(object_id);
     state.record_cast(object_id, record);
-    state.record_spell_cast(player_id, is_creature);
+    // CR 702.40a: "copy it for each other spell that was cast before it
+    // this turn", by any player.
+    let spells_before = state.turn_trackers.spells_cast.values().sum::<u32>();
+    state.record_spell_cast(player_id, cast.is_creature);
+    if cast.is_instant_or_sorcery {
+        state
+            .turn_trackers
+            .record_instant_or_sorcery_cast(player_id);
+    }
     state.emit_event(&GameEvent::SpellCast {
         object_id,
         controller: player_id.to_string(),
     });
     state.announce_targets(object_id);
+    if cast.has_storm {
+        state.turn_trackers.record_storm_count(spells_before);
+    }
+    if cast.has_storm && spells_before > 0 {
+        state.pending_triggers.push(PendingTrigger {
+            source_id: object_id,
+            controller: player_id.to_string(),
+            effect: ExtendedEffect::CopySpell {
+                spell: object_id,
+                copies: spells_before,
+                targets: targets.clone(),
+                x,
+            }
+            .into(),
+            needs_targets: false,
+            target_optional: false,
+            description: STORM_TRIGGER.into(),
+        });
+    }
     // CR 702.56a: "When you cast this spell, if a replicate cost was paid
     // for it, copy it for each time its replicate cost was paid."
     if replicate_count > 0 {

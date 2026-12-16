@@ -98,6 +98,7 @@ fn tax_noncreature_spells(state: &mut GameState) {
                         controller: ControllerFilter::Any,
                         card_types: vec![],
                         excluded_card_types: vec![CardType::Creature],
+                        colors: vec![],
                     },
                     amount: 1,
                 })],

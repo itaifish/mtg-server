@@ -131,6 +131,10 @@ impl GameState {
                 ExtendedCondition::PermanentLeftBattlefieldThisTurn => {
                     self.permanent_left_battlefield_this_turn(you)
                 }
+                ExtendedCondition::ClassLevelIs(level) => {
+                    source_id.is_some_and(|source_id| self.class_level(source_id) == *level)
+                }
+                ExtendedCondition::DuringYourTurn => self.active_player().id == you,
             },
         })
     }
