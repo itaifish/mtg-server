@@ -20,6 +20,7 @@ function clientAnswering(answers: Record<string, GetGameStateResponse | Error>):
       const answer = answers[req.gameId];
       return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
     }),
+    getMatch: vi.fn().mockRejectedValue(new ApiError(404, 'not part of a match', 'NotFoundError')),
   } as unknown as MtgApiClient;
 }
 

@@ -147,6 +147,8 @@ export function GamePage() {
     );
   }
 
+  const seatOver = gameState.status === GameStatus.FINISHED ||
+    gameState.players.some((player) => player.playerId === playerId && player.hasLost === true);
   const isPregame = gameState.status === GameStatus.CHOOSING_PLAY_ORDER || gameState.status === GameStatus.MULLIGAN;
   const isInGame = gameState.status === GameStatus.IN_PROGRESS;
   const graveyardSize = (ownerId: string) =>
@@ -156,7 +158,7 @@ export function GamePage() {
     <GameInteractionProvider tapMana={handleManaTap}>
       <div className="game-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
         <ErrorToasts />
-        <MatchPanel gameId={gameId} playerId={playerId} />
+        <MatchPanel gameId={gameId} playerId={playerId} seatOver={seatOver} />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 8px', flexShrink: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>

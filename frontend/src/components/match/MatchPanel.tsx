@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApiClient } from '@/api/hooks';
+import { forgetPlayerToken } from '@/api/playerTokens';
 import { MatchStatus } from '@/types/enums';
 import type { PlayOrDraw } from '@/types/enums';
 import type { MatchDeck, MatchResponse, MatchView } from '@/types/api';
@@ -15,6 +16,8 @@ const CONCEDE_CONFIRMATION = 'Concede the match? You lose the game being played 
 interface MatchPanelProps {
   gameId: string;
   playerId: string;
+  /** The game finished or the player lost it. */
+  seatOver: boolean;
 }
 
 const overlayStyle: React.CSSProperties = {
@@ -32,13 +35,24 @@ const overlayStyle: React.CSSProperties = {
  * The match around a game for a seated player: the score, a concede-the-match
  * button, the sideboarding screen between games, and the move to the next game.
  * Renders nothing when the game is not part of a match.
+ *
+ * Every game of a match takes the same player token, so the token is forgotten
+ * only when no later game can need it: the game is over and is not part of a
+ * match, or the match is over.
  */
-export function MatchPanel({ gameId, playerId }: MatchPanelProps) {
+export function MatchPanel({ gameId, playerId, seatOver }: MatchPanelProps) {
   const client = useApiClient();
   const navigate = useNavigate();
-  const { match, setMatch } = useMatch(gameId, playerId);
+  const { match, standalone, setMatch } = useMatch(gameId, playerId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!seatOver) return;
+    if (standalone) forgetPlayerToken(gameId, playerId);
+    if (match?.status !== MatchStatus.FINISHED) return;
+    for (const game of match.games) forgetPlayerToken(game.gameId, playerId);
+  }, [seatOver, standalone, match, gameId, playerId]);
 
   useEffect(() => {
     if (!match || match.status !== MatchStatus.IN_GAME || match.currentGameId === gameId) return;

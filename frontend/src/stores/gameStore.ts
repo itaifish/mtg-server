@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { ApiError } from '../api/client';
 import type { MtgApiClient } from '../api/client';
-import { forgetPlayerToken } from '../api/playerTokens';
 import type { ActionInput } from '../types/actions';
 import type { GetGameStateResponse } from '../types/api';
 import { GameStatus } from '../types/enums';
@@ -199,19 +198,13 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     set({ ...state, error: message });
   };
 
-  /**
-   * The seat is over when the game finished or the player conceded. Nothing
-   * changes for the player after that, so polling stops and the token goes.
-   */
-  const endSeat = (gameId: string, playerId: string) => {
-    get().stopPolling();
-    forgetPlayerToken(gameId, playerId);
-  };
-
   const refresh = async (client: MtgApiClient, gameId: string, playerId: string) => {
     await get().fetchGameState(client, gameId, playerId);
+    // Polling stops when the game is over. The player token stays: in a match
+    // it is the credential for the match and for every later game, and the
+    // match panel forgets it once the match is over.
     if (get().gameState?.status === GameStatus.FINISHED) {
-      endSeat(gameId, playerId);
+      get().stopPolling();
       return;
     }
     await get().fetchLegalActions(client, gameId, playerId);
@@ -298,7 +291,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
       }
       set({ isSubmitting: false });
       if ('concede' in action) {
-        endSeat(gameId, playerId);
+        get().stopPolling();
         // The server no longer accepts this player's token, so the public
         // state is read without it.
         await get().fetchGameState(client, gameId);

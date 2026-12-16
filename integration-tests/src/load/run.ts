@@ -10,6 +10,7 @@ import { API_URL } from '../test-helpers';
 import { DeadlineReached, instrumentClients, withDeadline, withoutDeadline } from './instrument';
 import { readLoadConfig, type LoadConfig } from './config';
 import { formatSummary, LoadStats } from './stats';
+import { loadRunFailures } from './verdict';
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -82,7 +83,9 @@ async function main(): Promise<number> {
 	console.log(formatSummary(summary));
 	if (config.reportPath)
 		writeFileSync(config.reportPath, JSON.stringify({ config, summary }, null, '\t'));
-	return summary.serverErrors > 0 ? FAILURE_EXIT_CODE : 0;
+	const failures = loadRunFailures(summary);
+	for (const failure of failures) console.error(`Load run failed: ${failure}`);
+	return failures.length > 0 ? FAILURE_EXIT_CODE : 0;
 }
 
 main().then(

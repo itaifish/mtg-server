@@ -6,12 +6,14 @@ import {
   forgetAllPlayerTokens,
   forgetPlayerToken,
   markActiveSeat,
+  playerTokenFor,
   rememberedSeats,
+  rememberPlayerToken,
 } from '../api/playerTokens';
 import type { Seat } from '../api/playerTokens';
-import { GameStatus } from '../types/enums';
+import { GameStatus, MatchStatus } from '../types/enums';
 import type { GameFormat, MatchLength, TimeBank } from '../types/enums';
-import type { GetGameStateResponse } from '../types/api';
+import type { GetGameStateResponse, MatchView } from '../types/api';
 import type { DecklistEntry } from '../types/models';
 
 const REMATCH_SUFFIX = ' (rematch)';
@@ -23,6 +25,9 @@ export const SEAT_CHECK_FAILED_MESSAGE = 'Could not reach the server to resume t
 
 /** The server answers these when the game is gone or the token no longer holds the seat. */
 const SEAT_GONE_ERRORS: ReadonlySet<ApiErrorType> = new Set<ApiErrorType>(['NotFoundError', 'UnauthorizedError']);
+
+/** GetMatch answers this for a game that is not part of a match. */
+const STANDALONE_GAME_ERROR: ApiErrorType = 'NotFoundError';
 
 /** A seat saved in this browser that the server still accepts. */
 export interface SavedGame {
@@ -71,16 +76,53 @@ async function checkSeat(client: MtgApiClient, seat: Seat): Promise<SeatCheck> {
     }
     return { kind: 'unreachable' };
   }
-  if (state.status === GameStatus.FINISHED) {
-    forgetPlayerToken(seat.gameId, seat.playerId);
-    return { kind: 'finished' };
-  }
+  if (state.status === GameStatus.FINISHED) return checkFinishedSeat(client, seat, state);
+  return liveSeat(seat, state);
+}
+
+function liveSeat(seat: Seat, state: GetGameStateResponse): SeatCheck {
   const game = savedGameOf(seat, state);
   if (!game) {
     forgetPlayerToken(seat.gameId, seat.playerId);
     return { kind: 'gone' };
   }
   return { kind: 'live', game };
+}
+
+/**
+ * Every game of a match takes the same player token, so a finished game keeps
+ * the seat while its match runs. Once the next game exists, the seat moves to it.
+ */
+async function checkFinishedSeat(client: MtgApiClient, seat: Seat, state: GetGameStateResponse): Promise<SeatCheck> {
+  let match: MatchView;
+  try {
+    ({ match } = await client.getMatch(seat.gameId, seat.playerId));
+  } catch (e) {
+    if (!(e instanceof ApiError)) return { kind: 'unreachable' };
+    if (e.errorType === STANDALONE_GAME_ERROR) {
+      forgetPlayerToken(seat.gameId, seat.playerId);
+      return { kind: 'finished' };
+    }
+    if (SEAT_GONE_ERRORS.has(e.errorType)) {
+      forgetPlayerToken(seat.gameId, seat.playerId);
+      return { kind: 'gone' };
+    }
+    return { kind: 'unreachable' };
+  }
+  if (match.status === MatchStatus.FINISHED) {
+    for (const game of match.games) forgetPlayerToken(game.gameId, seat.playerId);
+    return { kind: 'finished' };
+  }
+  if (match.currentGameId === seat.gameId) return liveSeat(seat, state);
+  const token = playerTokenFor(seat.gameId, seat.playerId);
+  if (token && !playerTokenFor(match.currentGameId, seat.playerId)) {
+    rememberPlayerToken(match.currentGameId, seat.playerId, token);
+  }
+  return checkSeat(client, { gameId: match.currentGameId, playerId: seat.playerId });
+}
+
+function sameSavedGame(a: SavedGame, b: SavedGame): boolean {
+  return a.gameId === b.gameId && a.playerId === b.playerId;
 }
 
 export interface GameSummary {
@@ -279,7 +321,10 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
 
   loadSavedGames: async (client) => {
     const checks = await Promise.all(rememberedSeats().map((seat) => checkSeat(client, seat)));
-    const savedGames = checks.flatMap((check) => (check.kind === 'live' ? [check.game] : []));
+    // Seats in two games of one match can both lead to the current game.
+    const savedGames = checks
+      .flatMap((check) => (check.kind === 'live' ? [check.game] : []))
+      .filter((game, index, all) => all.findIndex((other) => sameSavedGame(other, game)) === index);
     const lostSeat = checks.some((check) => check.kind === 'gone');
     set((state) => ({ savedGames, notice: lostSeat ? SEAT_GONE_MESSAGE : state.notice }));
   },
@@ -287,8 +332,9 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => (
   resumeGame: async (client, seat) => {
     const check = await checkSeat(client, seat);
     if (check.kind === 'live') {
-      markActiveSeat(seat.gameId, seat.playerId);
-      set({ gameId: seat.gameId, playerId: seat.playerId, playerName: check.game.playerName, notice: null });
+      const { gameId, playerId, playerName } = check.game;
+      markActiveSeat(gameId, playerId);
+      set({ gameId, playerId, playerName, notice: null });
       return check.game.status;
     }
     const notice = NOTICE_BY_FAILED_CHECK[check.kind];

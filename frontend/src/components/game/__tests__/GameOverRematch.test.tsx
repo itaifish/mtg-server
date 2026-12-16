@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { REMATCH_SETTLE_MS } from '@/components/lobby/rematch';
 import { GameOverOverlay } from '../GameOverOverlay';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { GameFormat } from '@/types/enums';
@@ -50,7 +51,11 @@ describe('GameOverOverlay rematch', () => {
   });
 
   it('creates a game with the same deck and goes to it', async () => {
-    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const client = mockClient();
     render(
       <MemoryRouter>
@@ -59,15 +64,16 @@ describe('GameOverOverlay rematch', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /rematch/i }));
+    await act(() => vi.advanceTimersByTimeAsync(REMATCH_SETTLE_MS));
 
     expect(client.createGame).toHaveBeenCalledWith({
       format: GameFormat.MODERN,
-      gameName: 'Friday Night (rematch)',
+      gameName: 'Friday Night (rematch game-1)',
       playerName: 'Alice',
       decklist: deck,
       sideboard: [],
     });
-    expect(mockNavigate).toHaveBeenCalledWith('/game/new-game');
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/game/new-game'));
     expect(useLobbyStore.getState().gameId).toBe('new-game');
   });
 

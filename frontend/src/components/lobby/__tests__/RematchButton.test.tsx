@@ -42,7 +42,7 @@ describe('RematchButton', () => {
     const client = {
       getMatch: vi.fn().mockRejectedValue(new Error('no match')),
       listGames: vi.fn().mockResolvedValue({
-        games: [{ gameId: 'opened', name: 'Friday Night (rematch)', format: GameFormat.MODERN, playerCount: 1, status: GameStatus.WAITING_FOR_PLAYERS }],
+        games: [{ gameId: 'opened', name: 'Friday Night (rematch game-1)', format: GameFormat.MODERN, playerCount: 1, status: GameStatus.WAITING_FOR_PLAYERS }],
       }),
       getGameState: vi.fn().mockResolvedValue({ players: [{ playerId: 'h', name: 'Alice' }] }),
       joinGame: vi.fn().mockResolvedValue({ playerId: 'p9', playerToken: 't' }),

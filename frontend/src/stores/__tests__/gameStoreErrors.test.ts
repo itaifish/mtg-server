@@ -63,7 +63,7 @@ describe('gameStore errors and seats', () => {
     expect(useToastStore.getState().toasts.map((toast) => toast.message)).toEqual(['Not enough mana']);
   });
 
-  it('clears the player token when the game finished', async () => {
+  it('keeps the player token when the game finished, since a match needs it for the next game', async () => {
     rememberPlayerToken(GAME_ID, PLAYER_ID, TOKEN);
     const client = mockClient({
       getGameState: vi.fn().mockResolvedValue(gameState(GameStatus.FINISHED)),
@@ -71,16 +71,16 @@ describe('gameStore errors and seats', () => {
 
     await useGameStore.getState().submitAction(client, GAME_ID, PLAYER_ID, createPassPriority());
 
-    expect(playerTokenFor(GAME_ID, PLAYER_ID)).toBeUndefined();
-    expect(sessionStorage.getItem('mtg-player-token:game-1/player-1')).toBeNull();
+    expect(playerTokenFor(GAME_ID, PLAYER_ID)).toBe(TOKEN);
+    expect(useGameStore.getState().pollingInterval).toBeNull();
   });
 
-  it('clears the player token after conceding', async () => {
+  it('keeps the player token after conceding', async () => {
     rememberPlayerToken(GAME_ID, PLAYER_ID, TOKEN);
     const client = mockClient();
 
     await useGameStore.getState().submitAction(client, GAME_ID, PLAYER_ID, createConcede());
 
-    expect(playerTokenFor(GAME_ID, PLAYER_ID)).toBeUndefined();
+    expect(playerTokenFor(GAME_ID, PLAYER_ID)).toBe(TOKEN);
   });
 });
