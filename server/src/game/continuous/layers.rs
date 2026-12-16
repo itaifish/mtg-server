@@ -51,6 +51,29 @@ impl GameState {
         self.characteristics(object_id, &self.layered_effects(), true)
     }
 
+    /// CR 613: the computed characteristics of every permanent, with the
+    /// continuous effects gathered once for all of them.
+    pub(crate) fn effective_permanents(&self) -> Vec<(ObjectId, EffectiveCard)> {
+        let effects = self.layered_effects();
+        self.battlefield
+            .iter()
+            .filter_map(|object_id| {
+                Some((
+                    *object_id,
+                    self.characteristics(*object_id, &effects, false)?,
+                ))
+            })
+            .collect()
+    }
+
+    /// CR 613.1f: whether a continuous effect gives a permanent a
+    /// replacement ability.
+    pub(crate) fn grants_replacement(&self) -> bool {
+        self.layered_effects()
+            .iter()
+            .any(|effect| matches!(effect.modification, Modification::AddReplacement(_)))
+    }
+
     pub fn has_effective_keyword(&self, object_id: ObjectId, keyword: &Keyword) -> bool {
         self.effective_card(object_id)
             .is_some_and(|card| card.has_keyword(keyword))
@@ -136,13 +159,23 @@ impl GameState {
                     .filter(|effect| effect.layer == layer)
                     .collect();
                 in_layer.sort_by_key(|effect| (effect.timestamp, effect.source));
+                let mut counters_applied = layer != Layer::Ability;
                 for effect in in_layer {
+                    if !counters_applied && effect.timestamp > card.zone_timestamp {
+                        add_keyword_counters(card, &mut effective);
+                        counters_applied = true;
+                    }
                     if self.effect_affects(effect, card, &effective) {
                         let counted = self.counted_for(effect, effects);
                         apply(self, card.id, effect, layer, counted, &mut effective);
                     }
                 }
+                if !counters_applied {
+                    add_keyword_counters(card, &mut effective);
+                }
             }
+        } else {
+            add_keyword_counters(card, &mut effective);
         }
 
         // CR 613.4c: +1/+1 and -1/-1 counters apply in layer 7c.
@@ -244,11 +277,6 @@ impl GameState {
 impl EffectiveCard {
     fn from_printed(card: &CardInstance) -> Self {
         let definition = &card.definition;
-        let mut keywords = card.keywords.clone();
-        // CR 613.1f: keyword counters apply in layer 6.
-        for keyword in card.keyword_counter_grants() {
-            *keywords.entry(keyword).or_insert(0) += 1;
-        }
         Self {
             power: definition.power,
             toughness: definition.toughness,
@@ -256,9 +284,20 @@ impl EffectiveCard {
             subtypes: definition.subtypes.clone(),
             supertypes: definition.supertypes.clone(),
             colors: definition.colors.clone(),
-            keywords,
+            keywords: card.keywords.clone(),
             abilities: definition.abilities.clone(),
         }
+    }
+}
+
+/// CR 122.1b, 613.1f: keyword counters add their keywords in layer 6, so an
+/// earlier effect in layer 4 such as Blood Moon (CR 305.7) does not remove
+/// them. CR 613.7c gives each counter the timestamp of when it was put on.
+/// Counters carry no timestamp here, so they take the timestamp of the
+/// object entering its zone.
+fn add_keyword_counters(card: &CardInstance, effective: &mut EffectiveCard) {
+    for keyword in card.keyword_counter_grants() {
+        *effective.keywords.entry(keyword).or_insert(0) += 1;
     }
 }
 
@@ -317,6 +356,14 @@ fn apply(
             effective
                 .abilities
                 .activated
+                .entry(ZoneType::Battlefield)
+                .or_default()
+                .push((**ability).clone());
+        }
+        (Layer::Ability, Modification::AddReplacement(ability)) => {
+            effective
+                .abilities
+                .static_abilities
                 .entry(ZoneType::Battlefield)
                 .or_default()
                 .push((**ability).clone());

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::ability::{all_activated, Abilities, ActivatedAbility};
+use crate::game::ability::{all_activated, Abilities, ActivatedAbility, StaticAbility};
 use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId, PlayerId, Supertype};
 use crate::game::effect::{ControllerFilter, Selector};
 use crate::game::keyword::Keyword;
@@ -189,6 +189,9 @@ pub enum Modification {
     RemoveKeyword(Keyword),
     /// CR 613.1f: "This permanent gains '[ability]'."
     AddActivatedAbility(Box<ActivatedAbility>),
+    /// CR 613.1f, 614.1a: the permanent gains a replacement ability, such
+    /// as "If this creature would die, exile it instead."
+    AddReplacement(Box<StaticAbility>),
     /// CR 613.4c: +`power`/+`toughness` for each permanent `count` matches,
     /// from the point of view of the controller of the effect's source.
     ModifyPTPerCount {
@@ -396,6 +399,8 @@ impl ContinuousEffects {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_keyword_counters;
 #[cfg(test)]
 mod tests_layers;
 #[cfg(test)]

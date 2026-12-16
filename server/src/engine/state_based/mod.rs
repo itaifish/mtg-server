@@ -21,7 +21,9 @@ const ASCEND_PERMANENTS: usize = 10;
 /// performed.
 pub fn check(state: &mut GameState) -> bool {
     let mut performed = false;
-    while check_once(state) {
+    // CR 616.1: an object that waits on a replacement choice is not moved
+    // again, so the check stops until the choice is made.
+    while !state.has_waiting_zone_change() && check_once(state) {
         performed = true;
     }
 

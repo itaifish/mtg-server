@@ -1,6 +1,6 @@
 use crate::engine::state_based;
 use crate::engine::triggers::process_pending_triggers;
-use crate::game::state::GameState;
+use crate::game::state::{Continuation, GameState};
 
 pub(crate) mod ability_cost;
 pub(crate) mod activate;
@@ -44,8 +44,16 @@ pub enum ActionError {
 
 /// CR 117.5: before a player would receive priority, state-based actions are
 /// performed and the abilities that triggered go on the stack.
+/// CR 616.1: a zone change that waits on a replacement choice is asked
+/// before anything else happens.
 pub(crate) fn check_state_and_triggers(state: &mut GameState) {
+    if state.ask_zone_change_choice(Continuation::default) {
+        return;
+    }
     state_based::check(state);
+    if state.ask_zone_change_choice(Continuation::default) {
+        return;
+    }
     state
         .stack
         .remove_abilities_of_other_players(&state.living_turn_order);
@@ -108,6 +116,8 @@ mod tests_priority;
 mod tests_regenerate;
 #[cfg(test)]
 mod tests_replacement;
+#[cfg(test)]
+mod tests_replacement_choice;
 #[cfg(test)]
 mod tests_selector;
 #[cfg(test)]

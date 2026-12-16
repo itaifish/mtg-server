@@ -205,6 +205,12 @@ fn run_work(
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
     while state.pending_decision.is_none() {
+        // CR 616.1: the resolution waits while a player chooses how a zone
+        // change of the last effect is replaced.
+        let waiting = || Continuation::effects(context.clone(), work.clone(), completion.clone());
+        if state.ask_zone_change_choice(waiting) {
+            return Ok(());
+        }
         let Some(effect) = work.pop() else {
             complete_resolution(state, completion);
             return Ok(());

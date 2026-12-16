@@ -15,14 +15,17 @@ use crate::game::zone::ZoneType;
 const ALICE: &str = "alice";
 const BOB: &str = "bob";
 
-fn dies() -> TriggerEvent {
+pub(super) fn dies() -> TriggerEvent {
     TriggerEvent::ZoneTransition {
         from: ZoneType::Battlefield,
         to: ZoneType::Graveyard,
     }
 }
 
-fn with_replacement(mut definition: CardDefinition, ability: StaticAbility) -> CardDefinition {
+pub(super) fn with_replacement(
+    mut definition: CardDefinition,
+    ability: StaticAbility,
+) -> CardDefinition {
     definition.abilities = Abilities {
         static_abilities: HashMap::from([(ZoneType::Battlefield, vec![ability])]),
         ..Default::default()
@@ -30,7 +33,7 @@ fn with_replacement(mut definition: CardDefinition, ability: StaticAbility) -> C
     definition
 }
 
-fn enchantment() -> CardDefinition {
+pub(super) fn enchantment() -> CardDefinition {
     CardDefinition {
         name: "Test Enchantment".into(),
         card_types: vec![CardType::Enchantment],
@@ -40,7 +43,7 @@ fn enchantment() -> CardDefinition {
 
 /// "If a card or token would be put into a graveyard from anywhere, exile
 /// it instead."
-fn graveyard_hate(state: &mut GameState, owner: &str) -> ObjectId {
+pub(super) fn graveyard_hate(state: &mut GameState, owner: &str) -> ObjectId {
     let ability = StaticAbility::Replacement {
         applies_to: TriggerEvent::EntersZone {
             zone: ZoneType::Graveyard,
