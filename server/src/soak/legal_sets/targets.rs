@@ -1,15 +1,18 @@
+use std::iter;
 use std::slice;
 
 use crate::engine::actions::ability_cost::mana_costs;
 use crate::engine::actions::cast::cost_to_cast;
 use crate::engine::actions::legality::{
-    castable_ways, check_targets_from, is_bestow, legal_targets_from, ILLEGAL_TARGET,
+    castable_ways, check_targets_from, choosable_modes, is_bestow, legal_targets_from,
+    ILLEGAL_TARGET,
 };
 use crate::engine::legal_actions::TargetRequirement;
 use crate::game::ability::AbilityCost;
 use crate::game::card::ObjectId;
-use crate::game::casting::{CastWay, ExileRequirement};
-use crate::game::effect::TargetKind;
+use crate::game::casting::{CastWay, ExileRequirement, ModeEffect, Modes};
+use crate::game::effect::extended::bind_x_in_kinds;
+use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, ManaSymbol};
 use crate::game::stack::{SpellTarget, StackEntryKind};
 use crate::game::state::GameState;
@@ -38,7 +41,7 @@ pub(super) struct Targeted<'a> {
     player: &'a str,
     /// What the player does, such as "casting Lightning Bolt".
     label: String,
-    requirements: &'a [TargetRequirement],
+    requirements: Vec<TargetRequirement>,
     /// The spell or the permanent of the ability, so protection is applied.
     source_id: ObjectId,
     /// The mana of the action.
@@ -72,32 +75,261 @@ fn x_values(state: &GameState, object_id: ObjectId, cost: &ManaCost) -> Vec<u32>
     vec![0]
 }
 
-/// `None` when the spell has no way to be cast, which the bot reports when
-/// it casts the spell.
+/// The ways the player can cast the spell now, in the engine's order.
+/// Bestow is left out: its one target is of another kind than the
+/// targets of the spell.
+fn spell_ways(state: &GameState, player: &str, object_id: ObjectId) -> Vec<CastWay> {
+    let Some(card) = state.objects.get(&object_id) else {
+        return vec![];
+    };
+    castable_ways(state, player, object_id)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|way| !is_bestow(&card.definition.casting, *way))
+        .collect()
+}
+
+/// The engine lists the cost of the first castable way, so the cost of
+/// each other way comes from `cost_to_cast`.
+fn cost_of_way(
+    state: &GameState,
+    player: &str,
+    object_id: ObjectId,
+    way: CastWay,
+    listed: &ManaCost,
+) -> ManaCost {
+    let first = castable_ways(state, player, object_id)
+        .ok()
+        .and_then(|ways| ways.first().copied());
+    if first == Some(way) {
+        return listed.clone();
+    }
+    cost_to_cast(state, player, object_id, way).unwrap_or_else(|| listed.clone())
+}
+
+fn cost_objects(
+    state: &GameState,
+    player: &str,
+    object_id: ObjectId,
+    way: CastWay,
+) -> Option<Vec<ObjectId>> {
+    let CastWay::Alternative(index) = way else {
+        return None;
+    };
+    state
+        .objects
+        .get(&object_id)?
+        .definition
+        .casting
+        .alternative_costs
+        .get(index)?
+        .components
+        .iter()
+        .find_map(|component| component.exile_requirement())
+        .map(|exiled| graveyard_payment(state, player, object_id, exiled))
+}
+
+fn way_label(state: &GameState, object_id: ObjectId, way: CastWay) -> String {
+    let name = card_name(state, object_id);
+    let kind = match way {
+        CastWay::Normal => None,
+        CastWay::Alternative(index) => state
+            .objects
+            .get(&object_id)
+            .and_then(|card| card.definition.casting.alternative_costs.get(index))
+            .map(|cost| cost.kind.label()),
+    };
+    match kind {
+        Some(kind) => format!("casting {name} for its {kind} cost"),
+        None => format!("casting {name}"),
+    }
+}
+
+fn spell<'a>(
+    state: &'a GameState,
+    player: &'a str,
+    label: String,
+    requirements: Vec<TargetRequirement>,
+    plan: CastPlan,
+    cost: ManaCost,
+    sources: &[ManaSource],
+) -> Targeted<'a> {
+    let object_id = plan.object_id;
+    Targeted {
+        state,
+        player,
+        label,
+        requirements,
+        source_id: object_id,
+        x_values: x_values(state, object_id, &cost),
+        sources: tapping_order(&apart_from(sources, &[object_id]), &cost),
+        cost,
+        act: Box::new(move |trial, targets, x| cast_trial(trial, player, &plan, targets, x)),
+    }
+}
+
+/// The spell cast each way the player can cast it now. Empty when there is
+/// no way, which the bot reports when it casts the spell.
 pub(super) fn cast<'a>(
     state: &'a GameState,
     player: &'a str,
     object_id: ObjectId,
-    requirements: &'a [TargetRequirement],
+    requirements: &[TargetRequirement],
     cost: &ManaCost,
     sources: &[ManaSource],
-) -> Option<Targeted<'a>> {
-    let plan = CastPlan {
-        object_id,
-        way: *castable_ways(state, player, object_id).ok()?.first()?,
-        cost_objects: None,
+) -> Vec<Targeted<'a>> {
+    spell_ways(state, player, object_id)
+        .into_iter()
+        .map(|way| {
+            let plan = CastPlan {
+                object_id,
+                way,
+                cost_objects: cost_objects(state, player, object_id, way),
+                modes: None,
+            };
+            spell(
+                state,
+                player,
+                way_label(state, object_id, way),
+                requirements.to_vec(),
+                plan,
+                cost_of_way(state, player, object_id, way, cost),
+                sources,
+            )
+        })
+        .collect()
+}
+
+fn has_fixed_targets(modes: &Modes, mode: u32) -> bool {
+    modes
+        .options
+        .get(usize::try_from(mode).unwrap_or(usize::MAX))
+        .is_some_and(|option| match &option.effect {
+            ModeEffect::Fixed(effect) => !target_requirements(effect).is_empty(),
+            ModeEffect::PerTarget { .. } => false,
+        })
+}
+
+fn is_fixed(modes: &Modes, mode: u32) -> bool {
+    modes
+        .options
+        .get(usize::try_from(mode).unwrap_or(usize::MAX))
+        .is_some_and(|option| matches!(option.effect, ModeEffect::Fixed(_)))
+}
+
+/// CR 700.2a: for each choosable mode with targets, a set of as many modes
+/// as the spell needs, made of that mode and the first other choosable
+/// modes. A mode with "up to N" targets is left out, since the caster
+/// also chooses how many targets it has.
+pub(super) fn mode_sets(modes: &Modes, choosable: &[u32]) -> Vec<Vec<u32>> {
+    let fixed: Vec<u32> = choosable
+        .iter()
+        .copied()
+        .filter(|mode| is_fixed(modes, *mode))
+        .collect();
+    let needed = usize::try_from(modes.min.max(1)).unwrap_or(usize::MAX);
+    let mut sets: Vec<Vec<u32>> = fixed
+        .iter()
+        .copied()
+        .filter(|mode| has_fixed_targets(modes, *mode))
+        .map(|mode| {
+            let others = fixed.iter().copied().filter(|other| *other != mode);
+            let mut set: Vec<u32> = iter::once(mode)
+                .chain(others.take(needed.saturating_sub(1)))
+                .collect();
+            set.sort_unstable();
+            set
+        })
+        .filter(|set| set.len() == needed)
+        .collect();
+    sets.sort();
+    sets.dedup();
+    sets
+}
+
+/// CR 601.2c: the targets of the chosen modes in printed order, each with
+/// the players and objects the engine accepts for it.
+fn mode_requirements(
+    state: &GameState,
+    player: &str,
+    object_id: ObjectId,
+    modes: &Modes,
+    chosen: &[u32],
+    x: u32,
+) -> Vec<TargetRequirement> {
+    chosen
+        .iter()
+        .filter_map(|mode| modes.options.get(usize::try_from(*mode).ok()?))
+        .filter_map(|option| match &option.effect {
+            ModeEffect::Fixed(effect) => Some(target_requirements(effect)),
+            ModeEffect::PerTarget { .. } => None,
+        })
+        .flatten()
+        .map(|mut kinds| {
+            bind_x_in_kinds(&mut kinds, x);
+            let legal_targets = legal_targets_from(state, player, Some(object_id), &kinds);
+            TargetRequirement {
+                kinds,
+                legal_targets,
+            }
+        })
+        .collect()
+}
+
+/// CR 700.2: a modal spell lists no targets, since they depend on the
+/// modes. Each set of modes from `mode_sets` is cast each way the player
+/// can cast the spell now, with the targets that the engine finds for
+/// those modes. A spell with X lists the targets of the largest X a trial
+/// tries, and each target needs only one X that the engine accepts.
+pub(super) fn modal<'a>(
+    state: &'a GameState,
+    player: &'a str,
+    object_id: ObjectId,
+    cost: &ManaCost,
+    sources: &[ManaSource],
+) -> Vec<Targeted<'a>> {
+    let Some(rules) = state
+        .objects
+        .get(&object_id)
+        .map(|card| &card.definition.casting)
+    else {
+        return vec![];
     };
-    Some(Targeted {
-        state,
-        player,
-        label: format!("casting {}", card_name(state, object_id)),
-        requirements,
-        source_id: object_id,
-        cost: cost.clone(),
-        x_values: x_values(state, object_id, cost),
-        sources: tapping_order(&apart_from(sources, &[object_id]), cost),
-        act: Box::new(move |trial, targets, x| cast_trial(trial, player, &plan, targets, x)),
-    })
+    let Some(modes) = &rules.modes else {
+        return vec![];
+    };
+    let x = x_values(state, object_id, cost)
+        .last()
+        .copied()
+        .unwrap_or_default();
+    // CR 702.102c: a fused split spell is cast only from the hand.
+    let in_hand = state.is_in_hand(player, object_id);
+    let choosable: Vec<u32> = choosable_modes(state, player, modes, x)
+        .into_iter()
+        .filter(|mode| in_hand || rules.fused_mode != Some(*mode))
+        .collect();
+    let sets = mode_sets(modes, &choosable);
+    let mut found = vec![];
+    for way in spell_ways(state, player, object_id) {
+        for chosen in &sets {
+            let plan = CastPlan {
+                object_id,
+                way,
+                cost_objects: cost_objects(state, player, object_id, way),
+                modes: Some(chosen.clone()),
+            };
+            found.push(spell(
+                state,
+                player,
+                format!("{} with modes {chosen:?}", way_label(state, object_id, way)),
+                mode_requirements(state, player, object_id, modes, chosen, x),
+                plan,
+                cost_of_way(state, player, object_id, way, cost),
+                sources,
+            ));
+        }
+    }
+    found
 }
 
 /// The other cards in the player's graveyard that pay a cost that exiles
@@ -130,7 +362,7 @@ pub(super) fn bestow<'a>(
     state: &'a GameState,
     player: &'a str,
     object_id: ObjectId,
-    requirement: &'a TargetRequirement,
+    requirement: &TargetRequirement,
     sources: &[ManaSource],
 ) -> Option<Targeted<'a>> {
     let rules = &state.objects.get(&object_id)?.definition.casting;
@@ -138,40 +370,29 @@ pub(super) fn bestow<'a>(
         .ok()?
         .into_iter()
         .find(|way| is_bestow(rules, *way))?;
-    let CastWay::Alternative(index) = way else {
-        return None;
-    };
-    let cost_objects = rules
-        .alternative_costs
-        .get(index)?
-        .components
-        .iter()
-        .find_map(|component| component.exile_requirement())
-        .map(|exiled| graveyard_payment(state, player, object_id, exiled));
     let cost = cost_to_cast(state, player, object_id, way)?;
     let plan = CastPlan {
         object_id,
         way,
-        cost_objects,
+        cost_objects: cost_objects(state, player, object_id, way),
+        modes: None,
     };
-    Some(Targeted {
+    Some(spell(
         state,
         player,
-        label: format!("casting {} with bestow", card_name(state, object_id)),
-        requirements: slice::from_ref(requirement),
-        source_id: object_id,
-        x_values: x_values(state, object_id, &cost),
-        sources: tapping_order(&apart_from(sources, &[object_id]), &cost),
+        format!("casting {} with bestow", card_name(state, object_id)),
+        vec![requirement.clone()],
+        plan,
         cost,
-        act: Box::new(move |trial, targets, x| cast_trial(trial, player, &plan, targets, x)),
-    })
+        sources,
+    ))
 }
 
 pub(super) fn ability<'a>(
     state: &'a GameState,
     player: &'a str,
     (object_id, ability_index): (ObjectId, usize),
-    requirements: &'a [TargetRequirement],
+    requirements: &[TargetRequirement],
     costs: &[AbilityCost],
     sources: &[ManaSource],
 ) -> Targeted<'a> {
@@ -195,7 +416,7 @@ pub(super) fn ability<'a>(
             "activating ability {ability_index} of {}",
             card_name(state, object_id)
         ),
-        requirements,
+        requirements: requirements.to_vec(),
         source_id: object_id,
         cost,
         x_values: vec![0],
@@ -228,7 +449,7 @@ fn candidate_targets(
 
 /// The id of no player, every player, every object in every zone, every
 /// ability on the stack, and an id no object has.
-fn every_target(state: &GameState) -> Vec<SpellTarget> {
+pub(super) fn every_target(state: &GameState) -> Vec<SpellTarget> {
     let players = state
         .players
         .iter()
@@ -352,13 +573,13 @@ impl Targeted<'_> {
 
     /// CR 601.2c: the target check of the action, called directly when a
     /// cost or a choice stops the action before it reaches its targets.
-    fn target_allowed(&self, index: usize, targets: &[SpellTarget]) -> bool {
+    fn target_allowed(&self, index: usize, target: &SpellTarget) -> bool {
         check_targets_from(
             self.state,
             self.player,
             Some(self.source_id),
             slice::from_ref(&self.requirements[index].kinds),
-            targets,
+            slice::from_ref(target),
         )
         .is_ok()
     }
@@ -437,7 +658,7 @@ impl Targeted<'_> {
                 if unpaid {
                     // The target check passed, and only the payment failed.
                     tally.unpaid += 1;
-                } else if (refused && !unsettled) || !self.target_allowed(index, &targets) {
+                } else if (refused && !unsettled) || !self.target_allowed(index, target) {
                     found.push(self.disagreement(
                         Mismatch::ListedTargetRefused,
                         index,
@@ -467,20 +688,24 @@ impl Targeted<'_> {
                     _ => &mut untapped,
                 };
                 let mut accepted = false;
+                let mut refused = false;
                 for &x in &self.x_values {
-                    match self.unlisted_at(scratch, &targets, x) {
-                        Verdict::Accepted => {
+                    let verdict = match self.unlisted_at(scratch, &targets, x) {
+                        Verdict::Unsettled => self.with_filled_pool(&targets, x),
+                        verdict => verdict,
+                    };
+                    match verdict {
+                        // The engine checks targets before it pays.
+                        Verdict::Accepted | Verdict::Unpaid => {
                             accepted = true;
                             break;
                         }
-                        Verdict::Unsettled => {
-                            if self.target_allowed(index, &targets) {
-                                accepted = true;
-                                break;
-                            }
-                        }
-                        Verdict::RefusedTarget | Verdict::Unpaid | Verdict::Refused(_) => {}
+                        Verdict::RefusedTarget => refused = true,
+                        Verdict::Unsettled | Verdict::Refused(_) => {}
                     }
+                }
+                if !accepted && !refused {
+                    tally.unsettled_unlisted += 1;
                 }
                 if accepted {
                     found.push(self.disagreement(

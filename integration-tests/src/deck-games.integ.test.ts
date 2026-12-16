@@ -10,6 +10,7 @@ import {
 	IZZET_PROWESS,
 	PINNACLE_AFFINITY,
 	RAKDOS_DELIRIUM,
+	RUBY_STORM,
 	type Deck,
 } from './decks';
 import { gameEnding } from './game-ending';
@@ -38,6 +39,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Izzet Prowess', deck: IZZET_PROWESS },
 	{ name: 'Esper Blink', deck: ESPER_BLINK },
 	{ name: 'Dimir Control', deck: DIMIR_CONTROL },
+	{ name: 'Ruby Storm', deck: RUBY_STORM },
 ];
 
 interface Pairing {

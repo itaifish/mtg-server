@@ -1,10 +1,28 @@
 use mtg_server_sdk::model as api;
 
+use crate::engine::actions::cast::WAY_NOT_AVAILABLE;
+use crate::engine::actions::legality::illegal;
 use crate::engine::actions::ActionError;
 use crate::game::card::ObjectId;
+use crate::game::casting::{AlternativeCostKind, CastWay};
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::SpellTarget;
-use crate::game::state::{AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer};
+use crate::game::state::{
+    AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer, GameState,
+};
+
+/// The alternative cost that each way of the API names.
+const ALTERNATIVE_WAYS: [(api::CastWayEnum, AlternativeCostKind); 9] = [
+    (api::CastWayEnum::Dash, AlternativeCostKind::Dash),
+    (api::CastWayEnum::Escape, AlternativeCostKind::Escape),
+    (api::CastWayEnum::Evoke, AlternativeCostKind::Evoke),
+    (api::CastWayEnum::Warp, AlternativeCostKind::Warp),
+    (api::CastWayEnum::Sacrifice, AlternativeCostKind::Sacrifice),
+    (api::CastWayEnum::Bestow, AlternativeCostKind::Bestow),
+    (api::CastWayEnum::Flashback, AlternativeCostKind::Flashback),
+    (api::CastWayEnum::Impending, AlternativeCostKind::Impending),
+    (api::CastWayEnum::Pitch, AlternativeCostKind::Pitch),
+];
 
 /// The API carries object ids as signed 64-bit numbers. A negative one names
 /// no object, and a plain cast would turn it into a huge valid-looking id.
@@ -57,6 +75,42 @@ impl TryFrom<&api::SpellTarget> for SpellTarget {
             api::SpellTarget::Object(object) => Self::Object(object_id(object.object_id)?),
         })
     }
+}
+
+/// CR 601.2b: the way of the card that `way` names. A card can have two
+/// costs of one kind, such as bestow from the hand and bestow from the
+/// graveyard, so the cost for the zone the card is in comes first. A card
+/// with no cost of that kind is refused here, and a way the card can't be
+/// cast now is refused by the cast.
+pub fn cast_way(
+    state: &GameState,
+    object_id: ObjectId,
+    way: &api::CastWayEnum,
+) -> Result<CastWay, ActionError> {
+    if *way == api::CastWayEnum::Normal {
+        return Ok(CastWay::Normal);
+    }
+    let kind = ALTERNATIVE_WAYS
+        .iter()
+        .find(|(named, _)| named == way)
+        .map(|(_, kind)| *kind)
+        .ok_or_else(|| illegal(WAY_NOT_AVAILABLE))?;
+    let costs = state
+        .objects
+        .get(&object_id)
+        .map(|card| card.definition.casting.alternative_costs.as_slice())
+        .unwrap_or_default();
+    let zone = state.find_zone(object_id).map(|(zone, _)| zone);
+    let of_kind: Vec<usize> = (0..costs.len())
+        .filter(|index| costs[*index].kind == kind)
+        .collect();
+    of_kind
+        .iter()
+        .find(|index| Some(costs[**index].from_zone) == zone)
+        .or_else(|| of_kind.first())
+        .copied()
+        .map(CastWay::Alternative)
+        .ok_or_else(|| illegal(WAY_NOT_AVAILABLE))
 }
 
 pub fn mode_index(raw: i32) -> Result<u32, ActionError> {

@@ -9,7 +9,9 @@ mod legal_actions;
 mod lobby;
 mod mana;
 
-pub use actions::{ability_index, announced_x, auto_pass_mode, mode_index, object_id, object_ids};
+pub use actions::{
+    ability_index, announced_x, auto_pass_mode, cast_way, mode_index, object_id, object_ids,
+};
 pub use cards::{card_data, implemented_cards_page, CardRecord};
 #[cfg(test)]
 pub use game_state::game_state_output;
@@ -19,6 +21,8 @@ pub use lobby::{deck_entries, entry_parts, sideboard_entries};
 
 #[cfg(test)]
 mod tests_actions;
+#[cfg(test)]
+mod tests_cast_way;
 #[cfg(test)]
 mod tests_effective;
 #[cfg(test)]

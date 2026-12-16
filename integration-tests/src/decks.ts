@@ -321,6 +321,44 @@ export const DIMIR_CONTROL: Deck = {
 	]),
 };
 
+/// Ruby Storm (mtgtop8 deck 924454) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const RUBY_STORM: Deck = {
+	decklist: entries([
+		['Scalding Tarn', 2],
+		["Artist's Talent", 1],
+		['Blood Crypt', 1],
+		['Ruby Medallion', 4],
+		['Elegant Parlor', 1],
+		['Ral, Monsoon Mage', 4],
+		['Hex Magic', 4],
+		['Past in Flames', 3],
+		['Raucous Theater', 1],
+		['Pyretic Ritual', 4],
+		['Manamorphose', 4],
+		['Reckless Impulse', 4],
+		['Desperate Ritual', 4],
+		['Bloodstained Mire', 3],
+		['Sacred Foundry', 1],
+		['Twinned Vision', 2],
+		['Valakut Awakening', 2],
+		['Wish', 2],
+		['Arid Mesa', 3],
+		["Wrenn's Resolve", 4],
+		['Wooded Foothills', 3],
+		['Mountain', 3],
+	]),
+	sideboard: entries([
+		['Past in Flames', 1],
+		['Grapeshot', 1],
+		['Empty the Warrens', 1],
+		['Prismatic Ending', 4],
+		['Wear // Tear', 3],
+		['Thoughtseize', 4],
+		["Brotherhood's End", 1],
+	]),
+};
+
 export function cardCount(list: DecklistEntry[]): number {
 	return list.reduce((sum, entry) => sum + (entry.count ?? 0), 0);
 }

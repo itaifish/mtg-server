@@ -436,6 +436,44 @@ structure CastSpellAction {
     /// When it is absent, X is the mana paid for {X}, and a payment with no
     /// mana on {X} makes the server ask for X.
     x: AnnouncedX
+
+    /// CR 601.2b, 118.9: the cost the card is cast for. When it is absent
+    /// and the card can be cast for more than one cost now, the server asks
+    /// which cost to pay. A card with no cost of this kind is refused.
+    castWay: CastWayEnum
+}
+
+/// The mana cost, or one of the alternative costs a card can have.
+enum CastWayEnum {
+    /// The mana cost.
+    NORMAL
+
+    /// CR 702.109
+    DASH
+
+    /// CR 702.138
+    ESCAPE
+
+    /// CR 702.74
+    EVOKE
+
+    /// CR 702.185
+    WARP
+
+    /// CR 118.9: permanents sacrificed in place of the mana cost.
+    SACRIFICE
+
+    /// CR 702.103
+    BESTOW
+
+    /// CR 702.34
+    FLASHBACK
+
+    /// CR 702.176
+    IMPENDING
+
+    /// CR 118.9: a card exiled from the hand in place of the mana cost.
+    PITCH
 }
 
 /// No game makes 1000 mana, so no X is larger.

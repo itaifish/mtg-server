@@ -107,6 +107,15 @@ impl LegalSetsReport {
     }
 }
 
+const PERCENT: f64 = 100.0;
+
+fn percent(part: u64, whole: u64) -> f64 {
+    if whole == 0 {
+        return 0.0;
+    }
+    part as f64 / whole as f64 * PERCENT
+}
+
 fn name(matchup: Matchup) -> String {
     format!("{} vs {}", matchup.first.name(), matchup.second.name())
 }
@@ -127,17 +136,33 @@ impl fmt::Display for LegalSetsReport {
         )?;
         writeln!(
             formatter,
-            "targets: {} listed, {} unlisted, {} paid from a filled pool, {} unpaid, {} unsettled",
+            "targets: {} listed, {} unlisted, {} paid from a filled pool, {} unpaid, {} unsettled, \
+             {} unlisted unsettled ({:.2}% of unlisted)",
             tally.listed_targets,
             tally.unlisted_targets,
             tally.filled_pools,
             tally.unpaid,
-            tally.unsettled
+            tally.unsettled,
+            tally.unsettled_unlisted,
+            percent(tally.unsettled_unlisted, tally.unlisted_targets)
+        )?;
+        writeln!(
+            formatter,
+            "choices: {} decisions, {} listed, {} unlisted, {} unsettled",
+            tally.choice_decisions,
+            tally.listed_choices,
+            tally.unlisted_choices,
+            tally.unsettled_choices
         )?;
         writeln!(
             formatter,
             "attackers: {} listed, {} unlisted, {} attack targets",
             tally.listed_attackers, tally.unlisted_attackers, tally.attack_targets
+        )?;
+        writeln!(
+            formatter,
+            "blockers: {} declarations, {} blocks",
+            tally.block_declarations, tally.blocks
         )?;
         let mut groups: BTreeMap<&Disagreement, (u32, &Finding)> = BTreeMap::new();
         for finding in &self.findings {

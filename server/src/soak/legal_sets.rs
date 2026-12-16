@@ -1,20 +1,32 @@
-//! Checks that the targets and the attackers the engine lists are the ones
-//! its action functions accept. Each check runs on copies of the game.
+//! Checks that the targets, the choices, the attackers and the blockers the
+//! engine lists are the ones its action functions accept. Each check runs
+//! on copies of the game.
 
 use std::ops::AddAssign;
 
 use crate::engine::actions::cast::WAY_NOT_AVAILABLE;
 use crate::engine::legal_actions::{for_player, LegalAction};
 use crate::game::card::ObjectId;
-use crate::game::state::{GameState, GameStatus};
+use crate::game::state::{DecisionKind, GameState, GameStatus};
 
 use super::mana::{mana_sources, survivable_sources};
 
 mod attackers;
+mod blockers;
+mod choices;
 mod report;
 mod subject;
 mod targets;
 mod trial;
+
+#[cfg(test)]
+mod tests_blockers;
+#[cfg(test)]
+mod tests_choices;
+#[cfg(test)]
+mod tests_modes;
+#[cfg(test)]
+mod tests_ways;
 
 pub(crate) use report::{play_checked, soak_legal_sets};
 
@@ -37,6 +49,18 @@ pub(crate) enum Mismatch {
     /// on it.
     ListedAttackTargetRefused,
     UnlistedAttackTargetAccepted,
+    /// The engine listed the choice of a pending decision and refused it.
+    ListedChoiceRefused,
+    UnlistedChoiceAccepted,
+    /// The pending decision leaves out a player or object that the target
+    /// rules allow for it.
+    UnlistedChoiceLegal,
+    /// CR 509.1: the engine refused a declaration of no blockers.
+    NoBlockersRefused,
+    /// The engine refused a block that the blocking rules allow.
+    LegalBlockRefused,
+    /// The engine accepted a block that the blocking rules forbid.
+    IllegalBlockAccepted,
     /// The engine panicked during a check.
     Panic,
 }
@@ -73,10 +97,23 @@ pub(crate) struct Tally {
     /// Trials that stopped at a refusal that tapping caused, or at a choice
     /// with no smallest answer.
     pub(crate) unsettled: u64,
+    /// Unlisted targets whose trials stopped before the target check, even
+    /// with a filled pool, so nothing showed whether the engine refuses them.
+    pub(crate) unsettled_unlisted: u64,
+    /// Pending decisions that choose players or objects.
+    pub(crate) choice_decisions: u64,
+    pub(crate) listed_choices: u64,
+    pub(crate) unlisted_choices: u64,
+    /// Listed choices that every tried answer broke a rule that the
+    /// decision does not state, such as lethal damage before trample.
+    pub(crate) unsettled_choices: u64,
     pub(crate) declarations: u64,
     pub(crate) listed_attackers: u64,
     pub(crate) unlisted_attackers: u64,
     pub(crate) attack_targets: u64,
+    pub(crate) block_declarations: u64,
+    /// Pairs of a possible blocker and an attacker.
+    pub(crate) blocks: u64,
 }
 
 impl AddAssign for Tally {
@@ -90,25 +127,44 @@ impl AddAssign for Tally {
         self.filled_pools += other.filled_pools;
         self.unpaid += other.unpaid;
         self.unsettled += other.unsettled;
+        self.unsettled_unlisted += other.unsettled_unlisted;
+        self.choice_decisions += other.choice_decisions;
+        self.listed_choices += other.listed_choices;
+        self.unlisted_choices += other.unlisted_choices;
+        self.unsettled_choices += other.unsettled_choices;
         self.declarations += other.declarations;
         self.listed_attackers += other.listed_attackers;
         self.unlisted_attackers += other.unlisted_attackers;
         self.attack_targets += other.attack_targets;
+        self.block_declarations += other.block_declarations;
+        self.blocks += other.blocks;
     }
 }
 
-fn has_a_list(action: &LegalAction) -> bool {
+fn is_modal(state: &GameState, object_id: ObjectId) -> bool {
+    state
+        .objects
+        .get(&object_id)
+        .is_some_and(|card| card.definition.casting.modes.is_some())
+}
+
+fn has_a_list(state: &GameState, action: &LegalAction) -> bool {
     match action {
         LegalAction::CastSpell {
+            object_id,
             target_requirements,
             bestow_target,
             ..
-        } => !target_requirements.is_empty() || bestow_target.is_some(),
+        } => {
+            !target_requirements.is_empty()
+                || bestow_target.is_some()
+                || is_modal(state, *object_id)
+        }
         LegalAction::ActivateAbility {
             target_requirements,
             ..
         } => !target_requirements.is_empty(),
-        LegalAction::DeclareAttackers { .. } => true,
+        LegalAction::DeclareAttackers { .. } | LegalAction::DeclareBlockers => true,
         _ => false,
     }
 }
@@ -128,10 +184,18 @@ fn bestow_unavailable(state: &GameState, object_id: ObjectId) -> Disagreement {
 }
 
 /// Checks the lists of every player who can act. A game that waits on a
-/// choice lists no targets and no attackers.
+/// choice of players or objects has that choice checked, and lists nothing
+/// else.
 pub(crate) fn check_state(state: &GameState, tally: &mut Tally) -> Vec<Disagreement> {
-    if state.status != GameStatus::InProgress || state.pending_decision.is_some() {
+    if state.status != GameStatus::InProgress {
         return vec![];
+    }
+    if let Some(decision) = &state.pending_decision {
+        if !matches!(decision.kind, DecisionKind::ChooseObjects { .. }) {
+            return vec![];
+        }
+        tally.choice_decisions += 1;
+        return choices::check(state, decision, tally);
     }
     let mut found = vec![];
     for player in &state.living_turn_order {
@@ -148,7 +212,7 @@ pub(crate) fn check_actions(
     actions: &[LegalAction],
     tally: &mut Tally,
 ) -> Vec<Disagreement> {
-    if !actions.iter().any(has_a_list) {
+    if !actions.iter().any(|action| has_a_list(state, action)) {
         return vec![];
     }
     tally.states += 1;
@@ -163,17 +227,21 @@ pub(crate) fn check_actions(
                 bestow_target,
                 ..
             } => {
-                if !target_requirements.is_empty() {
-                    tally.casts += 1;
-                    let cast = targets::cast(
+                let ways = if target_requirements.is_empty() {
+                    targets::modal(state, player, *object_id, mana_cost, &sources)
+                } else {
+                    targets::cast(
                         state,
                         player,
                         *object_id,
                         target_requirements,
                         mana_cost,
                         &sources,
-                    );
-                    found.extend(cast.into_iter().flat_map(|cast| cast.check(tally)));
+                    )
+                };
+                for way in ways {
+                    tally.casts += 1;
+                    found.extend(way.check(tally));
                 }
                 if let Some(requirement) = bestow_target {
                     tally.bestow_casts += 1;
@@ -213,6 +281,10 @@ pub(crate) fn check_actions(
                     attackers,
                     tally,
                 ));
+            }
+            LegalAction::DeclareBlockers => {
+                tally.block_declarations += 1;
+                found.extend(blockers::check(state, player, tally));
             }
             _ => {}
         }
