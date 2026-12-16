@@ -17,6 +17,7 @@ mod runner;
 mod sideboarding;
 mod style;
 mod summary;
+mod sweepers;
 mod trace;
 
 mod tests_bot;
@@ -34,7 +35,9 @@ mod tests_soak_control;
 mod tests_soak_matchup;
 mod tests_soak_prowess;
 mod tests_stall;
+mod tests_style_mix;
 mod tests_survivable_sources;
+mod tests_sweepers;
 mod tests_trace;
 mod tests_turn_cap;
 mod tests_unstated_rules;
@@ -50,6 +53,7 @@ pub(crate) use matchup::{
 pub(crate) use runner::TURN_CAP;
 use runner::{play_traced, GameReport, Limits};
 pub(crate) use style::Style;
+use style::Styles;
 use summary::Summary;
 
 /// Plays `seeds_per_matchup` games of every matchup, seeds starting at
@@ -57,9 +61,9 @@ use summary::Summary;
 pub(crate) fn soak(
     first_seed: u64,
     seeds_per_matchup: u64,
-    style: Style,
+    styles: Styles,
 ) -> (Summary, Vec<GameReport>) {
-    soak_matchups(&MATCHUPS, first_seed, seeds_per_matchup, style)
+    soak_matchups(&MATCHUPS, first_seed, seeds_per_matchup, styles)
 }
 
 /// Plays `seeds_per_matchup` games of each of `matchups`, seeds starting at
@@ -68,7 +72,7 @@ pub(crate) fn soak_matchups(
     matchups: &[Matchup],
     first_seed: u64,
     seeds_per_matchup: u64,
-    style: Style,
+    styles: Styles,
 ) -> (Summary, Vec<GameReport>) {
     let games: Vec<(Matchup, u64)> = matchups
         .iter()
@@ -76,7 +80,7 @@ pub(crate) fn soak_matchups(
             (first_seed..first_seed + seeds_per_matchup).map(move |seed| (*matchup, seed))
         })
         .collect();
-    let reports = play_games(&games, style, Limits::default());
+    let reports = play_games(&games, styles, Limits::default());
     let mut summary = Summary::default();
     for report in &reports {
         summary.add(report);
@@ -85,10 +89,11 @@ pub(crate) fn soak_matchups(
 }
 
 /// Plays each of `games` up to `limits`, spread over the machine's cores.
-/// The reports are in matchup and seed order.
+/// Each game plays the style that `styles` gives its seed. The reports are
+/// in matchup and seed order.
 pub(crate) fn play_games(
     games: &[(Matchup, u64)],
-    style: Style,
+    styles: Styles,
     limits: Limits,
 ) -> Vec<GameReport> {
     let workers = thread::available_parallelism().map_or(1, usize::from);
@@ -101,6 +106,7 @@ pub(crate) fn play_games(
                     while let Some((matchup, seed)) =
                         games.get(next.fetch_add(1, Ordering::Relaxed))
                     {
+                        let style = styles.of_seed(*seed);
                         played.push(play_traced(*matchup, *seed, style, limits, None));
                     }
                     played

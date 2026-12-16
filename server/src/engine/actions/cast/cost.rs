@@ -195,7 +195,7 @@ pub(super) fn mana_spent(payments: &[SymbolPayment]) -> u32 {
 }
 
 /// The mana that pays `cost` when every symbol is paid with mana.
-fn mana_amount(cost: &ManaCost, x: u32) -> u32 {
+pub(super) fn mana_amount(cost: &ManaCost, x: u32) -> u32 {
     cost.symbols
         .iter()
         .map(|symbol| match symbol {

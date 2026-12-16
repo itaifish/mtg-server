@@ -23,8 +23,11 @@ mod checks;
 mod cost;
 mod improvise;
 mod payment;
+mod resolution_mana;
 mod sacrifice;
 mod targets;
+#[cfg(test)]
+mod tests_resolution_mana;
 #[cfg(test)]
 mod tests_target_reduction;
 #[cfg(test)]
@@ -46,8 +49,10 @@ use checks::{check_cost_objects, check_modes};
 use cost::{announced_x, colors_spent, mana_spent, reduce_generic};
 use improvise::choose_improvise;
 use payment::{
-    add_replicate_costs, base_cost, pay_cost, plan_payment, ChosenCosts, CostObjects, Payment,
+    add_replicate_costs, base_cost, pay_cost, plan_payment, total_from_pool, ChosenCosts,
+    CostObjects, Payment,
 };
+use resolution_mana::{can_pay_with_sources, tap_sources_for};
 use sacrifice::{choose_hand_exile, choose_sacrifice};
 use targets::mode_targets;
 
@@ -195,12 +200,30 @@ struct Choices {
 
 /// CR 601.2: makes the choices of the cast in order (601.2b to 601.2d),
 /// works out the total cost (601.2f), pays it (601.2h), and puts the spell
-/// on the stack. Nothing changes before every choice is made and checked,
-/// so an illegal cast leaves the game as it was (CR 730.1).
+/// on the stack. An illegal cast leaves the game as it was (CR 732.1).
 pub(crate) fn advance_cast(
     state: &mut GameState,
     player_id: &str,
+    request: CastRequest,
+) -> Result<CastProgress, ActionError> {
+    let mut before_mana_abilities = None;
+    let progress = cast_steps(state, player_id, request, &mut before_mana_abilities);
+    // CR 732.1: the mana abilities activated for an illegal cast are
+    // reversed with it.
+    if let (Err(_), Some(before)) = (&progress, before_mana_abilities) {
+        *state = before;
+    }
+    progress
+}
+
+/// The steps of `advance_cast`. Nothing changes before every choice is
+/// made and checked. `before_mana_abilities` is set to the game as it was
+/// when the steps activate mana abilities for a cast in a resolution.
+fn cast_steps(
+    state: &mut GameState,
+    player_id: &str,
     mut request: CastRequest,
+    before_mana_abilities: &mut Option<GameState>,
 ) -> Result<CastProgress, ActionError> {
     let object_id = request.object_id;
     let definition = state
@@ -268,6 +291,12 @@ pub(crate) fn advance_cast(
 
     let purpose = state.spell_purpose(object_id);
     let improvised_count = u32::try_from(improvised.len()).unwrap_or(u32::MAX);
+    if request.in_resolution {
+        // CR 608.2g, 601.2g: the caster may activate mana abilities for
+        // the total cost.
+        let total = total_from_pool(state, player_id, &definition, &base, x, improvised_count);
+        *before_mana_abilities = tap_sources_for(state, player_id, &total, x, &purpose)?;
+    }
     let payment = Payment {
         base: &base,
         x,
@@ -359,7 +388,7 @@ fn make_choices(
         .zip(&rules.additional_costs)
         .filter(|(_, cost)| cost.optional)
         .filter(|(_, cost)| {
-            !request.in_resolution || payable_from_pool(state, player_id, object_id, cost)
+            !request.in_resolution || payable_in_resolution(state, player_id, object_id, cost)
         })
         .map(|(index, _)| index)
         .collect();
@@ -401,9 +430,11 @@ fn make_choices(
     }))
 }
 
-/// A spell cast while a spell or ability resolves is paid from the mana
-/// pool, so an optional cost is offered only when the pool pays its mana.
-fn payable_from_pool(
+/// CR 608.2g, 601.2g: a spell cast while a spell or ability resolves is
+/// paid from the mana pool and from the mana abilities the engine activates
+/// for the caster. An optional cost is offered only when those pay its
+/// mana.
+fn payable_in_resolution(
     state: &GameState,
     player_id: &str,
     object_id: ObjectId,
@@ -413,9 +444,7 @@ fn payable_from_pool(
         return true;
     };
     let purpose = state.spell_purpose(object_id);
-    state
-        .get_player(player_id)
-        .is_some_and(|player| automatic_payment(&player.mana_pool, mana, NO_X, &purpose).is_ok())
+    can_pay_with_sources(state, player_id, mana, NO_X, &purpose)
 }
 
 fn choose_cost_objects(

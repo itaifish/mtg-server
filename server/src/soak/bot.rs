@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use serde_json::Value;
 
 use crate::engine::actions::legality::legal_targets_from;
 use crate::engine::actions::pregame::revealable_opening_hand_cards;
@@ -37,6 +36,7 @@ use super::mana::{
 };
 use super::pregame;
 use super::style::Style;
+use super::sweepers::hits_every_side;
 
 /// Mixed into the game seed so the bot and the shuffles draw from
 /// different streams.
@@ -63,15 +63,6 @@ const FUSED_CHANCE: f64 = 0.75;
 /// player and the bot controls at least as many as its opponents. Most
 /// spells hurt their targets.
 const SELF_HARM_CHANCE: f64 = 0.1;
-/// The serialized names of an effect on each object a selector matches,
-/// and of the selectors and the controller filter that take in the
-/// creatures of every player.
-const EACH: &str = "Each";
-const DESTROY_EACH: &str = "DestroyEach";
-const CREATURES: &str = "Creatures";
-const PERMANENTS: &str = "Permanents";
-const CONTROLLER: &str = "controller";
-const ANY_CONTROLLER: &str = "Any";
 /// The purposeful bot considers an ability that sacrifices another
 /// permanent this often. Claws of Gix otherwise eats the lands of its
 /// controller.
@@ -966,25 +957,6 @@ fn aims_at_nothing_but_the_caster(
         })
 }
 
-/// Whether a node of the serialized effect acts on each creature or
-/// permanent whoever controls it, as Supreme Verdict and Wrath of the Skies
-/// do.
-fn hits_every_side(effect: &Value) -> bool {
-    match effect {
-        Value::Object(fields) => fields.iter().any(|(name, value)| {
-            let takes_in_every_side = [CREATURES, PERMANENTS].iter().any(|selector| {
-                value
-                    .get(selector)
-                    .and_then(|selector| selector.get(CONTROLLER))
-                    .is_some_and(|controller| controller == ANY_CONTROLLER)
-            });
-            name == DESTROY_EACH || (name == EACH && takes_in_every_side) || hits_every_side(value)
-        }),
-        Value::Array(items) => items.iter().any(hits_every_side),
-        _ => false,
-    }
-}
-
 fn creatures_of(state: &GameState, is_counted: impl Fn(&str) -> bool) -> usize {
     state
         .battlefield
@@ -1007,9 +979,7 @@ fn sweeps_the_caster(state: &GameState, player: &str, object_id: ObjectId) -> bo
     let hits_every_side = state
         .objects
         .get(&object_id)
-        .and_then(|card| card.definition.spell_effect.as_ref())
-        .and_then(|effect| serde_json::to_value(effect).ok())
-        .is_some_and(|effect| hits_every_side(&effect));
+        .is_some_and(|card| hits_every_side(&card.definition));
     let mine = creatures_of(state, |controller| controller == player);
     hits_every_side && mine > 0 && mine >= creatures_of(state, |controller| controller != player)
 }

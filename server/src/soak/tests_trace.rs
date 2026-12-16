@@ -67,10 +67,11 @@ fn soak_trace_one_game() {
         ..Default::default()
     };
     let mut trace = Trace::default();
-    let report = play_traced(matchup, seed, env::style(), limits, Some(&mut trace));
+    let style = env::styles().of_seed(seed);
+    let report = play_traced(matchup, seed, style, limits, Some(&mut trace));
     println!("{trace}");
     println!(
-        "{matchup:?} seed {seed}: {:?} ({:?}) after {} turns and {} steps",
+        "{matchup:?} seed {seed} style {style:?}: {:?} ({:?}) after {} turns and {} steps",
         report.outcome, report.end, report.turns, report.steps
     );
 }
