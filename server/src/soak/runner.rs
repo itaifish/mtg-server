@@ -261,7 +261,22 @@ pub(crate) fn play_traced(
     seed: u64,
     style: Style,
     limits: Limits,
+    trace: Option<&mut Trace>,
+) -> GameReport {
+    play_observed(matchup, seed, style, limits, trace, &mut |_, _| {})
+}
+
+/// Sees the game before each step, with the number of the step.
+pub(crate) type Observer<'a> = dyn FnMut(&GameState, u32) + 'a;
+
+/// `play_traced`, with the game shown to `observe` before each step.
+pub(crate) fn play_observed(
+    matchup: Matchup,
+    seed: u64,
+    style: Style,
+    limits: Limits,
     mut trace: Option<&mut Trace>,
+    observe: &mut Observer,
 ) -> GameReport {
     let Lobby { mut state, lines } = new_lobby(matchup, seed, style);
     let baseline = Baseline::of(&state);
@@ -316,6 +331,7 @@ pub(crate) fn play_traced(
             break Outcome::Stopped;
         }
         steps += 1;
+        observe(&state, steps);
         let before = step_mark(&state);
         let actions_before = state.action_count;
         let status_before = state.status;

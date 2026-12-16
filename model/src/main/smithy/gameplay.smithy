@@ -713,8 +713,21 @@ structure LegalAction {
     abilityIndex: Integer
 
     /// For CAST_SPELL and ACTIVATE_ABILITY: target requirements, one entry
-    /// per required target.
+    /// per required target. Empty for a modal spell: a client sends the
+    /// targets of the chosen modes in printed order, or sends none and the
+    /// server asks for them with a decision (CR 601.2c). For a card with
+    /// bestow, these are the targets of the card cast as a creature, and
+    /// bestowTarget has the target of the bestowed spell.
     targetRequirements: TargetRequirementList
+
+    /// For CAST_SPELL: present when the card can be cast now with bestow
+    /// (CR 702.103a). The bestowed spell is an Aura spell with this one
+    /// target. A client that casts the card with bestow sends one of
+    /// legalTargets as the only target of the action, and chooses the
+    /// bestow cost when the server asks which cost to pay. Absent when the
+    /// card has no bestow cost that can be paid now or no creature can be
+    /// the target.
+    bestowTarget: TargetRequirement
 
     /// For CAST_SPELL and ACTIVATE_ABILITY: mana cost symbols in CR 107.4
     /// notation (e.g., ["{1}", "{R}"]).

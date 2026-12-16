@@ -46,6 +46,7 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
         object_id: None,
         ability_index: None,
         target_requirements: None,
+        bestow_target: None,
         mana_cost: None,
         mana_produced: None,
         description: None,
@@ -179,9 +180,11 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             target_requirements,
             mana_cost,
             targeted_cost,
+            bestow_target,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
+            bestow_target: bestow_target.map(Into::into),
             mana_cost: Some(mana_cost.symbol_strings()),
             target_costs: targeted_cost
                 .as_ref()
@@ -236,6 +239,8 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
     }
 }
 
+#[cfg(test)]
+mod tests_bestow_target;
 #[cfg(test)]
 mod tests_carried_cost;
 #[cfg(test)]

@@ -18,11 +18,13 @@ use super::combat::{
 use super::selector::condition_holds_from;
 use super::ActionError;
 
+mod bestow;
 mod modes;
 mod targets;
 #[cfg(test)]
 mod tests_priority_windows;
 
+pub(crate) use bestow::{bestow_target_kinds, bestow_targets, is_bestow};
 pub(crate) use modes::{check_enough_modes, choosable_modes, TOO_FEW_MODES, UNANNOUNCED_X};
 #[cfg(test)]
 pub(crate) use targets::is_legal_target;
@@ -259,7 +261,8 @@ pub(crate) fn hand_exile_candidates(
 }
 
 /// CR 601.2: the ways the player can start to cast the card now. The
-/// targets and the payment are checked as the spell is cast.
+/// targets and the payment are checked as the spell is cast. A bestow cost
+/// is a way only while the bestowed spell has a creature to target.
 /// - CR 305.9: a land has no mana cost and cannot be cast.
 /// - CR 118.9: an alternative cost is paid in place of the mana cost.
 /// - CR 101.2: an effect that says a player can't cast spells wins.
@@ -314,7 +317,11 @@ fn castable_ways_with_timing(
             .filter(|(_, cost)| {
                 let timing_allows = cost.kind != AlternativeCostKind::Pitch
                     || state.active_player().id != player_id;
+                // CR 601.2c: a bestowed spell needs a creature to target.
+                let has_targets = cost.kind != AlternativeCostKind::Bestow
+                    || !bestow_targets(state, player_id, object_id).is_empty();
                 timing_allows
+                    && has_targets
                     && cost.from_zone == zone
                     && can_pay_components(state, player_id, object_id, cost)
             })
