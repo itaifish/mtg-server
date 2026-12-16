@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{
-    effect_as_cast, AdditionalCost, CastChoice, CastRequest, CastWay, Modes,
+    effect_as_cast, AdditionalCost, CastChoice, CastRequest, CastWay, ExileRequirement, Modes,
 };
 use crate::game::continuous::CastRecord;
 use crate::game::effect::extended::ExtendedEffect;
@@ -21,6 +21,7 @@ use super::{check_state_and_triggers, ActionError};
 mod ask;
 mod checks;
 mod cost;
+mod delve;
 mod improvise;
 mod payment;
 mod resolution_mana;
@@ -28,6 +29,8 @@ mod sacrifice;
 mod targets;
 #[cfg(test)]
 mod tests_resolution_mana;
+#[cfg(test)]
+mod tests_review9_delve;
 #[cfg(test)]
 mod tests_target_reduction;
 #[cfg(test)]
@@ -47,7 +50,8 @@ use ask::{
     ask_way, ask_x,
 };
 use checks::{check_cost_objects, check_modes};
-use cost::{announced_x, colors_spent, mana_spent, reduce_generic};
+use cost::{announced_x, colors_spent, generic_mana, mana_spent, reduce_generic};
+use delve::{choose_delve, delve_applies};
 use improvise::choose_improvise;
 use payment::{
     add_replicate_costs, base_cost, pay_cost, plan_payment, total_from_pool, ChosenCosts,
@@ -237,8 +241,9 @@ fn cast_steps(
         return Ok(CastProgress::AwaitsChoice);
     };
     let costs = ChosenCosts::new(&definition.casting, choices.way, &choices.optional_costs);
-    let ControlFlow::Continue(cost_objects) =
-        choose_cost_objects(state, player_id, &request, &costs)?
+    let has_delve = delve_applies(&definition.casting, &costs);
+    let ControlFlow::Continue(mut exiled) =
+        choose_cost_objects(state, player_id, &request, &costs, has_delve)?
     else {
         return Ok(CastProgress::AwaitsChoice);
     };
@@ -296,12 +301,24 @@ fn cast_steps(
         return Ok(CastProgress::AwaitsChoice);
     };
 
-    let purpose = state.spell_purpose(object_id);
     let improvised_count = u32::try_from(improvised.len()).unwrap_or(u32::MAX);
+    // CR 702.66b: delve applies once the total cost is determined.
+    let delve_generic = has_delve.then(|| {
+        let total = total_from_pool(state, player_id, &definition, &base, x, improvised_count);
+        generic_mana(&total, x)
+    });
+    let ControlFlow::Continue(delved) = choose_delve(state, player_id, &request, delve_generic)?
+    else {
+        return Ok(CastProgress::AwaitsChoice);
+    };
+    let delved_count = u32::try_from(delved.len()).unwrap_or(u32::MAX);
+    let paid_for_generic = improvised_count.saturating_add(delved_count);
+
+    let purpose = state.spell_purpose(object_id);
     if request.in_resolution {
         // CR 608.2g, 601.2g: the caster may activate mana abilities for
         // the total cost.
-        let total = total_from_pool(state, player_id, &definition, &base, x, improvised_count);
+        let total = total_from_pool(state, player_id, &definition, &base, x, paid_for_generic);
         *before_mana_abilities = tap_sources_for(state, player_id, &total, x, &purpose)?;
     }
     let payment = Payment {
@@ -309,7 +326,7 @@ fn cast_steps(
         x,
         explicit,
         reduced_for_targets,
-        improvised: improvised_count,
+        paid_for_generic,
     };
     let (total, payments) = plan_payment(state, player_id, &definition, payment, &purpose)?;
     let life = costs.life_to_pay(&total, &payments, x);
@@ -322,8 +339,9 @@ fn cast_steps(
         .transpose()?;
     let mut sacrificed = sacrificed;
     sacrificed.extend(choices.casualty);
+    exiled.extend(delved);
     let objects = CostObjects {
-        exiled: cost_objects,
+        exiled,
         tapped: improvised,
         sacrificed,
     };
@@ -474,30 +492,52 @@ fn payable_in_resolution(
     can_pay_with_sources(state, player_id, &total, NO_X, &purpose)
 }
 
+/// CR 601.2h: the cards the caster exiles for the chosen costs. The cards
+/// of a spell that `has_delve` are for delve, which waits for the total
+/// cost.
 fn choose_cost_objects(
     state: &mut GameState,
     player_id: &str,
     request: &CastRequest,
     costs: &ChosenCosts,
+    has_delve: bool,
 ) -> Step<Vec<ObjectId>> {
     if costs.hand_exile().is_some() {
         return choose_hand_exile(state, player_id, request, costs);
     }
-    let requirement = costs.exile_requirement();
-    Ok(match (&request.cost_objects, requirement) {
-        (Some(objects), Some(requirement)) => {
+    match costs.exile_requirement() {
+        Some(requirement) => choose_exiled_cards(state, player_id, request, requirement),
+        None if has_delve => Ok(ControlFlow::Continue(vec![])),
+        None => no_cost_objects(request),
+    }
+}
+
+/// The cards from the graveyard that meet `requirement`, from the cast or
+/// from a decision.
+fn choose_exiled_cards(
+    state: &mut GameState,
+    player_id: &str,
+    request: &CastRequest,
+    requirement: ExileRequirement,
+) -> Step<Vec<ObjectId>> {
+    Ok(match &request.cost_objects {
+        Some(objects) => {
             check_cost_objects(state, player_id, request.object_id, objects, requirement)?;
             ControlFlow::Continue(objects.clone())
         }
-        (Some(objects), None) if !objects.is_empty() => {
-            return Err(illegal(INVALID_COST_OBJECTS));
-        }
-        (_, None) => ControlFlow::Continue(vec![]),
-        (None, Some(requirement)) => {
+        None => {
             ask_cost_objects(state, player_id, request.clone(), requirement);
             ControlFlow::Break(())
         }
     })
+}
+
+/// A cast names no cards to exile when no cost exiles cards.
+fn no_cost_objects(request: &CastRequest) -> Step<Vec<ObjectId>> {
+    match &request.cost_objects {
+        Some(objects) if !objects.is_empty() => Err(illegal(INVALID_COST_OBJECTS)),
+        _ => Ok(ControlFlow::Continue(vec![])),
+    }
 }
 
 fn announce_x(

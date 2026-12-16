@@ -34,6 +34,9 @@ mod tokens;
 #[cfg(test)]
 #[path = "resolve/tests_review8_targets.rs"]
 mod tests_review8_targets;
+#[cfg(test)]
+#[path = "resolve/tests_review9_bestow.rs"]
+mod tests_review9_bestow;
 
 const STACK_EMPTY: &str = "stack is empty";
 
@@ -70,17 +73,19 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
             });
             if is_bestow {
                 let target = entry.targets.first().cloned();
+                let epoch = entry.target_epochs.first().copied().flatten();
                 let legal_target = target
                     .as_ref()
                     .and_then(|target| {
                         let kinds = bestow_target_requirements().remove(0);
-                        is_legal_target_from(
-                            state,
-                            &entry.controller,
-                            Some(entry.source_id()),
-                            &kinds,
-                            target,
-                        )
+                        (target_is_same_object(state, target, epoch)
+                            && is_legal_target_from(
+                                state,
+                                &entry.controller,
+                                Some(entry.source_id()),
+                                &kinds,
+                                target,
+                            ))
                         .then(|| target.clone())
                     })
                     .and_then(|target| match target {
@@ -88,7 +93,9 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
                         SpellTarget::Player(_) => None,
                     });
                 // CR 702.103e: with no legal creature to enchant, the
-                // spell resolves as an enchantment creature.
+                // spell resolves as an enchantment creature. CR 400.7: a
+                // target that left the battlefield and came back is a new
+                // object, so it is no legal target.
                 match legal_target {
                     Some(target) => state.enter_bestowed(*object_id, target),
                     None => {

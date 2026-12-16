@@ -217,21 +217,59 @@ pub(crate) fn check_filter(
             _ => false,
         },
         TriggerFilter::AttacksYouOrYourPlaneswalker => {
-            let GameEvent::Attacking { attackers, .. } = event else {
-                return false;
-            };
-            attackers.iter().any(|(attacker, target)| {
-                *attacker == source_id
-                    && match target {
-                        AttackTarget::Player(player_id) => player_id == source_controller,
-                        AttackTarget::Planeswalker(object_id) => state
-                            .objects
-                            .get(object_id)
-                            .is_some_and(|card| card.controller() == source_controller),
-                        AttackTarget::Battle(_) => false,
-                    }
-            })
+            source_attacks(event, source_id, source_controller, state)
         }
+        TriggerFilter::AttacksPlayerOrTheirPlaneswalker(player_id) => {
+            source_attacks(event, source_id, player_id, state)
+        }
+    }
+}
+
+/// Whether the source attacks `defender` or a planeswalker that `defender`
+/// controls as the creature attacks (CR 603.2).
+fn source_attacks(
+    event: &GameEvent,
+    source_id: ObjectId,
+    defender: &str,
+    state: &GameState,
+) -> bool {
+    let GameEvent::Attacking { attackers, .. } = event else {
+        return false;
+    };
+    attackers.iter().any(|(attacker, target)| {
+        *attacker == source_id
+            && match target {
+                AttackTarget::Player(player_id) => player_id == defender,
+                AttackTarget::Planeswalker(object_id) => state
+                    .objects
+                    .get(object_id)
+                    .is_some_and(|card| card.controller() == defender),
+                AttackTarget::Battle(_) => false,
+            }
+    })
+}
+
+/// Writes `player_id` as the "you" of "attacks you or a planeswalker you
+/// control" in an ability that an effect of that player gives to
+/// permanents of other players.
+pub(crate) fn name_attacked_player(ability: &mut TriggeredAbility, player_id: &str) {
+    for filter in &mut ability.filters {
+        name_attacked_player_in(filter, player_id);
+    }
+}
+
+fn name_attacked_player_in(filter: &mut TriggerFilter, player_id: &str) {
+    match filter {
+        TriggerFilter::AttacksYouOrYourPlaneswalker => {
+            *filter = TriggerFilter::AttacksPlayerOrTheirPlaneswalker(player_id.to_string());
+        }
+        TriggerFilter::Not(inner) => name_attacked_player_in(inner, player_id),
+        TriggerFilter::AnyOf(filters) | TriggerFilter::AllOf(filters) => {
+            for inner in filters {
+                name_attacked_player_in(inner, player_id);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -309,3 +347,7 @@ pub(super) fn event_subject(event: &GameEvent) -> Option<&str> {
 
 #[cfg(test)]
 mod tests_sacrifices;
+
+#[cfg(test)]
+#[path = "tests_review9_attacks_you.rs"]
+mod tests_review9_attacks_you;

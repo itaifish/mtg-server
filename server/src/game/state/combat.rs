@@ -39,6 +39,11 @@ pub struct CombatState {
     /// attacking, by the card whose ninjutsu ability it paid for.
     #[serde(default)]
     pub ninjutsu_targets: BTreeMap<ObjectId, AttackTarget>,
+    /// CR 506.4c: the attacked planeswalkers and battles that were removed
+    /// from combat. A creature that attacked one of them stays an attacking
+    /// creature and deals no combat damage to it.
+    #[serde(default)]
+    pub removed_targets: BTreeSet<ObjectId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -386,39 +391,44 @@ impl GameState {
         }
     }
 
-    /// CR 506.4: removes the permanent from combat when it leaves the
-    /// battlefield. A declared blocker stays in the list, marked removed,
-    /// so its attacker remains blocked (CR 509.1h).
+    /// CR 506.4: removes the permanent from combat.
+    /// - CR 509.1h: a declared blocker stays in the list, marked removed,
+    ///   so its attacker remains blocked.
+    /// - CR 506.4c: the creatures that attack a removed planeswalker or
+    ///   battle stay in combat with their blockers.
     pub(super) fn remove_from_combat(&mut self, object_id: ObjectId) {
         let Some(combat) = self.combat.as_mut() else {
             return;
         };
-        let mut removed_attackers = vec![];
-        combat.attackers.retain(|attacker| {
-            let attack_target_left = matches!(
-                &attacker.target,
-                AttackTarget::Planeswalker(target)
-                    | AttackTarget::Battle(target) if *target == object_id
-            );
-            let remove = attacker.object_id == object_id || attack_target_left;
-            if remove {
-                removed_attackers.push(attacker.object_id);
-            }
-            !remove
-        });
-        for attacker in &removed_attackers {
-            combat.first_strikers.remove(attacker);
-            combat.damage_divisions.remove(attacker);
+        let attacks_it = |target: &AttackTarget| {
+            matches!(
+                target,
+                AttackTarget::Planeswalker(attacked) | AttackTarget::Battle(attacked)
+                    if *attacked == object_id
+            )
+        };
+        let was_attacked = combat
+            .attackers
+            .iter()
+            .map(|attacker| &attacker.target)
+            .chain(combat.ninjutsu_targets.values())
+            .any(attacks_it);
+        if was_attacked {
+            combat.removed_targets.insert(object_id);
+            combat
+                .ninjutsu_targets
+                .retain(|_, target| !attacks_it(target));
         }
         combat
+            .attackers
+            .retain(|attacker| attacker.object_id != object_id);
+        combat
             .blockers
-            .retain(|blocker| !removed_attackers.contains(&blocker.blocking));
-        if let Some(blocker) = combat
-            .blockers
-            .iter_mut()
-            .find(|blocker| blocker.object_id == object_id)
-        {
-            blocker.removed = true;
+            .retain(|blocker| blocker.blocking != object_id);
+        for blocker in &mut combat.blockers {
+            if blocker.object_id == object_id {
+                blocker.removed = true;
+            }
         }
         combat.first_strikers.remove(&object_id);
         let divisions: Vec<ObjectId> = combat
@@ -543,12 +553,13 @@ impl GameState {
         marked + assigned.amount >= toughness as u32 || assigned.deathtouch && assigned.amount > 0
     }
 
+    /// CR 506.4c: `None` for a planeswalker or battle that was removed from
+    /// combat.
     pub(super) fn attacker_damage_target(&self, target: &AttackTarget) -> Option<DamageTarget> {
         match target {
             AttackTarget::Player(player_id) => Some(DamageTarget::Player(player_id.clone())),
             AttackTarget::Planeswalker(object_id) | AttackTarget::Battle(object_id) => self
-                .battlefield
-                .contains(object_id)
+                .attack_target_exists(target)
                 .then_some(DamageTarget::Object(*object_id)),
         }
     }
@@ -557,3 +568,9 @@ impl GameState {
 #[cfg(test)]
 #[path = "combat/tests_review8_flicker.rs"]
 mod tests_review8_flicker;
+#[cfg(test)]
+#[path = "combat/tests_review9_regenerate.rs"]
+mod tests_review9_regenerate;
+#[cfg(test)]
+#[path = "combat/tests_review9_removed_targets.rs"]
+mod tests_review9_removed_targets;

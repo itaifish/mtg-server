@@ -66,11 +66,18 @@ impl GameState {
     }
 
     /// CR 506.4: whether the attack target is still there to be attacked.
+    /// CR 506.4c, 400.7: a planeswalker or battle that left the battlefield
+    /// during this combat and came back is a new object that is not
+    /// attacked.
     pub fn attack_target_exists(&self, target: &AttackTarget) -> bool {
         match target {
             AttackTarget::Player(player_id) => self.living_turn_order.contains(player_id),
             AttackTarget::Planeswalker(object_id) | AttackTarget::Battle(object_id) => {
                 self.battlefield.contains(object_id)
+                    && !self
+                        .combat
+                        .as_ref()
+                        .is_some_and(|combat| combat.removed_targets.contains(object_id))
             }
         }
     }

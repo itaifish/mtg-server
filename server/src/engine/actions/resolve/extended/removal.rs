@@ -6,6 +6,7 @@ use crate::game::continuous::{
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{ExtendedEffect, ObjectAction, ObjectRef};
 use crate::game::effect::{ControllerFilter, Effect, Selector, TargetSpec};
+use crate::game::event::name_attacked_player;
 use crate::game::state::{GameState, ResolutionCompletion, ResolutionContext};
 use crate::game::zone::ZoneType;
 
@@ -136,12 +137,16 @@ pub(super) fn resolve(
             layer,
             modification,
         } => {
+            let mut modification = modification.clone();
+            if let Modification::AddTriggeredAbility(ability) = &mut modification {
+                name_attacked_player(ability, &context.controller);
+            }
             state.add_continuous_effect(ContinuousEffect::new(
                 context.source_id,
                 *layer,
                 Duration::UntilNextTurn(context.controller.clone()),
                 AffectedSelector::Filter(affected.clone()),
-                modification.clone(),
+                modification,
             ));
         }
         ExtendedEffect::ExileIfManaValueAtMost { target, limit } => {

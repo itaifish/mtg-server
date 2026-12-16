@@ -137,6 +137,7 @@ pub(super) fn ask_cost_objects(
     let available = u32::try_from(legal.len()).unwrap_or(u32::MAX);
     let (min, max) = match requirement {
         ExileRequirement::Count(count) => (count, count),
+        ExileRequirement::UpTo(count) => (0, count.min(available)),
         ExileRequirement::CardTypes(_) | ExileRequirement::TotalManaValue(_) => {
             (ONE_CARD, available)
         }

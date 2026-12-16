@@ -7,7 +7,7 @@ use crate::game::effect::extended::{bind_x, shift_target_indices};
 use crate::game::effect::{
     target_requirements, ControllerFilter, Effect, Filter, Selector, TargetKind, Value,
 };
-use crate::game::mana::{Color, ManaCost, ManaSymbol, SymbolPayment};
+use crate::game::mana::{Color, ManaCost, SymbolPayment};
 use crate::game::stack::SpellTarget;
 use crate::game::zone::ZoneType;
 
@@ -17,8 +17,6 @@ const COLLECT_EVIDENCE: &str = "Collect evidence";
 const EXILE_FROM_HAND_PREFIX: &str = "Exile a ";
 const EXILE_FROM_HAND_SUFFIX: &str = " card from your hand";
 const COLOR_SEPARATOR: &str = " or ";
-/// Murktide Regent's generic mana, which delve can pay.
-pub(crate) const DELVE_GENERIC_COST: u32 = 5;
 pub const WRONG_TARGET_COUNT: &str = "the targets do not fit the chosen modes";
 pub const AMBIGUOUS_TARGETS: &str =
     "two chosen modes take a variable number of targets, so the targets must be chosen per mode";
@@ -49,6 +47,10 @@ pub struct CastingRules {
     /// CR 702.126a: the caster may tap untapped artifacts, each of which
     /// pays for {1}.
     pub improvise: bool,
+    /// CR 702.66a: the caster may exile cards from their graveyard, each
+    /// of which pays for {1} of the total cost.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub delve: bool,
     /// CR 702.103a: the card has a bestow ability.
     #[serde(default)]
     pub bestow: bool,
@@ -170,31 +172,6 @@ impl AlternativeCost {
         }
     }
 
-    /// CR 702.66a: delve. Exiling `exiled_cards` pays that much generic
-    /// mana, so the caller offers one of these for each legal number.
-    pub fn delve(exiled_cards: u32) -> Self {
-        let generic = DELVE_GENERIC_COST.saturating_sub(exiled_cards);
-        let mut symbols = Vec::new();
-        if generic > 0 {
-            symbols.push(ManaSymbol::Generic(generic));
-        }
-        symbols.extend([
-            ManaSymbol::Colored(Color::Blue),
-            ManaSymbol::Colored(Color::Blue),
-        ]);
-        let components = if exiled_cards == 0 {
-            vec![]
-        } else {
-            vec![CostComponent::ExileOtherCardsFromGraveyard(exiled_cards)]
-        };
-        Self {
-            kind: AlternativeCostKind::Delve,
-            mana: ManaCost { symbols },
-            from_zone: ZoneType::Hand,
-            components,
-        }
-    }
-
     /// CR 702.103a: bestow casts the card for `mana` and by collecting
     /// evidence, with the zone the card is cast from.
     pub fn bestow(mana: ManaCost, from_zone: ZoneType, evidence: u32) -> Self {
@@ -278,7 +255,9 @@ pub enum AlternativeCostKind {
     Flashback,
     /// CR 702.176
     Impending,
-    /// CR 702.66
+    /// CR 702.66b: delve is not an alternative cost, so no card lists
+    /// this kind. A game saved by a build that listed delve costs names
+    /// it, and that game still loads.
     Delve,
     /// CR 118.9: a card exiled from hand.
     Pitch,
@@ -401,6 +380,9 @@ pub enum ExileRequirement {
     CardTypes(u32),
     /// Any number of cards with at least this total mana value.
     TotalManaValue(u32),
+    /// CR 702.66a: at most this many cards, one for each generic mana of
+    /// the total cost.
+    UpTo(u32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

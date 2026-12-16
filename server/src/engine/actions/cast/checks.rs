@@ -42,8 +42,9 @@ pub(super) fn check_modes(modes: &Modes, chosen: &[u32]) -> Result<(), ActionErr
     Ok(())
 }
 
-/// CR 702.138a, 701.59a: different cards, all in the caster's graveyard,
-/// none of them the spell itself, that add up to what the cost asks for.
+/// CR 702.138a, 701.59a, 702.66a: different cards, all in the caster's
+/// graveyard, none of them the spell itself, that add up to what the cost
+/// asks for.
 pub(super) fn check_cost_objects(
     state: &GameState,
     player_id: &str,

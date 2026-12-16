@@ -3,14 +3,13 @@ use super::tests_support::{
     life, object, permanent, player, resolve, ALICE, BOB,
 };
 use crate::engine::actions::{activate_ability, cast_spell_with};
-use crate::game::casting::{CastRequest, CastWay};
+use crate::game::casting::CastRequest;
 use crate::game::counter::CounterType;
 use crate::game::event::TriggerEvent;
 use crate::game::keyword::Keyword;
 use crate::game::mana::ManaType;
 use crate::game::state::{DecisionAnswer, DecisionKind, GameState};
 
-const DELVE_TWO: CastWay = CastWay::Alternative(2);
 const FROG_FLYING_ABILITY: usize = 1;
 
 fn bob_casts(state: &mut GameState) {
@@ -48,7 +47,6 @@ fn murktide_regent_delves_and_enters_with_counters() {
         CastRequest {
             object_id: murktide,
             targets: Some(vec![]),
-            way: Some(DELVE_TWO),
             cost_objects: Some(vec![counterspell, thoughtseize]),
             ..Default::default()
         },
@@ -268,15 +266,7 @@ fn the_new_creatures_have_their_printed_keywords() {
     let back = tamiyo.back_face.as_ref().unwrap();
     assert_eq!(back.loyalty, Some(3));
     let regent = super::card_by_name("Murktide Regent").unwrap();
-    assert_eq!(
-        regent
-            .casting
-            .alternative_costs
-            .iter()
-            .filter(|cost| cost.kind == crate::game::casting::AlternativeCostKind::Delve)
-            .count(),
-        6
-    );
+    assert!(regent.casting.delve);
 }
 
 #[test]
