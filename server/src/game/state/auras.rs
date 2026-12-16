@@ -23,45 +23,49 @@ impl GameState {
     /// goes to its owner's graveyard. A permanent with bestow instead
     /// stops being an Aura and stays on the battlefield as a creature.
     pub fn unattach_illegal_auras(&mut self) -> bool {
-        let mut changed = false;
-        let auras: Vec<ObjectId> = self
+        let illegal: Vec<ObjectId> = self
             .battlefield
             .iter()
             .copied()
             .filter(|object_id| {
                 self.effective_card(*object_id)
                     .is_some_and(|card| card.subtypes.iter().any(|subtype| subtype == AURA))
+                    && !self.aura_attachment_is_legal(*object_id)
             })
             .collect();
-        for aura in auras {
-            let attached = self
-                .objects
-                .get(&aura)
-                .and_then(|card| card.attached_to)
-                .filter(|attached| {
-                    self.battlefield.contains(&attached.object_id)
-                        && self
-                            .objects
-                            .get(&attached.object_id)
-                            .is_some_and(|card| card.zone_timestamp == attached.zone_timestamp)
-                })
-                .is_some();
-            if attached {
-                continue;
-            }
-            let is_bestowed = self.objects.get(&aura).is_some_and(|card| card.is_bestowed);
+        for aura in &illegal {
+            let is_bestowed = self.objects.get(aura).is_some_and(|card| card.is_bestowed);
             if is_bestowed {
-                if let Some(card) = self.objects.get_mut(&aura) {
+                if let Some(card) = self.objects.get_mut(aura) {
                     card.is_bestowed = false;
                     card.attached_to = None;
                 }
-                changed = true;
             } else {
-                self.send_to_graveyard(aura);
-                changed = true;
+                self.send_to_graveyard(*aura);
             }
         }
-        changed
+        !illegal.is_empty()
+    }
+
+    /// Whether the Aura is attached to an object that its enchant ability
+    /// allows.
+    /// - CR 303.4c: the object is the same object on the battlefield, and
+    ///   a bestowed Aura (enchant creature, CR 702.103a) needs a creature.
+    /// - CR 303.4d: an Aura can't enchant itself.
+    /// - CR 702.16c: the object has no protection from the Aura.
+    fn aura_attachment_is_legal(&self, aura: ObjectId) -> bool {
+        let Some(attached) = self.objects.get(&aura).and_then(|card| card.attached_to) else {
+            return false;
+        };
+        let enchanted = attached.object_id;
+        let enchants_creature = self.objects.get(&aura).is_some_and(|card| card.is_bestowed);
+        self.is_at_epoch(&attached)
+            && enchanted != aura
+            && (!enchants_creature
+                || self
+                    .effective_card(enchanted)
+                    .is_some_and(|card| card.is_creature()))
+            && !self.is_protected_from(enchanted, aura)
     }
 }
 

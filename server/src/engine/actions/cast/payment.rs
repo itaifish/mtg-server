@@ -212,7 +212,7 @@ pub(super) fn pay_cost(
         }
     }
     for permanent in objects.sacrificed {
-        state.send_to_graveyard(permanent);
+        state.sacrifice(player_id, permanent);
     }
     Ok(spent_restrictions
         .iter()

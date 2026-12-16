@@ -1,10 +1,12 @@
+use crate::engine::actions::etb::put_on_battlefield;
 use crate::engine::actions::mana_payment::{can_pay_with_sources, pay_with_sources};
 use crate::engine::actions::ActionError;
 use crate::game::card::{ObjectId, PlayerId};
-use crate::game::effect::extended::{ExtendedEffect, ObjectAction};
+use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect, ObjectAction};
 use crate::game::effect::supplemental::{PermanentChoice, SupplementalEffect};
 use crate::game::effect::{Effect, PlayerSpec};
 use crate::game::event::object_matches_filters;
+use crate::game::stack::SpellTarget;
 use crate::game::state::{
     AnswerContinuation, DecisionKind, GameState, PendingDecision, ResolutionCompletion,
     ResolutionContext,
@@ -12,6 +14,7 @@ use crate::game::state::{
 
 use super::super::refs::{referenced_objects, referenced_players};
 use super::continuation;
+use super::stack_objects::casualty_copy_on_stack;
 
 const ONE_CHOICE: u32 = 1;
 
@@ -103,14 +106,7 @@ pub(super) fn resolve(
             x,
             power,
         } => {
-            super::stack_objects::casualty_copy_on_stack(
-                state,
-                *spell,
-                &context.controller,
-                targets,
-                *x,
-                *power,
-            );
+            casualty_copy_on_stack(state, *spell, &context.controller, targets, *x, *power);
         }
         SupplementalEffect::LilianaPiles { player } => {
             let target = referenced_players(state, player, context)
@@ -119,11 +115,9 @@ pub(super) fn resolve(
             if let Some(target) = target {
                 let permanents = permanents_of(state, &target);
                 if !permanents.is_empty() {
-                    let answer = AnswerContinuation::Extended(
-                        crate::game::effect::extended::ExtendedAnswer::LilianaPiles {
-                            target: target.clone(),
-                        },
-                    );
+                    let answer = AnswerContinuation::Extended(ExtendedAnswer::LilianaPiles {
+                        target: target.clone(),
+                    });
                     state.pending_decision = Some(PendingDecision {
                         player_id: context.controller.clone(),
                         kind: DecisionKind::ChooseObjects {
@@ -132,7 +126,7 @@ pub(super) fn resolve(
                             legal: permanents
                                 .iter()
                                 .copied()
-                                .map(crate::game::stack::SpellTarget::Object)
+                                .map(SpellTarget::Object)
                                 .collect(),
                             reveal_hidden: false,
                             allow_repeats: false,
@@ -182,7 +176,7 @@ pub(super) fn resolve(
                 );
                 return Ok(());
             }
-            let answer = crate::game::effect::extended::ExtendedAnswer::LoseLifeUnlessDiscard {
+            let answer = ExtendedAnswer::LoseLifeUnlessDiscard {
                 player: player.clone(),
                 amount: *amount,
                 gain: *gain,
@@ -206,17 +200,11 @@ pub(super) fn resolve(
             });
         }
         SupplementalEffect::Ninjutsu => {
+            // CR 702.49a: the card enters from its controller's hand, so a
+            // card that left the hand in response stays where it is.
             let source = context.source_id;
-            if state.battlefield.contains(&source) {
-                // The ability already resolved once.
-            } else if state.objects.contains_key(&source) {
-                let controller = state
-                    .objects
-                    .get(&source)
-                    .map(|card| card.controller().clone())
-                    .unwrap_or_else(|| context.controller.clone());
-                let _ = controller;
-                crate::engine::actions::etb::put_on_battlefield(state, source, true);
+            if state.is_in_hand(&context.controller, source) {
+                put_on_battlefield(state, source, true);
                 let target = state
                     .combat
                     .as_ref()

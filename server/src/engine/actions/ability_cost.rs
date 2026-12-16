@@ -234,10 +234,10 @@ pub(crate) fn pay_costs(
                     card.tapped = true;
                 }
             }
-            AbilityCost::SacrificeSelf => state.send_to_graveyard(source_id),
+            AbilityCost::SacrificeSelf => state.sacrifice(player_id, source_id),
             AbilityCost::Sacrifice { .. } => {
                 for object_id in choices.next().into_iter().flatten() {
-                    state.send_to_graveyard(*object_id);
+                    state.sacrifice(player_id, *object_id);
                 }
             }
             AbilityCost::ExileFromGraveyard { .. } => {

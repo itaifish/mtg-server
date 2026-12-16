@@ -116,7 +116,7 @@ impl GameState {
                 })
                 .collect();
         for saga in &finished {
-            self.send_to_graveyard(*saga);
+            self.sacrifice_by_controller(*saga);
         }
         !finished.is_empty()
     }

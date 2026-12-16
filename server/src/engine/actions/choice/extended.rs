@@ -12,6 +12,7 @@ use crate::game::ability::chosen_name_counter;
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
+use crate::game::effect::supplemental::SupplementalEffect;
 use crate::game::effect::Effect;
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
@@ -73,7 +74,14 @@ pub(super) fn apply(
         (ExtendedAnswer::LilianaPiles { target }, DecisionAnswer::Objects(targets)) => {
             liliana_split(state, &target, &targets, continuation, decision)
         }
-        (ExtendedAnswer::LilianaPile { pile_a, pile_b, .. }, DecisionAnswer::Modes(indices)) => {
+        (
+            ExtendedAnswer::LilianaPile {
+                target,
+                pile_a,
+                pile_b,
+            },
+            DecisionAnswer::Modes(indices),
+        ) => {
             let pile = if indices.first().copied().unwrap_or(0) == 0 {
                 pile_a
             } else {
@@ -81,7 +89,7 @@ pub(super) fn apply(
             };
             for object in pile {
                 if state.is_at_epoch(&object) {
-                    state.send_to_graveyard(object.object_id);
+                    state.sacrifice(&target, object.object_id);
                 }
             }
             state.pending_decision = None;
@@ -104,7 +112,7 @@ pub(super) fn apply(
                 if state.controls_subtype(&controller, &["Demon", "Devil"]) {
                     state.gain_life(&controller, gain);
                 }
-                let effect: Effect = crate::game::effect::supplemental::SupplementalEffect::LoseLifeUnlessDiscardForEach {
+                let effect: Effect = SupplementalEffect::LoseLifeUnlessDiscardForEach {
                     players: remaining,
                     amount,
                     gain,
@@ -172,7 +180,7 @@ pub(super) fn apply(
             if state.controls_subtype(&controller, &["Demon", "Devil"]) {
                 state.gain_life(&controller, gain);
             }
-            let effect: Effect = crate::game::effect::supplemental::SupplementalEffect::LoseLifeUnlessDiscardForEach {
+            let effect: Effect = SupplementalEffect::LoseLifeUnlessDiscardForEach {
                 players: remaining,
                 amount,
                 gain,

@@ -3,19 +3,22 @@ use std::collections::BTreeMap;
 use super::super::builders::{
     any_target, card_type, chosen, cost, on_battlefield, subtypes, B, FIRST_TARGET, M1, M2, R, U,
 };
-use crate::game::ability::{Abilities, ActivatedAbility, StaticAbility, TriggeredAbility};
+use crate::game::ability::{
+    Abilities, AbilityCost, ActivatedAbility, StaticAbility, TriggeredAbility,
+};
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::casting::CastingRules;
 use crate::game::continuous::{
     AffectedFilter, AffectedSelector, Layer, Modification, StaticCondition, StaticContinuous,
 };
 use crate::game::counter::CounterType;
-use crate::game::effect::extended::ExtendedValue;
+use crate::game::effect::extended::{ExtendedValue, ObjectAction};
 use crate::game::effect::supplemental::{PermanentChoice, SupplementalEffect};
 use crate::game::effect::{
     ControllerFilter, Effect, PlayerSpec, TargetKind, TokenDefinition, TokenSource, Value,
 };
 use crate::game::event::{TriggerEvent, TriggerFilter};
+use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
 use crate::game::zone::ZoneType;
 
@@ -42,8 +45,8 @@ fn kaito() -> CardDefinition {
     // CR 702.49a
     let ninjutsu = ActivatedAbility::on_stack(
         vec![
-            crate::game::ability::AbilityCost::Mana(cost(&[M1, U, B])),
-            crate::game::ability::AbilityCost::ReturnUnblockedAttacker,
+            AbilityCost::Mana(cost(&[M1, U, B])),
+            AbilityCost::ReturnUnblockedAttacker,
         ],
         SupplementalEffect::Ninjutsu.into(),
     );
@@ -73,7 +76,7 @@ fn kaito() -> CardDefinition {
     let hexproof = StaticContinuous {
         layer: Layer::Ability,
         affected: AffectedSelector::Source,
-        modification: Modification::AddKeyword(crate::game::keyword::Keyword::Hexproof),
+        modification: Modification::AddKeyword(Keyword::Hexproof),
         condition: Some(creature_condition),
     };
     let emblem = SupplementalEffect::CreateEmblem {
@@ -156,7 +159,7 @@ fn liliana() -> CardDefinition {
         SupplementalEffect::ChooseControlledPermanent {
             chooser: PlayerSpec::TargetPlayer(FIRST_TARGET),
             candidates: PermanentChoice::Matching(vec![card_type(CardType::Creature)]),
-            action: crate::game::effect::extended::ObjectAction::Sacrifice,
+            action: ObjectAction::Sacrifice,
         }
         .into(),
     );

@@ -1,5 +1,6 @@
 use crate::game::ability::{Abilities, StaticAbility};
 use crate::game::card::{CardDefinition, CardInstance, PlayerId};
+use crate::game::zone::ZoneType;
 
 use super::GameState;
 
@@ -11,7 +12,7 @@ impl GameState {
         let definition = CardDefinition {
             name: EMBLEM_NAME.into(),
             abilities: Abilities {
-                static_abilities: [(crate::game::zone::ZoneType::Battlefield, abilities)].into(),
+                static_abilities: [(ZoneType::Battlefield, abilities)].into(),
                 ..Default::default()
             },
             ..Default::default()

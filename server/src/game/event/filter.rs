@@ -64,6 +64,7 @@ pub(super) fn event_triggers(
         (TriggerEvent::BecomesTarget, GameEvent::BecameTarget { object_id, .. }) => {
             *object_id == source_id
         }
+        (TriggerEvent::Sacrifices, GameEvent::Sacrificed { .. }) => true,
         _ => false,
     };
 
@@ -196,6 +197,7 @@ pub(super) fn event_object_id(event: &GameEvent) -> Option<ObjectId> {
         GameEvent::LoreCountersAdded { object_id, .. } => Some(*object_id),
         // The spell or ability that targets, which a ward trigger counters.
         GameEvent::BecameTarget { entry_id, .. } => Some(*entry_id),
+        GameEvent::Sacrificed { object_id, .. } => Some(*object_id),
         _ => None,
     }
 }
@@ -204,7 +206,8 @@ fn event_controller(event: &GameEvent) -> Option<&str> {
     match event {
         GameEvent::ZoneChange { controller, .. }
         | GameEvent::SpellCast { controller, .. }
-        | GameEvent::BecameTarget { controller, .. } => Some(controller),
+        | GameEvent::BecameTarget { controller, .. }
+        | GameEvent::Sacrificed { controller, .. } => Some(controller),
         _ => None,
     }
 }
