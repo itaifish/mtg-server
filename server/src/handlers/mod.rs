@@ -10,10 +10,12 @@ use crate::store::GameStore;
 mod cards;
 mod gameplay;
 mod lobby;
+mod matches;
 
 pub use cards::{get_card, get_card_image, list_implemented_cards};
 pub use gameplay::{get_game_state, get_legal_actions, submit_action};
 pub use lobby::{create_game, join_game, leave_game, list_games, set_ready};
+pub use matches::{choose_play_or_draw, concede_match, get_match, submit_match_deck};
 
 const PING_STATUS_OK: &str = "ok";
 const DB_UNAVAILABLE_MESSAGE: &str = "database unavailable";

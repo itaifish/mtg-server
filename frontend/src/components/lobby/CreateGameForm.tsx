@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { GameFormat, TimeBank } from '@/types/enums';
-import type { TimeBank as TimeBankValue } from '@/types/enums';
+import { GameFormat, MatchLength, TimeBank } from '@/types/enums';
+import type { MatchLength as MatchLengthValue, TimeBank as TimeBankValue } from '@/types/enums';
 import type { DecklistEntry } from '@/types/models';
 import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
@@ -18,6 +18,18 @@ const TIME_BANK_OPTIONS: { value: TimeBankValue | ''; label: string }[] = [
   { value: TimeBank.FIFTY_MINUTES, label: '50 minutes each' },
 ];
 
+const MATCH_LENGTH_OPTIONS: { value: MatchLengthValue | ''; label: string }[] = [
+  { value: '', label: 'Single game' },
+  { value: MatchLength.BEST_OF_ONE, label: 'Match, best of one' },
+  { value: MatchLength.BEST_OF_THREE, label: 'Match, best of three' },
+];
+
+function asMatchLength(value: string): MatchLengthValue | undefined {
+  return MATCH_LENGTH_OPTIONS.find((option) => option.value === value)?.value || undefined;
+}
+
+const selectStyle: React.CSSProperties = { padding: '8px 12px', borderRadius: 'var(--radius)', border: 'var(--border-width) var(--border-style) var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text)' };
+
 function asTimeBank(value: string): TimeBankValue | undefined {
   return TIME_BANK_OPTIONS.find((option) => option.value === value)?.value || undefined;
 }
@@ -30,6 +42,7 @@ export function CreateGameForm() {
   const [decklist, setDecklist] = useState<DecklistEntry[]>([]);
   const [sideboard, setSideboard] = useState<DecklistEntry[]>([]);
   const [timeBank, setTimeBank] = useState<TimeBankValue | undefined>(undefined);
+  const [matchLength, setMatchLength] = useState<MatchLengthValue | undefined>(undefined);
   const [error, setError] = useState('');
 
   const handleDeckPick = (
@@ -51,7 +64,9 @@ export function CreateGameForm() {
     const finalSideboard = parsed ? parsed.sideboard : sideboard;
     if (finalDecklist.length === 0) { setError('Decklist must have at least one card'); return; }
     setError('');
-    if (timeBank) {
+    if (matchLength) {
+      createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard, timeBank, matchLength);
+    } else if (timeBank) {
       createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard, timeBank);
     } else {
       createGame(client, GAME_FORMAT, gameName.trim(), playerName.trim(), finalDecklist, finalSideboard);
@@ -85,6 +100,19 @@ export function CreateGameForm() {
           style={{ padding: '8px 12px', borderRadius: 'var(--radius)', border: 'var(--border-width) var(--border-style) var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text)' }}
         >
           {TIME_BANK_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <label htmlFor="match-length" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Match</label>
+        <select
+          id="match-length"
+          value={matchLength ?? ''}
+          onChange={(e) => setMatchLength(asMatchLength(e.target.value))}
+          style={selectStyle}
+        >
+          {MATCH_LENGTH_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>

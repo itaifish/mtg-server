@@ -1,4 +1,6 @@
 import type {
+  ChoosePlayOrDrawRequest,
+  ConcedeMatchRequest,
   CreateGameRequest,
   CreateGameResponse,
   GetCardResponse,
@@ -14,11 +16,13 @@ import type {
   ListGamesResponse,
   ListImplementedCardsRequest,
   ListImplementedCardsResponse,
+  MatchResponse,
   PingResponse,
   SetReadyRequest,
   SetReadyResponse,
   SubmitActionRequest,
   SubmitActionResponse,
+  SubmitMatchDeckRequest,
 } from '../types/api';
 
 import type { MakeChoiceAction } from '../types/actions';
@@ -85,6 +89,10 @@ function gamePath(gameId: string, suffix = ''): string {
   return `/games/${encodeURIComponent(gameId)}${suffix}`;
 }
 
+function matchPath(matchId: string, suffix: string): string {
+  return `/matches/${encodeURIComponent(matchId)}${suffix}`;
+}
+
 /** The token of a player this client created or joined as. */
 function requirePlayerToken(gameId: string, playerId: string): string {
   const token = playerTokenFor(gameId, playerId);
@@ -146,6 +154,7 @@ export class MtgApiClient {
         decklist: req.decklist,
         sideboard: req.sideboard ?? [],
         timeBank: req.timeBank,
+        matchLength: req.matchLength,
       },
     });
     rememberPlayerToken(res.gameId, res.playerId, res.playerToken);
@@ -265,6 +274,37 @@ export class MtgApiClient {
     if (req.offset != null) params.set('offset', String(req.offset));
     const qs = params.toString();
     return this.request('GET', `/cards${qs ? `?${qs}` : ''}`);
+  }
+
+  /**
+   * The match a game belongs to. With `playerId`, the response includes that
+   * player's deck, provided this client holds the player's token for the game.
+   */
+  async getMatch(gameId: string, playerId?: string): Promise<MatchResponse> {
+    return this.request('GET', gamePath(gameId, '/match'), {
+      playerToken: playerId ? playerTokenFor(gameId, playerId) : undefined,
+    });
+  }
+
+  async submitMatchDeck(req: SubmitMatchDeckRequest): Promise<MatchResponse> {
+    return this.request('POST', matchPath(req.matchId, '/deck'), {
+      body: { playerId: req.playerId, decklist: req.deck.decklist, sideboard: req.deck.sideboard },
+      playerToken: requirePlayerToken(req.gameId, req.playerId),
+    });
+  }
+
+  async choosePlayOrDraw(req: ChoosePlayOrDrawRequest): Promise<MatchResponse> {
+    return this.request('POST', matchPath(req.matchId, '/play-order'), {
+      body: { playerId: req.playerId, choice: req.choice },
+      playerToken: requirePlayerToken(req.gameId, req.playerId),
+    });
+  }
+
+  async concedeMatch(req: ConcedeMatchRequest): Promise<MatchResponse> {
+    return this.request('POST', matchPath(req.matchId, '/concede'), {
+      body: { playerId: req.playerId },
+      playerToken: requirePlayerToken(req.gameId, req.playerId),
+    });
   }
 
   /** Fetches a full URL the same way as API requests: the Tauri HTTP plugin in the Tauri app, browser fetch otherwise. */

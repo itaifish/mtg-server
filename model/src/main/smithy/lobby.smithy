@@ -34,6 +34,10 @@ structure CreateGameInput {
 
     /// Without it the game has no time limit.
     timeBank: TimeBank
+
+    /// Makes the game the first game of a match. Without it the game stands
+    /// alone.
+    matchLength: MatchLength
 }
 
 @output
@@ -48,6 +52,9 @@ structure CreateGameOutput {
     /// this player.
     @required
     playerToken: PlayerToken
+
+    /// Set when the game is the first game of a match.
+    matchId: String
 }
 
 @http(method: "POST", uri: "/games/{gameId}/join")
@@ -87,6 +94,9 @@ structure JoinGameOutput {
     /// this player.
     @required
     playerToken: PlayerToken
+
+    /// Set when the game is the first game of a match.
+    matchId: String
 }
 
 /// Leave a game lobby. Only allowed during WAITING_FOR_PLAYERS.

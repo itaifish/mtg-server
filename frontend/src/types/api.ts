@@ -1,4 +1,12 @@
-import type { GameFormat, GamePhase, GameStatus, TimeBank } from './enums';
+import type {
+  GameFormat,
+  GamePhase,
+  GameStatus,
+  MatchLength,
+  MatchStatus,
+  PlayOrDraw,
+  TimeBank,
+} from './enums';
 import type { ActionInput, SpellTarget } from './actions';
 import type { DecklistEntry, LegalAction, PlayerInfo } from './models';
 
@@ -10,6 +18,8 @@ export interface CreateGameRequest {
   sideboard?: DecklistEntry[];
   /** Without it the game has no clock. */
   timeBank?: TimeBank;
+  /** Makes the game the first game of a match. */
+  matchLength?: MatchLength;
 }
 
 export interface CreateGameResponse {
@@ -17,6 +27,8 @@ export interface CreateGameResponse {
   playerId: string;
   /** Secret. The API client keeps it and sends it with later requests for this player. */
   playerToken: string;
+  /** Set when the game is the first game of a match. */
+  matchId?: string;
 }
 
 export interface JoinGameRequest {
@@ -30,6 +42,8 @@ export interface JoinGameResponse {
   playerId: string;
   /** Secret. The API client keeps it and sends it with later requests for this player. */
   playerToken: string;
+  /** Set when the game is the first game of a match. */
+  matchId?: string;
 }
 
 export interface SetReadyRequest {
@@ -334,4 +348,66 @@ export interface ListImplementedCardsResponse {
   cards: ImplementedCard[];
   totalCount: number;
   nextOffset?: number;
+}
+
+export interface MatchGame {
+  gameNumber: number;
+  gameId: string;
+  finished: boolean;
+  /** Missing while the game runs, and when it ended in a draw. */
+  winnerId?: string;
+}
+
+export interface MatchPlayer {
+  playerId: string;
+  name: string;
+  wins: number;
+  deckSubmitted: boolean;
+}
+
+export interface MatchDeck {
+  decklist: DecklistEntry[];
+  sideboard: DecklistEntry[];
+}
+
+export interface MatchView {
+  matchId: string;
+  length: MatchLength;
+  status: MatchStatus;
+  players: MatchPlayer[];
+  games: MatchGame[];
+  /** The game being played, or the last game when no game is running. */
+  currentGameId: string;
+  /** The player who picks play or draw for the next game. */
+  playOrderChooser?: string;
+  playOrDraw?: PlayOrDraw;
+  /** Missing until the match ends, and when it ended in a draw. */
+  winnerId?: string;
+  /** The deck of the player whose token came with the request. */
+  yourDeck?: MatchDeck;
+}
+
+export interface MatchResponse {
+  match: MatchView;
+}
+
+export interface SubmitMatchDeckRequest {
+  matchId: string;
+  /** Any game of the match, to find the player's token. */
+  gameId: string;
+  playerId: string;
+  deck: MatchDeck;
+}
+
+export interface ChoosePlayOrDrawRequest {
+  matchId: string;
+  gameId: string;
+  playerId: string;
+  choice: PlayOrDraw;
+}
+
+export interface ConcedeMatchRequest {
+  matchId: string;
+  gameId: string;
+  playerId: string;
 }

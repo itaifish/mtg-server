@@ -89,3 +89,23 @@ export const TimeBank = {
   FIFTY_MINUTES: 'FIFTY_MINUTES',
 } as const;
 export type TimeBank = (typeof TimeBank)[keyof typeof TimeBank];
+
+export const MatchLength = {
+  BEST_OF_ONE: 'BEST_OF_ONE',
+  BEST_OF_THREE: 'BEST_OF_THREE',
+} as const;
+export type MatchLength = (typeof MatchLength)[keyof typeof MatchLength];
+
+export const MatchStatus = {
+  IN_GAME: 'IN_GAME',
+  SIDEBOARDING: 'SIDEBOARDING',
+  FINISHED: 'FINISHED',
+} as const;
+export type MatchStatus = (typeof MatchStatus)[keyof typeof MatchStatus];
+
+/** CR 103.1: the chooser takes the first turn or lets the opponent take it. */
+export const PlayOrDraw = {
+  PLAY: 'PLAY',
+  DRAW: 'DRAW',
+} as const;
+export type PlayOrDraw = (typeof PlayOrDraw)[keyof typeof PlayOrDraw];
