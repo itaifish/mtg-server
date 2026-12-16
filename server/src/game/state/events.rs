@@ -7,6 +7,9 @@ impl GameState {
     /// abilities wait in `pending_triggers` until a player would receive
     /// priority.
     pub fn emit_event(&mut self, event: &GameEvent) {
+        if self.defer_entry_event(event) {
+            return;
+        }
         self.log_event(event);
 
         let collected = collect_triggers(self, event);

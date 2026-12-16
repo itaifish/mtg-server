@@ -8,6 +8,17 @@ mod permanents;
 mod spells;
 mod texts;
 
+#[cfg(test)]
+mod tests_bounce_line;
+#[cfg(test)]
+mod tests_copy_tapped;
+#[cfg(test)]
+mod tests_mirrorpool_targets;
+#[cfg(test)]
+mod tests_simultaneous_entry;
+#[cfg(test)]
+mod tests_support;
+
 pub(super) fn cards() -> Vec<CardDefinition> {
     let mut cards = vec![];
     cards.extend(lands::cards());

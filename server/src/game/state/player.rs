@@ -44,7 +44,7 @@ pub struct Player {
     /// CR 702.131c: the city's blessing lasts for the rest of the game.
     #[serde(default)]
     pub city_blessing: bool,
-    /// CR 104.3c: an effect says the player loses the game. The player
+    /// CR 104.3e: an effect says the player loses the game. The player
     /// loses at the next state-based action check.
     #[serde(default, skip_serializing_if = "is_false")]
     pub lost_to_effect: bool,

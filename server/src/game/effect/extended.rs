@@ -579,12 +579,14 @@ pub enum ExtendedAnswer {
         then: Option<Box<Continuation>>,
     },
     /// CR 707.2, 614.12: the land the entering permanent copies, one of
-    /// `options`, or none. It enters tapped as a copy, or untapped as
-    /// itself, then `then` resumes.
+    /// `options`, or none. It enters tapped as a copy. As itself it enters
+    /// tapped only when `tapped` is set, then `then` resumes.
     CopyAsEnters {
         object_id: ObjectId,
         options: Vec<ObjectId>,
         extra_subtypes: Vec<String>,
+        #[serde(default)]
+        tapped: bool,
         then: Option<Box<Continuation>>,
     },
     /// CR 601.2c: the next target of the copy of `card_id` that is being

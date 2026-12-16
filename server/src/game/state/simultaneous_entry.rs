@@ -1,0 +1,74 @@
+use serde::{Deserialize, Serialize};
+
+use crate::game::card::ObjectId;
+use crate::game::event::GameEvent;
+use crate::game::zone::ZoneType;
+
+use super::GameState;
+
+/// CR 603.6a: permanents that one effect puts onto the battlefield at the
+/// same time. The events of their entry wait until every one of them is
+/// there, so each enters ability sees the others.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SimultaneousEntry {
+    entered: Vec<ObjectId>,
+    events: Vec<GameEvent>,
+}
+
+impl SimultaneousEntry {
+    /// The object of an event that is part of entering the battlefield.
+    fn entering_object(event: &GameEvent) -> Option<ObjectId> {
+        match event {
+            GameEvent::ZoneChange {
+                object_id,
+                to: ZoneType::Battlefield,
+                ..
+            }
+            | GameEvent::EnteredTapped { object_id, .. } => Some(*object_id),
+            _ => None,
+        }
+    }
+}
+
+impl GameState {
+    /// Starts a group of permanents that enter the battlefield together. A
+    /// group that is already open stays open.
+    pub fn begin_simultaneous_entry(&mut self) {
+        self.simultaneous_entry.get_or_insert_with(Default::default);
+    }
+
+    /// Ends the group, then emits the entry events it held in the order
+    /// they happened.
+    pub fn finish_simultaneous_entry(&mut self) {
+        let Some(entry) = self.simultaneous_entry.take() else {
+            return;
+        };
+        for event in &entry.events {
+            self.emit_event(event);
+        }
+    }
+
+    /// CR 707.2: an entering permanent that copies a permanent cannot copy
+    /// one that enters at the same time.
+    pub fn enters_simultaneously(&self, object_id: ObjectId) -> bool {
+        self.simultaneous_entry
+            .as_ref()
+            .is_some_and(|entry| entry.entered.contains(&object_id))
+    }
+
+    /// Holds `event` in the open group when it is part of an entry.
+    /// Returns whether it was held.
+    pub(super) fn defer_entry_event(&mut self, event: &GameEvent) -> bool {
+        let Some(entry) = self.simultaneous_entry.as_mut() else {
+            return false;
+        };
+        let Some(object_id) = SimultaneousEntry::entering_object(event) else {
+            return false;
+        };
+        if !entry.entered.contains(&object_id) {
+            entry.entered.push(object_id);
+        }
+        entry.events.push(event.clone());
+        true
+    }
+}

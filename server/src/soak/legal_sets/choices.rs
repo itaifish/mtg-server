@@ -113,25 +113,56 @@ impl Choice<'_> {
         &self.decision.player_id
     }
 
-    /// The answer that names `target` in one slot, and fills the other
-    /// slots with the first listed choices that the slot allows.
-    fn slotted_answer(&self, slots: &Slots, target: &SpellTarget) -> Vec<SpellTarget> {
+    /// The answer that names `target` in one of the first `count` slots,
+    /// and fills the other slots with the first listed choices that the
+    /// slot allows. CR 115.3: a choice that does not allow repeats fills
+    /// each slot with a different choice where one is listed.
+    fn slotted_answer(
+        &self,
+        slots: &Slots,
+        target: &SpellTarget,
+        count: usize,
+    ) -> Vec<SpellTarget> {
         let player = self.player();
-        let slot = (0..slots.kinds.len())
+        let slot = (0..count)
             .find(|slot| slots.allows(self.state, player, *slot, target))
             .unwrap_or_default();
-        (0..slots.kinds.len())
-            .map(|other| {
-                if other == slot {
-                    return target.clone();
-                }
-                self.legal
-                    .iter()
-                    .find(|listed| slots.allows(self.state, player, other, listed))
-                    .or_else(|| self.legal.first())
-                    .cloned()
-                    .unwrap_or_else(|| target.clone())
-            })
+        let mut answer: Vec<SpellTarget> = vec![];
+        for other in 0..count {
+            if other == slot {
+                answer.push(target.clone());
+                continue;
+            }
+            let is_free = |listed: &&SpellTarget| {
+                self.allow_repeats || (*listed != target && !answer.contains(listed))
+            };
+            let filler = self
+                .legal
+                .iter()
+                .filter(is_free)
+                .find(|listed| slots.allows(self.state, player, other, listed))
+                .or_else(|| self.legal.iter().find(is_free))
+                .or_else(|| self.legal.first())
+                .cloned()
+                .unwrap_or_else(|| target.clone());
+            answer.push(filler);
+        }
+        answer
+    }
+
+    /// CR 601.2c, 603.3d: an "up to N targets" choice can name fewer
+    /// targets, down to its minimum. Each answer names `target`, the
+    /// largest first.
+    fn slotted_answers(&self, slots: &Slots, target: &SpellTarget) -> Vec<DecisionAnswer> {
+        let all = slots.kinds.len();
+        let fewest = if self.allow_repeats {
+            all
+        } else {
+            self.min.clamp(1, all.max(1))
+        };
+        (fewest..=all)
+            .rev()
+            .map(|count| DecisionAnswer::Objects(self.slotted_answer(slots, target, count)))
             .collect()
     }
 
@@ -172,7 +203,7 @@ impl Choice<'_> {
     /// the largest one.
     fn answers(&self, target: &SpellTarget) -> Vec<DecisionAnswer> {
         if let Some(slots) = self.slots.as_ref().filter(|slots| slots.one_per_slot) {
-            return vec![DecisionAnswer::Objects(self.slotted_answer(slots, target))];
+            return self.slotted_answers(slots, target);
         }
         let smallest = self.min.max(1).min(self.max);
         let largest = self.max.min(self.legal.len().max(smallest));
@@ -312,3 +343,7 @@ pub(super) fn check(
     found.extend(choice.check_unlisted(tally));
     found
 }
+
+#[cfg(test)]
+#[path = "tests_up_to_targets.rs"]
+mod tests_up_to_targets;

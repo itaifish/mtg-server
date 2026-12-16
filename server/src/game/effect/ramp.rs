@@ -47,7 +47,7 @@ pub enum RampEffect {
     PayManaOrLose { cost: ManaCost },
     /// Internal: pays `cost`, or loses the game when the mana is not there.
     PayManaElseLose { cost: ManaCost },
-    /// CR 104.3c: the controller loses the game.
+    /// CR 104.3e: the controller loses the game.
     LoseTheGame,
     /// "Target creature doesn't untap during its controller's next untap
     /// step."

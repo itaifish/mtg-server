@@ -375,7 +375,7 @@ fn shuffle_into_library(state: &mut GameState, object_id: ObjectId) {
     }
 }
 
-/// CR 119.4, 104.3c: a player who cannot pay loses without being asked.
+/// CR 119.4, 104.3e: a player who cannot pay loses without being asked.
 fn ask_pay_or_lose(
     state: &mut GameState,
     context: &ResolutionContext,

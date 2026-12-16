@@ -3,19 +3,19 @@ use super::legal_sets::soak_legal_sets;
 use super::matchup::{every_deck_pair, Deck, Matchup};
 use super::style::Styles;
 
-/// Seeds per matchup in the ignored soak: 20000 games over the 100 ordered
-/// pairs of the ten decks.
+/// Seeds per matchup in the ignored soak, for each ordered pair of decks.
 const SEEDS_PER_MATCHUP: u64 = 200;
+/// The games the ignored soak plays: 121 ordered pairs of the eleven decks,
+/// times the seeds. A test checks this against the deck list.
+const SOAK_GAMES: u64 = 24_200;
 const FIRST_SEED: u64 = 1;
 /// Check one step in this many before the seed moves them.
 const PERIOD: u32 = 7;
-/// Ten decks in both seats.
-const DECK_PAIRS: usize = 100;
 
 /// Run with `MTG_SOAK_SEEDS=200 cargo test --release -- --ignored
 /// soak_legal_sets --nocapture`.
 #[test]
-#[ignore = "plays 20000 games in release"]
+#[ignore = "plays 24200 games in release"]
 fn soak_legal_sets_match_the_action_functions() {
     let seeds = env::number_or(env::SEEDS, SEEDS_PER_MATCHUP);
     let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
@@ -34,24 +34,25 @@ fn the_default_styles_are_mixed() {
 #[test]
 fn the_soak_pairs_every_deck_with_every_deck() {
     let pairs = every_deck_pair();
+    let decks: Vec<Deck> = pairs
+        .iter()
+        .filter(|pair| pair.first == pair.second)
+        .map(|pair| pair.first)
+        .collect();
 
-    assert_eq!(pairs.len(), DECK_PAIRS);
-    for deck in [
-        Deck::EsperBlink,
-        Deck::DimirControl,
-        Deck::RubyStorm,
-        Deck::AmuletTitan,
-    ] {
-        let mirror = Matchup {
-            first: deck,
-            second: deck,
-        };
-        assert!(pairs.contains(&mirror), "{deck:?}");
-        assert!(
-            pairs
-                .iter()
-                .any(|pair| pair.first == Deck::BorosEnergy && pair.second == deck),
-            "{deck:?}"
-        );
+    assert_eq!(pairs.len(), decks.len() * decks.len());
+    for first in &decks {
+        for second in &decks {
+            let pair = Matchup {
+                first: *first,
+                second: *second,
+            };
+            assert!(pairs.contains(&pair), "{pair:?}");
+        }
     }
+    for deck in [Deck::AmuletTitan, Deck::LivingEnd] {
+        assert!(decks.contains(&deck), "{deck:?}");
+    }
+    let games = SEEDS_PER_MATCHUP * u64::try_from(pairs.len()).unwrap();
+    assert_eq!(games, SOAK_GAMES);
 }

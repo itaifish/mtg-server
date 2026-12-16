@@ -108,6 +108,7 @@ pub(super) fn apply(
                 object_id,
                 options,
                 extra_subtypes,
+                tapped,
                 then,
             },
             DecisionAnswer::Modes(indices),
@@ -119,10 +120,12 @@ pub(super) fn apply(
                 .copied();
             // The copy enters tapped, so the replacement effects of the
             // copied land that only decide whether it enters tapped are not
-            // asked again. Its enters triggers see the copy.
+            // asked again. Its enters triggers see the copy. A land that
+            // copies nothing keeps the tapped of the effect that put it
+            // onto the battlefield (CR 110.5b).
             let copiable =
                 copied.and_then(|copied| copiable_definition(state, copied, &extra_subtypes));
-            let tapped = copiable.is_some();
+            let tapped = tapped || copiable.is_some();
             if let (Some(copiable), Some(card)) = (copiable, state.objects.get_mut(&object_id)) {
                 card.become_copy(copiable);
             }

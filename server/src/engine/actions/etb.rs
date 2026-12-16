@@ -158,14 +158,13 @@ fn enter_battlefield_with_tapped(
     if let Some((from, extra_subtypes)) = copy {
         let options = copy_options(state, object_id, from);
         if !options.is_empty() {
-            ask_copy(
-                state,
-                controller,
+            let waiting = WaitingCopy {
                 object_id,
                 options,
                 extra_subtypes,
-                resume,
-            );
+                tapped,
+            };
+            ask_copy(state, controller, waiting, resume);
             return Ok(Entry::AwaitsChoice);
         }
     }
@@ -511,7 +510,8 @@ fn unimplemented_modification(modification: &EventModification) -> ActionError {
 }
 
 /// CR 707.2: the lands the entering object may copy. A land card in a
-/// graveyard, or a land already on the battlefield.
+/// graveyard, or a land already on the battlefield. A land that enters at
+/// the same time is not there yet (CR 603.6a).
 fn copy_options(state: &GameState, object_id: ObjectId, from: ZoneType) -> Vec<ObjectId> {
     let candidates: Vec<ObjectId> = match from {
         ZoneType::Battlefield => state.battlefield.iter().copied().collect(),
@@ -525,6 +525,7 @@ fn copy_options(state: &GameState, object_id: ObjectId, from: ZoneType) -> Vec<O
     candidates
         .into_iter()
         .filter(|candidate| *candidate != object_id)
+        .filter(|candidate| !state.enters_simultaneously(*candidate))
         .filter(|candidate| {
             state
                 .effective_card(*candidate)
@@ -533,14 +534,26 @@ fn copy_options(state: &GameState, object_id: ObjectId, from: ZoneType) -> Vec<O
         .collect()
 }
 
-fn ask_copy(
-    state: &mut GameState,
-    controller: String,
+/// A permanent that waits for its controller to choose what it copies.
+struct WaitingCopy {
     object_id: ObjectId,
     options: Vec<ObjectId>,
     extra_subtypes: Vec<String>,
+    tapped: bool,
+}
+
+fn ask_copy(
+    state: &mut GameState,
+    controller: String,
+    waiting: WaitingCopy,
     resume: Option<Continuation>,
 ) {
+    let WaitingCopy {
+        object_id,
+        options,
+        extra_subtypes,
+        tapped,
+    } = waiting;
     let names = options
         .iter()
         .filter_map(|option| state.objects.get(option))
@@ -559,6 +572,7 @@ fn ask_copy(
                 object_id,
                 options,
                 extra_subtypes,
+                tapped,
                 then: resume.map(Box::new),
             },
         )),

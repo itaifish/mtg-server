@@ -34,6 +34,7 @@ mod protection;
 mod resources;
 mod sacrifice;
 mod sagas;
+mod simultaneous_entry;
 mod targeting;
 mod tracking;
 mod turn;
@@ -55,6 +56,7 @@ pub use priority::AutoPassMode;
 #[cfg(test)]
 pub use sagas::lore_counter;
 pub use sagas::{LORE_PER_STEP, SAGA_SUBTYPE};
+pub use simultaneous_entry::SimultaneousEntry;
 pub use tracking::TurnTrackers;
 pub use zones::{PlayerZones, ZoneMove};
 
@@ -112,6 +114,10 @@ pub struct GameState {
     /// action, keyed by source and ability index.
     #[serde(default, with = "map_as_pairs")]
     pub batch_triggers: BTreeMap<(ObjectId, usize), u64>,
+    /// CR 603.6a: the permanents entering the battlefield together, while
+    /// an effect puts them there one at a time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simultaneous_entry: Option<SimultaneousEntry>,
     /// CR 103.1: the player randomly chosen to decide who goes first.
     pub play_order_chooser: Option<PlayerId>,
     /// Games saved before the decision system have no pending decision.
@@ -190,6 +196,7 @@ impl GameState {
             pending_decision: None,
             event_log: EventLog::default(),
             batch_triggers: BTreeMap::new(),
+            simultaneous_entry: None,
             opening_hand_revealed: BTreeSet::new(),
             first_upkeeps_started: BTreeSet::new(),
             timing: Timing::default(),

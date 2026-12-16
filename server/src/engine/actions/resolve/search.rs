@@ -151,7 +151,15 @@ fn place_found(
         }
     }
 
+    let together = search.destination == ZoneType::Battlefield;
+    // CR 603.6a: the found cards enter the battlefield in one event.
+    if together && index == 0 {
+        state.begin_simultaneous_entry();
+    }
     let Some(object_id) = search.found.get(index).copied() else {
+        if together {
+            state.finish_simultaneous_entry();
+        }
         return Ok(());
     };
     let next = index + 1;
@@ -164,14 +172,14 @@ fn place_found(
         next,
         next_search: &next_search,
     };
-    if place_one(state, search, placed, context, completion)? != Entry::Entered {
-        return Ok(());
+    match place_one(state, search, placed, context, completion) {
+        Ok(Entry::Entered) => place_found(state, &next_search, next, context, completion),
+        Ok(Entry::AwaitsChoice) => Ok(()),
+        Err(error) => {
+            state.finish_simultaneous_entry();
+            Err(error)
+        }
     }
-
-    if next < search.found.len() {
-        return place_found(state, &next_search, next, context, completion);
-    }
-    Ok(())
 }
 
 struct Placement<'a> {
