@@ -4,6 +4,7 @@ import {
 	AZORIUS_CONTROL,
 	BOROS_ENERGY,
 	cardCount,
+	DIMIR_CONTROL,
 	ELDRAZI_TRON,
 	ESPER_BLINK,
 	IZZET_PROWESS,
@@ -11,6 +12,7 @@ import {
 	RAKDOS_DELIRIUM,
 	type Deck,
 } from './decks';
+import { gameEnding } from './game-ending';
 import { cleanupGame, setupMatch, type GameSetup } from './game-helpers';
 import { turnMarker } from './game-log';
 import { greedyGameTimeout, playGreedyGame, type GreedyOutcome } from './greedy-player';
@@ -35,6 +37,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Azorius Control', deck: AZORIUS_CONTROL },
 	{ name: 'Izzet Prowess', deck: IZZET_PROWESS },
 	{ name: 'Esper Blink', deck: ESPER_BLINK },
+	{ name: 'Dimir Control', deck: DIMIR_CONTROL },
 ];
 
 interface Pairing {
@@ -140,7 +143,8 @@ describe('Frozen decks over HTTP', () => {
 				const losers = players.filter((player) => player.hasLost);
 
 				if (finalState.status === 'FINISHED') {
-					expect(losers).toHaveLength(1);
+					// CR 104.4a: both players can lose at once, and the game is a draw.
+					expect(gameEnding(players)).toBeDefined();
 				} else {
 					expect(finalState.status).toBe('IN_PROGRESS');
 					expect(finalState.turnNumber).toBe(TURN_CAP + 1);

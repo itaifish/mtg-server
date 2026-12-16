@@ -16,26 +16,35 @@ export type GameListLoad =
  */
 export function useGameList(client: MtgApiClient, params: ListGamesRequest): { load: GameListLoad; retry: () => void } {
   const [load, setLoad] = useState<GameListLoad>({ kind: 'loading' });
-  const mounted = useRef(true);
+  const lastSent = useRef(0);
+  const lastShown = useRef(0);
 
   const poll = useCallback(async () => {
+    lastSent.current += 1;
+    const request = lastSent.current;
+    // Responses can arrive out of order. One is dropped when a later request was shown before it.
+    const claimScreen = () => {
+      if (request <= lastShown.current) return false;
+      lastShown.current = request;
+      return true;
+    };
     try {
       const res = await client.listGames(params);
-      if (!mounted.current) return;
+      if (!claimScreen()) return;
       useLobbyStore.setState({ games: res.games });
       setLoad({ kind: 'ready' });
     } catch (e) {
-      if (!mounted.current) return;
+      if (!claimScreen()) return;
       setLoad({ kind: 'failed', message: e instanceof Error ? e.message : String(e) });
     }
   }, [client, params]);
 
   useEffect(() => {
-    mounted.current = true;
     void poll();
     const interval = setInterval(() => void poll(), GAME_LIST_POLL_MS);
     return () => {
-      mounted.current = false;
+      // The params changed or the hook unmounted. No request sent so far is shown.
+      lastShown.current = lastSent.current;
       clearInterval(interval);
     };
   }, [poll]);

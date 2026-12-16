@@ -87,7 +87,7 @@ describe('GamePage while a rematch starts', () => {
   });
 
   it('shows a spinner in place of the no-seat message once the store holds the new lobby', () => {
-    useLobbyStore.setState({ gameId: NEW_LOBBY, playerId: 'p3' });
+    useLobbyStore.setState({ gameId: NEW_LOBBY, playerId: 'p3', rematchPendingFor: FINISHED });
 
     renderGamePage();
 

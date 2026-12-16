@@ -52,6 +52,12 @@ export interface PlayerInfo {
 
 export interface TargetRequirement {
   validKinds: TargetKind[];
+  /**
+   * CR 115.1: every player and object that can be this target now. Absent
+   * from a server older than the field, and the client then falls back to
+   * `validKinds`.
+   */
+  legalTargets?: SpellTarget[];
 }
 
 /** CR 601.2f: what a spell costs when at least one of its chosen targets is in `targets`. */
@@ -67,6 +73,11 @@ export interface LegalAction {
   /** For ACTIVATE_MANA_ABILITY and ACTIVATE_ABILITY: the index to send back. */
   abilityIndex?: number;
   targetRequirements?: TargetRequirement[];
+  /**
+   * For CAST_SPELL: CR 702.103a, the creature a spell cast with bestow
+   * targets. `targetRequirements` lists the targets of the other casts.
+   */
+  bestowTarget?: TargetRequirement;
   /** For CAST_SPELL and ACTIVATE_ABILITY: CR 107.4 symbols. */
   manaCost?: string[];
   /** For CAST_SPELL: the costs that only some legal targets give. `manaCost` is the cost with any other targets. */
@@ -76,6 +87,11 @@ export interface LegalAction {
   costs?: AbilityCostInfo[];
   /** For DECLARE_ATTACKERS: the players and planeswalkers to attack. */
   attackTargets?: AttackTargetInfo[];
+  /**
+   * For DECLARE_ATTACKERS: CR 508.1a, every creature the player can declare
+   * as an attacker now. Absent from a server older than the field.
+   */
+  attackers?: number[];
   description?: string;
 }
 

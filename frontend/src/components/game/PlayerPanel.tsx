@@ -1,7 +1,9 @@
 import type { PlayerInfo } from '@/types/models';
 import { useUiStore } from '@/stores/uiStore';
 import type { SpellTarget } from '@/types/actions';
-import { isTargetSelected } from './targeting';
+import { isOpenTarget, isTargetSelected, showsLegalTargets, toggleTarget } from './targeting';
+
+export const LEGAL_TARGET_LABEL = 'Legal target';
 
 interface PlayerPanelProps {
   player: PlayerInfo;
@@ -18,29 +20,32 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
   const target: SpellTarget = { player: { playerId: player.playerId } };
   const selected = targetingMode ? isTargetSelected(targetingMode.selectedTargets, target) : false;
 
-  const toggleTargeted = () => {
-    if (!targetingMode) return;
-    if (selected) removeTarget(target);
-    else addTarget(target);
-  };
+  const open = isOpenTarget(targetingMode, target);
+  const marksLegal = showsLegalTargets(targetingMode) && open;
+  const clickable = selected || open;
+
+  const toggleTargeted = () => toggleTarget(targetingMode, target, addTarget, removeTarget);
 
   return (
     <div
       onClick={toggleTargeted}
       className="panel player-panel"
       role="group"
-      aria-label={`${player.name}${isActive ? ', active player' : ''}${selected ? ', targeted' : ''}`}
+      aria-label={`${player.name}${isActive ? ', active player' : ''}${selected ? ', targeted' : ''}${marksLegal ? ', legal target' : ''}`}
       style={{
         padding: '8px 12px',
         background: 'var(--color-surface)',
         borderRadius: 'var(--radius)',
         border: isActive ? '2px solid var(--color-gold)' : 'var(--border-width) var(--border-style) var(--color-border)',
-        boxShadow: selected ? '0 0 0 2px var(--color-accent, #3388ff)' : undefined,
-        cursor: targetingMode ? 'pointer' : 'default',
+        boxShadow: selected
+          ? '0 0 0 2px var(--color-accent, #3388ff)'
+          : marksLegal ? '0 0 0 2px var(--color-gold)' : undefined,
+        cursor: clickable ? 'pointer' : targetingMode ? 'not-allowed' : 'default',
         minWidth: '150px',
       }}
     >
       {selected && <div style={{ fontSize: '0.7rem', fontWeight: 700 }}>Targeted</div>}
+      {marksLegal && <div style={{ fontSize: '0.7rem', fontWeight: 700 }}>{LEGAL_TARGET_LABEL}</div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
         <span style={{ fontWeight: 600 }}>
           {isActive && <span aria-hidden="true" title="Active player">▶ </span>}

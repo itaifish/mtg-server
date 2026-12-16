@@ -228,6 +228,41 @@ Sideboard
 2 Sanctifier en-Vec
 2 Damping Sphere`;
 
+const DIMIR_CONTROL = `1 Preordain
+1 Drown in the Loch
+1 Kaito, Bane of Nightmares
+1 Cling to Dust
+2 Sink into Stupor
+2 Spell Snare
+3 Counterspell
+4 Force of Negation
+4 Fatal Push
+4 Thoughtseize
+1 Harbinger of the Seas
+1 Murktide Regent
+2 Orcish Bowmasters
+2 Tamiyo, Inquisitive Student
+3 Subtlety
+4 Quantum Riddler
+4 Psychic Frog
+1 Otawara, Soaring City
+1 Marsh Flats
+1 Flooded Strand
+1 Swamp
+1 Theorist's Sanctum
+2 Undercity Sewers
+2 Island
+3 Bloodstained Mire
+4 Polluted Delta
+4 Watery Grave
+Sideboard
+1 Toxic Deluge
+3 Mystical Dispute
+4 Leyline of the Void
+1 Engineered Explosives
+4 Consign to Memory
+2 Harbinger of the Seas`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -237,4 +272,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'azorius-control', name: 'Azorius Control', text: AZORIUS_CONTROL },
   { id: 'izzet-prowess', name: 'Izzet Prowess', text: IZZET_PROWESS },
   { id: 'esper-blink', name: 'Esper Blink', text: ESPER_BLINK },
+  { id: 'dimir-control', name: 'Dimir Control', text: DIMIR_CONTROL },
 ];
