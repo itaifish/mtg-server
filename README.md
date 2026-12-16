@@ -98,7 +98,16 @@ The tests run in layers, from the fastest to the slowest. Run each layer from th
 
 ### Server unit tests
 
-`cargo test -p mtg-server` runs everything that needs no database and no network: 1989 tests at commit `5c5ceb9`, with 76 ignored (61 Postgres tests, and 15 soaks, replay soaks and the trace). It includes a sample of every soak, so a rules bug that breaks a bot game fails here first. Examples are `soak_sample_plays_every_matchup_cleanly` (`server/src/soak/tests_soak.rs`, 180 games) and `sample_soak_games_replay_from_the_starting_state_and_log` (`server/src/store/tests_replay_soak.rs`).
+`cargo test -p mtg-server` runs everything that needs no database and no network: 2120 tests at commit `c37d652`, with 79 ignored (the Postgres tests, the soaks, the replay soaks and the trace). The run takes about 50 seconds of wall time in a debug build on a 32-core cloud desktop. It includes a sample of every soak, so a rules bug that breaks a bot game fails here first. A debug build takes several seconds to play one bot game, so each sample plays a few games on fixed seeds:
+
+| Sample | What it plays | Full run |
+|---|---|---|
+| `soak_sample_plays_every_matchup_cleanly` | One game of each of the 36 matchups of the first six decks | `soak_full_plays_every_matchup_cleanly` |
+| `soak_amulet_sample_plays_every_matchup_cleanly`, `soak_storm_sample_plays_every_matchup_cleanly`, `soak_dimir_sample_plays_every_matchup_cleanly` | One game of each matchup in the deck's list | `soak_amulet_matchups_play_cleanly`, `soak_storm_matchups_play_cleanly`, `soak_dimir_matchups_play_cleanly` |
+| `sample_soak_games_replay_from_the_starting_state_and_log` | The first 400 steps of one game of each of the 36 matchups, in all three bot styles | `full_soak_games_replay_from_the_starting_state_and_log` |
+| `the_target_checks_find_no_disagreement_in_sample`, `the_attack_checks_cover_each_attack_target_and_attacker` | Nine games each, checking the legal sets on one step in seven | `soak_legal_sets_match_the_action_functions` |
+
+The legal-sets check takes seconds on some game states, so the legal-sets samples play seeds whose games a debug build checks quickly. A change to the bot or the engine can make one of those games longer. When a sample test gets slow, time it alone with `cargo test -p mtg-server -- --exact <test path> --nocapture` and move it to a seed with a shorter game.
 
 ### Soaks
 

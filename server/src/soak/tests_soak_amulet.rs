@@ -13,6 +13,9 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 2850 games in all.
 const SEEDS_PER_MATCHUP: u64 = 150;
 const FIRST_SEED: u64 = 1;
+/// The seed of the sample, whose games all end in under 700 steps. On seed
+/// 1, Amulet Titan against Eldrazi Tron runs past 2000 steps.
+const SAMPLE_SEED: u64 = 2;
 const REPLAY_SEEDS_PER_MATCHUP: u64 = 5;
 const MAX_STEPS: u32 = 100_000;
 const OTHER_DECKS: usize = 9;
@@ -36,7 +39,7 @@ fn soak_amulet_matchups_play_cleanly() {
 /// One game per Amulet matchup in the default Mixed style, on every build.
 #[test]
 fn soak_amulet_sample_plays_every_matchup_cleanly() {
-    let (summary, reports) = soak_matchups(&AMULET_MATCHUPS, FIRST_SEED, 1, env::styles());
+    let (summary, reports) = soak_matchups(&AMULET_MATCHUPS, SAMPLE_SEED, 1, env::styles());
     println!("{summary}");
     print_capped_seeds(&reports);
     print_anomaly_seeds(&reports);

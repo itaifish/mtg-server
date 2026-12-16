@@ -26,6 +26,9 @@ const FIRST_SEED: u64 = 1;
 const MIN_FULL_GAMES: usize = 1000;
 const _: () = assert!(GAMES_PER_SEED * FULL_SEEDS >= MIN_FULL_GAMES);
 const MAX_STEPS: u32 = 100_000;
+/// The sample games stop after this many steps, which takes each one well
+/// past the opening turns. The full run plays every game to its end.
+const SAMPLE_STEP_LIMIT: u32 = 400;
 /// A bot failure leaves a game without a complete log. The soak tests report
 /// those failures, so this test only needs most games to finish.
 const MIN_REPLAYED_SHARE: f64 = 0.95;
@@ -56,12 +59,12 @@ fn plan(game: usize) -> (Matchup, Style, u64) {
     (MATCHUPS[matchup], style, seed)
 }
 
-fn play_logged(game: usize) -> Option<Played> {
+fn play_logged(game: usize, step_limit: u32) -> Option<Played> {
     let (matchup, style, seed) = plan(game);
     let Lobby { mut state, .. } = new_lobby(matchup, seed, style);
     let mut bot = Bot::new(seed, style);
     let mut start: Option<(GameState, usize)> = None;
-    for _ in 0..MAX_STEPS {
+    for _ in 0..step_limit {
         if state.status == GameStatus::Finished || state.turn_number > TURN_CAP {
             break;
         }
@@ -94,8 +97,8 @@ enum Outcome {
     Mismatch(String),
 }
 
-fn check(game: usize) -> Outcome {
-    let Some(played) = play_logged(game) else {
+fn check(game: usize, step_limit: u32) -> Outcome {
+    let Some(played) = play_logged(game, step_limit) else {
         return Outcome::Skipped;
     };
     match replay(&played.log) {
@@ -107,8 +110,9 @@ fn check(game: usize) -> Outcome {
     }
 }
 
-/// Plays `games` games and checks that each one that ran to the end replays.
-fn replays_every_game(games: usize) {
+/// Plays `games` games for up to `step_limit` steps each and checks that
+/// each one that the bot played without a failure replays.
+fn replays_every_game(games: usize, step_limit: u32) {
     let next = AtomicUsize::new(0);
     let outcomes = Mutex::new(vec![]);
     let workers = thread::available_parallelism().map_or(1, usize::from);
@@ -119,7 +123,7 @@ fn replays_every_game(games: usize) {
                 if game >= games {
                     break;
                 }
-                let outcome = check(game);
+                let outcome = check(game, step_limit);
                 outcomes.lock().expect("outcomes poisoned").push(outcome);
             });
         }
@@ -145,7 +149,7 @@ fn replays_every_game(games: usize) {
         .collect();
     assert!(
         replayed.len() as f64 >= games as f64 * MIN_REPLAYED_SHARE,
-        "only {} of {games} games ran to the end",
+        "only {} of {games} games played without a bot failure",
         replayed.len()
     );
     assert!(
@@ -178,12 +182,12 @@ fn the_games_of_one_seed_play_every_matchup_in_every_style() {
 
 #[test]
 fn sample_soak_games_replay_from_the_starting_state_and_log() {
-    replays_every_game(SAMPLE_GAMES);
+    replays_every_game(SAMPLE_GAMES, SAMPLE_STEP_LIMIT);
 }
 
 /// Run with `cargo test --release -- --ignored replay --nocapture`.
 #[test]
 #[ignore = "plays 1080 games; run in release"]
 fn full_soak_games_replay_from_the_starting_state_and_log() {
-    replays_every_game(GAMES_PER_SEED * FULL_SEEDS);
+    replays_every_game(GAMES_PER_SEED * FULL_SEEDS, MAX_STEPS);
 }
