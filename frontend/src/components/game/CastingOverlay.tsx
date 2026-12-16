@@ -26,7 +26,7 @@ import type { CastChoices } from '@/utils/manaPayment';
 import { CastChoicesPanel } from './CastChoicesPanel';
 import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
-import { bestowCostOf } from './bestowCost';
+import { alternativeCostOf } from './alternativeCost';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
@@ -178,14 +178,16 @@ export function CastingOverlay() {
   const card = gameState?.hand?.find((candidate) => candidate.objectId === pendingCast?.objectId);
   const restrictedManaInPlay = hasRestrictedMana(pool)
     || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
-  // A card cast with bestow from the graveyard is not in the hand, so the text is looked up by the cast's name.
-  const needsOracle = bestowTarget !== undefined || (restrictedManaInPlay && card?.oracleId !== undefined);
+  const needsOracle = restrictedManaInPlay && card?.oracleId !== undefined;
   const { data: oracle } = useCardOracle(needsOracle ? pendingCast?.cardName : undefined);
-  const bestowCost = useMemo(() => (oracle ? bestowCostOf(oracle.oracleText) : undefined), [oracle]);
+  const bestowCost = useMemo(
+    () => alternativeCostOf(legalActions, pendingCast?.objectId, CastWay.BESTOW),
+    [legalActions, pendingCast],
+  );
   // A bestowed cast sends an empty payment, and the server pays the bestow
   // cost from the mana pool after it asks for any other cost, such as
-  // evidence. Until the card text loads, the overlay does not know the
-  // bestow cost and leaves the tapping to the player.
+  // evidence. When the legal action lists no bestow cost, the overlay
+  // leaves the tapping to the player.
   const bestowCostUnknown = bestowed && bestowCost === undefined;
   const manaCost = useMemo(
     () => {

@@ -27,6 +27,7 @@ fn spell(fewest_targets: Option<usize>) -> LegalAction {
         mana_cost: ManaCost { symbols: vec![] },
         targeted_cost: None,
         bestow_target: None,
+        alternative_costs: vec![],
     }
 }
 

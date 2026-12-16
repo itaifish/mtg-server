@@ -107,6 +107,7 @@ fn cast_spell_cost_is_the_total_cost_of_the_action_and_not_the_printed_cost() {
         },
         targeted_cost: None,
         bestow_target: None,
+        alternative_costs: vec![],
     };
 
     let info = legal_action_info(action, &state);

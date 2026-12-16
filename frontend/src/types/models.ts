@@ -1,5 +1,5 @@
 import type { SpellTarget } from './actions';
-import type { LegalActionType, ManaType, TargetKind } from './enums';
+import type { CastWay, LegalActionType, ManaType, TargetKind } from './enums';
 
 export interface DecklistEntry {
   cardName: string;
@@ -67,6 +67,13 @@ export interface TargetCost {
   manaCost: string[];
 }
 
+/** CR 118.9, 601.2f: a cost the card can be cast for now in place of its mana cost. */
+export interface AlternativeCost {
+  castWay: CastWay;
+  /** CR 107.4 symbols after the cost changes that apply now. Empty when the cost has no mana. */
+  manaCost: string[];
+}
+
 export interface LegalAction {
   actionType: LegalActionType;
   objectId?: number;
@@ -86,6 +93,8 @@ export interface LegalAction {
   bestowTarget?: TargetRequirement;
   /** For CAST_SPELL and ACTIVATE_ABILITY: CR 107.4 symbols. */
   manaCost?: string[];
+  /** For CAST_SPELL: the alternative costs the card can be cast for now. */
+  alternativeCosts?: AlternativeCost[];
   /** For CAST_SPELL: the costs that only some legal targets give. `manaCost` is the cost with any other targets. */
   targetCosts?: TargetCost[];
   manaProduced?: ManaPoolInfo;

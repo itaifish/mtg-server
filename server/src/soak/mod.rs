@@ -2,6 +2,7 @@
 //! action functions and checks the game state after every action.
 
 mod bot;
+mod bot_locks;
 mod combat;
 mod coverage;
 mod coverage_totals;
@@ -25,6 +26,7 @@ mod trace;
 mod tests_bot;
 mod tests_bot_aimless;
 mod tests_bot_fewest_targets;
+mod tests_bot_locks;
 mod tests_bot_trample;
 mod tests_capped_games;
 mod tests_coverage;

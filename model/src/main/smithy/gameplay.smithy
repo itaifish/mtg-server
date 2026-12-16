@@ -779,6 +779,13 @@ structure LegalAction {
     /// notation (e.g., ["{1}", "{R}"]).
     manaCost: StringList
 
+    /// For CAST_SPELL: one entry for each alternative cost the card can be
+    /// cast for now (CR 118.9), such as bestow, dash, escape or flashback.
+    /// A client that casts the card for one of them sends its castWay with
+    /// the action. Absent when the card has no alternative cost it can be
+    /// cast for now.
+    alternativeCosts: AlternativeCostList
+
     /// For CAST_SPELL: the costs that only some legal targets give
     /// (CR 601.2f). The spell costs manaCost with any other targets. Absent
     /// when every choice of targets pays manaCost.
@@ -819,6 +826,22 @@ structure TargetCost {
     /// Mana cost symbols in CR 107.4 notation. A generic symbol that the
     /// targets reduce to nothing stays as "{0}", and the payment has one
     /// entry for it like for every other symbol.
+    @required
+    manaCost: StringList
+}
+
+list AlternativeCostList {
+    member: AlternativeCost
+}
+
+/// CR 118.9: a cost a spell can be cast for in place of its mana cost.
+structure AlternativeCost {
+    @required
+    castWay: CastWayEnum
+
+    /// CR 601.2f: the total cost in CR 107.4 notation, with X as zero,
+    /// after the cost increases and reductions that apply now. Empty when
+    /// the cost has no mana, such as a card exiled from the hand.
     @required
     manaCost: StringList
 }
