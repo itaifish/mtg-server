@@ -12,6 +12,8 @@ use super::keyword::Keyword;
 use super::mana::{Color, ManaCost};
 use super::map_as_pairs;
 
+mod stored_definition;
+
 /// Identifies one object in one game. Two copies of the same card have
 /// different ids.
 pub type ObjectId = u64;
@@ -149,54 +151,89 @@ pub struct CardInstance {
     pub owner: PlayerId,
     /// CR 108.4, 110.2: always `Some`. Read it through `controller()`.
     pub controller: Option<PlayerId>,
+    #[serde(with = "stored_definition")]
     pub definition: CardDefinition,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub tapped: bool,
     /// CR 302.6: true until the start of the controller's next turn.
+    #[serde(default = "starts_summoning_sick", skip_serializing_if = "is_true")]
     pub summoning_sick: bool,
     /// CR 120.3e: removed in each cleanup step.
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub damage_marked: u32,
     /// CR 122
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub counters: Vec<CounterEntry>,
     /// CR 702: starts as a copy of the definition's keywords. Effects can
     /// change it.
-    #[serde(with = "map_as_pairs")]
+    #[serde(
+        default,
+        with = "map_as_pairs",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub keywords: BTreeMap<Keyword, u32>,
     /// CR 306.5b: loyalty counters on a planeswalker.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub loyalty_counters: u32,
     /// CR 310.4b: defense counters on a battle.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub defense_counters: u32,
     /// CR 704.5h: a source with deathtouch dealt damage since the last
     /// state-based action check.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub damaged_by_deathtouch: bool,
     /// CR 613.7d: when this object last entered the zone it is in.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero_timestamp")]
     pub zone_timestamp: u64,
     /// CR 310.8
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protector: Option<PlayerId>,
     /// CR 712: true while the back face is up on the battlefield.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub transformed: bool,
     /// CR 712: the face that is down while `transformed` is true.
-    #[serde(default)]
+    #[serde(
+        default,
+        serialize_with = "stored_definition::serialize_face",
+        deserialize_with = "stored_definition::deserialize_face",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub other_face: Option<Box<CardDefinition>>,
     /// CR 301.5: the permanent this Equipment is attached to, at the stay on
     /// the battlefield it had when the Equipment became attached.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<ObjectEpoch>,
     /// CR 707.10: a copy of a spell. It has no card, and it ceases to exist
     /// when it leaves the stack (CR 707.10a).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub is_copy: bool,
     /// CR 702.103: the permanent entered as an Aura attached to
     /// `attached_to`. While this is true the printed creature is an Aura.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub is_bestowed: bool,
     /// CR 114: an emblem in the command zone. It is not a card.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub is_emblem: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+fn is_zero_timestamp(value: &u64) -> bool {
+    *value == 0
+}
+
+fn starts_summoning_sick() -> bool {
+    true
 }
 
 impl CardInstance {

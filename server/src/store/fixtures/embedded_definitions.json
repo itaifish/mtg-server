@@ -1,0 +1,1364 @@
+{
+  "action_count": 0,
+  "active_player_index": 0,
+  "additional_combat_phases": 0,
+  "batch_triggers": [],
+  "battlefield": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "combat": null,
+  "command": [],
+  "continuous_effects": {
+    "cast_records": {},
+    "delayed": [],
+    "effects": [],
+    "next_delayed_id": 0,
+    "next_timestamp": 0,
+    "rule_effects": [],
+    "step_batches": {
+      "step": null,
+      "triggered": []
+    }
+  },
+  "event_log": {
+    "entries": [],
+    "next_sequence": 0
+  },
+  "exile": [],
+  "first_upkeeps_started": [],
+  "game_id": "game1",
+  "lands_played_this_turn": 0,
+  "living_turn_order": [
+    "alice",
+    "bob"
+  ],
+  "name": "Test Game",
+  "next_object_id": 7,
+  "objects": {
+    "1": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {},
+          "static_abilities": {},
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Instant"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [
+          "Red"
+        ],
+        "defense": null,
+        "keywords": [],
+        "loyalty": null,
+        "mana_cost": {
+          "symbols": [
+            {
+              "Colored": "Red"
+            }
+          ]
+        },
+        "modal": false,
+        "name": "Lightning Bolt",
+        "oracle_id": "4457ed35-7c10-48c8-9776-456485fdf070",
+        "power": null,
+        "rules_text": "Lightning Bolt deals 3 damage to any target.",
+        "spell_effect": {
+          "DealDamage": {
+            "amount": {
+              "Constant": 3
+            },
+            "target": {
+              "Chosen": {
+                "index": 0,
+                "valid_kinds": [
+                  "Player",
+                  "Creature",
+                  "Planeswalker"
+                ]
+              }
+            }
+          }
+        },
+        "subtypes": [],
+        "supertypes": [],
+        "token_source": null,
+        "toughness": null
+      },
+      "id": 1,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": true,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 0
+    },
+    "2": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {},
+          "static_abilities": {},
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Land"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [],
+        "defense": null,
+        "keywords": [],
+        "loyalty": null,
+        "mana_cost": null,
+        "modal": false,
+        "name": "Mountain",
+        "oracle_id": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+        "power": null,
+        "rules_text": "({T}: Add {R}.)",
+        "spell_effect": null,
+        "subtypes": [
+          "Mountain"
+        ],
+        "supertypes": [
+          "Basic"
+        ],
+        "token_source": null,
+        "toughness": null
+      },
+      "id": 2,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": true,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 0
+    },
+    "3": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {
+            "Battlefield": [
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  {
+                    "Loyalty": 2
+                  }
+                ],
+                "effect": {
+                  "Effect": {
+                    "AddCounters": {
+                      "count": {
+                        "Constant": 1
+                      },
+                      "counter": {
+                        "PowerToughness": {
+                          "power": 1,
+                          "toughness": 1
+                        }
+                      },
+                      "target": {
+                        "Each": {
+                          "Permanents": {
+                            "controller": "You",
+                            "filters": [
+                              {
+                                "HasSubtype": "Cat"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  {
+                    "Loyalty": 0
+                  }
+                ],
+                "effect": {
+                  "Effect": {
+                    "Sequence": [
+                      {
+                        "CreateToken": {
+                          "count": {
+                            "Constant": 1
+                          },
+                          "player": "Controller",
+                          "token": {
+                            "Defined": {
+                              "abilities": {
+                                "activated": {},
+                                "static_abilities": {},
+                                "triggered": {}
+                              },
+                              "card_types": [
+                                "Creature"
+                              ],
+                              "colors": [
+                                "White"
+                              ],
+                              "keywords": [],
+                              "name": "Cat Warrior",
+                              "power": 2,
+                              "subtypes": [
+                                "Cat",
+                                "Warrior"
+                              ],
+                              "toughness": 1
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "Extended": {
+                          "Reflexive": {
+                            "condition": {
+                              "Extended": {
+                                "ControlPermanentOtherThanSource": {
+                                  "selector": {
+                                    "Permanents": {
+                                      "controller": "You",
+                                      "filters": [
+                                        {
+                                          "HasColor": "Red"
+                                        },
+                                        {
+                                          "Extended": "OtherThanSource"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "description": "When you do, if you control a red permanent other than Ajani, he deals damage equal to the number of creatures you control to any target.",
+                            "effect": {
+                              "DealDamage": {
+                                "amount": {
+                                  "Count": {
+                                    "Creatures": {
+                                      "controller": "You",
+                                      "filters": []
+                                    }
+                                  }
+                                },
+                                "target": {
+                                  "Chosen": {
+                                    "index": 0,
+                                    "valid_kinds": [
+                                      "Player",
+                                      "Creature",
+                                      "Planeswalker"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  {
+                    "Loyalty": -4
+                  }
+                ],
+                "effect": {
+                  "Effect": {
+                    "Extended": "EachOpponentChoosesAndSacrificesRest"
+                  }
+                },
+                "is_mana_ability": false,
+                "target_optional": false
+              }
+            ]
+          },
+          "static_abilities": {},
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Planeswalker"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [
+          "Red",
+          "White"
+        ],
+        "defense": null,
+        "keywords": [],
+        "loyalty": 3,
+        "mana_cost": null,
+        "modal": false,
+        "name": "Ajani, Nacatl Avenger",
+        "oracle_id": "2588f348-d7a3-46c8-9ace-dca53ed5ef99",
+        "power": null,
+        "rules_text": "+2: Put a +1/+1 counter on each Cat you control.\n0: Create a 2/1 white Cat Warrior creature token. When you do, if you control a red permanent other than Ajani, he deals damage equal to the number of creatures you control to any target.\n−4: Each opponent chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest.",
+        "spell_effect": null,
+        "subtypes": [
+          "Ajani"
+        ],
+        "supertypes": [
+          "Legendary"
+        ],
+        "token_source": null,
+        "toughness": null
+      },
+      "id": 3,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": {
+        "abilities": {
+          "activated": {},
+          "static_abilities": {},
+          "triggered": {
+            "Battlefield": [
+              {
+                "description": "When Ajani enters, create a 2/1 white Cat Warrior creature token.",
+                "effect": {
+                  "CreateToken": {
+                    "count": {
+                      "Constant": 1
+                    },
+                    "player": "Controller",
+                    "token": {
+                      "Defined": {
+                        "abilities": {
+                          "activated": {},
+                          "static_abilities": {},
+                          "triggered": {}
+                        },
+                        "card_types": [
+                          "Creature"
+                        ],
+                        "colors": [
+                          "White"
+                        ],
+                        "keywords": [],
+                        "name": "Cat Warrior",
+                        "power": 2,
+                        "subtypes": [
+                          "Cat",
+                          "Warrior"
+                        ],
+                        "toughness": 1
+                      }
+                    }
+                  }
+                },
+                "filters": [
+                  "IsSelf"
+                ],
+                "needs_targets": false,
+                "target_optional": false,
+                "trigger": {
+                  "EntersZone": {
+                    "zone": "Battlefield"
+                  }
+                }
+              },
+              {
+                "description": "Whenever one or more other Cats you control die, you may exile Ajani, then return him to the battlefield transformed under his owner's control.",
+                "effect": {
+                  "Extended": {
+                    "May": {
+                      "description": "Exile Ajani, then return him to the battlefield transformed",
+                      "effect": {
+                        "Extended": {
+                          "ExileAndReturnTransformed": {
+                            "target": "Source"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "filters": [
+                  {
+                    "ObjectMatches": [
+                      {
+                        "HasSubtype": "Cat"
+                      }
+                    ]
+                  },
+                  {
+                    "ControlledBy": "You"
+                  },
+                  {
+                    "Not": "IsSelf"
+                  },
+                  "OncePerBatch"
+                ],
+                "needs_targets": false,
+                "target_optional": false,
+                "trigger": {
+                  "ZoneTransition": {
+                    "from": "Battlefield",
+                    "to": "Graveyard"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "back_face": {
+          "abilities": {
+            "activated": {
+              "Battlefield": [
+                {
+                  "activate_only_as_sorcery": false,
+                  "condition": null,
+                  "costs": [
+                    {
+                      "Loyalty": 2
+                    }
+                  ],
+                  "effect": {
+                    "Effect": {
+                      "AddCounters": {
+                        "count": {
+                          "Constant": 1
+                        },
+                        "counter": {
+                          "PowerToughness": {
+                            "power": 1,
+                            "toughness": 1
+                          }
+                        },
+                        "target": {
+                          "Each": {
+                            "Permanents": {
+                              "controller": "You",
+                              "filters": [
+                                {
+                                  "HasSubtype": "Cat"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "is_mana_ability": false,
+                  "target_optional": false
+                },
+                {
+                  "activate_only_as_sorcery": false,
+                  "condition": null,
+                  "costs": [
+                    {
+                      "Loyalty": 0
+                    }
+                  ],
+                  "effect": {
+                    "Effect": {
+                      "Sequence": [
+                        {
+                          "CreateToken": {
+                            "count": {
+                              "Constant": 1
+                            },
+                            "player": "Controller",
+                            "token": {
+                              "Defined": {
+                                "abilities": {
+                                  "activated": {},
+                                  "static_abilities": {},
+                                  "triggered": {}
+                                },
+                                "card_types": [
+                                  "Creature"
+                                ],
+                                "colors": [
+                                  "White"
+                                ],
+                                "keywords": [],
+                                "name": "Cat Warrior",
+                                "power": 2,
+                                "subtypes": [
+                                  "Cat",
+                                  "Warrior"
+                                ],
+                                "toughness": 1
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "Extended": {
+                            "Reflexive": {
+                              "condition": {
+                                "Extended": {
+                                  "ControlPermanentOtherThanSource": {
+                                    "selector": {
+                                      "Permanents": {
+                                        "controller": "You",
+                                        "filters": [
+                                          {
+                                            "HasColor": "Red"
+                                          },
+                                          {
+                                            "Extended": "OtherThanSource"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "description": "When you do, if you control a red permanent other than Ajani, he deals damage equal to the number of creatures you control to any target.",
+                              "effect": {
+                                "DealDamage": {
+                                  "amount": {
+                                    "Count": {
+                                      "Creatures": {
+                                        "controller": "You",
+                                        "filters": []
+                                      }
+                                    }
+                                  },
+                                  "target": {
+                                    "Chosen": {
+                                      "index": 0,
+                                      "valid_kinds": [
+                                        "Player",
+                                        "Creature",
+                                        "Planeswalker"
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "is_mana_ability": false,
+                  "target_optional": false
+                },
+                {
+                  "activate_only_as_sorcery": false,
+                  "condition": null,
+                  "costs": [
+                    {
+                      "Loyalty": -4
+                    }
+                  ],
+                  "effect": {
+                    "Effect": {
+                      "Extended": "EachOpponentChoosesAndSacrificesRest"
+                    }
+                  },
+                  "is_mana_ability": false,
+                  "target_optional": false
+                }
+              ]
+            },
+            "static_abilities": {},
+            "triggered": {}
+          },
+          "back_face": null,
+          "card_types": [
+            "Planeswalker"
+          ],
+          "casting": {
+            "additional_costs": [],
+            "alternative_costs": [],
+            "bestow": false,
+            "casualty": false,
+            "fused_mode": null,
+            "generic_reduction": null,
+            "improvise": false,
+            "mode_costs": [],
+            "modes": null,
+            "opening_hand_battlefield": false,
+            "replicate": null,
+            "timing": null
+          },
+          "colors": [
+            "Red",
+            "White"
+          ],
+          "defense": null,
+          "keywords": [],
+          "loyalty": 3,
+          "mana_cost": null,
+          "modal": false,
+          "name": "Ajani, Nacatl Avenger",
+          "oracle_id": "2588f348-d7a3-46c8-9ace-dca53ed5ef99",
+          "power": null,
+          "rules_text": "+2: Put a +1/+1 counter on each Cat you control.\n0: Create a 2/1 white Cat Warrior creature token. When you do, if you control a red permanent other than Ajani, he deals damage equal to the number of creatures you control to any target.\n−4: Each opponent chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest.",
+          "spell_effect": null,
+          "subtypes": [
+            "Ajani"
+          ],
+          "supertypes": [
+            "Legendary"
+          ],
+          "token_source": null,
+          "toughness": null
+        },
+        "card_types": [
+          "Creature"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [
+          "White"
+        ],
+        "defense": null,
+        "keywords": [
+          [
+            "Transform",
+            1
+          ]
+        ],
+        "loyalty": null,
+        "mana_cost": {
+          "symbols": [
+            {
+              "Generic": 1
+            },
+            {
+              "Colored": "White"
+            }
+          ]
+        },
+        "modal": false,
+        "name": "Ajani, Nacatl Pariah",
+        "oracle_id": "2588f348-d7a3-46c8-9ace-dca53ed5ef99",
+        "power": 1,
+        "rules_text": "When Ajani enters, create a 2/1 white Cat Warrior creature token.\nWhenever one or more other Cats you control die, you may exile Ajani, then return him to the battlefield transformed under his owner's control.",
+        "spell_effect": null,
+        "subtypes": [
+          "Cat",
+          "Warrior"
+        ],
+        "supertypes": [
+          "Legendary"
+        ],
+        "token_source": null,
+        "toughness": 2
+      },
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": false,
+      "tapped": true,
+      "transformed": true,
+      "zone_timestamp": 0
+    },
+    "4": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [
+        {
+          "count": 2,
+          "counter_type": {
+            "PowerToughness": {
+              "power": 1,
+              "toughness": 1
+            }
+          }
+        }
+      ],
+      "damage_marked": 1,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {},
+          "static_abilities": {},
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Creature"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [],
+        "defense": null,
+        "keywords": [],
+        "loyalty": null,
+        "mana_cost": null,
+        "modal": false,
+        "name": "Test Creature",
+        "oracle_id": "",
+        "power": 2,
+        "rules_text": "",
+        "spell_effect": null,
+        "subtypes": [],
+        "supertypes": [],
+        "token_source": null,
+        "toughness": 2
+      },
+      "id": 4,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": false,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 0
+    },
+    "5": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {
+            "Battlefield": [
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  "TapSelf",
+                  "SacrificeSelf"
+                ],
+                "effect": {
+                  "AddMana": [
+                    {
+                      "amount": 1,
+                      "mana_type": "White",
+                      "restriction": null
+                    }
+                  ]
+                },
+                "is_mana_ability": true,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  "TapSelf",
+                  "SacrificeSelf"
+                ],
+                "effect": {
+                  "AddMana": [
+                    {
+                      "amount": 1,
+                      "mana_type": "Blue",
+                      "restriction": null
+                    }
+                  ]
+                },
+                "is_mana_ability": true,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  "TapSelf",
+                  "SacrificeSelf"
+                ],
+                "effect": {
+                  "AddMana": [
+                    {
+                      "amount": 1,
+                      "mana_type": "Black",
+                      "restriction": null
+                    }
+                  ]
+                },
+                "is_mana_ability": true,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  "TapSelf",
+                  "SacrificeSelf"
+                ],
+                "effect": {
+                  "AddMana": [
+                    {
+                      "amount": 1,
+                      "mana_type": "Red",
+                      "restriction": null
+                    }
+                  ]
+                },
+                "is_mana_ability": true,
+                "target_optional": false
+              },
+              {
+                "activate_only_as_sorcery": false,
+                "condition": null,
+                "costs": [
+                  "TapSelf",
+                  "SacrificeSelf"
+                ],
+                "effect": {
+                  "AddMana": [
+                    {
+                      "amount": 1,
+                      "mana_type": "Green",
+                      "restriction": null
+                    }
+                  ]
+                },
+                "is_mana_ability": true,
+                "target_optional": false
+              }
+            ]
+          },
+          "static_abilities": {},
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Artifact"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [],
+        "defense": null,
+        "keywords": [],
+        "loyalty": null,
+        "mana_cost": null,
+        "modal": false,
+        "name": "Treasure",
+        "oracle_id": "",
+        "power": null,
+        "rules_text": "",
+        "spell_effect": null,
+        "subtypes": [
+          "Treasure"
+        ],
+        "supertypes": [],
+        "token_source": {
+          "abilities": {
+            "activated": {
+              "Battlefield": [
+                {
+                  "activate_only_as_sorcery": false,
+                  "condition": null,
+                  "costs": [
+                    "TapSelf",
+                    "SacrificeSelf"
+                  ],
+                  "effect": {
+                    "AddMana": [
+                      {
+                        "amount": 1,
+                        "mana_type": "White",
+                        "restriction": null
+                      }
+                    ]
+                  },
+                  "is_mana_ability": true,
+                  "target_optional": false
+                },
+                {
+                  "activate_only_as_sorcery": false,
+                  "condition": null,
+                  "costs": [
+                    "TapSelf",
+                    "SacrificeSelf"
+                  ],
+                  "effect": {
+                    "AddMana": [
+                      {
+                        "amount": 1,
+                        "mana_type": "Blue",
+                        "restriction": null
+                      }
+                    ]
+                  },
+                  "is_mana_ability": true,
+                  "target_optional": false
+                },
+                {
+                  "activate_only_as_sorcery": false,
+                  "condition": null,
+                  "costs": [
+                    "TapSelf",
+                    "SacrificeSelf"
+                  ],
+                  "effect": {
+                    "AddMana": [
+                      {
+                        "amount": 1,
+                        "mana_type": "Black",
+                        "restriction": null
+                      }
+                    ]
+                  },
+                  "is_mana_ability": true,
+                  "target_optional": false
+                },
+                {
+                  "activate_only_as_sorcery": false,
+                  "condition": null,
+                  "costs": [
+                    "TapSelf",
+                    "SacrificeSelf"
+                  ],
+                  "effect": {
+                    "AddMana": [
+                      {
+                        "amount": 1,
+                        "mana_type": "Red",
+                        "restriction": null
+                      }
+                    ]
+                  },
+                  "is_mana_ability": true,
+                  "target_optional": false
+                },
+                {
+                  "activate_only_as_sorcery": false,
+                  "condition": null,
+                  "costs": [
+                    "TapSelf",
+                    "SacrificeSelf"
+                  ],
+                  "effect": {
+                    "AddMana": [
+                      {
+                        "amount": 1,
+                        "mana_type": "Green",
+                        "restriction": null
+                      }
+                    ]
+                  },
+                  "is_mana_ability": true,
+                  "target_optional": false
+                }
+              ]
+            },
+            "static_abilities": {},
+            "triggered": {}
+          },
+          "card_types": [
+            "Artifact"
+          ],
+          "colors": [],
+          "keywords": [],
+          "name": "Treasure",
+          "power": null,
+          "subtypes": [
+            "Treasure"
+          ],
+          "toughness": null
+        },
+        "toughness": null
+      },
+      "id": 5,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": false,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 0
+    },
+    "6": {
+      "attached_to": null,
+      "controller": "alice",
+      "counters": [],
+      "damage_marked": 0,
+      "damaged_by_deathtouch": false,
+      "defense_counters": 0,
+      "definition": {
+        "abilities": {
+          "activated": {},
+          "static_abilities": {},
+          "triggered": {}
+        },
+        "back_face": null,
+        "card_types": [
+          "Creature"
+        ],
+        "casting": {
+          "additional_costs": [],
+          "alternative_costs": [],
+          "bestow": false,
+          "casualty": false,
+          "fused_mode": null,
+          "generic_reduction": null,
+          "improvise": false,
+          "mode_costs": [],
+          "modes": null,
+          "opening_hand_battlefield": false,
+          "replicate": null,
+          "timing": null
+        },
+        "colors": [
+          "Green"
+        ],
+        "defense": null,
+        "keywords": [],
+        "loyalty": null,
+        "mana_cost": {
+          "symbols": [
+            {
+              "Generic": 1
+            },
+            {
+              "Colored": "Green"
+            }
+          ]
+        },
+        "modal": false,
+        "name": "Grizzly Bears",
+        "oracle_id": "14c8f55d-d177-4c25-a931-ebeb9e6062a0",
+        "power": 5,
+        "rules_text": "",
+        "spell_effect": null,
+        "subtypes": [
+          "Bear"
+        ],
+        "supertypes": [],
+        "token_source": null,
+        "toughness": 2
+      },
+      "id": 6,
+      "is_bestowed": false,
+      "is_copy": false,
+      "is_emblem": false,
+      "keywords": [],
+      "loyalty_counters": 0,
+      "other_face": null,
+      "owner": "alice",
+      "protector": null,
+      "summoning_sick": false,
+      "tapped": false,
+      "transformed": false,
+      "zone_timestamp": 0
+    }
+  },
+  "opening_hand_revealed": [],
+  "pending_decision": null,
+  "pending_triggers": [],
+  "phase": {
+    "Beginning": "Untap"
+  },
+  "play_order_chooser": null,
+  "player_zones": {
+    "alice": {
+      "graveyard": [],
+      "hand": [
+        1,
+        2
+      ],
+      "library": [],
+      "sideboard": []
+    },
+    "bob": {
+      "graveyard": [],
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "players": [
+    {
+      "auto_pass": "None",
+      "city_blessing": false,
+      "drew_from_empty_library": false,
+      "energy": 0,
+      "has_lost": false,
+      "id": "alice",
+      "life_total": 20,
+      "mana_pool": {
+        "black": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "blue": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "colorless": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "green": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "red": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "white": {
+          "restricted": [],
+          "unrestricted": 0
+        }
+      },
+      "maximum_hand_size": 7,
+      "name": "Alice",
+      "poison_counters": 0,
+      "pregame": {
+        "has_kept": false,
+        "mulligan_count": 0,
+        "opening_hand": [],
+        "ready": false
+      }
+    },
+    {
+      "auto_pass": "None",
+      "city_blessing": false,
+      "drew_from_empty_library": false,
+      "energy": 0,
+      "has_lost": false,
+      "id": "bob",
+      "life_total": 20,
+      "mana_pool": {
+        "black": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "blue": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "colorless": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "green": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "red": {
+          "restricted": [],
+          "unrestricted": 0
+        },
+        "white": {
+          "restricted": [],
+          "unrestricted": 0
+        }
+      },
+      "maximum_hand_size": 7,
+      "name": "Bob",
+      "poison_counters": 0,
+      "pregame": {
+        "has_kept": false,
+        "mulligan_count": 0,
+        "opening_hand": [],
+        "ready": false
+      }
+    }
+  ],
+  "players_passed": [],
+  "priority_index": 0,
+  "rng": {
+    "seed": [
+      164,
+      143,
+      161,
+      123,
+      88,
+      50,
+      61,
+      10,
+      234,
+      184,
+      161,
+      204,
+      105,
+      1,
+      20,
+      184,
+      43,
+      140,
+      200,
+      117,
+      24,
+      180,
+      247,
+      84,
+      141,
+      68,
+      110,
+      161,
+      228,
+      223,
+      32,
+      242
+    ],
+    "stream": 0,
+    "word_pos": 0
+  },
+  "stack": {
+    "entries": []
+  },
+  "starting_turn_order": [
+    "alice",
+    "bob"
+  ],
+  "status": "InProgress",
+  "timing": {
+    "clock": null,
+    "lobby_changed_at": null
+  },
+  "triggers_ordered_by": null,
+  "turn_number": 1,
+  "turn_trackers": {
+    "attacks_declared": {},
+    "cards_drawn_this_step": {},
+    "creatures_cast": {},
+    "creatures_left_battlefield": [],
+    "lands_played": {},
+    "last_cost_tapped_power": {},
+    "life_gained": {},
+    "life_lost": {},
+    "loyalty_activated_at": {},
+    "permanents_entered_battlefield": {},
+    "permanents_left_battlefield": [],
+    "permanents_left_under": {},
+    "spells_cast": {}
+  }
+}

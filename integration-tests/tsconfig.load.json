@@ -1,0 +1,8 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"outDir": "dist/load-test"
+	},
+	"include": ["src/load"],
+	"exclude": ["src/**/*.test.ts"]
+}
