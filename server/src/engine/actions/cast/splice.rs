@@ -1,4 +1,5 @@
 use std::ops::ControlFlow;
+use std::slice;
 
 use crate::game::card::{CardDefinition, ObjectId};
 use crate::game::casting::{CastRequest, Splice};
@@ -76,11 +77,11 @@ pub(super) fn choose_splice(
         check_spliced(chosen, &candidates)?;
         return Ok(ControlFlow::Continue(chosen.clone()));
     }
-    let most = most_payable(state, player_id, request, definition, base, &candidates);
+    let (offered, most) = payable_splices(state, player_id, request, definition, base, &candidates);
     if most == 0 {
         return Ok(ControlFlow::Continue(vec![]));
     }
-    ask_splice(state, player_id, request.clone(), &candidates, most);
+    ask_splice(state, player_id, request.clone(), &offered, most);
     Ok(ControlFlow::Break(()))
 }
 
@@ -96,16 +97,18 @@ fn check_spliced(chosen: &[ObjectId], candidates: &[ObjectId]) -> Result<(), Act
     Ok(())
 }
 
-/// The largest number of `candidates` such that the cost with the splice
-/// costs of any that many of them can be paid.
-fn most_payable(
+/// The candidates whose splice cost alone can be paid with the spell, and
+/// the size of the largest set of them whose splice costs can all be paid.
+/// The payment of the cast refuses an answer whose costs together are too
+/// much.
+fn payable_splices(
     state: &GameState,
     player_id: &str,
     request: &CastRequest,
     definition: &CardDefinition,
     base: &ManaCost,
     candidates: &[ObjectId],
-) -> u32 {
+) -> (Vec<ObjectId>, u32) {
     let checked = &candidates[..candidates.len().min(MAX_CHECKED_CANDIDATES)];
     let purpose = state.spell_purpose(request.object_id);
     let payable = |subset: &[ObjectId]| {
@@ -119,23 +122,25 @@ fn most_payable(
             automatic_payment(&player.mana_pool, &total, NO_X, &purpose).is_ok()
         })
     };
-    let subsets_of = |size: usize| {
-        (0u32..1 << checked.len())
-            .filter(move |mask| mask.count_ones() as usize == size)
-            .map(|mask| {
-                checked
-                    .iter()
-                    .enumerate()
-                    .filter(|(position, _)| mask & (1 << position) != 0)
-                    .map(|(_, card)| *card)
-                    .collect::<Vec<_>>()
-            })
-    };
-    let most = (1..=checked.len())
-        .take_while(|size| subsets_of(*size).all(|subset| payable(&subset)))
-        .last()
+    let offered: Vec<ObjectId> = checked
+        .iter()
+        .copied()
+        .filter(|card| payable(slice::from_ref(card)))
+        .collect();
+    let most = (0u32..1 << offered.len())
+        .filter(|mask| {
+            let subset: Vec<ObjectId> = offered
+                .iter()
+                .enumerate()
+                .filter(|(position, _)| mask & (1 << position) != 0)
+                .map(|(_, card)| *card)
+                .collect();
+            payable(&subset)
+        })
+        .map(u32::count_ones)
+        .max()
         .unwrap_or(0);
-    u32::try_from(most).unwrap_or(u32::MAX)
+    (offered, most)
 }
 
 /// CR 702.47a, 601.2f: each splice cost is an additional cost of the

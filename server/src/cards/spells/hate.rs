@@ -10,7 +10,7 @@ use crate::game::casting::{AdditionalCost, CastingRules};
 use crate::game::continuous::RuleAbility;
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{ExtendedEffect, ExtendedFilter, ExtendedValue, ObjectRef};
-use crate::game::effect::{Effect, Filter, PlayerSpec, TargetKind, TargetSpec, Value};
+use crate::game::effect::{Effect, Filter, PlayerSpec, TargetKind, TargetSpec, Value, ANY_TARGET};
 use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
 use crate::game::mana::Color;
 use crate::game::zone::ZoneType;
@@ -216,11 +216,7 @@ pub(super) fn high_noon() -> CardDefinition {
             amount: Value::Constant(HIGH_NOON_DAMAGE),
             target: TargetSpec::Chosen {
                 index: FIRST_TARGET,
-                valid_kinds: vec![
-                    TargetKind::Player,
-                    TargetKind::Creature,
-                    TargetKind::Planeswalker,
-                ],
+                valid_kinds: ANY_TARGET.to_vec(),
             },
         },
     );

@@ -2,7 +2,7 @@ use super::builders::{
     cost, instant, mana_dork, sorcery, vanilla, B, FIRST_TARGET, G, M1, M2, M3, M4, R, U, W,
 };
 use crate::game::card::CardDefinition;
-use crate::game::effect::{Effect, PlayerSpec, TargetKind, TargetSpec, Value};
+use crate::game::effect::{Effect, PlayerSpec, TargetSpec, Value, ANY_TARGET};
 use crate::game::mana::{Color, ManaSymbol, ManaType};
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -179,11 +179,7 @@ fn instants() -> Vec<CardDefinition> {
                     amount: Value::Constant(3),
                     target: TargetSpec::Chosen {
                         index: FIRST_TARGET,
-                        valid_kinds: vec![
-                            TargetKind::Player,
-                            TargetKind::Creature,
-                            TargetKind::Planeswalker,
-                        ],
+                        valid_kinds: ANY_TARGET.to_vec(),
                     },
                 },
             )

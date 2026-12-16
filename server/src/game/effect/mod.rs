@@ -277,6 +277,15 @@ pub enum TargetKind {
     Extended(ExtendedTargetKind),
 }
 
+/// CR 115.4: "any target" is a creature, a player, a planeswalker, or a
+/// battle.
+pub const ANY_TARGET: [TargetKind; 4] = [
+    TargetKind::Player,
+    TargetKind::Creature,
+    TargetKind::Planeswalker,
+    TargetKind::Battle,
+];
+
 /// The players that an effect applies to, relative to its controller.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlayerSpec {

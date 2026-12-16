@@ -2,15 +2,17 @@ use std::iter;
 use std::slice;
 
 use crate::engine::actions::ability_cost::mana_costs;
+use crate::engine::actions::activate::ability_at;
 use crate::engine::actions::cast::cost_to_cast;
 use crate::engine::actions::legality::{
     castable_ways, check_targets_from, choosable_modes, is_bestow, legal_targets_from,
     ILLEGAL_TARGET,
 };
 use crate::engine::legal_actions::TargetRequirement;
-use crate::game::ability::AbilityCost;
+use crate::game::ability::{AbilityCost, AbilityEffect};
 use crate::game::card::ObjectId;
 use crate::game::casting::{CastWay, ExileRequirement, ModeEffect, Modes};
+use crate::game::effect::combo::fewest_targets;
 use crate::game::effect::extended::bind_x_in_kinds;
 use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, ManaSymbol};
@@ -51,6 +53,10 @@ pub(super) struct Targeted<'a> {
     x_values: Vec<u32>,
     /// The mana abilities the action can be paid with, in tapping order.
     sources: Vec<ManaSource>,
+    /// CR 601.2c, 115.3: the fewest targets of an action that takes a
+    /// variable number of different targets, such as Ral's -2. `None`
+    /// when the action declares a target for every requirement.
+    fewest: Option<usize>,
     act: Act<'a>,
 }
 
@@ -164,6 +170,7 @@ fn spell<'a>(
         x_values: x_values(state, object_id, &cost),
         sources: tapping_order(&apart_from(sources, &[object_id]), &cost),
         cost,
+        fewest: None,
         act: Box::new(move |trial, targets, x| cast_trial(trial, player, &plan, targets, x)),
     }
 }
@@ -409,6 +416,12 @@ pub(super) fn ability<'a>(
         excluded.extend(state.unblocked_attackers_of(player));
     }
     let payment = cost.clone();
+    let fewest = ability_at(state, object_id, ability_index)
+        .ok()
+        .and_then(|(_, ability)| match &ability.effect {
+            AbilityEffect::Effect(effect) => fewest_targets(effect),
+            _ => None,
+        });
     Targeted {
         state,
         player,
@@ -421,6 +434,7 @@ pub(super) fn ability<'a>(
         cost,
         x_values: vec![0],
         sources: tapping_order(&apart_from(sources, &excluded), &payment),
+        fewest,
         act: Box::new(move |trial, targets, _| {
             activate(trial, player, (object_id, ability_index), &payment, targets)
         }),
@@ -605,33 +619,61 @@ impl Targeted<'_> {
         }
     }
 
+    /// The targets of a trial that puts `target` in the requirement at
+    /// `index`, with the first listed target of each other requirement.
+    /// An action with a variable number of targets declares only as many
+    /// as it needs to reach `index`, and fills the other requirements with
+    /// listed targets not chosen yet, since CR 115.3 refuses a repeat.
+    /// `None` when such an action has too few listed targets.
+    fn aimed_at(&self, index: usize, target: &SpellTarget) -> Option<Vec<SpellTarget>> {
+        let declared = self
+            .fewest
+            .map_or(self.requirements.len(), |fewest| fewest.max(index + 1))
+            .min(self.requirements.len());
+        let mut targets: Vec<SpellTarget> = Vec::with_capacity(declared);
+        for (slot, requirement) in self.requirements[..declared].iter().enumerate() {
+            if slot == index {
+                targets.push(target.clone());
+                continue;
+            }
+            let listed = &requirement.legal_targets;
+            let filler = if self.fewest.is_some() {
+                listed
+                    .iter()
+                    .find(|listed| *listed != target && !targets.contains(listed))
+            } else {
+                listed.first()
+            };
+            targets.push(filler?.clone());
+        }
+        Some(targets)
+    }
+
     /// CR 601.2c: every listed target is accepted, and every other player
-    /// and object is refused. Each trial changes one target and keeps the
-    /// first listed target of the other requirements. An action with X
-    /// needs only one X that accepts a listed target or refuses an
-    /// unlisted one.
+    /// and object is refused. Each trial changes one target and keeps a
+    /// listed target in each other requirement, as `aimed_at` picks. An
+    /// action with X needs only one X that accepts a listed target or
+    /// refuses an unlisted one.
     pub(super) fn check(&self, tally: &mut Tally) -> Vec<Disagreement> {
-        let first_listed: Option<Vec<SpellTarget>> = self
+        let Some(base) = self
             .requirements
-            .iter()
-            .map(|requirement| requirement.legal_targets.first().cloned())
-            .collect();
-        let Some(first_listed) = first_listed else {
+            .first()
+            .and_then(|requirement| requirement.legal_targets.first())
+            .and_then(|target| self.aimed_at(0, target))
+        else {
             return vec![];
         };
-        let (_, paid) = self.with_mana(&first_listed, 0);
+        let (_, paid) = self.with_mana(&base, 0);
         let mut found = vec![];
         for (index, requirement) in self.requirements.iter().enumerate() {
             let candidates =
                 candidate_targets(self.state, self.player, self.source_id, &requirement.kinds);
-            let aimed_at = |target: &SpellTarget| {
-                let mut targets = first_listed.clone();
-                targets[index] = target.clone();
-                targets
-            };
             for target in &requirement.legal_targets {
                 tally.listed_targets += 1;
-                let targets = aimed_at(target);
+                let Some(targets) = self.aimed_at(index, target) else {
+                    tally.unsettled += 1;
+                    continue;
+                };
                 let mut filled = false;
                 let mut refused = false;
                 let mut unpaid = false;
@@ -677,7 +719,10 @@ impl Targeted<'_> {
                 .filter(|target| !requirement.legal_targets.contains(target));
             for target in unlisted {
                 tally.unlisted_targets += 1;
-                let targets = aimed_at(target);
+                let Some(targets) = self.aimed_at(index, target) else {
+                    tally.unsettled_unlisted += 1;
+                    continue;
+                };
                 let was_tapped = paid.as_ref().is_some_and(|paid| {
                     object_ids(&targets)
                         .iter()
@@ -720,3 +765,7 @@ impl Targeted<'_> {
         found
     }
 }
+
+#[cfg(test)]
+#[path = "tests_variable_targets.rs"]
+mod tests_variable_targets;

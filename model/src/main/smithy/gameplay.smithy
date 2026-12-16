@@ -422,7 +422,8 @@ structure CastSpellAction {
     @required
     objectId: Long
 
-    /// How each mana symbol in the cost is being paid.
+    /// How each mana symbol in the cost is being paid. An empty list pays
+    /// the cost from the mana pool.
     @required
     manaPayment: ManaPaymentList
 
@@ -884,12 +885,22 @@ list TargetKindList {
 
 enum TargetKind {
     PLAYER
+
     CREATURE
+
     PLANESWALKER
+
+    /// CR 310: "any target" includes a battle (CR 115.4).
+    BATTLE
+
     ARTIFACT
+
     ENCHANTMENT
+
     LAND
+
     PERMANENT
+
     SPELL
 }
 
