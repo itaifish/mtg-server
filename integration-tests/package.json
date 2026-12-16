@@ -3,7 +3,7 @@
 	"version": "0.1.0",
 	"private": true,
 	"scripts": {
-		"preinstall": "cd mtg-client && npm install --include=dev yarn@1 concurrently && npx yarn run build",
+		"preinstall": "cd mtg-client && npm install --include=dev --no-save && npm run build:cjs && npm run build:es && npm run build:types",
 		"typecheck": "tsc --noEmit",
 		"test": "NODE_OPTIONS='--experimental-vm-modules' jest --forceExit",
 		"lint": "eslint 'src/**/*.ts'",

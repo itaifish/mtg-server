@@ -13,6 +13,10 @@ const OS_PATCH_REBUILD_WEEK_DAY = 'MON';
 const OS_PATCH_REBUILD_HOUR_UTC = '7';
 const OS_PATCH_REBUILD_MINUTE = '0';
 
+/** The CI workflow tests the Node 20 line, so the pipeline runs the same major version. */
+const NODE_VERSION = '20.20.1';
+const INSTALL_NODE_COMMANDS = [`n ${NODE_VERSION}`];
+
 /** Stages the pipeline deploys, in order. */
 const PIPELINE_STAGES: readonly StageName[] = ['test', 'beta'];
 
@@ -54,7 +58,7 @@ export class MtgPipelineStack extends cdk.Stack {
 			pipelineName: 'MtgServerPipeline',
 			synth: new pipelines.ShellStep('Synth', {
 				input: source,
-				installCommands: ['n stable'],
+				installCommands: INSTALL_NODE_COMMANDS,
 				commands: [...GENERATE_SDK_COMMANDS, 'cd infra', 'npm ci', 'npm test', 'npx cdk synth'],
 				primaryOutputDirectory: 'infra/cdk.out',
 			}),
@@ -87,10 +91,12 @@ export class MtgPipelineStack extends cdk.Stack {
 						rolePolicyStatements: [
 							new iam.PolicyStatement({
 								actions: ['apigateway:GET'],
-								resources: ['arn:aws:apigateway:*::/apikeys/*'],
+								resources: [
+									`arn:${this.partition}:apigateway:${appStage.region ?? this.region}::/apikeys/*`,
+								],
 							}),
 						],
-						installCommands: ['n stable'],
+						installCommands: INSTALL_NODE_COMMANDS,
 						commands: [
 							...GENERATE_SDK_COMMANDS,
 							'INTEG_TEST_API_KEY=$(aws apigateway get-api-key --api-key "$INTEG_TEST_API_KEY_ID" --include-value --query value --output text)',

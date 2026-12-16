@@ -36,6 +36,7 @@ const ALB_LISTENER_PORT = 80;
 
 /** The ECS log driver names each log stream `<prefix>/<container>/<task id>`. */
 const SERVICE_LOG_STREAM_PREFIX = 'MtgService';
+const STICKINESS_ENABLED_ATTRIBUTE = 'stickiness.enabled';
 
 /**
  * The server writes these metrics as CloudWatch Embedded Metric Format log lines.
@@ -201,9 +202,10 @@ export class MtgServerStack extends cdk.Stack {
 			healthyHttpCodes: '200',
 		});
 
-		// Sticky sessions keep a requester on the server that holds the game in memory.
-		// The database is the fallback on a cache miss.
-		this.fargateService.targetGroup.enableCookieStickiness(cdk.Duration.hours(1));
+		// Every read checks the game version in the database, so any task can serve any game.
+		// CloudFormation leaves an attribute alone when a template stops listing it, so
+		// stickiness is turned off explicitly in target groups that had it on.
+		this.fargateService.targetGroup.setAttribute(STICKINESS_ENABLED_ATTRIBUTE, 'false');
 
 		// --- API Gateway ---
 

@@ -1342,15 +1342,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
         "TargetGroupAttributes": [
           {
             "Key": "stickiness.enabled",
-            "Value": "true",
-          },
-          {
-            "Key": "stickiness.type",
-            "Value": "lb_cookie",
-          },
-          {
-            "Key": "stickiness.lb_cookie.duration_seconds",
-            "Value": "3600",
+            "Value": "false",
           },
         ],
         "TargetType": "ip",
@@ -3575,15 +3567,7 @@ exports[`MtgServerStack (gamma) matches snapshot 1`] = `
         "TargetGroupAttributes": [
           {
             "Key": "stickiness.enabled",
-            "Value": "true",
-          },
-          {
-            "Key": "stickiness.type",
-            "Value": "lb_cookie",
-          },
-          {
-            "Key": "stickiness.lb_cookie.duration_seconds",
-            "Value": "3600",
+            "Value": "false",
           },
         ],
         "TargetType": "ip",
@@ -5846,15 +5830,7 @@ exports[`MtgServerStack (prod) matches snapshot 1`] = `
         "TargetGroupAttributes": [
           {
             "Key": "stickiness.enabled",
-            "Value": "true",
-          },
-          {
-            "Key": "stickiness.type",
-            "Value": "lb_cookie",
-          },
-          {
-            "Key": "stickiness.lb_cookie.duration_seconds",
-            "Value": "3600",
+            "Value": "false",
           },
         ],
         "TargetType": "ip",
@@ -8115,15 +8091,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
         "TargetGroupAttributes": [
           {
             "Key": "stickiness.enabled",
-            "Value": "true",
-          },
-          {
-            "Key": "stickiness.type",
-            "Value": "lb_cookie",
-          },
-          {
-            "Key": "stickiness.lb_cookie.duration_seconds",
-            "Value": "3600",
+            "Value": "false",
           },
         ],
         "TargetType": "ip",

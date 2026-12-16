@@ -3,7 +3,6 @@ use std::time::{Duration, Instant, SystemTime};
 
 use thiserror::Error;
 
-use crate::conversions::CardRecord;
 use crate::deck::format::Format;
 use crate::game::state::{GameState, GameStatus};
 use crate::player_tokens::PlayerTokens;
@@ -17,6 +16,7 @@ use self::search::contains_pattern;
 
 pub mod action;
 mod cache;
+mod cards;
 mod locks;
 pub mod replay;
 mod search;
@@ -33,16 +33,6 @@ const ALL_STATUSES: [GameStatus; 5] = [
 const CACHE_TTL: Duration = Duration::from_secs(30 * 60);
 const CACHE_CAPACITY: usize = 1000;
 const INITIAL_VERSION: i64 = 0;
-
-/// Matches either face of a split or double-faced card, whose Scryfall name
-/// joins both faces with " // ".
-const CARD_BY_NAME_SQL: &str = "SELECT name, oracle_id, type_line, mana_cost, oracle_text, \
-     power, toughness, loyalty, colors, scryfall_json \
-     FROM cards \
-     WHERE name = $1 \
-        OR split_part(name, ' // ', 1) = $1 \
-        OR split_part(name, ' // ', 2) = $1 \
-     LIMIT 1";
 
 /// The text in the `status` column. Existing rows hold these values, so a
 /// change here needs a data migration.
@@ -182,17 +172,6 @@ impl GameStore {
     /// Waits until no other request on this server is changing the game.
     pub async fn lock(&self, game_id: &str) -> GameGuard {
         self.locks.lock(game_id).await
-    }
-
-    /// One card from the seeded `cards` table, by exact name or either face
-    /// name. The table holds Scryfall's oracle data for every card, not only
-    /// the cards this server can play.
-    pub async fn card_record(&self, name: &str) -> Result<Option<CardRecord>, anyhow::Error> {
-        let row = self.db.query_opt(CARD_BY_NAME_SQL, &[&name]).await?;
-        match row {
-            Some(row) => Ok(Some(CardRecord::from_row(&row)?)),
-            None => Ok(None),
-        }
     }
 
     fn cache(&self) -> MutexGuard<'_, GameCache> {
