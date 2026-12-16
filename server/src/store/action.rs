@@ -21,7 +21,7 @@ pub enum GameAction {
         object_id: ObjectId,
     },
     CastSpell {
-        request: CastRequest,
+        request: Box<CastRequest>,
         hold_priority: bool,
     },
     ActivateManaAbility {
@@ -73,7 +73,7 @@ impl GameAction {
                 request,
                 hold_priority,
             } => {
-                actions::cast_spell_with(state, player_id, request.clone())?;
+                actions::cast_spell_with(state, player_id, request.as_ref().clone())?;
                 // CR 117.3c: the caster gets priority back. Most players pass
                 // it at once, so the server does that unless the client asks to
                 // hold.

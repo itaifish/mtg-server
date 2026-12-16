@@ -23,10 +23,12 @@ mod ask;
 mod checks;
 mod cost;
 mod delve;
+mod discard;
 mod improvise;
 mod payment;
 mod resolution_mana;
 mod sacrifice;
+mod splice;
 mod targets;
 #[cfg(test)]
 mod tests_resolution_mana;
@@ -43,8 +45,13 @@ pub(super) use checks::check_fuse_zone;
 pub(crate) use cost::{automatic_payment, NOT_ENOUGH_MANA};
 #[cfg(test)]
 pub(crate) use cost::{UNEQUAL_X, X_NOT_PAID};
+pub(crate) use discard::discard_candidates;
+#[cfg(test)]
+pub(crate) use discard::INVALID_DISCARD;
 pub(crate) use payment::cost_to_cast;
 pub(crate) use sacrifice::sacrifice_candidates;
+#[cfg(test)]
+pub(crate) use splice::{splice_candidates, INVALID_SPLICE};
 
 use ask::{
     ask_casualty, ask_cost_objects, ask_life_x, ask_modes, ask_optional_costs, ask_replicate,
@@ -53,6 +60,7 @@ use ask::{
 use checks::{check_cost_objects, check_modes};
 use cost::{announced_x, colors_spent, generic_mana, mana_spent, reduce_generic};
 use delve::{choose_delve, delve_applies};
+use discard::choose_discard;
 use improvise::choose_improvise;
 use payment::{
     add_replicate_costs, base_cost, pay_cost, plan_payment, total_from_pool, ChosenCosts,
@@ -60,6 +68,7 @@ use payment::{
 };
 use resolution_mana::{can_pay_with_sources, tap_sources_for};
 use sacrifice::{choose_hand_exile, choose_sacrifice};
+use splice::{add_splice_costs, choose_splice, with_spliced_effects};
 use targets::mode_targets;
 
 pub(crate) const WAY_NOT_AVAILABLE: &str = "the card can't be cast that way now";
@@ -186,6 +195,9 @@ pub(super) fn answer_cast_choice(
             request.casualty = object_ids(&targets).into_iter().next();
             request.casualty_considered = true;
         }
+        (CastChoice::Splice, DecisionAnswer::Objects(targets)) => {
+            request.spliced = Some(object_ids(&targets));
+        }
         _ => return Err(illegal(WRONG_CAST_ANSWER)),
     }
     advance_cast(state, player_id, request)
@@ -254,6 +266,10 @@ fn cast_steps(
     else {
         return Ok(CastProgress::AwaitsChoice);
     };
+    let ControlFlow::Continue(discarded) = choose_discard(state, player_id, &request, &costs)?
+    else {
+        return Ok(CastProgress::AwaitsChoice);
+    };
     let mut base = base_cost(
         state,
         player_id,
@@ -263,6 +279,12 @@ fn cast_steps(
         &choices.modes,
     )?;
     add_replicate_costs(&mut base, &definition.casting, choices.replicate);
+    let ControlFlow::Continue(spliced) =
+        choose_splice(state, player_id, &request, &definition, &base)?
+    else {
+        return Ok(CastProgress::AwaitsChoice);
+    };
+    add_splice_costs(state, &mut base, &spliced);
 
     // A cast that asked a decision pays from the mana pool, since the
     // payment sent with the action was made before the choice.
@@ -285,9 +307,12 @@ fn cast_steps(
         player_id,
         &mut request,
         &definition,
-        modes,
-        x,
-        choices.way,
+        SpellShape {
+            modes,
+            x,
+            way: choices.way,
+            spliced: &spliced,
+        },
     )?;
     let ControlFlow::Continue((effect, targets)) = spell else {
         return Ok(CastProgress::AwaitsChoice);
@@ -347,6 +372,7 @@ fn cast_steps(
         exiled,
         tapped: improvised,
         sacrificed,
+        discarded,
     };
     let exiled_cost_cards = objects.exiled.clone();
     let gains_haste = pay_cost(state, player_id, &total, &payments, &purpose, life, objects)?;
@@ -376,6 +402,7 @@ fn cast_steps(
         from_hand,
         exiled_cost_cards,
         granted_flashback,
+        spliced,
     };
     let cast = CastFacts {
         is_creature: definition.card_types.contains(&CardType::Creature),
@@ -518,6 +545,11 @@ fn choose_cost_objects(
     if costs.hand_exile().is_some() {
         return choose_hand_exile(state, player_id, request, costs);
     }
+    // CR 701.9a: the cards a discard cost names are chosen by
+    // `choose_discard`.
+    if costs.discard().is_some() {
+        return Ok(ControlFlow::Continue(vec![]));
+    }
     match costs.exile_requirement() {
         Some(requirement) => choose_exiled_cards(state, player_id, request, requirement),
         None if has_delve => Ok(ControlFlow::Continue(vec![])),
@@ -576,18 +608,32 @@ fn announce_x(
     })
 }
 
+/// The choices of CR 601.2b that decide the effect of the spell.
+struct SpellShape<'a> {
+    modes: &'a [u32],
+    x: u32,
+    way: CastWay,
+    /// CR 702.47a
+    spliced: &'a [ObjectId],
+}
+
 /// CR 601.2c: the effect the spell is cast with and its targets.
 fn spell_effect_and_targets(
     state: &mut GameState,
     player_id: &str,
     request: &mut CastRequest,
     definition: &CardDefinition,
-    chosen_modes: &[u32],
-    x: u32,
-    way: CastWay,
+    shape: SpellShape,
 ) -> Step<(Option<Effect>, Vec<SpellTarget>)> {
+    let SpellShape {
+        modes: chosen_modes,
+        x,
+        way,
+        spliced,
+    } = shape;
     let Some(modes) = &definition.casting.modes else {
         let effect = effect_as_cast(definition.spell_effect.as_ref(), None, &[], &[], x);
+        let effect = with_spliced_effects(state, effect, spliced);
         let targets = request.targets.clone().unwrap_or_default();
         let targets = if let CastWay::Alternative(index) = way {
             let bestowed = definition
@@ -616,6 +662,7 @@ fn spell_effect_and_targets(
     };
     let counts: Vec<usize> = per_mode.iter().map(Vec::len).collect();
     let effect = effect_as_cast(None, Some(modes), chosen_modes, &counts, x);
+    let effect = with_spliced_effects(state, effect, spliced);
     checked_targets(
         state,
         player_id,

@@ -30,6 +30,8 @@ const IMPROVISE_PROMPT: &str = "Choose artifacts to tap for improvise";
 const SACRIFICE_PROMPT: &str = "Choose the permanents to sacrifice for the cost";
 const CASUALTY_PROMPT: &str = "Sacrifice a creature for casualty?";
 const REPLICATE_PROMPT: &str = "Choose how many times to pay the replicate cost";
+const SPLICE_PROMPT: &str = "Choose cards to reveal from your hand and splice onto the spell";
+const DISCARD_PROMPT: &str = "Choose the cards to discard for the cost";
 /// A bound on the replicate count of a cost with no mana value.
 const MAX_FREE_REPLICATES: u32 = 0;
 
@@ -293,6 +295,53 @@ pub(super) fn ask_hand_exile(
     };
     let choice = CastChoice::CostObjects;
     let prompt = HAND_EXILE_PROMPT.into();
+    ask(state, player_id, request, choice, kind, prompt)
+}
+
+/// CR 702.47a: the caster may reveal up to `most` of `candidates`.
+pub(super) fn ask_splice(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    candidates: &[ObjectId],
+    most: u32,
+) {
+    let kind = DecisionKind::ChooseObjects {
+        min: 0,
+        max: most,
+        legal: candidates
+            .iter()
+            .copied()
+            .map(SpellTarget::Object)
+            .collect(),
+        reveal_hidden: true,
+        allow_repeats: false,
+    };
+    let prompt = SPLICE_PROMPT.into();
+    ask(state, player_id, request, CastChoice::Splice, kind, prompt)
+}
+
+/// CR 701.9a: the caster chooses `count` of `candidates` to discard.
+pub(super) fn ask_discard(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    candidates: &[ObjectId],
+    count: u32,
+) {
+    let kind = DecisionKind::ChooseObjects {
+        min: count,
+        max: count,
+        legal: candidates
+            .iter()
+            .copied()
+            .map(SpellTarget::Object)
+            .collect(),
+        reveal_hidden: true,
+        allow_repeats: false,
+    };
+    let choice = CastChoice::CostObjects;
+    let prompt = DISCARD_PROMPT.into();
     ask(state, player_id, request, choice, kind, prompt)
 }
 

@@ -1,5 +1,6 @@
 use super::super::builders::{
-    artifact, cost, enters_with, filter, on_battlefield, triggered, M1, M2, R,
+    any_target, artifact, chosen, cost, enters_with, filter, on_battlefield, triggered, vanilla,
+    M1, M2, R,
 };
 use crate::game::ability::{
     noncreature_spell_cast, Abilities, AbilityCost, ActivatedAbility, StaticAbility,
@@ -30,6 +31,23 @@ const RAL_LOST_FLIP_DAMAGE: u32 = 1;
 const COST_REDUCTION: u32 = 1;
 const DAMAGE_BONUS: u32 = 2;
 const ONE: u32 = 1;
+/// CR 601.2c: "among one or two targets".
+const RAL_FEWEST_TARGETS: usize = 1;
+const RAL_MOST_TARGETS: usize = 2;
+const RAL_POWER: i32 = 1;
+const RAL_TOUGHNESS: i32 = 3;
+const RAL_PLUS: i32 = 1;
+const RAL_MINUS: i32 = -2;
+const RAL_ULTIMATE: i32 = -8;
+const CLASS: &str = "Class";
+const RAL_SUBTYPE: &str = "Ral";
+const RAL_CREATURE_TYPES: [&str; 2] = ["Human", "Wizard"];
+const TALENT_LOOT_TEXT: &str =
+    "Whenever you cast a noncreature spell, you may discard a card. If you do, draw a card.";
+const RAL_FLIP_TEXT: &str =
+    "Whenever you cast an instant or sorcery spell during your turn, flip a coin.";
+const RAL_TRANSFORM_PROMPT: &str =
+    "You won the flip. Exile Ral and return him to the battlefield transformed?";
 
 const TALENT_TEXT: &str = "(Gain the next level as a sorcery to add its ability.)\nWhenever you cast a noncreature spell, you may discard a card. If you do, draw a card.\n{2}{R}: Level 2\nNoncreature spells you cast cost {1} less to cast.\n{2}{R}: Level 3\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead.";
 const RUBY_TEXT: &str = "Red spells you cast cost {1} less to cast.";
@@ -56,16 +74,14 @@ fn artists_talent() -> CardDefinition {
             token: None,
         }
         .into(),
-        description:
-            "Whenever you cast a noncreature spell, you may discard a card. If you do, draw a card."
-                .into(),
+        description: TALENT_LOOT_TEXT.into(),
     }
     .into();
     let trigger = triggered(
         TriggerEvent::SpellCast,
         noncreature_spell_cast(),
         may_loot,
-        "Whenever you cast a noncreature spell, you may discard a card. If you do, draw a card.",
+        TALENT_LOOT_TEXT,
     );
     let level_two = ActivatedAbility::on_stack(
         vec![AbilityCost::Mana(cost(&[M2, R]))],
@@ -102,7 +118,7 @@ fn artists_talent() -> CardDefinition {
         mana_cost: Some(cost(&[M1, R])),
         colors: vec![Color::Red],
         card_types: vec![CardType::Enchantment],
-        subtypes: vec!["Class".into()],
+        subtypes: vec![CLASS.into()],
         rules_text: TALENT_TEXT.into(),
         abilities: Abilities {
             activated: on_battlefield(vec![level_two, level_three]),
@@ -140,8 +156,12 @@ fn ral_monsoon_mage() -> CardDefinition {
         filter(ExtendedFilter::CardType(CardType::Instant)),
         filter(ExtendedFilter::CardType(CardType::Sorcery)),
     ]));
-    let won: Effect = ExtendedEffect::ExileAndReturnTransformed {
-        target: TargetSpec::Source,
+    let won: Effect = ExtendedEffect::May {
+        effect: ExtendedEffect::ExileAndReturnTransformed {
+            target: TargetSpec::Source,
+        }
+        .into(),
+        description: RAL_TRANSFORM_PROMPT.into(),
     }
     .into();
     let lost: Effect = ExtendedEffect::DamagePlayers {
@@ -161,7 +181,7 @@ fn ral_monsoon_mage() -> CardDefinition {
             TriggerFilter::ObjectMatches(vec![instant_or_sorcery]),
         ],
         flip.into(),
-        "Whenever you cast an instant or sorcery spell during your turn, flip a coin.",
+        RAL_FLIP_TEXT,
     );
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
@@ -172,21 +192,21 @@ fn ral_monsoon_mage() -> CardDefinition {
             ..Default::default()
         },
         back_face: Some(Box::new(ral_leyline_prodigy())),
-        ..super::super::builders::vanilla(
+        ..vanilla(
             "Ral, Monsoon Mage",
             RAL_ORACLE_ID,
             cost(&[M1, R]),
             &[Color::Red],
-            1,
-            3,
-            &["Human", "Wizard"],
+            RAL_POWER,
+            RAL_TOUGHNESS,
+            &RAL_CREATURE_TYPES,
         )
     }
 }
 
 fn ral_leyline_prodigy() -> CardDefinition {
     let plus_one = ActivatedAbility::loyalty(
-        1,
+        RAL_PLUS,
         ComboEffect::SpellsCostLessUntilNextTurn {
             card_types: vec![CardType::Instant, CardType::Sorcery],
             amount: COST_REDUCTION,
@@ -194,9 +214,12 @@ fn ral_leyline_prodigy() -> CardDefinition {
         .into(),
     );
     let divided = Effect::Sequence(vec![
-        ComboEffect::DividedDamage {
+        ComboEffect::DividedDamageAmong {
             amount: RAL_DAMAGE,
-            max_targets: 2,
+            fewest: RAL_FEWEST_TARGETS,
+            targets: (0..RAL_MOST_TARGETS)
+                .map(|index| chosen(index, any_target()))
+                .collect(),
         }
         .into(),
         Effect::Conditional {
@@ -213,9 +236,9 @@ fn ral_leyline_prodigy() -> CardDefinition {
             else_effect: None,
         },
     ]);
-    let minus_two = ActivatedAbility::loyalty(-2, divided);
+    let minus_two = ActivatedAbility::loyalty(RAL_MINUS, divided);
     let minus_eight = ActivatedAbility::loyalty(
-        -8,
+        RAL_ULTIMATE,
         ComboEffect::ExileTopMayCastFree {
             count: RAL_EXILE_COUNT,
             card_types: vec![CardType::Instant, CardType::Sorcery],
@@ -231,7 +254,7 @@ fn ral_leyline_prodigy() -> CardDefinition {
         oracle_id: RAL_ORACLE_ID.into(),
         colors: vec![Color::Red],
         card_types: vec![CardType::Planeswalker],
-        subtypes: vec!["Ral".into()],
+        subtypes: vec![RAL_SUBTYPE.into()],
         supertypes: vec![Supertype::Legendary],
         loyalty: Some(RAL_LOYALTY),
         rules_text: RAL_BACK_TEXT.into(),

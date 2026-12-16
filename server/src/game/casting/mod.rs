@@ -17,6 +17,10 @@ const COLLECT_EVIDENCE: &str = "Collect evidence";
 const EXILE_FROM_HAND_PREFIX: &str = "Exile a ";
 const EXILE_FROM_HAND_SUFFIX: &str = " card from your hand";
 const COLOR_SEPARATOR: &str = " or ";
+const DISCARD_ONE: &str = "Discard a card";
+const DISCARD_PREFIX: &str = "Discard ";
+const DISCARD_SUFFIX: &str = " cards";
+const ONE_CARD: u32 = 1;
 pub const WRONG_TARGET_COUNT: &str = "the targets do not fit the chosen modes";
 pub const AMBIGUOUS_TARGETS: &str =
     "two chosen modes take a variable number of targets, so the targets must be chosen per mode";
@@ -77,6 +81,18 @@ pub struct CastingRules {
     /// for the abilities of the card that function in its owner's hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_ability_reduction: Option<Value>,
+    /// CR 702.47a: "Splice onto [subtype] [cost]".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splice: Option<Splice>,
+}
+
+/// CR 702.47a: as its owner casts a spell with `onto_subtype`, the card may
+/// be revealed from their hand and `cost` paid as an additional cost. The
+/// spell then also has the card's effect.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Splice {
+    pub onto_subtype: String,
+    pub cost: ManaCost,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -323,6 +339,9 @@ pub enum CostComponent {
     /// "Exile a [color] card from your hand": one other card with one of
     /// `colors`, chosen as the cost is paid.
     ExileFromHand { colors: Vec<Color> },
+    /// CR 701.9a: discard this many other cards, chosen as the cost is
+    /// paid.
+    Discard(u32),
 }
 
 impl CostComponent {
@@ -349,6 +368,8 @@ impl CostComponent {
                     colors.join(COLOR_SEPARATOR)
                 ))
             }
+            Self::Discard(ONE_CARD) => Some(DISCARD_ONE.into()),
+            Self::Discard(count) => Some(format!("{DISCARD_PREFIX}{count}{DISCARD_SUFFIX}")),
             Self::PayLife(_)
             | Self::PayLifeX
             | Self::ExileOtherCardsFromGraveyard(_)
@@ -366,7 +387,8 @@ impl CostComponent {
             Self::PayLife(_)
             | Self::PayLifeX
             | Self::Sacrifice { .. }
-            | Self::ExileFromHand { .. } => None,
+            | Self::ExileFromHand { .. }
+            | Self::Discard(_) => None,
         }
     }
 }
@@ -614,6 +636,10 @@ pub struct CastRequest {
     /// the caster needs no priority and the card type sets no timing.
     #[serde(default)]
     pub in_resolution: bool,
+    /// CR 702.47a: the cards revealed from the hand to splice onto the
+    /// spell, in the order their effects follow the spell's.
+    #[serde(default)]
+    pub spliced: Option<Vec<ObjectId>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -637,6 +663,8 @@ pub enum CastChoice {
     Replicate,
     Sacrifice,
     Casualty,
+    /// CR 702.47a
+    Splice,
 }
 
 #[cfg(test)]

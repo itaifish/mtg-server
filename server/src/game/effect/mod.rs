@@ -267,6 +267,8 @@ pub enum TargetKind {
     Player,
     Creature,
     Planeswalker,
+    /// CR 310: a battle, which "any target" includes (CR 115.4).
+    Battle,
     Artifact,
     Enchantment,
     Land,

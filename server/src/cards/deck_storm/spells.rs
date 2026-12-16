@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 
 use super::super::builders::{any_target, chosen, cost, instant, sorcery, M1, M2, M3, M4, R};
+use crate::cards::tokens::goblin;
 use crate::game::card::{CardDefinition, CardType};
-use crate::game::casting::{AlternativeCost, AlternativeCostKind, CastingRules};
+use crate::game::casting::{
+    AlternativeCost, AlternativeCostKind, CastingRules, CostComponent, Splice,
+};
 use crate::game::effect::combo::ComboEffect;
-use crate::game::effect::extended::ExtendedEffect;
-use crate::game::effect::extended::ExtendedFilter;
+use crate::game::effect::extended::{ExtendedEffect, ExtendedFilter, ExtendedValue};
 use crate::game::effect::{
-    ControllerFilter, Effect, Filter, PlayerSpec, Selector, TargetSpec, Value,
+    ControllerFilter, Effect, Filter, PlayerSpec, Selector, TargetSpec, TokenSource, Value,
 };
 use crate::game::keyword::Keyword;
 use crate::game::mana::{Color, ManaSymbol, ManaType};
@@ -25,6 +27,12 @@ const WRENN_ID: &str = "a7d8c99c-cd44-4bad-82e6-7c7cff9bd89f";
 const GRAPESHOT_ID: &str = "ebd2d760-5ad8-4027-b124-171822f3edfe";
 const EMPTY_WARRENS_ID: &str = "3a59c882-8bb8-49ba-862f-125020dd5bec";
 const BROTHERHOOD_ID: &str = "fe7bf8ca-88ae-4c6d-8d71-ef170a87c0d0";
+const ARCANE: &str = "Arcane";
+const DESPERATE_SPLICE: [ManaSymbol; 2] = [M1, R];
+const TWINNED_DISCARD: u32 = 1;
+/// "If this spell wasn't cast from your hand, draw two cards instead."
+const TWINNED_OTHERWISE: u32 = 2;
+const GRAPESHOT_TARGET: usize = 0;
 const STORM_INSTANCES: u32 = 1;
 const RITUAL_MANA: u32 = 3;
 const MANAMORPHOSE_MANA: u32 = 2;
@@ -90,9 +98,14 @@ fn pyretic_ritual() -> CardDefinition {
     red_ritual("Pyretic Ritual", PYRETIC_ID, PYRETIC_TEXT)
 }
 
+/// CR 702.47a: "Splice onto Arcane {1}{R}".
 fn desperate_ritual() -> CardDefinition {
     let mut card = red_ritual("Desperate Ritual", DESPERATE_ID, DESPERATE_TEXT);
-    card.subtypes = vec!["Arcane".into()];
+    card.subtypes = vec![ARCANE.into()];
+    card.casting.splice = Some(Splice {
+        onto_subtype: ARCANE.into(),
+        cost: cost(&DESPERATE_SPLICE),
+    });
     card
 }
 
@@ -145,7 +158,7 @@ fn wrenns_resolve() -> CardDefinition {
 
 fn hex_magic() -> CardDefinition {
     CardDefinition {
-        subtypes: vec!["Arcane".into()],
+        subtypes: vec![ARCANE.into()],
         rules_text: HEX_TEXT.into(),
         ..sorcery(
             "Hex Magic",
@@ -182,12 +195,13 @@ fn past_in_flames() -> CardDefinition {
     }
 }
 
+/// CR 702.34a: flashback for {1}{U/R}{U/R} and a discarded card.
 fn twinned_vision() -> CardDefinition {
     let flashback = AlternativeCost {
         kind: AlternativeCostKind::Flashback,
         mana: cost(&[M1, TWINNED_HYBRID, TWINNED_HYBRID]),
         from_zone: ZoneType::Graveyard,
-        components: vec![],
+        components: vec![CostComponent::Discard(TWINNED_DISCARD)],
     };
     CardDefinition {
         rules_text: TWINNED_TEXT.into(),
@@ -201,9 +215,9 @@ fn twinned_vision() -> CardDefinition {
             cost(&[M1, TWINNED_HYBRID]),
             &[Color::Blue, Color::Red],
             Effect::DrawCards {
-                count: Value::Extended(crate::game::effect::extended::ExtendedValue::ByCastZone {
+                count: Value::Extended(ExtendedValue::ByCastZone {
                     from_hand: ONE_CARD,
-                    otherwise: 2,
+                    otherwise: TWINNED_OTHERWISE,
                 }),
                 player: PlayerSpec::Controller,
             },
@@ -239,7 +253,7 @@ fn grapeshot() -> CardDefinition {
             &[Color::Red],
             Effect::DealDamage {
                 amount: Value::Constant(GRAPESHOT_DAMAGE),
-                target: chosen(0, any_target()),
+                target: chosen(GRAPESHOT_TARGET, any_target()),
             },
         )
     }
@@ -255,9 +269,7 @@ fn empty_the_warrens() -> CardDefinition {
             cost(&[M3, R]),
             &[Color::Red],
             Effect::CreateToken {
-                token: crate::game::effect::TokenSource::Defined(Box::new(
-                    crate::cards::tokens::goblin(),
-                )),
+                token: TokenSource::Defined(Box::new(goblin())),
                 count: Value::Constant(WARREN_TOKENS),
                 player: PlayerSpec::Controller,
             },

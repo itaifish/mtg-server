@@ -246,7 +246,7 @@ fn game_action(
                 .map(|modes| modes.iter().copied().map(mode_index).collect())
                 .transpose()?;
             GameAction::CastSpell {
-                request: CastRequest {
+                request: Box::new(CastRequest {
                     object_id: object_id(cast.object_id)?,
                     payment: Some(payments),
                     targets: Some(targets),
@@ -257,7 +257,7 @@ fn game_action(
                         .map(|x| announced_x(*x.inner()))
                         .transpose()?,
                     ..Default::default()
-                },
+                }),
                 hold_priority,
             }
         }

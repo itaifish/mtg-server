@@ -449,6 +449,7 @@ impl Bot {
                 answers.extend(wish_answer(&mut self.rng, &decision));
             }
             answers.extend(super::storm::wish_answer(&decision));
+            answers.extend(super::storm::splice_answer(&decision));
             if let Some(choice) = self.cast_answer(state, &decision) {
                 answers.push(choice);
             }
@@ -665,30 +666,45 @@ impl Bot {
                 targets: Some(targets),
                 ..Default::default()
             };
-            let cast = |_: &GameState| GameAction::CastSpell {
-                request: request.clone(),
-                hold_priority: true,
-            };
-            let taps = self.attempt_with_mana(
-                state,
-                player,
-                &format!(
-                    "casting {card} at {}",
-                    describe(state, &targets_of(&request))
-                ),
-                &cost,
-                &tapping_order(&sources, &cost),
-                &cast,
-            )?;
-            if let Some(taps) = taps {
-                if state.pending_decision.is_some() {
-                    self.asked.insert((state.turn_number, object_id));
+            let mut attempts = vec![];
+            if self.style.plays_to_win() {
+                if let Some((spliced, with_splice)) =
+                    super::storm::splice_plan(state, player, object_id, &cost)
+                {
+                    let spliced_request = CastRequest {
+                        spliced: Some(spliced),
+                        ..request.clone()
+                    };
+                    attempts.push((spliced_request, with_splice));
                 }
-                return Ok(Some(BotAction::Cast {
-                    player: player.to_string(),
-                    card,
-                    taps,
-                }));
+            }
+            attempts.push((request, cost));
+            for (request, cost) in attempts {
+                let cast = |_: &GameState| GameAction::CastSpell {
+                    request: Box::new(request.clone()),
+                    hold_priority: true,
+                };
+                let taps = self.attempt_with_mana(
+                    state,
+                    player,
+                    &format!(
+                        "casting {card} at {}",
+                        describe(state, &targets_of(&request))
+                    ),
+                    &cost,
+                    &tapping_order(&sources, &cost),
+                    &cast,
+                )?;
+                if let Some(taps) = taps {
+                    if state.pending_decision.is_some() {
+                        self.asked.insert((state.turn_number, object_id));
+                    }
+                    return Ok(Some(BotAction::Cast {
+                        player: player.to_string(),
+                        card,
+                        taps,
+                    }));
+                }
             }
         }
         Ok(None)
@@ -1083,6 +1099,7 @@ fn target_card_types(kind: &TargetKind) -> Vec<CardType> {
         TargetKind::Enchantment => vec![CardType::Enchantment],
         TargetKind::Land => vec![CardType::Land],
         TargetKind::Planeswalker => vec![CardType::Planeswalker],
+        TargetKind::Battle => vec![CardType::Battle],
         TargetKind::Permanent => vec![
             CardType::Artifact,
             CardType::Battle,
