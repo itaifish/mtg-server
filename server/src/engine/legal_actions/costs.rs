@@ -28,13 +28,14 @@ pub(super) struct ListedCost {
 }
 
 /// CR 601.2f: the total cost of the spell, with X as zero, for each way
-/// its targets can change it.
+/// its targets can change it. The caster must choose a target for each of
+/// the first `required` requirements.
 pub(super) fn listed_cost(
     state: &GameState,
     player_id: &str,
     object_id: ObjectId,
     way: CastWay,
-    requirements: &[TargetRequirement],
+    (requirements, required): (&[TargetRequirement], usize),
 ) -> Option<ListedCost> {
     let untargeted = cost_to_cast(state, player_id, object_id, way)?;
     let unchanged = ListedCost {
@@ -68,8 +69,10 @@ pub(super) fn listed_cost(
         return Some(unchanged);
     };
     // One matching target is enough, so every choice pays the lower cost
-    // when one of the requirements has no other legal target.
-    let is_certain = legal().any(|choices| choices.iter().all(|target| targets.contains(target)));
+    // when a requirement that must have a target has no other legal target.
+    let is_certain = legal()
+        .take(required)
+        .any(|choices| choices.iter().all(|target| targets.contains(target)));
     Some(if is_certain {
         ListedCost {
             mana_cost,
