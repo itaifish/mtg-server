@@ -171,6 +171,9 @@ fn the_minimal_answer_takes_the_first_choices() {
 
     assert_eq!(
         minimal_answer(&choice),
-        DecisionAnswer::Objects(vec![SpellTarget::Object(1), SpellTarget::Object(2)])
+        Some(DecisionAnswer::Objects(vec![
+            SpellTarget::Object(1),
+            SpellTarget::Object(2)
+        ]))
     );
 }

@@ -1,11 +1,15 @@
 use mtg_server_sdk::model as api;
 
-use crate::engine::legal_actions::LegalAction;
+use crate::engine::legal_actions::{targeted_cost, LegalAction, TargetedCost};
 use crate::game::ability::AbilityCost;
 use crate::game::effect::extended::ExtendedTargetKind;
 use crate::game::effect::TargetKind;
-use crate::game::mana::ManaPool;
+use crate::game::mana::{ManaCost, ManaPool, ManaSymbol};
+use crate::game::stack::SpellTarget;
 use crate::game::state::{AttackTarget, GameState};
+
+const NO_MANA: ManaSymbol = ManaSymbol::Generic(0);
+const TARGET_SEPARATOR: &str = ", ";
 
 impl From<TargetKind> for api::TargetKind {
     fn from(kind: TargetKind) -> Self {
@@ -99,8 +103,51 @@ fn attack_target_info(target: &AttackTarget, state: &GameState) -> api::AttackTa
     }
 }
 
+/// The cost as a player reads it. A `{0}` that a cost reduction left in
+/// place of generic mana is dropped next to other symbols.
+fn cost_text(cost: &ManaCost) -> String {
+    let symbols: Vec<String> = cost
+        .symbols
+        .iter()
+        .filter(|symbol| **symbol != NO_MANA)
+        .map(ToString::to_string)
+        .collect();
+    if symbols.is_empty() {
+        NO_MANA.to_string()
+    } else {
+        symbols.concat()
+    }
+}
+
+fn target_name(state: &GameState, target: &SpellTarget) -> String {
+    match target {
+        SpellTarget::Player(player_id) => player_id.clone(),
+        SpellTarget::Object(object_id) => state
+            .objects
+            .get(object_id)
+            .map(|card| card.definition.name.clone())
+            .unwrap_or_default(),
+    }
+}
+
+/// CR 601.2f: the condition for a cost that only some legal targets give.
+fn targeted_cost_text(state: &GameState, cost: &TargetedCost) -> String {
+    let names: Vec<String> = cost
+        .targets
+        .iter()
+        .map(|target| target_name(state, target))
+        .collect();
+    format!(
+        "Costs {} with one of these targets: {}.",
+        cost_text(&cost.mana_cost),
+        names.join(TARGET_SEPARATOR)
+    )
+}
+
 /// `state` is the game the action was computed for. The cost of a spell is
 /// the total cost the engine worked out (CR 601.2f), in CR 107.4 notation.
+/// When only some of the legal targets lower it, the description says which
+/// targets give the lower cost.
 pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAction {
     match action {
         LegalAction::PassPriority => base(api::LegalActionType::PassPriority),
@@ -123,6 +170,14 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
                     .collect(),
             ),
             mana_cost: Some(mana_cost.symbol_strings()),
+            // CR 117.1a: the player who can cast a spell is the one with
+            // priority.
+            description: state
+                .living_turn_order
+                .iter()
+                .find(|player_id| state.has_priority(player_id))
+                .and_then(|caster| targeted_cost(state, caster, object_id))
+                .map(|cost| targeted_cost_text(state, &cost)),
             ..base(api::LegalActionType::CastSpell)
         },
         LegalAction::ActivateManaAbility {
@@ -172,3 +227,6 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
         LegalAction::Concede => base(api::LegalActionType::Concede),
     }
 }
+
+#[cfg(test)]
+mod tests_targeted_cost;

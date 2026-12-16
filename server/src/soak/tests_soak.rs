@@ -1,5 +1,4 @@
-use std::env;
-
+use super::env;
 use super::style::Style;
 use super::{soak, soak_matchups, RAKDOS_MATCHUPS};
 
@@ -7,32 +6,13 @@ use super::{soak, soak_matchups, RAKDOS_MATCHUPS};
 const SAMPLE_SEEDS_PER_MATCHUP: u64 = 5;
 /// Seeds per matchup in the ignored soak: 6250 games in all.
 const FULL_SEEDS_PER_MATCHUP: u64 = 250;
-/// Overrides `FULL_SEEDS_PER_MATCHUP`.
-const SEEDS_ENV_VAR: &str = "MTG_SOAK_SEEDS";
-/// Overrides the first seed of the ignored soak.
-const FIRST_SEED_ENV_VAR: &str = "MTG_SOAK_FIRST_SEED";
 const FIRST_SEED: u64 = 1;
-/// Set to `classic` to play the frozen lists with the bot of the first soak.
-const STYLE_ENV_VAR: &str = "MTG_SOAK_STYLE";
-const CLASSIC_STYLE: &str = "classic";
-
-fn env_or(name: &str, default: u64) -> u64 {
-    env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse().ok())
-        .unwrap_or(default)
-}
-
-fn style_from_env() -> Style {
-    match env::var(STYLE_ENV_VAR).as_deref() {
-        Ok(CLASSIC_STYLE) => Style::Classic,
-        _ => Style::Extended,
-    }
-}
+/// Seeds per matchup in the ignored Rakdos soak: 3500 games in all.
+const RAKDOS_SEEDS_PER_MATCHUP: u64 = 500;
 
 #[test]
 fn soak_sample_plays_every_matchup_cleanly() {
-    let (summary, _) = soak(FIRST_SEED, SAMPLE_SEEDS_PER_MATCHUP, Style::Extended);
+    let (summary, _) = soak(FIRST_SEED, SAMPLE_SEEDS_PER_MATCHUP, Style::default());
     println!("{summary}");
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }
@@ -41,9 +21,9 @@ fn soak_sample_plays_every_matchup_cleanly() {
 #[test]
 #[ignore = "plays 3500 games; run in release"]
 fn soak_rakdos_matchups_play_cleanly() {
-    let seeds = env_or(SEEDS_ENV_VAR, 500);
-    let first = env_or(FIRST_SEED_ENV_VAR, FIRST_SEED);
-    let (summary, reports) = soak_matchups(&RAKDOS_MATCHUPS, first, seeds, style_from_env());
+    let seeds = env::number_or(env::SEEDS, RAKDOS_SEEDS_PER_MATCHUP);
+    let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
+    let (summary, reports) = soak_matchups(&RAKDOS_MATCHUPS, first, seeds, env::style());
     println!("{summary}");
     for report in reports.iter().filter(|report| !report.anomalies.is_empty()) {
         println!(
@@ -61,9 +41,9 @@ fn soak_rakdos_matchups_play_cleanly() {
 #[test]
 #[ignore = "plays 6250 games; run in release"]
 fn soak_full_plays_every_matchup_cleanly() {
-    let seeds = env_or(SEEDS_ENV_VAR, FULL_SEEDS_PER_MATCHUP);
-    let first = env_or(FIRST_SEED_ENV_VAR, FIRST_SEED);
-    let (summary, _) = soak(first, seeds, style_from_env());
+    let seeds = env::number_or(env::SEEDS, FULL_SEEDS_PER_MATCHUP);
+    let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
+    let (summary, _) = soak(first, seeds, env::style());
     println!("{summary}");
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }

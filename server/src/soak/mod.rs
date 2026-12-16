@@ -6,6 +6,7 @@ mod combat;
 mod coverage;
 mod coverage_totals;
 mod decisions;
+mod env;
 mod failure;
 mod guests;
 mod invariants;
@@ -16,17 +17,24 @@ mod runner;
 mod sideboarding;
 mod style;
 mod summary;
+mod trace;
 
 mod tests_bot;
+mod tests_capped_games;
 mod tests_coverage;
+mod tests_decisions;
 mod tests_extended_bot;
 mod tests_invariants;
+mod tests_purposeful_bot;
 mod tests_regressions;
 mod tests_regressions_affinity;
 mod tests_sideboarding;
 mod tests_soak;
 mod tests_soak_control;
+mod tests_soak_matchup;
+mod tests_stall;
 mod tests_survivable_sources;
+mod tests_trace;
 mod tests_turn_cap;
 mod tests_unstated_rules;
 
@@ -37,7 +45,7 @@ pub(crate) use bot::Bot;
 use matchup::Matchup;
 pub(crate) use matchup::{new_lobby, Lobby, CONTROL_MATCHUPS, MATCHUPS, RAKDOS_MATCHUPS};
 pub(crate) use runner::TURN_CAP;
-use runner::{play, GameReport};
+use runner::{play_traced, GameReport, Limits};
 pub(crate) use style::Style;
 use summary::Summary;
 
@@ -65,6 +73,21 @@ pub(crate) fn soak_matchups(
             (first_seed..first_seed + seeds_per_matchup).map(move |seed| (*matchup, seed))
         })
         .collect();
+    let reports = play_games(&games, style, Limits::default());
+    let mut summary = Summary::default();
+    for report in &reports {
+        summary.add(report);
+    }
+    (summary, reports)
+}
+
+/// Plays each of `games` up to `limits`, spread over the machine's cores.
+/// The reports are in matchup and seed order.
+pub(crate) fn play_games(
+    games: &[(Matchup, u64)],
+    style: Style,
+    limits: Limits,
+) -> Vec<GameReport> {
     let workers = thread::available_parallelism().map_or(1, usize::from);
     let next = AtomicUsize::new(0);
     let mut reports: Vec<GameReport> = thread::scope(|scope| {
@@ -75,7 +98,7 @@ pub(crate) fn soak_matchups(
                     while let Some((matchup, seed)) =
                         games.get(next.fetch_add(1, Ordering::Relaxed))
                     {
-                        played.push(play(*matchup, *seed, style, None));
+                        played.push(play_traced(*matchup, *seed, style, limits, None));
                     }
                     played
                 })
@@ -87,9 +110,5 @@ pub(crate) fn soak_matchups(
             .collect()
     });
     reports.sort_by_key(|report| (report.matchup, report.seed));
-    let mut summary = Summary::default();
-    for report in &reports {
-        summary.add(report);
-    }
-    (summary, reports)
+    reports
 }

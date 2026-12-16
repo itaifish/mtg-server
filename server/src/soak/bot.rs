@@ -4,15 +4,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
+use serde_json::Value;
 
 use crate::engine::actions::legality::legal_targets_from;
 use crate::engine::actions::pregame::revealable_opening_hand_cards;
 use crate::engine::actions::ActionError;
-use crate::engine::legal_actions::{for_player, LegalAction};
+use crate::engine::legal_actions::{for_player, targeted_cost, LegalAction};
 use crate::game::ability::AbilityCost;
 use crate::game::card::{CardType, ObjectId};
-use crate::game::casting::{CastChoice, CastRequest, ModeEffect};
-use crate::game::effect::{target_requirements, TargetKind};
+use crate::game::casting::{CastChoice, CastRequest, CastWay, ModeEffect};
+use crate::game::effect::extended::ExtendedTargetKind;
+use crate::game::effect::{target_requirements, ControllerFilter, TargetKind};
 use crate::game::mana::{ManaCost, SymbolPayment};
 use crate::game::phases_and_steps::Phase;
 use crate::game::stack::SpellTarget;
@@ -55,6 +57,28 @@ const WISH_CHANCE: f64 = 0.9;
 /// The extended bot casts both halves of a split card, when it can, this
 /// often rather than one half.
 const FUSED_CHANCE: f64 = 0.75;
+
+/// The purposeful bot casts a spell this often when its targets are all
+/// permanents the bot controls, or when it hits the creatures of every
+/// player and the bot controls at least as many as its opponents. Most
+/// spells hurt their targets.
+const SELF_HARM_CHANCE: f64 = 0.1;
+/// The serialized names of an effect on each object a selector matches,
+/// and of the selectors and the controller filter that take in the
+/// creatures of every player.
+const EACH: &str = "Each";
+const DESTROY_EACH: &str = "DestroyEach";
+const CREATURES: &str = "Creatures";
+const PERMANENTS: &str = "Permanents";
+const CONTROLLER: &str = "controller";
+const ANY_CONTROLLER: &str = "Any";
+/// The purposeful bot considers an ability that sacrifices another
+/// permanent this often. Claws of Gix otherwise eats the lands of its
+/// controller.
+const SACRIFICE_ABILITY_CHANCE: f64 = 0.1;
+/// The purposeful bot pays the mana cost this often when a spell also has
+/// an alternative cost. An evoked Solitude never attacks.
+const MANA_COST_CHANCE: f64 = 0.75;
 
 /// One engine action the bot took.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,7 +213,7 @@ impl Bot {
         if state.pending_decision.is_some() {
             return self.answer(state).map(Some);
         }
-        if self.style == Style::Extended {
+        if self.style.is_extended() {
             if let Some(action) = self.reveal_from_opening_hand(state)? {
                 return Ok(Some(action));
             }
@@ -244,6 +268,13 @@ impl Bot {
             return None;
         };
         match choice {
+            CastChoice::Way { ways } if self.style.plays_to_win() => {
+                let normal = ways.iter().position(|way| *way == CastWay::Normal)?;
+                let normal = u32::try_from(normal).ok()?;
+                self.rng
+                    .gen_bool(MANA_COST_CHANCE)
+                    .then(|| DecisionAnswer::Modes(vec![normal]))
+            }
             CastChoice::OptionalCosts { indexes } if !indexes.is_empty() => {
                 let all: Vec<u32> = (0..u32::try_from(indexes.len()).unwrap_or(u32::MAX)).collect();
                 Some(DecisionAnswer::Modes(all))
@@ -348,6 +379,50 @@ impl Bot {
         Some(DecisionAnswer::Modes(vec![pick]))
     }
 
+    /// The targets of a triggered ability, most of the time: as many of
+    /// the opponent's objects and players as it takes, or no target when
+    /// the only legal targets are permanents the player controls. `None`
+    /// leaves the choice to chance.
+    pub(crate) fn aimed_answer(
+        &mut self,
+        state: &GameState,
+        decision: &PendingDecision,
+    ) -> Option<DecisionAnswer> {
+        let AnswerContinuation::TriggerTargets { .. } = decision.continuation.answer else {
+            return None;
+        };
+        let DecisionKind::ChooseObjects {
+            min,
+            max,
+            legal,
+            allow_repeats: false,
+            ..
+        } = &decision.kind
+        else {
+            return None;
+        };
+        let player = &decision.player_id;
+        let opposing: Vec<&SpellTarget> = legal
+            .iter()
+            .filter(|target| is_opposing(state, player, target))
+            .collect();
+        if opposing.is_empty() {
+            let spares_the_player = *min == 0
+                && aims_at_nothing_but_the_caster(state, player, legal)
+                && !self.rng.gen_bool(SELF_HARM_CHANCE);
+            return spares_the_player.then(|| DecisionAnswer::Objects(vec![]));
+        }
+        if !self.rng.gen_bool(AIM_AT_OPPONENT) {
+            return None;
+        }
+        let count = usize::try_from(*max).unwrap_or(usize::MAX);
+        let picks = opposing
+            .choose_multiple(&mut self.rng, count)
+            .map(|target| (*target).clone())
+            .collect();
+        Some(DecisionAnswer::Objects(picks))
+    }
+
     fn answer(&mut self, state: &mut GameState) -> Result<BotAction, Failure> {
         let Some(decision) = state.pending_decision.clone() else {
             return Err(Failure::new(FailureKind::DecisionRejected, "no decision"));
@@ -364,7 +439,7 @@ impl Bot {
         }
         let wish = is_wish(&decision);
         let mut answers: Vec<DecisionAnswer> = vec![];
-        if self.style == Style::Extended {
+        if self.style.is_extended() {
             if wish && self.rng.gen_bool(WISH_CHANCE) {
                 answers.extend(wish_answer(&mut self.rng, &decision));
             }
@@ -372,9 +447,12 @@ impl Bot {
                 answers.push(choice);
             }
         }
+        if self.style.plays_to_win() {
+            answers.extend(self.aimed_answer(state, &decision));
+        }
         answers
             .extend((0..RANDOM_ANSWER_ATTEMPTS).map(|_| random_answer(&mut self.rng, &decision)));
-        answers.push(minimal_answer(&decision));
+        answers.extend(minimal_answer(&decision));
         answers.extend(repeated_first_answer(&decision));
         let mut refusals: Vec<String> = vec![];
         let mut unexpected_refusals: Vec<String> = vec![];
@@ -463,7 +541,8 @@ impl Bot {
         player: &str,
         targets: &[AttackTarget],
     ) -> Result<BotAction, Failure> {
-        let (attackers, action) = attack(&mut self.rng, state, player, targets)
+        let press = self.style.plays_to_win();
+        let (attackers, action) = attack(&mut self.rng, state, player, targets, press)
             .map_err(|error| rejected("declaring no attackers", &error))?;
         self.log.push(LoggedAction::new(player, action));
         Ok(BotAction::Attack {
@@ -533,9 +612,23 @@ impl Bot {
                     .push(format!("{card} was listed with no legal target"));
                 continue;
             };
+            if self.style.plays_to_win()
+                && (harms_the_caster(state, player, &requirements, &targets)
+                    || sweeps_the_caster(state, player, object_id))
+                && !self.rng.gen_bool(SELF_HARM_CHANCE)
+            {
+                continue;
+            }
             let sources = sources_apart_from(&sources, object_id, &targets);
             let sources = protect_modal_targets(state, object_id, sources);
-            let cost = if self.style == Style::Extended {
+            // CR 601.2f: a spell can cost less for the targets chosen.
+            let cost = match targeted_cost(state, player, object_id) {
+                Some(lower) if targets.iter().any(|target| lower.targets.contains(target)) => {
+                    lower.mana_cost
+                }
+                _ => cost,
+            };
+            let cost = if self.style.is_extended() {
                 cost_with_optional_costs(state, object_id, &cost)
             } else {
                 cost
@@ -608,6 +701,11 @@ impl Bot {
                     .is_none_or(|count| *count < MAX_ACTIVATIONS_PER_TURN)
             })
             .collect();
+        if self.style.plays_to_win() {
+            abilities.retain(|(_, _, _, _, costs, _)| {
+                !sacrifices_another_permanent(costs) || self.rng.gen_bool(SACRIFICE_ABILITY_CHANCE)
+            });
+        }
         abilities.shuffle(&mut self.rng);
         for (object_id, ability_index, requirements, cost, raw_costs, is_loyalty) in abilities {
             // An earlier activation in this loop may have changed the
@@ -632,6 +730,12 @@ impl Bot {
                 ));
                 continue;
             };
+            if self.style.plays_to_win()
+                && harms_the_caster(state, player, &requirements, &targets)
+                && !self.rng.gen_bool(SELF_HARM_CHANCE)
+            {
+                continue;
+            }
             let mut sources = sources_apart_from(
                 &survivable_sources(state, player, mana_sources(actions)),
                 object_id,
@@ -801,6 +905,94 @@ impl Bot {
     }
 }
 
+/// Whether the targets are all permanents the player controls although a
+/// requirement takes a permanent of any player. Equip and other targets
+/// "you control" help the player and do not count.
+fn harms_the_caster(
+    state: &GameState,
+    player: &str,
+    requirements: &[Vec<TargetKind>],
+    targets: &[SpellTarget],
+) -> bool {
+    let takes_any_side = requirements.iter().flatten().any(|kind| {
+        !matches!(
+            kind,
+            TargetKind::Extended(ExtendedTargetKind::Restricted {
+                controller: ControllerFilter::You,
+                ..
+            })
+        )
+    });
+    takes_any_side && aims_at_nothing_but_the_caster(state, player, targets)
+}
+
+/// Whether there are targets and each is a permanent the player controls.
+fn aims_at_nothing_but_the_caster(
+    state: &GameState,
+    player: &str,
+    targets: &[SpellTarget],
+) -> bool {
+    !targets.is_empty()
+        && targets.iter().all(|target| match target {
+            SpellTarget::Player(_) => false,
+            SpellTarget::Object(id) => {
+                state.battlefield.contains(id)
+                    && state
+                        .objects
+                        .get(id)
+                        .is_some_and(|card| card.controller() == player)
+            }
+        })
+}
+
+/// Whether a node of the serialized effect acts on each creature or
+/// permanent whoever controls it, as Supreme Verdict and Wrath of the Skies
+/// do.
+fn hits_every_side(effect: &Value) -> bool {
+    match effect {
+        Value::Object(fields) => fields.iter().any(|(name, value)| {
+            let takes_in_every_side = [CREATURES, PERMANENTS].iter().any(|selector| {
+                value
+                    .get(selector)
+                    .and_then(|selector| selector.get(CONTROLLER))
+                    .is_some_and(|controller| controller == ANY_CONTROLLER)
+            });
+            name == DESTROY_EACH || (name == EACH && takes_in_every_side) || hits_every_side(value)
+        }),
+        Value::Array(items) => items.iter().any(hits_every_side),
+        _ => false,
+    }
+}
+
+fn creatures_of(state: &GameState, is_counted: impl Fn(&str) -> bool) -> usize {
+    state
+        .battlefield
+        .iter()
+        .filter(|id| {
+            state
+                .objects
+                .get(id)
+                .is_some_and(|card| is_counted(card.controller()))
+                && state
+                    .effective_card(**id)
+                    .is_some_and(|card| card.is_creature())
+        })
+        .count()
+}
+
+/// Whether the spell hits the creatures of every player while the caster
+/// controls creatures, and at least as many as the opponents.
+fn sweeps_the_caster(state: &GameState, player: &str, object_id: ObjectId) -> bool {
+    let hits_every_side = state
+        .objects
+        .get(&object_id)
+        .and_then(|card| card.definition.spell_effect.as_ref())
+        .and_then(|effect| serde_json::to_value(effect).ok())
+        .is_some_and(|effect| hits_every_side(&effect));
+    let mine = creatures_of(state, |controller| controller == player);
+    hits_every_side && mine > 0 && mine >= creatures_of(state, |controller| controller != player)
+}
+
 fn is_opposing(state: &GameState, player: &str, target: &SpellTarget) -> bool {
     match target {
         SpellTarget::Player(id) => id != player,
@@ -929,6 +1121,12 @@ fn describe(state: &GameState, targets: &[SpellTarget]) -> String {
         })
         .collect();
     format!("{names:?}")
+}
+
+fn sacrifices_another_permanent(costs: &[AbilityCost]) -> bool {
+    costs
+        .iter()
+        .any(|cost| matches!(cost, AbilityCost::Sacrifice { .. }))
 }
 
 fn mana_cost_of(costs: &[AbilityCost]) -> ManaCost {

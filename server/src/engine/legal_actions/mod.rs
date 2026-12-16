@@ -1,5 +1,5 @@
 use crate::game::ability::AbilityCost;
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, ManaProduction};
 use crate::game::state::{AttackTarget, GameState};
@@ -10,12 +10,16 @@ use super::actions::activate::{
     ability_at, ability_controller, ability_description, check_activation, mana_produced,
     target_kinds,
 };
-use super::actions::cast::cost_to_cast;
 use super::actions::concede::check_concede;
 use super::actions::legality::{
     castable_ways, check_declare_attackers, check_declare_blockers, check_land_play,
     check_mana_ability, check_priority, legal_targets_from,
 };
+
+mod costs;
+
+use costs::listed_cost;
+pub use costs::{targeted_cost, TargetedCost};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LegalAction {
@@ -29,7 +33,9 @@ pub enum LegalAction {
         /// modes its caster chooses (CR 601.2c).
         target_requirements: Vec<Vec<TargetKind>>,
         /// CR 601.2f: the total cost with X as zero, after the cost
-        /// changes that apply now.
+        /// changes that apply now. A cost that is lower for some targets is
+        /// listed lower only when every choice of targets pays it, and
+        /// `targeted_cost` has the lower cost otherwise.
         mana_cost: ManaCost,
     },
     ActivateManaAbility {
@@ -212,25 +218,37 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
         .filter_map(|object_id| {
             let ways = castable_ways(state, player_id, object_id).ok()?;
             let definition = &state.objects.get(&object_id)?.definition;
-            let target_requirements = match &definition.casting.modes {
-                Some(_) => vec![],
-                None => definition
-                    .spell_effect
-                    .as_ref()
-                    .map(target_requirements)
-                    .unwrap_or_default(),
-            };
+            let target_requirements = spell_target_requirements(definition);
             let has_targets = target_requirements.iter().all(|kinds| {
                 !legal_targets_from(state, player_id, Some(object_id), kinds).is_empty()
             });
-            let mana_cost = cost_to_cast(state, player_id, object_id, *ways.first()?)?;
+            let listed = listed_cost(
+                state,
+                player_id,
+                object_id,
+                *ways.first()?,
+                &target_requirements,
+            )?;
             has_targets.then_some(LegalAction::CastSpell {
                 object_id,
                 target_requirements,
-                mana_cost,
+                mana_cost: listed.mana_cost,
             })
         })
         .collect()
+}
+
+/// One list of kinds for each target of the spell. Empty for a modal
+/// spell, whose targets depend on the modes (CR 601.2c).
+fn spell_target_requirements(definition: &CardDefinition) -> Vec<Vec<TargetKind>> {
+    match &definition.casting.modes {
+        Some(_) => vec![],
+        None => definition
+            .spell_effect
+            .as_ref()
+            .map(target_requirements)
+            .unwrap_or_default(),
+    }
 }
 
 fn hand<'a>(state: &'a GameState, player_id: &str) -> impl Iterator<Item = ObjectId> + 'a {
@@ -261,6 +279,8 @@ fn cast_candidates<'a>(
 mod tests;
 #[cfg(test)]
 mod tests_casting;
+#[cfg(test)]
+mod tests_cost_changes;
 #[cfg(test)]
 mod tests_legality;
 #[cfg(test)]

@@ -36,16 +36,30 @@ fn succeeds(
     action(&mut trial).is_ok()
 }
 
+/// CR 509.1a: only an untapped creature can block.
+fn nothing_can_block(state: &GameState, attacking_player: &str) -> bool {
+    !state.battlefield.iter().any(|id| {
+        state.objects[id].controller() != attacking_player
+            && !state.objects[id].tapped
+            && state
+                .effective_card(*id)
+                .is_some_and(|card| card.is_creature())
+    })
+}
+
 /// Declares attackers and returns how many attack, with the declaration
 /// that was applied. The engine listed the declaration, so declaring no
-/// attackers must succeed.
+/// attackers must succeed. With `press`, every creature attacks when no
+/// creature can block.
 pub(crate) fn attack(
     rng: &mut impl Rng,
     state: &mut GameState,
     player: &str,
     targets: &[AttackTarget],
+    press: bool,
 ) -> Result<(usize, GameAction), ActionError> {
-    let everything = rng.gen_bool(ATTACK_WITH_EVERYTHING);
+    let everything =
+        rng.gen_bool(ATTACK_WITH_EVERYTHING) || (press && nothing_can_block(state, player));
     let mut attackers: Vec<AttackerInfo> = vec![];
     for object_id in untapped_creatures(state, player) {
         let Some(target) = targets.choose(rng).cloned() else {

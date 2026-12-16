@@ -19,6 +19,9 @@ struct Results {
     second_seat_wins: u32,
     draws: u32,
     capped: u32,
+    /// The capped games that were stalled at the turn cap and were played
+    /// on until a player came closer to losing.
+    played_on: u32,
     failures: u32,
 }
 
@@ -34,6 +37,29 @@ pub(crate) struct Summary {
     pub(crate) coverage: CoverageTotals,
 }
 
+/// The seeds of the games that went past the turn cap, by matchup, and
+/// which of them were stalled there and played on.
+pub(crate) fn print_capped_seeds(reports: &[GameReport]) {
+    let mut capped: BTreeMap<Matchup, (Vec<u64>, Vec<u64>)> = BTreeMap::new();
+    for report in reports {
+        if report.outcome == Outcome::Capped {
+            let (seeds, played_on) = capped.entry(report.matchup).or_default();
+            seeds.push(report.seed);
+            if report.played_on {
+                played_on.push(report.seed);
+            }
+        }
+    }
+    for (matchup, (seeds, played_on)) in capped {
+        println!(
+            "CAPPED {} vs {}: {} games, seeds {seeds:?}, played on {played_on:?}",
+            matchup.first.name(),
+            matchup.second.name(),
+            seeds.len()
+        );
+    }
+}
+
 impl Summary {
     pub(crate) fn add(&mut self, report: &GameReport) {
         self.games += 1;
@@ -42,7 +68,10 @@ impl Summary {
             Outcome::Won { seat } if seat == FIRST_SEAT => results.first_seat_wins += 1,
             Outcome::Won { .. } => results.second_seat_wins += 1,
             Outcome::Draw => results.draws += 1,
-            Outcome::Capped => results.capped += 1,
+            Outcome::Capped => {
+                results.capped += 1;
+                results.played_on += u32::from(report.played_on);
+            }
             Outcome::Stopped => {}
             Outcome::Failed(failure) => {
                 results.failures += 1;
@@ -84,13 +113,14 @@ impl fmt::Display for Summary {
             writeln!(
                 out,
                 "  {:?} vs {:?}: first seat {} wins, second seat {} wins, {} draws, {} at the \
-                 turn cap, {} failures",
+                 turn cap ({} of them played on past a stall), {} failures",
                 matchup.first,
                 matchup.second,
                 results.first_seat_wins,
                 results.second_seat_wins,
                 results.draws,
                 results.capped,
+                results.played_on,
                 results.failures
             )?;
         }

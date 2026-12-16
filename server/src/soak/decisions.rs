@@ -84,17 +84,27 @@ pub(crate) fn wish_answer(
 }
 
 /// The smallest answer: the first `min` choices in the engine's order.
-pub(crate) fn minimal_answer(decision: &PendingDecision) -> DecisionAnswer {
+/// `None` when a choice that allows repeats has fewer than `min` choices,
+/// since the first of each is then too short an answer.
+pub(crate) fn minimal_answer(decision: &PendingDecision) -> Option<DecisionAnswer> {
     let take = |min: u32| usize::try_from(min).unwrap_or(usize::MAX);
-    match &decision.kind {
+    Some(match &decision.kind {
         DecisionKind::YesNo => DecisionAnswer::YesNo(false),
-        DecisionKind::ChooseObjects { min, legal, .. } => {
+        DecisionKind::ChooseObjects {
+            min,
+            legal,
+            allow_repeats,
+            ..
+        } => {
+            if *allow_repeats && legal.len() < take(*min) {
+                return None;
+            }
             DecisionAnswer::Objects(legal.iter().take(take(*min)).cloned().collect())
         }
         DecisionKind::ChooseNumber { min, .. } => DecisionAnswer::Number(*min),
         DecisionKind::ChooseMode { min, .. } => DecisionAnswer::Modes((0..*min).collect()),
         DecisionKind::OrderObjects { objects } => DecisionAnswer::Order(objects.clone()),
-    }
+    })
 }
 
 /// For a choice that allows repeats, the first choice `min` times. A
