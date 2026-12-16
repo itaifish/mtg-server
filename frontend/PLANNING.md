@@ -4,7 +4,7 @@
 
 Magic: The Gathering game client. Ships as a desktop app via Tauri v2, with a web browser build. Connects to the mtg-server Rust backend through its REST API.
 
-The client plays all nine server decks, in single games and best-of-three matches, with sideboarding, time banks, rematches, invite links and a spectator page.
+The client plays every server deck (the deck table in [PLANNING.md](../PLANNING.md#target-decks)), in single games and best-of-three matches, with sideboarding, time banks, rematches, invite links and a spectator page.
 
 ### Stack
 
@@ -221,7 +221,7 @@ Every request for a seated player sends the `x-mtg-player-token` header. The tok
 - **Rematch**: `RematchButton` opens a lobby and offers it with `offerRematch`, and both players end up in the lobby the server answers with (`src/components/lobby/rematch.ts`).
 - **Spectators**: `SpectatePage` reads the game without a token, so it shows public information only.
 - **Deck builder**: the card search lists the cards from `listImplementedCards`, 250 per page (`src/utils/registryCardNames.ts`), and the deck builder checks a deck against the Modern rules (`src/utils/deckValidation.ts`).
-- **Presets**: `src/utils/presetDecks.ts` holds the nine decks. `src/utils/__tests__/presetDecksServerSync.test.ts` reads `server/src/cards/tests_decklists.rs` and fails when a preset differs.
+- **Presets**: `src/utils/presetDecks.ts` holds every deck in the deck table of [PLANNING.md](../PLANNING.md#target-decks). `src/utils/__tests__/presetDecksServerSync.test.ts` reads `server/src/cards/tests_decklists.rs` and fails when a preset differs.
 
 ### Key Types
 
@@ -262,4 +262,4 @@ Every request for a seated player sends the `x-mtg-player-token` header. The tok
 
 ## Current Status
 
-The frontend offers all nine decks as presets and plays them against the local server in the browser, in single games and in best-of-three matches. It runs as a web app (`npm run dev`, `npm run dev:local`) and as a Tauri desktop app (`npm run tauri:test`, `npm run tauri:local`). CI runs `npm test`, `npm run lint` and `npm run build` in one job, and the browser tests in another.
+The frontend offers every server deck as a preset and plays them against the local server in the browser, in single games and in best-of-three matches. It runs as a web app (`npm run dev`, `npm run dev:local`) and as a Tauri desktop app (`npm run tauri:test`, `npm run tauri:local`). CI runs `npm test`, `npm run lint` and `npm run build` in one job, and the browser tests in another.

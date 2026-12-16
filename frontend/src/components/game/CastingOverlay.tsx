@@ -26,6 +26,7 @@ import type { CastChoices } from '@/utils/manaPayment';
 import { CastChoicesPanel } from './CastChoicesPanel';
 import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
+import { bestowCostOf } from './bestowCost';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
@@ -45,8 +46,8 @@ export const BESTOW_PAY_HINT =
   'The bestow cost is paid from your mana pool. Tap lands for it under Mana Abilities, then confirm.';
 const NO_MANA_SENT: string[] = [];
 
-function payHint(bestowed: boolean, manaCost: readonly string[]): string {
-  if (bestowed) return BESTOW_PAY_HINT;
+function payHint(bestowCostUnknown: boolean, manaCost: readonly string[]): string {
+  if (bestowCostUnknown) return BESTOW_PAY_HINT;
   return manaCost.length > 0 ? 'Tap lands to add mana, then confirm.' : 'No mana is needed. Confirm to go ahead.';
 }
 
@@ -173,24 +174,31 @@ export function CastingOverlay() {
   const targetsSetCost = needsTargets && targetCosts.length > 0;
   const costTargets = pendingCast && confirmedTargets?.cast === pendingCast ? confirmedTargets.targets : null;
   const awaitingTargets = targetsSetCost && costTargets === null;
-  // The legal action gives only the cost of casting the card as a creature.
-  // A bestowed cast sends no payment and taps nothing by itself. The server
-  // pays the bestow cost from the mana pool after it asks for the evidence.
-  const manaCost = useMemo(
-    () => {
-      if (bestowed) return NO_MANA_SENT;
-      return costTargets ? costForTargets(listedCost, targetCosts, costTargets) : listedCost;
-    },
-    [bestowed, costTargets, listedCost, targetCosts],
-  );
 
   const card = gameState?.hand?.find((candidate) => candidate.objectId === pendingCast?.objectId);
   const restrictedManaInPlay = hasRestrictedMana(pool)
     || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
-  const { data: oracle } = useCardOracle(
-    restrictedManaInPlay && card?.oracleId ? card.name : undefined,
+  // A card cast with bestow from the graveyard is not in the hand, so the text is looked up by the cast's name.
+  const needsOracle = bestowTarget !== undefined || (restrictedManaInPlay && card?.oracleId !== undefined);
+  const { data: oracle } = useCardOracle(needsOracle ? pendingCast?.cardName : undefined);
+  const bestowCost = useMemo(() => (oracle ? bestowCostOf(oracle.oracleText) : undefined), [oracle]);
+  // A bestowed cast sends an empty payment, and the server pays the bestow
+  // cost from the mana pool after it asks for any other cost, such as
+  // evidence. Until the card text loads, the overlay does not know the
+  // bestow cost and leaves the tapping to the player.
+  const bestowCostUnknown = bestowed && bestowCost === undefined;
+  const manaCost = useMemo(
+    () => {
+      if (bestowed) return bestowCost ?? NO_MANA_SENT;
+      return costTargets ? costForTargets(listedCost, targetCosts, costTargets) : listedCost;
+    },
+    [bestowed, bestowCost, costTargets, listedCost, targetCosts],
   );
-  const purpose = useMemo(() => spendPurposeFor(card, oracle), [card, oracle]);
+  // CR 702.103b: a bestowed spell is an Aura spell, not a creature spell.
+  const purpose = useMemo(() => {
+    const castPurpose = spendPurposeFor(card, oracle);
+    return bestowed ? { ...castPurpose, isCreatureSpell: false } : castPurpose;
+  }, [card, oracle, bestowed]);
 
   const current = pendingCast && announced?.cast === pendingCast ? announced : null;
   const xCount = xSymbolCount(manaCost);
@@ -218,7 +226,7 @@ export function CastingOverlay() {
 
   const doSubmit = useCallback(async (targets?: SpellTarget[]) => {
     if (!pendingCast) return;
-    const payment = pendingCast.manaCost ? buildManaPayment(manaCost, pool, choices) : [];
+    const payment = pendingCast.manaCost && !bestowed ? buildManaPayment(manaCost, pool, choices) : [];
     const x = xSymbolCount(manaCost) > 0 ? choices.x : undefined;
     const { setAnnouncedX } = useUiStore.getState();
     setSubmitting(true);
@@ -238,7 +246,7 @@ export function CastingOverlay() {
     if (!asksForNumber(useGameStore.getState().gameState?.pendingDecision, playerId)) setAnnouncedX(null);
     exitTargetingMode();
     cancelCasting();
-  }, [pendingCast, manaCost, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId, wayChosen]);
+  }, [pendingCast, bestowed, manaCost, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId, wayChosen]);
 
   const chooseTargets = useCallback(() => {
     enterTargetingMode({
@@ -281,7 +289,7 @@ export function CastingOverlay() {
   }, [activateManaAbility]);
 
   useEffect(() => {
-    if (!pendingCast || awaitingWay || bestowed || !autoTapLands || targetingMode || awaitingTargets || !choicesMade || isLoading || submitting) return;
+    if (!pendingCast || awaitingWay || bestowCostUnknown || !autoTapLands || targetingMode || awaitingTargets || !choicesMade || isLoading || submitting) return;
 
     if (canPay) {
       proceedAfterMana();
@@ -300,7 +308,7 @@ export function CastingOverlay() {
   }, [
     pendingCast,
     awaitingWay,
-    bestowed,
+    bestowCostUnknown,
     autoTapLands,
     targetingMode,
     awaitingTargets,
@@ -406,7 +414,7 @@ export function CastingOverlay() {
   const untried = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
   const autoPayFound = nextManaAbilityToTap(manaCost, pool, untried, choices) !== undefined;
   const choosingTargets = targetingMode !== null || awaitingTargets;
-  const showAutoTap = autoTapLands && !bestowed && !choosingTargets && (isLoading || submitting || canPay || autoPayFound);
+  const showAutoTap = autoTapLands && !bestowCostUnknown && !choosingTargets && (isLoading || submitting || canPay || autoPayFound);
 
   if (showAutoTap) {
     return (
@@ -540,7 +548,7 @@ export function CastingOverlay() {
           </div>
         )}
         <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-          {payHint(bestowed, manaCost)} Press Esc to cancel.
+          {payHint(bestowCostUnknown, manaCost)} Press Esc to cancel.
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Pool:</span>

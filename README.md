@@ -2,7 +2,7 @@
 
 A Rust server that implements the rules of Magic: The Gathering. The API is defined in Smithy and the server SDK is generated with [smithy-rs](https://github.com/smithy-lang/smithy-rs). A React frontend plays games through the same API.
 
-Nine frozen Modern decks are playable card for card, sideboards included: Boros Energy, Eldrazi Tron, Pinnacle Affinity, Rakdos Delirium, Azorius Control, Izzet Prowess, Esper Blink, Dimir Control and Ruby Storm. Any two of them play full games against each other, in unit tests, over HTTP and in the browser. [PLANNING.md](PLANNING.md) has the design, the decks and their sources, every rules system in the engine, the API and the known gaps.
+Frozen Modern decks are playable card for card, sideboards included. The deck table in [PLANNING.md](PLANNING.md#target-decks) lists them with their sources. Any two of them play full games against each other, in unit tests, over HTTP and in the browser. [PLANNING.md](PLANNING.md) also has the design, every rules system in the engine, the API and the known gaps.
 
 ## Prerequisites
 
@@ -98,7 +98,7 @@ The tests run in layers, from the fastest to the slowest. Run each layer from th
 
 ### Server unit tests
 
-`cargo test -p mtg-server` runs everything that needs no database and no network: 2120 tests at commit `c37d652`, with 79 ignored (the Postgres tests, the soaks, the replay soaks and the trace). The run takes about 50 seconds of wall time in a debug build on a 32-core cloud desktop. It includes a sample of every soak, so a rules bug that breaks a bot game fails here first. A debug build takes several seconds to play one bot game, so each sample plays a few games on fixed seeds:
+`cargo test -p mtg-server` runs everything that needs no database and no network. The ignored tests are the Postgres tests, the soaks, the replay soaks and the trace. The `test result:` line at the end of the run gives the number passed and the number ignored. The run takes about 50 seconds of wall time in a debug build on a 32-core cloud desktop. It includes a sample of every soak, so a rules bug that breaks a bot game fails here first. A debug build takes several seconds to play one bot game, so each sample plays a few games on fixed seeds:
 
 | Sample | What it plays | Full run |
 |---|---|---|
@@ -128,6 +128,7 @@ cargo test --release -p mtg-server -- --ignored soak_full_plays_every_matchup_cl
 | `soak_blink_matchups_play_cleanly` | 3250 |
 | `soak_dimir_matchups_play_cleanly` | 3000 |
 | `soak_storm_matchups_play_cleanly` | 3400 |
+| `soak_amulet_matchups_play_cleanly` | 2850 |
 | `soak_capped_games_end_when_they_are_played_on` | 2700, and it replays the games that hit the turn cap |
 | `soak_one_matchup_plays_cleanly` | 250 games of the matchup the deck variables name |
 | `soak_legal_sets_match_the_action_functions` | 16200: 200 seeds of all 81 deck pairs |
@@ -143,6 +144,7 @@ The replay soaks play games, then replay each action log from the starting state
 | `the_blink_matchups_replay_from_the_starting_state_and_log` | 390 | `server/src/soak/tests_soak_blink.rs` |
 | `the_dimir_matchups_replay_from_the_starting_state_and_log` | 150 | `server/src/soak/tests_soak_dimir.rs` |
 | `the_storm_matchups_replay_from_the_starting_state_and_log` | 85 | `server/src/soak/tests_soak_storm.rs` |
+| `the_amulet_matchups_replay_from_the_starting_state_and_log` | 95 | `server/src/soak/tests_soak_amulet.rs` |
 
 The soaks read these variables (`server/src/soak/env.rs`):
 
@@ -180,7 +182,7 @@ With `--ignored`, only ignored tests run, and a test runs when its path holds an
 
 `./test-local.sh` starts the `mtg-postgres` container on port 5432 (or reuses it), deletes every row of `games`, builds and starts a release server on port 13734, and runs `npm test` in `integration-tests/`. It uses finch when finch can list containers and docker otherwise. It passes `MTG_GAME_SEED` to the server, so `MTG_GAME_SEED=42 ./test-local.sh` replays a run with the same shuffles. All runs share one container and one port, so run them one at a time.
 
-The suites are in `integration-tests/src/*.integ.test.ts`. `deck-games.integ.test.ts` plays each of the nine decks against the next one in the list with a greedy bot on both sides (`integration-tests/src/greedy-player.ts`). The bot takes every target and attacker from the legal actions, so a refused action there is a server bug. `match.integ.test.ts` and `rematch.integ.test.ts` cover best-of-three matches and rematches.
+The suites are in `integration-tests/src/*.integ.test.ts`. `deck-games.integ.test.ts` plays each deck in the deck table against the next one in the list with a greedy bot on both sides (`integration-tests/src/greedy-player.ts`). The bot takes every target and attacker from the legal actions, so a refused action there is a server bug. `match.integ.test.ts` and `rematch.integ.test.ts` cover best-of-three matches and rematches.
 
 To run the suites against a deployed stage, which needs AWS credentials for the stage account:
 

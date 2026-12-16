@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Nine frozen Modern decks are implemented card for card, sideboards included. "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -328,7 +328,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Across the nine 75s there are 184 distinct cards.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. There are ten decks, one per row of this table.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -341,12 +341,13 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Esper Blink | RespectTheCat, 1st at MTGO Challenge 32 on 11/12/26, mtgtop8 deck 922814 | 24 / 6 | `cards/deck_blink.rs`, `cards/deck_blink/` |
 | Dimir Control | Daniele Fabiani, 3-4 at Winter Edition @ Gartèn San Severino Marche on 13/12/26, mtgtop8 deck 924234 | 27 / 6 | `cards/deck_dimir/` |
 | Ruby Storm | 5-8 at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924454 | 22 / 7 | `cards/deck_storm/` |
+| Amulet Titan | kanister, 2nd at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924449 | 25 / 9 | `cards/deck_amulet/` |
 
 Paths are under `server/src/`.
 
 ### Card registry
 
-`server/src/cards/registry.rs` builds the registry from 16 card sets (`CARD_SETS`): every card of the nine 75s, the basic lands, and starter cards that older tests use (Grizzly Bears, Llanowar Elves, Soul Warden and similar). `RETIRED` lists renamed and removed names so stored games keep loading, and it is empty. The frontend deck builder reads the card list from `ListImplementedCards` (`frontend/src/utils/registryCardNames.ts`).
+`server/src/cards/registry.rs` builds the registry from the card sets in `CARD_SETS`: every card of the decks in "Target decks", the basic lands, and starter cards that older tests use (Grizzly Bears, Llanowar Elves, Soul Warden and similar). `RETIRED` lists renamed and removed names so stored games keep loading, and it is empty. The frontend deck builder reads the card list from `ListImplementedCards` (`frontend/src/utils/registryCardNames.ts`).
 
 ## Testing
 
