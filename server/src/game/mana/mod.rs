@@ -4,9 +4,7 @@ use serde::{Deserialize, Serialize};
 
 mod pool;
 
-#[cfg(test)]
-pub use pool::PaymentError;
-pub use pool::{ManaPool, ManaPoolSlot, SymbolPayment};
+pub use pool::{ManaPool, ManaPoolSlot, PaymentError, SymbolPayment};
 
 /// CR 105.1: white, blue, black, red and green, in that order.
 const COLOR_ORDER: [Color; 5] = [

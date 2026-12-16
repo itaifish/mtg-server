@@ -1,15 +1,13 @@
 use std::slice;
 
 use crate::engine::actions::cast::cost_to_cast;
-use crate::engine::actions::legality::{castable_ways, legal_targets_from};
+use crate::engine::actions::legality::legal_targets_from;
 use crate::game::card::ObjectId;
 use crate::game::casting::CastWay;
 use crate::game::effect::TargetKind;
 use crate::game::mana::ManaCost;
 use crate::game::stack::SpellTarget;
 use crate::game::state::GameState;
-
-use super::spell_target_requirements;
 
 /// CR 601.2f: what a spell costs when one of its targets is one of
 /// `targets`. "This spell costs {2} less to cast if it targets a blue
@@ -85,18 +83,4 @@ pub(super) fn listed_cost(
             ..unchanged
         }
     })
-}
-
-/// The lower cost of a spell the player can cast now, and the targets that
-/// give it, when only some of the legal targets do. `None` when every
-/// choice of targets pays the cost that the cast action lists.
-pub fn targeted_cost(
-    state: &GameState,
-    player_id: &str,
-    object_id: ObjectId,
-) -> Option<TargetedCost> {
-    let ways = castable_ways(state, player_id, object_id).ok()?;
-    let definition = &state.objects.get(&object_id)?.definition;
-    let requirements = spell_target_requirements(definition);
-    listed_cost(state, player_id, object_id, *ways.first()?, &requirements)?.targeted
 }

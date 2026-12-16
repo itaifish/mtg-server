@@ -8,6 +8,7 @@ import type {
   ManaPoolSlotInfo,
   RestrictedManaInfo,
   SymbolPaymentEntry,
+  TargetCost,
 } from '@/types/models';
 
 /** CR 107.4: the letter of each mana type inside a mana symbol. */
@@ -79,6 +80,11 @@ export function availableFor(slot: ManaPoolSlotInfo, purpose: SpendPurpose): num
 /** All the mana in the slot, restricted or not. */
 export function slotTotal(slot: ManaPoolSlotInfo): number {
   return slot.unrestricted + sumAmounts(slot.restricted ?? []);
+}
+
+/** CR 601.2f: every mana cost a cast can end up with, depending on its targets. `manaCost` comes first. */
+export function possibleCosts(manaCost: readonly string[], targetCosts: readonly TargetCost[] = []): string[][] {
+  return [[...manaCost], ...targetCosts.map((cost) => cost.manaCost)];
 }
 
 /** The choices a caster makes before paying (CR 601.2b) that change the payment. */

@@ -5,6 +5,7 @@ import { mapGameStateToZones } from '@/types/game3d';
 import type { CardData } from '@/types/game3d';
 import { abilityLabel } from '@/utils/abilityLabel';
 import { makeAffordabilityCheck } from '@/utils/affordability';
+import { possibleCosts } from '@/utils/manaPayment';
 import { EMPTY_POOL } from './ManaPoolDisplay';
 
 const VERBS = {
@@ -24,8 +25,9 @@ export interface PlayOption {
   label: string;
   /**
    * False when the mana pool and untapped sources look too small for the
-   * cost. The check ignores spending restrictions, so the option stays
-   * clickable and only looks dimmed.
+   * cost, and for every lower cost that some targets give. The check ignores
+   * spending restrictions, so the option stays clickable and only looks
+   * dimmed.
    */
   affordable: boolean;
   /** How many identical cards this one button stands for. */
@@ -72,7 +74,7 @@ export function playOptions(
         ? `${verb} ${name}: ${abilityLabel(action.description)}`
         : `${verb} ${name}`;
       const cost = action.manaCost ?? card?.manaCost ?? [];
-      const affordable = isAffordable(cost);
+      const affordable = possibleCosts(cost, action.targetCosts).some(isAffordable);
       return { action, kind, card, label, affordable, copies: 1 };
     })
     .reduce<PlayOption[]>(mergeCopies, [])
@@ -81,4 +83,9 @@ export function playOptions(
 
 export function optionCost(option: PlayOption): string[] {
   return option.action.manaCost ?? option.card?.manaCost ?? [];
+}
+
+/** CR 601.2f: the server's sentence about a cost that only some targets give. */
+export function targetCostNote(option: PlayOption): string | undefined {
+  return option.kind === LegalActionType.CAST_SPELL ? option.action.description : undefined;
 }

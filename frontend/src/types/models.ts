@@ -1,3 +1,4 @@
+import type { SpellTarget } from './actions';
 import type { LegalActionType, ManaType, TargetKind } from './enums';
 
 export interface DecklistEntry {
@@ -53,6 +54,13 @@ export interface TargetRequirement {
   validKinds: TargetKind[];
 }
 
+/** CR 601.2f: what a spell costs when at least one of its chosen targets is in `targets`. */
+export interface TargetCost {
+  targets: SpellTarget[];
+  /** CR 107.4 symbols. A generic symbol reduced to nothing stays as "{0}". */
+  manaCost: string[];
+}
+
 export interface LegalAction {
   actionType: LegalActionType;
   objectId?: number;
@@ -61,6 +69,8 @@ export interface LegalAction {
   targetRequirements?: TargetRequirement[];
   /** For CAST_SPELL and ACTIVATE_ABILITY: CR 107.4 symbols. */
   manaCost?: string[];
+  /** For CAST_SPELL: the costs that only some legal targets give. `manaCost` is the cost with any other targets. */
+  targetCosts?: TargetCost[];
   manaProduced?: ManaPoolInfo;
   /** For ACTIVATE_ABILITY: the costs other than mana. */
   costs?: AbilityCostInfo[];

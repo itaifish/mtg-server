@@ -3,7 +3,7 @@ use crate::game::casting::{
     AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent, ExileRequirement,
 };
 use crate::game::effect::Filter;
-use crate::game::mana::{Color, ManaCost, SpendPurpose, SymbolPayment};
+use crate::game::mana::{Color, ManaCost, ManaPool, PaymentError, SpendPurpose, SymbolPayment};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -129,6 +129,10 @@ pub(super) struct Payment<'a> {
     pub(super) x: u32,
     /// The payment sent with the action, if the cast asked no decision.
     pub(super) explicit: Option<Vec<SymbolPayment>>,
+    /// CR 601.2f: the chosen targets lowered `base`. The legal action lists
+    /// the cost with and without that reduction, and a client can send a
+    /// payment for either one.
+    pub(super) reduced_for_targets: bool,
     /// CR 702.126a: how many artifacts are tapped for improvise.
     pub(super) improvised: u32,
 }
@@ -168,6 +172,7 @@ pub(super) fn plan_payment(
         base,
         x,
         explicit,
+        reduced_for_targets,
         improvised,
     } = payment;
     let pool = state
@@ -183,7 +188,13 @@ pub(super) fn plan_payment(
     };
     if let Some(payments) = explicit {
         let life_symbols = life_paid_symbols(base, &payments);
-        return Ok((total_after_improvise(life_symbols), payments));
+        let total = total_after_improvise(life_symbols);
+        // A payment made for the cost before the reduction for the targets
+        // has too much mana on a generic symbol. The pool then pays the
+        // reduced cost without a choice.
+        if !reduced_for_targets || fits(&pool, &total, &payments, purpose) {
+            return Ok((total, payments));
+        }
     }
     let total = total_after_improvise(0);
     let payments = automatic_payment(&pool, &total, x, purpose)?;
@@ -194,6 +205,22 @@ pub(super) fn plan_payment(
     let total = total_after_improvise(life_symbols);
     let payments = automatic_payment(&pool, &total, x, purpose)?;
     Ok((total, payments))
+}
+
+/// Whether `payments` has the right amount and types of mana for each
+/// symbol of `total`. The pool can still hold too little of that mana.
+fn fits(
+    pool: &ManaPool,
+    total: &ManaCost,
+    payments: &[SymbolPayment],
+    purpose: &SpendPurpose,
+) -> bool {
+    let (mana_cost, mana_payments) = without_life_paid_symbols(total, payments);
+    !matches!(
+        pool.clone()
+            .try_pay_for(&mana_cost, &mana_payments, purpose),
+        Err(PaymentError::WrongPaymentCount | PaymentError::InvalidPayment(_))
+    )
 }
 
 /// CR 601.2h: pays the mana, the life and the cards of the cost. Returns

@@ -1,6 +1,6 @@
 use mtg_server_sdk::model as api;
 
-use crate::engine::legal_actions::{targeted_cost, LegalAction, TargetedCost};
+use crate::engine::legal_actions::{LegalAction, TargetedCost};
 use crate::game::ability::AbilityCost;
 use crate::game::effect::extended::ExtendedTargetKind;
 use crate::game::effect::TargetKind;
@@ -41,6 +41,7 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
         mana_produced: None,
         description: None,
         costs: None,
+        target_costs: None,
         attack_targets: None,
     }
 }
@@ -144,10 +145,18 @@ fn targeted_cost_text(state: &GameState, cost: &TargetedCost) -> String {
     )
 }
 
+fn target_cost_info(cost: &TargetedCost) -> api::TargetCost {
+    api::TargetCost {
+        targets: cost.targets.iter().map(Into::into).collect(),
+        mana_cost: cost.mana_cost.symbol_strings(),
+    }
+}
+
 /// `state` is the game the action was computed for. The cost of a spell is
 /// the total cost the engine worked out (CR 601.2f), in CR 107.4 notation.
-/// When only some of the legal targets lower it, the description says which
-/// targets give the lower cost.
+/// When only some of the legal targets lower it, `target_costs` has the
+/// lower cost with those targets, and the description says the same in
+/// words.
 pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAction {
     match action {
         LegalAction::PassPriority => base(api::LegalActionType::PassPriority),
@@ -159,6 +168,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             object_id,
             target_requirements,
             mana_cost,
+            targeted_cost,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             target_requirements: Some(
@@ -170,14 +180,12 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
                     .collect(),
             ),
             mana_cost: Some(mana_cost.symbol_strings()),
-            // CR 117.1a: the player who can cast a spell is the one with
-            // priority.
-            description: state
-                .living_turn_order
-                .iter()
-                .find(|player_id| state.has_priority(player_id))
-                .and_then(|caster| targeted_cost(state, caster, object_id))
-                .map(|cost| targeted_cost_text(state, &cost)),
+            target_costs: targeted_cost
+                .as_ref()
+                .map(|cost| vec![target_cost_info(cost)]),
+            description: targeted_cost
+                .as_ref()
+                .map(|cost| targeted_cost_text(state, cost)),
             ..base(api::LegalActionType::CastSpell)
         },
         LegalAction::ActivateManaAbility {
@@ -228,5 +236,9 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
     }
 }
 
+#[cfg(test)]
+mod tests_carried_cost;
+#[cfg(test)]
+mod tests_target_costs;
 #[cfg(test)]
 mod tests_targeted_cost;

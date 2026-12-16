@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::engine::actions::legality::legal_targets_from;
 use crate::engine::actions::pregame::revealable_opening_hand_cards;
 use crate::engine::actions::ActionError;
-use crate::engine::legal_actions::{for_player, targeted_cost, LegalAction};
+use crate::engine::legal_actions::{for_player, LegalAction, TargetedCost};
 use crate::game::ability::AbilityCost;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::casting::{CastChoice, CastRequest, CastWay, ModeEffect};
@@ -159,6 +159,15 @@ fn is_main_phase(state: &GameState) -> bool {
 
 /// Builds the action that `attempt_with_mana` runs after tapping.
 type Attempt<'a> = dyn Fn(&GameState) -> GameAction + 'a;
+
+/// A legal cast: the spell, its target requirements, its cost, and the
+/// lower cost that only some targets give (CR 601.2f).
+type SpellOption = (
+    ObjectId,
+    Vec<Vec<TargetKind>>,
+    ManaCost,
+    Option<TargetedCost>,
+);
 
 /// A legal activated ability and whether it is a loyalty ability.
 type AbilityOption = (
@@ -586,26 +595,32 @@ impl Bot {
         actions: &[LegalAction],
         most_expensive_first: bool,
     ) -> Result<Option<BotAction>, Failure> {
-        let mut spells: Vec<(ObjectId, Vec<Vec<TargetKind>>, ManaCost)> = actions
+        let mut spells: Vec<SpellOption> = actions
             .iter()
             .filter_map(|action| match action {
                 LegalAction::CastSpell {
                     object_id,
                     target_requirements,
                     mana_cost,
-                } => Some((*object_id, target_requirements.clone(), mana_cost.clone())),
+                    targeted_cost,
+                } => Some((
+                    *object_id,
+                    target_requirements.clone(),
+                    mana_cost.clone(),
+                    targeted_cost.clone(),
+                )),
                 _ => None,
             })
-            .filter(|(object_id, _, _)| !self.asked.contains(&(state.turn_number, *object_id)))
+            .filter(|(object_id, ..)| !self.asked.contains(&(state.turn_number, *object_id)))
             .collect();
         spells.shuffle(&mut self.rng);
         if most_expensive_first {
-            spells.sort_by_key(|(_, _, cost)| Reverse(cost.mana_value()));
+            spells.sort_by_key(|(_, _, cost, _)| Reverse(cost.mana_value()));
         } else {
             spells.truncate(1);
         }
         let sources = survivable_sources(state, player, mana_sources(actions));
-        for (object_id, requirements, cost) in spells {
+        for (object_id, requirements, cost, targeted_cost) in spells {
             let card = card_name(state, object_id);
             let Some(targets) = self.choose_targets(state, player, object_id, &requirements) else {
                 self.anomalies
@@ -622,7 +637,7 @@ impl Bot {
             let sources = sources_apart_from(&sources, object_id, &targets);
             let sources = protect_modal_targets(state, object_id, sources);
             // CR 601.2f: a spell can cost less for the targets chosen.
-            let cost = match targeted_cost(state, player, object_id) {
+            let cost = match targeted_cost {
                 Some(lower) if targets.iter().any(|target| lower.targets.contains(target)) => {
                     lower.mana_cost
                 }
