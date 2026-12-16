@@ -26,10 +26,10 @@ pub(crate) const NOT_YOUR_CHOICE: &str = "not your choice to make";
 pub(crate) const NOT_A_YES_NO_CHOICE: &str = "the pending choice is not a yes or no choice";
 pub(crate) const NOT_A_TARGET_CHOICE: &str = "the pending choice is not a choice of targets";
 const NOT_A_NUMBER_CHOICE: &str = "the pending choice is not a choice of a number";
-const NOT_A_MODE_CHOICE: &str = "the pending choice is not a choice of modes";
+pub(crate) const NOT_A_MODE_CHOICE: &str = "the pending choice is not a choice of modes";
 const NOT_AN_ORDER_CHOICE: &str = "the pending choice is not a choice of an order";
 const COUNT_OUT_OF_RANGE: &str = "the number of answers is outside the allowed range";
-const ANSWER_NOT_LEGAL: &str = "the answer is not one of the legal choices";
+pub(crate) const ANSWER_NOT_LEGAL: &str = "the answer is not one of the legal choices";
 const ANSWER_REPEATED: &str = "the same choice cannot be made twice";
 const NOT_IN_HAND: &str = "the chosen card is not in the discarding player's hand";
 const WRONG_CONTINUATION: &str = "the answer does not match the pending choice";
@@ -228,6 +228,17 @@ fn apply_answer(
         (AnswerContinuation::Extended(extended), answer) => {
             let extended = extended.clone();
             extended::apply(state, extended, answer, continuation, decision)
+        }
+        (AnswerContinuation::ZoneReplacement { change, options }, answer) => {
+            let (change, options) = (change.clone(), options.clone());
+            replacement::answer_zone_replacement(
+                state,
+                change,
+                &options,
+                &answer,
+                continuation,
+                decision,
+            )
         }
         (AnswerContinuation::Continue, _) => {
             state.pending_decision = None;
@@ -480,6 +491,7 @@ fn finish_decision(state: &mut GameState) -> Result<(), ActionError> {
     process_auto_passes(state)
 }
 mod extended;
+mod replacement;
 
 #[cfg(test)]
 mod tests;

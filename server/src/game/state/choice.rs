@@ -4,6 +4,7 @@ use crate::game::ability::AbilityCost;
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::effect::Effect;
+use crate::game::replacement::{PendingZoneChange, ReplacementId};
 use crate::game::stack::SpellTarget;
 
 /// A decision the game waits on before it continues. The continuation is
@@ -181,4 +182,10 @@ pub enum AnswerContinuation {
     /// cleanup step goes on.
     CleanupDiscard,
     Extended(ExtendedAnswer),
+    /// CR 616.1: the chosen replacement effect applies to `change`.
+    /// `options` holds the effects in the order of the decision's options.
+    ZoneReplacement {
+        change: PendingZoneChange,
+        options: Vec<ReplacementId>,
+    },
 }

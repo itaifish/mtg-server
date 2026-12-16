@@ -10,6 +10,7 @@ use super::event::PendingTrigger;
 use super::keyword::Keyword;
 use super::map_as_pairs;
 use super::phases_and_steps::{BeginningStep, Phase};
+use super::replacement::PendingZoneChange;
 use super::stack::Stack;
 
 mod attachments;
@@ -131,6 +132,10 @@ pub struct GameState {
     /// combat phase of this turn.
     #[serde(default)]
     pub additional_combat_phases: u32,
+    /// CR 616.1: zone changes that wait for a player to choose which
+    /// replacement effect applies. The first one is asked next.
+    #[serde(default)]
+    pub pending_zone_changes: Vec<PendingZoneChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,6 +189,7 @@ impl GameState {
             first_upkeeps_started: BTreeSet::new(),
             timing: Timing::default(),
             additional_combat_phases: 0,
+            pending_zone_changes: vec![],
         };
         for player in players {
             state.add_player(player);

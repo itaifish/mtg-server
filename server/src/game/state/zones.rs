@@ -100,7 +100,22 @@ impl GameState {
             return;
         }
         // CR 614.6
-        let to_zone = self.replaced_destination(object_id, from, to_zone);
+        let Some(to_zone) =
+            self.destination_after_replacements(object_id, from, to_zone, battlefield_controller)
+        else {
+            return;
+        };
+        self.place_object(object_id, from, to_zone, battlefield_controller);
+    }
+
+    /// Moves the object to the zone its replacement effects chose.
+    pub(crate) fn place_object(
+        &mut self,
+        object_id: ObjectId,
+        from: Option<ZoneType>,
+        to_zone: ZoneType,
+        battlefield_controller: Option<&PlayerId>,
+    ) {
         if from == Some(ZoneType::Battlefield) && to_zone != ZoneType::Battlefield {
             self.record_leaving_battlefield(object_id);
         }

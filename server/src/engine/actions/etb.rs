@@ -161,6 +161,11 @@ pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tap
         return;
     };
     state.move_onto_battlefield(object_id, &controller);
+    // CR 614.6, 616.1: a replacement effect put the object in another
+    // zone, or the object waits for a player to choose a replacement.
+    if !state.battlefield.contains(&object_id) {
+        return;
+    }
 
     let Some(card) = state.objects.get_mut(&object_id) else {
         return;

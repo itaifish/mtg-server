@@ -4,8 +4,13 @@ use crate::game::event::{check_filter, EventModification, GameEvent, TriggerEven
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
+mod zone_change;
+
+pub use zone_change::{PendingZoneChange, ReplacementId};
+
 /// A replacement effect of a static ability, with the permanent it is on.
 struct SourcedReplacement {
+    id: ReplacementId,
     source_id: ObjectId,
     applies_to: TriggerEvent,
     filters: Vec<TriggerFilter>,
@@ -14,52 +19,6 @@ struct SourcedReplacement {
 }
 
 impl GameState {
-    /// CR 614.1a, 614.6: the zone an object goes to after the replacement
-    /// effects that watch this zone change. The replaced event never
-    /// happens, so nothing triggers on it.
-    /// - CR 614.15, 616.1a: a self-replacement effect applies first.
-    /// - CR 614.5: one effect applies once, and the new destination is not
-    ///   replaced again.
-    ///
-    /// Every effect here sends the object to one zone, so the choice of
-    /// CR 616.1 between two effects of other objects changes nothing yet.
-    pub(crate) fn replaced_destination(
-        &self,
-        object_id: ObjectId,
-        from: Option<ZoneType>,
-        to: ZoneType,
-    ) -> ZoneType {
-        if from == Some(to) {
-            return to;
-        }
-        let Some(card) = self.objects.get(&object_id) else {
-            return to;
-        };
-        let dies = from == Some(ZoneType::Battlefield) && to == ZoneType::Graveyard;
-        if dies && self.is_exiled_instead_of_dying(object_id) {
-            return ZoneType::Exile;
-        }
-
-        let event = GameEvent::ZoneChange {
-            object_id,
-            from,
-            to,
-            owner: card.owner.clone(),
-            controller: card.controller().clone(),
-        };
-        let mut replacements = self.zone_replacements();
-        replacements.sort_by_key(|replacement| !replacement.is_self_replacement);
-        replacements
-            .iter()
-            .filter(|replacement| watches(&replacement.applies_to, from, to))
-            .filter(|replacement| self.replacement_applies(replacement, object_id, &event))
-            .find_map(|replacement| match &replacement.modification {
-                EventModification::RedirectToZone(zone) => Some(*zone),
-                _ => None,
-            })
-            .unwrap_or(to)
-    }
-
     /// CR 614.12: the replacement effects that change how `object_id`
     /// enters the battlefield. Its abilities are read as it would exist on
     /// the battlefield, so a land that enters as a Mountain under Blood
@@ -109,35 +68,28 @@ impl GameState {
     }
 
     /// The replacement effects of the permanents on the battlefield, read
-    /// after continuous effects (CR 613).
+    /// from their characteristics after continuous effects (CR 613), so an
+    /// ability granted by another effect counts and a removed one does not.
     fn zone_replacements(&self) -> Vec<SourcedReplacement> {
-        let is_replacement =
-            |ability: &StaticAbility| matches!(ability, StaticAbility::Replacement { .. });
-        self.battlefield
-            .iter()
-            .filter(|source_id| {
-                self.objects.get(source_id).is_some_and(|source| {
-                    source
-                        .definition
-                        .abilities
-                        .static_in(ZoneType::Battlefield)
-                        .iter()
-                        .any(is_replacement)
-                })
-            })
-            .filter_map(|source_id| Some((*source_id, self.effective_card(*source_id)?)))
+        if !self.has_printed_replacement() && !self.grants_replacement() {
+            return vec![];
+        }
+        self.effective_permanents()
+            .into_iter()
             .flat_map(|(source_id, effective)| {
                 effective
                     .abilities
                     .static_in(ZoneType::Battlefield)
                     .iter()
-                    .filter_map(|ability| match ability {
+                    .enumerate()
+                    .filter_map(|(index, ability)| match ability {
                         StaticAbility::Replacement {
                             applies_to,
                             filters,
                             modification,
                             is_self_replacement,
                         } => Some(SourcedReplacement {
+                            id: ReplacementId::Ability { source_id, index },
                             source_id,
                             applies_to: applies_to.clone(),
                             filters: filters.clone(),
@@ -149,6 +101,18 @@ impl GameState {
                     .collect::<Vec<_>>()
             })
             .collect()
+    }
+
+    fn has_printed_replacement(&self) -> bool {
+        self.battlefield.iter().any(|object_id| {
+            self.objects.get(object_id).is_some_and(|card| {
+                card.definition
+                    .abilities
+                    .static_in(ZoneType::Battlefield)
+                    .iter()
+                    .any(|ability| matches!(ability, StaticAbility::Replacement { .. }))
+            })
+        })
     }
 
     fn replacement_applies(
@@ -191,3 +155,7 @@ fn watches(applies_to: &TriggerEvent, from: Option<ZoneType>, to: ZoneType) -> b
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_granted;
+#[cfg(test)]
+mod tests_order;
