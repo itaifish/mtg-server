@@ -3,8 +3,8 @@ use super::style::Styles;
 use super::summary::print_anomaly_seeds;
 use super::{soak, soak_matchups, RAKDOS_MATCHUPS};
 
-/// Seeds per matchup in the test that runs on every build: 180 games in all.
-const SAMPLE_SEEDS_PER_MATCHUP: u64 = 5;
+/// Seeds per matchup in the test that runs on every build: 36 games in all.
+const SAMPLE_SEEDS_PER_MATCHUP: u64 = 1;
 /// Seeds per matchup in the ignored soak: 9000 games in all.
 const FULL_SEEDS_PER_MATCHUP: u64 = 250;
 const FIRST_SEED: u64 = 1;

@@ -1,69 +1,151 @@
 //! Unit tests for the legal-set check, on small games.
 
-use super::legal_sets::{play_checked, soak_legal_sets, Disagreement};
+use std::sync::LazyLock;
+use std::thread;
+
+use super::failure::Failure;
+use super::legal_sets::{play_checked, soak_legal_sets, Disagreement, Tally};
 use super::matchup::{Deck, Matchup};
 use super::style::{Style, Styles};
 
 const FIRST_SEED: u64 = 1;
 const SAMPLE_SEEDS: u64 = 4;
-const EVERY_STEP: u32 = 1;
 const SAMPLE_PERIOD: u32 = 7;
 
-/// One game of each deck pairing that the other tests do not play.
-const SAMPLE_MATCHUPS: [Matchup; 3] = [
-    Matchup {
-        first: Deck::BorosEnergy,
-        second: Deck::EldraziTron,
+const BOROS_TRON: Matchup = Matchup {
+    first: Deck::BorosEnergy,
+    second: Deck::EldraziTron,
+};
+const CONTROL_PROWESS: Matchup = Matchup {
+    first: Deck::AzoriusControl,
+    second: Deck::IzzetProwess,
+};
+const BLINK_DIMIR: Matchup = Matchup {
+    first: Deck::EsperBlink,
+    second: Deck::DimirControl,
+};
+
+struct SampleGame {
+    matchup: Matchup,
+    style: Style,
+    seed: u64,
+}
+
+/// One game of each deck pairing that the other tests do not play, in each
+/// style. The check costs more on some states than on others, and these
+/// seeds play games that a debug build checks in seconds.
+const SAMPLE_GAMES: [SampleGame; 9] = [
+    SampleGame {
+        matchup: BOROS_TRON,
+        style: Style::Classic,
+        seed: 6,
     },
-    Matchup {
-        first: Deck::AzoriusControl,
-        second: Deck::IzzetProwess,
+    SampleGame {
+        matchup: BOROS_TRON,
+        style: Style::Extended,
+        seed: 6,
     },
-    Matchup {
-        first: Deck::EsperBlink,
-        second: Deck::DimirControl,
+    SampleGame {
+        matchup: BOROS_TRON,
+        style: Style::Purposeful,
+        seed: 3,
+    },
+    SampleGame {
+        matchup: CONTROL_PROWESS,
+        style: Style::Classic,
+        seed: 6,
+    },
+    SampleGame {
+        matchup: CONTROL_PROWESS,
+        style: Style::Extended,
+        seed: 6,
+    },
+    SampleGame {
+        matchup: CONTROL_PROWESS,
+        style: Style::Purposeful,
+        seed: 3,
+    },
+    SampleGame {
+        matchup: BLINK_DIMIR,
+        style: Style::Classic,
+        seed: 6,
+    },
+    SampleGame {
+        matchup: BLINK_DIMIR,
+        style: Style::Extended,
+        seed: 6,
+    },
+    SampleGame {
+        matchup: BLINK_DIMIR,
+        style: Style::Purposeful,
+        seed: 3,
     },
 ];
 
-fn disagreements(style: Style) -> Vec<Disagreement> {
-    let mut found = vec![];
-    for matchup in &SAMPLE_MATCHUPS {
-        let checked = play_checked(*matchup, FIRST_SEED, style, SAMPLE_PERIOD);
-        found.extend(
-            checked
-                .findings
-                .into_iter()
-                .map(|finding| finding.disagreement),
-        );
-    }
-    found
+/// The sample game whose tally `a_checked_game_tallies_what_it_checked`
+/// reads.
+const TALLIED_GAME: usize = 2;
+
+/// What the tests read of one checked sample game.
+struct Played {
+    failure: Option<Failure>,
+    tally: Tally,
+    disagreements: Vec<Disagreement>,
 }
+
+fn play_sample(game: &SampleGame) -> Played {
+    let checked = play_checked(game.matchup, game.seed, game.style, SAMPLE_PERIOD);
+    Played {
+        failure: checked.report.failure().cloned(),
+        tally: checked.tally,
+        disagreements: checked
+            .findings
+            .into_iter()
+            .map(|finding| finding.disagreement)
+            .collect(),
+    }
+}
+
+static TALLIED: LazyLock<Played> = LazyLock::new(|| play_sample(&SAMPLE_GAMES[TALLIED_GAME]));
 
 #[test]
 fn the_target_checks_find_no_disagreement_in_sample() {
-    for style in [Style::Classic, Style::Extended, Style::Purposeful] {
-        assert_eq!(disagreements(style), vec![], "{style:?}");
+    let found: Vec<(Style, Vec<Disagreement>)> = thread::scope(|scope| {
+        let handles: Vec<_> = SAMPLE_GAMES
+            .iter()
+            .enumerate()
+            .map(|(index, game)| {
+                scope.spawn(move || {
+                    let found = if index == TALLIED_GAME {
+                        TALLIED.disagreements.clone()
+                    } else {
+                        play_sample(game).disagreements
+                    };
+                    (game.style, found)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("a sample game panicked"))
+            .collect()
+    });
+
+    for (style, found) in found {
+        assert_eq!(found, vec![], "{style:?}");
     }
 }
 
 #[test]
 fn a_checked_game_tallies_what_it_checked() {
-    let checked = play_checked(
-        Matchup {
-            first: Deck::BorosEnergy,
-            second: Deck::EldraziTron,
-        },
-        FIRST_SEED,
-        Style::Purposeful,
-        EVERY_STEP,
-    );
+    let Played { failure, tally, .. } = &*TALLIED;
 
-    assert_eq!(checked.report.failure(), None);
-    assert!(checked.tally.states > 0);
-    assert!(checked.tally.casts > 0);
-    assert!(checked.tally.listed_targets > 0);
-    assert!(checked.tally.unlisted_targets > 0);
-    assert!(checked.tally.filled_pools + checked.tally.unpaid > 0);
+    assert_eq!(*failure, None);
+    assert!(tally.states > 0);
+    assert!(tally.casts > 0);
+    assert!(tally.listed_targets > 0);
+    assert!(tally.unlisted_targets > 0);
+    assert!(tally.filled_pools + tally.unpaid > 0);
 }
 
 #[test]

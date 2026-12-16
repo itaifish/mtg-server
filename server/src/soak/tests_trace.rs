@@ -1,21 +1,29 @@
+use std::sync::LazyLock;
+
 use super::env;
 use super::matchup::{Deck, Matchup, MATCHUPS};
-use super::runner::{play, play_traced, Limits, TURN_CAP};
+use super::runner::{play, play_traced, GameReport, Limits, TURN_CAP};
 use super::style::Style;
 use super::trace::Trace;
 
 const SEED: u64 = 11;
 
-#[test]
-fn a_trace_does_not_change_the_game() {
+/// The traced game that the tests below share, played once.
+static TRACED: LazyLock<(Trace, GameReport)> = LazyLock::new(|| {
     let mut trace = Trace::default();
-    let traced = play_traced(
+    let report = play_traced(
         MATCHUPS[0],
         SEED,
         Style::Classic,
         Limits::default(),
         Some(&mut trace),
     );
+    (trace, report)
+});
+
+#[test]
+fn a_trace_does_not_change_the_game() {
+    let (_, traced) = &*TRACED;
     let plain = play(MATCHUPS[0], SEED, Style::Classic, None);
 
     assert_eq!(traced.outcome, plain.outcome);
@@ -25,14 +33,7 @@ fn a_trace_does_not_change_the_game() {
 
 #[test]
 fn a_trace_has_every_turn_once_with_both_seats() {
-    let mut trace = Trace::default();
-    let report = play_traced(
-        MATCHUPS[0],
-        SEED,
-        Style::Classic,
-        Limits::default(),
-        Some(&mut trace),
-    );
+    let (trace, report) = &*TRACED;
 
     let turns: Vec<u32> = trace.turns.iter().map(|turn| turn.turn).collect();
     let last = turns.last().copied().unwrap_or(0);

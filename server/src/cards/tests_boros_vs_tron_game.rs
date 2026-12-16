@@ -1,5 +1,7 @@
+use std::sync::LazyLock;
+
 use super::tests_decklists::{entries, BOROS_MAIN, BOROS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD};
-use super::tests_greedy_player::play_greedy_game;
+use super::tests_greedy_player::{play_greedy_game, GreedyOutcome};
 use super::tests_support::{ALICE, BOB};
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::card::ObjectId;
@@ -129,12 +131,18 @@ fn stacked_decks_hold_the_frozen_lists() {
     assert_eq!(state.objects[top].definition.name, BOROS_TOP[0]);
 }
 
+/// The stacked game played to its end once, for the tests below to share.
+static PLAYED: LazyLock<(GameState, GreedyOutcome)> = LazyLock::new(|| {
+    let mut state = boros_versus_tron();
+    let outcome = play_greedy_game(&mut state, TURN_CAP);
+    (state, outcome)
+});
+
 /// CR 104.3: Boros Energy and Eldrazi Tron play through real turns with the
 /// greedy driver until one player loses.
 #[test]
 fn boros_versus_tron_stacked_game_reaches_a_winner() {
-    let mut state = boros_versus_tron();
-    let outcome = play_greedy_game(&mut state, TURN_CAP);
+    let (state, outcome) = &*PLAYED;
 
     assert_eq!(
         state.status,
@@ -156,9 +164,8 @@ fn boros_versus_tron_stacked_game_reaches_a_winner() {
 
 #[test]
 fn boros_versus_tron_is_deterministic() {
-    let mut first = boros_versus_tron();
+    let (first, _) = &*PLAYED;
     let mut second = boros_versus_tron();
-    play_greedy_game(&mut first, TURN_CAP);
     play_greedy_game(&mut second, TURN_CAP);
     assert_eq!(first.turn_number, second.turn_number);
     assert_eq!(first.action_count, second.action_count);
@@ -174,10 +181,9 @@ fn boros_versus_tron_is_deterministic() {
 /// as JSON fails every request on that game.
 #[test]
 fn boros_versus_tron_state_is_stored_as_json_before_and_after_the_game() {
-    let mut state = boros_versus_tron();
-    serde_json::to_value(&state).unwrap();
-    play_greedy_game(&mut state, TURN_CAP);
-    let stored = serde_json::to_value(&state).unwrap();
+    serde_json::to_value(boros_versus_tron()).unwrap();
+    let (state, _) = &*PLAYED;
+    let stored = serde_json::to_value(state).unwrap();
     let restored: GameState = serde_json::from_value(stored).unwrap();
     assert_eq!(restored.turn_number, state.turn_number);
 }
