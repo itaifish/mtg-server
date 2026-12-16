@@ -80,7 +80,7 @@ function renderPanel(client: MtgApiClient, gameId = FIRST_GAME) {
   return render(
     <ApiClientContext.Provider value={client}>
       <MemoryRouter initialEntries={[`/game/${gameId}`]}>
-        <MatchPanel gameId={gameId} playerId={ALICE} seatOver />
+        <MatchPanel gameId={gameId} playerId={ALICE} />
         <Routes>
           <Route path="/game/:gameId" element={<GameRoute />} />
         </Routes>

@@ -38,6 +38,8 @@ import type { ActionInput } from '@/types/actions';
 import type { MatchView } from '@/types/api';
 import type { GamePhase } from '@/types/enums';
 
+export const REMATCH_STARTING_MESSAGE = 'Starting the rematch...';
+
 export function GamePage() {
   const { gameId } = useParams<{ gameId: string }>();
   const client = useApiClient();
@@ -72,6 +74,9 @@ export function GamePage() {
   }, [gameId, playerId, lobbyGameId, restoreSeat]);
 
   const seatedHere = Boolean(gameId) && playerId !== null && lobbyGameId === gameId;
+  // A rematch moves the lobby store to the new lobby before the route leaves
+  // the finished game.
+  const rematchStarting = Boolean(gameId) && playerId !== null && lobbyGameId !== null && lobbyGameId !== gameId;
 
   useEffect(() => {
     if (!gameId || !playerId || !seatedHere) return;
@@ -135,6 +140,15 @@ export function GamePage() {
   useGameHotkeys({ canPassPriority, hasPriority, onPassPriority: handlePassPriority });
   useIdleAutoPass({ hasPriority });
 
+  if (rematchStarting) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '48px' }}>
+        <LoadingSpinner />
+        <p style={{ margin: 0 }}>{REMATCH_STARTING_MESSAGE}</p>
+      </div>
+    );
+  }
+
   if (!gameId || !playerId || !seatedHere) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '48px' }}>
@@ -153,8 +167,6 @@ export function GamePage() {
     );
   }
 
-  const seatOver = gameState.status === GameStatus.FINISHED ||
-    gameState.players.some((player) => player.playerId === playerId && player.hasLost === true);
   const isPregame = gameState.status === GameStatus.CHOOSING_PLAY_ORDER || gameState.status === GameStatus.MULLIGAN;
   const isInGame = gameState.status === GameStatus.IN_PROGRESS;
   const graveyardSize = (ownerId: string) =>
@@ -164,7 +176,7 @@ export function GamePage() {
     <GameInteractionProvider tapMana={handleManaTap}>
       <div className="game-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
         <ErrorToasts />
-        <MatchPanel gameId={gameId} playerId={playerId} seatOver={seatOver} onMatch={setMatch} />
+        <MatchPanel gameId={gameId} playerId={playerId} onMatch={setMatch} />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 8px', flexShrink: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>

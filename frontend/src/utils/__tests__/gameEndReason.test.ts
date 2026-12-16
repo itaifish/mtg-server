@@ -39,7 +39,7 @@ describe('gameEndReason', () => {
   it('says when poison counters did it', () => {
     const players = [player('a', 'Alice', { poisonCounters: 10, hasLost: true }), player('b', 'Bob')];
 
-    expect(gameEndReason(players)).toBe('Alice has 10 poison counters.');
+    expect(gameEndReason(players)).toBe('Alice has 10 or more poison counters.');
   });
 
   it('says nothing for a concession, which the state does not record', () => {

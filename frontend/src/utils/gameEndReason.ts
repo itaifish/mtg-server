@@ -23,14 +23,14 @@ const LOSS_CAUSES: readonly LossCause[] = [
   },
   {
     applies: (player) => player.poisonCounters >= POISON_LOSS_COUNT,
-    sentence: (name) => `${name} has ${POISON_LOSS_COUNT} poison counters.`,
+    sentence: (name) => `${name} has ${POISON_LOSS_COUNT} or more poison counters.`,
   },
 ];
 
 /**
  * Why the game ended, when the state shows it: a clock at zero, a life total
- * at zero or ten poison counters. Null for a concession or any other cause
- * the state does not record, and when more than one player lost.
+ * at zero, or ten or more poison counters. Null for a concession or any other
+ * cause the state does not record, and when more than one player lost.
  */
 export function gameEndReason(players: readonly EndedPlayer[], clock?: GameClockInfo): string | null {
   const losers = players.filter((player) => player.hasLost === true

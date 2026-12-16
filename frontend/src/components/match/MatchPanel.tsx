@@ -19,8 +19,6 @@ const CONCEDE_MATCH_LABEL = 'Concede match';
 interface MatchPanelProps {
   gameId: string;
   playerId: string;
-  /** The game finished or the player lost it. The token stays for a rematch. */
-  seatOver: boolean;
   /** Receives the match each time it is read. Null while the game has no known match. */
   onMatch?: (match: MatchView | null) => void;
 }

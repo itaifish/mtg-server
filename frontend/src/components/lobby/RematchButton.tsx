@@ -23,14 +23,15 @@ export function RematchButton({ client }: RematchButtonProps) {
   const navigate = useNavigate();
   const resetGame = useGameStore((s) => s.reset);
   const lastSetup = useLobbyStore((s) => s.lastSetup);
+  const notice = useLobbyStore((s) => (s.rematchNotice?.gameId === s.gameId ? s.rematchNotice : null));
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
 
   const handleRematch = async () => {
     const { gameId: finishedGameId } = useLobbyStore.getState();
     if (!client || !finishedGameId) return;
+    const { setRematchNotice } = useLobbyStore.getState();
     setBusy(true);
-    setNotice(null);
+    setRematchNotice(null);
     const outcome = await startRematch(client, finishedGameId);
     if (outcome.kind === 'created' || outcome.kind === 'joined') {
       // The token of the finished game stays: while this player waits alone
@@ -43,7 +44,7 @@ export function RematchButton({ client }: RematchButtonProps) {
       return;
     }
     setBusy(false);
-    if (outcome.kind !== 'noDeck') setNotice(outcome);
+    if (outcome.kind !== 'noDeck') setRematchNotice({ gameId: finishedGameId, text: noticeText(outcome) });
   };
 
   return (
@@ -56,7 +57,7 @@ export function RematchButton({ client }: RematchButtonProps) {
       >
         Rematch
       </Button>
-      {notice && <span role="status" style={{ fontSize: '0.85rem' }}>{noticeText(notice)}</span>}
+      {notice && <span role="status" style={{ fontSize: '0.85rem' }}>{notice.text}</span>}
     </div>
   );
 }

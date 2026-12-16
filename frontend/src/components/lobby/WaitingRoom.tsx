@@ -9,10 +9,20 @@ import type { GetGameStateResponse } from '@/types/api';
 import { InviteLinkField } from './InviteLinkField';
 import { WatchLinkField } from './WatchLinkField';
 
-export function waitingRoomHint(gameState: GetGameStateResponse | null, playerId: string | null): string {
+export const UNLISTED_REMATCH_HINT =
+  'Waiting for your opponent to press Rematch. This lobby is not in the lobby list; send the invite link to play someone else.';
+
+/** `unlisted` is true for a rematch lobby, which the server leaves out of the lobby list while it waits. */
+export function waitingRoomHint(
+  gameState: GetGameStateResponse | null,
+  playerId: string | null,
+  unlisted = false,
+): string {
   if (!gameState) return 'Loading the game...';
   if (gameState.players.length < SEATS_PER_GAME) {
-    return 'Waiting for an opponent. Send them the invite link, or they can join this game from the lobby list.';
+    return unlisted
+      ? UNLISTED_REMATCH_HINT
+      : 'Waiting for an opponent. Send them the invite link, or they can join this game from the lobby list.';
   }
   const me = gameState.players.find((p) => p.playerId === playerId);
   if (me?.ready) return 'You are ready. The game starts when your opponent is ready too.';
@@ -22,6 +32,7 @@ export function waitingRoomHint(gameState: GetGameStateResponse | null, playerId
 export function WaitingRoom() {
   const client = useApiClient();
   const { gameId, playerId, error, clearError } = useLobbyStore();
+  const unlisted = useLobbyStore((s) => s.rematchContext !== null && s.rematchContext.lobbyGameId === s.gameId);
   const { gameState, fetchGameState } = useGameStore();
   const navigate = useNavigate();
 
@@ -55,7 +66,7 @@ export function WaitingRoom() {
     <div className="panel page-container" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '24px', maxWidth: '500px', margin: '0 auto' }}>
       <h2>Waiting Room</h2>
       {error && <ErrorBanner message={error} onDismiss={clearError} />}
-      <p role="status" aria-live="polite">{waitingRoomHint(gameState, playerId)}</p>
+      <p role="status" aria-live="polite">{waitingRoomHint(gameState, playerId, unlisted)}</p>
       <p style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>Game ID: {gameId}</p>
       <InviteLinkField gameId={gameId} />
       <WatchLinkField gameId={gameId} />

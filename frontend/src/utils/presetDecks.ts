@@ -196,6 +196,38 @@ Sideboard
 1 Meltdown
 4 Unholy Heat`;
 
+const ESPER_BLINK = `4 Solitude
+4 Overlord of the Balemurk
+2 Ephemerate
+4 Marsh Flats
+4 Flooded Strand
+3 Flickerwisp
+1 Shadowy Backstreet
+4 Fatal Push
+2 Plains
+4 Thoughtseize
+1 Meticulous Archive
+1 Watery Grave
+4 Witch Enchanter
+2 Teferi, Time Raveler
+1 Swamp
+1 Boggart Trawler
+1 Hallowed Fountain
+1 Polluted Delta
+1 Undercity Sewers
+2 Godless Shrine
+3 Emperor of Bones
+4 Phelia, Exuberant Shepherd
+4 Quantum Riddler
+2 Pest Control
+Sideboard
+1 Teferi, Time Raveler
+4 Consign to Memory
+3 Wrath of the Skies
+3 High Noon
+2 Sanctifier en-Vec
+2 Damping Sphere`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -204,4 +236,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'rakdos-delirium', name: 'Rakdos Delirium', text: RAKDOS_DELIRIUM },
   { id: 'azorius-control', name: 'Azorius Control', text: AZORIUS_CONTROL },
   { id: 'izzet-prowess', name: 'Izzet Prowess', text: IZZET_PROWESS },
+  { id: 'esper-blink', name: 'Esper Blink', text: ESPER_BLINK },
 ];

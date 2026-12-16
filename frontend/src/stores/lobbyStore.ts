@@ -156,6 +156,13 @@ export interface RematchContext {
   lobbyGameId: string;
 }
 
+/** Why pressing Rematch on a result screen did not start a game. */
+export interface RematchNotice {
+  /** The finished game whose result screen shows the text. */
+  gameId: string;
+  text: string;
+}
+
 export interface LobbyState {
   gameId: string | null;
   playerId: string | null;
@@ -172,6 +179,12 @@ export interface LobbyState {
   notice: string | null;
   /** Set while this browser waits in a lobby that came from a rematch. */
   rematchContext: RematchContext | null;
+  /**
+   * A rematch attempt moves the store to the new lobby and back, and the
+   * game page takes the result screen down for that time. The button that
+   * comes back with the result screen reads the text from here.
+   */
+  rematchNotice: RematchNotice | null;
 }
 
 export interface LobbyActions {
@@ -235,6 +248,7 @@ export interface LobbyActions {
   returnToSeat: (client: MtgApiClient, seat: Seat) => Promise<void>;
   /** On a lobby poll, moves a player waiting alone into the recorded lobby. */
   yieldRematch: (client: MtgApiClient) => Promise<string | null>;
+  setRematchNotice: (notice: RematchNotice | null) => void;
   setPlayerName: (name: string) => void;
   reset: () => void;
   clearError: () => void;
@@ -252,6 +266,7 @@ const initialState: LobbyState = {
   savedGames: [],
   notice: null,
   rematchContext: null,
+  rematchNotice: null,
 };
 
 function forgetFinishedSeat(context: RematchContext | null): void {
@@ -466,6 +481,8 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => {
     }
     set({ gameId: seat.gameId, playerId: seat.playerId, rematchContext: null, error: null });
   },
+
+  setRematchNotice: (notice) => set({ rematchNotice: notice }),
 
   setPlayerName: (name) => set({ playerName: name }),
   reset: () => {
