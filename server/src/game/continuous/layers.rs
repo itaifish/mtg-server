@@ -74,6 +74,14 @@ impl GameState {
             .any(|effect| matches!(effect.modification, Modification::AddReplacement(_)))
     }
 
+    /// CR 613.1f: whether a continuous effect gives a permanent a
+    /// triggered ability.
+    pub(crate) fn grants_triggered_ability(&self) -> bool {
+        self.layered_effects()
+            .iter()
+            .any(|effect| matches!(effect.modification, Modification::AddTriggeredAbility(_)))
+    }
+
     pub fn has_effective_keyword(&self, object_id: ObjectId, keyword: &Keyword) -> bool {
         self.effective_card(object_id)
             .is_some_and(|card| card.has_keyword(keyword))

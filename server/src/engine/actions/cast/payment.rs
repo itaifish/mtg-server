@@ -136,8 +136,9 @@ pub(super) struct Payment<'a> {
     /// the cost with and without that reduction, and a client can send a
     /// payment for either one.
     pub(super) reduced_for_targets: bool,
-    /// CR 702.126a: how many artifacts are tapped for improvise.
-    pub(super) improvised: u32,
+    /// CR 702.126a, 702.66a: the generic mana that the artifacts tapped
+    /// for improvise and the cards exiled for delve pay for.
+    pub(super) paid_for_generic: u32,
 }
 
 /// The objects that pay the parts of a cost that are not mana or life.
@@ -162,18 +163,19 @@ pub(super) fn add_replicate_costs(base: &mut ManaCost, rules: &CastingRules, tim
 }
 
 /// CR 601.2f: the total cost when `life_symbols` Phyrexian symbols are paid
-/// with life. CR 702.126a: each tapped artifact pays for {1} of it.
-fn total_after_improvise(
+/// with life. CR 702.126a, 702.66a: each artifact tapped for improvise and
+/// each card exiled for delve pays for {1} of it.
+fn total_left_for_mana(
     state: &GameState,
     player_id: &str,
     definition: &CardDefinition,
     base: &ManaCost,
     x: u32,
-    improvised: u32,
+    paid_for_generic: u32,
     life_symbols: u32,
 ) -> ManaCost {
     let mut total = total_cost(state, player_id, definition, base, x, life_symbols);
-    reduce_generic(&mut total, improvised);
+    reduce_generic(&mut total, paid_for_generic);
     total
 }
 
@@ -185,15 +187,15 @@ pub(super) fn total_from_pool(
     definition: &CardDefinition,
     base: &ManaCost,
     x: u32,
-    improvised: u32,
+    paid_for_generic: u32,
 ) -> ManaCost {
-    total_after_improvise(
+    total_left_for_mana(
         state,
         player_id,
         definition,
         base,
         x,
-        improvised,
+        paid_for_generic,
         NO_LIFE_SYMBOLS,
     )
 }
@@ -213,7 +215,7 @@ pub(super) fn plan_payment(
         x,
         explicit,
         reduced_for_targets,
-        improvised,
+        paid_for_generic,
     } = payment;
     let pool = state
         .get_player(player_id)
@@ -221,13 +223,13 @@ pub(super) fn plan_payment(
         .mana_pool
         .clone();
     let total_with_life = |life_symbols| {
-        total_after_improvise(
+        total_left_for_mana(
             state,
             player_id,
             definition,
             base,
             x,
-            improvised,
+            paid_for_generic,
             life_symbols,
         )
     };

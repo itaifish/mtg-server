@@ -70,15 +70,19 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
 
 fn battlefield_sources(state: &GameState) -> Vec<TriggerSource> {
     let mut sources = vec![];
+    // CR 613.1f: an effect can give a triggered ability to a permanent
+    // that has none printed.
+    let any_granted = state.grants_triggered_ability();
     for source_id in &state.battlefield {
         let Some(card) = state.objects.get(source_id) else {
             continue;
         };
-        if card
-            .definition
-            .abilities
-            .triggered_in(ZoneType::Battlefield)
-            .is_empty()
+        if !any_granted
+            && card
+                .definition
+                .abilities
+                .triggered_in(ZoneType::Battlefield)
+                .is_empty()
         {
             continue;
         }

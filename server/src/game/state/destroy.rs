@@ -23,20 +23,26 @@ impl GameState {
     }
 
     /// CR 701.19a: the permanent is tapped, the damage marked on it is
-    /// removed, and it is removed from combat (CR 506.4).
+    /// removed, and an attacking or blocking creature is removed from combat
+    /// (CR 506.4). Its attacker stays blocked (CR 509.1h).
     fn regenerate(&mut self, object_id: ObjectId) {
         if let Some(card) = self.objects.get_mut(&object_id) {
             card.tapped = true;
             card.damage_marked = 0;
             card.damaged_by_deathtouch = false;
         }
-        if let Some(combat) = self.combat.as_mut() {
+        let attacks_or_blocks = self.combat.as_ref().is_some_and(|combat| {
             combat
                 .attackers
-                .retain(|attacker| attacker.object_id != object_id);
-            combat
-                .blockers
-                .retain(|blocker| blocker.object_id != object_id && blocker.blocking != object_id);
+                .iter()
+                .any(|attacker| attacker.object_id == object_id)
+                || combat
+                    .blockers
+                    .iter()
+                    .any(|blocker| blocker.object_id == object_id)
+        });
+        if attacks_or_blocks {
+            self.remove_from_combat(object_id);
         }
     }
 }

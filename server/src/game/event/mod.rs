@@ -16,6 +16,7 @@ mod query;
 
 pub use collect::collect_triggers;
 pub(crate) use filter::check_filter;
+pub(crate) use filter::name_attacked_player;
 #[cfg(test)]
 pub use filter::trigger_matches;
 
@@ -189,8 +190,13 @@ pub enum TriggerFilter {
     /// number among the spells its controller has cast this turn.
     SpellNumberThisTurn(u32),
     /// The source attacks the controller of this ability or a planeswalker
-    /// that controller controls.
+    /// that controller controls. An effect that gives the ability to the
+    /// creatures of every player names the controller of the effect with
+    /// `AttacksPlayerOrTheirPlaneswalker` as it resolves.
     AttacksYouOrYourPlaneswalker,
+    /// The source attacks this player or a planeswalker this player
+    /// controls.
+    AttacksPlayerOrTheirPlaneswalker(PlayerId),
     /// The damage went to a player or a planeswalker.
     DamageTargetIsPlayerOrPlaneswalker,
     /// The card drawn is this number among the cards the player has drawn

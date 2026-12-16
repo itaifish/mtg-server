@@ -7,7 +7,7 @@ use super::super::builders::{
 use super::super::tokens;
 use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility, TriggeredAbility};
 use crate::game::card::{CardDefinition, CardType, Supertype};
-use crate::game::casting::{AlternativeCost, CastingRules, DELVE_GENERIC_COST};
+use crate::game::casting::{AlternativeCost, CastingRules};
 use crate::game::continuous::{
     AffectedFilter, AffectedSelector, Duration, Layer, Modification, StaticContinuous,
 };
@@ -68,9 +68,6 @@ fn harbinger_of_the_seas() -> CardDefinition {
 }
 
 fn murktide_regent() -> CardDefinition {
-    let delve_costs: Vec<AlternativeCost> = (0..=DELVE_GENERIC_COST)
-        .map(AlternativeCost::delve)
-        .collect();
     let instant_or_sorcery = filter(ExtendedFilter::AnyOf(vec![
         card_type(CardType::Instant),
         card_type(CardType::Sorcery),
@@ -102,7 +99,7 @@ fn murktide_regent() -> CardDefinition {
             ..Default::default()
         },
         casting: CastingRules {
-            alternative_costs: delve_costs,
+            delve: true,
             ..Default::default()
         },
         ..vanilla(

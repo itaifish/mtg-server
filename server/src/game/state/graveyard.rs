@@ -78,6 +78,7 @@ impl GameState {
     pub fn exile_requirement_met(&self, cards: &[ObjectId], requirement: ExileRequirement) -> bool {
         match requirement {
             ExileRequirement::Count(count) => cards.len() == count as usize,
+            ExileRequirement::UpTo(count) => cards.len() <= count as usize,
             ExileRequirement::CardTypes(_) | ExileRequirement::TotalManaValue(_) => {
                 self.exile_requirement_met_by_some(cards, requirement)
             }
@@ -92,6 +93,7 @@ impl GameState {
     ) -> bool {
         match requirement {
             ExileRequirement::Count(count) => cards.len() >= count as usize,
+            ExileRequirement::UpTo(_) => true,
             ExileRequirement::CardTypes(count) => {
                 let types: BTreeSet<u8> = cards
                     .iter()
