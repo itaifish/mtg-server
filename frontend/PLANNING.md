@@ -2,7 +2,9 @@
 
 ## Overview
 
-Magic: The Gathering game client. Ships as a desktop/mobile app via Tauri v2, with web browser fallback. Connects to the mtg-server Rust backend via REST API.
+Magic: The Gathering game client. Ships as a desktop app via Tauri v2, with a web browser build. Connects to the mtg-server Rust backend through its REST API.
+
+The client plays all nine server decks, in single games and best-of-three matches, with sideboarding, time banks, rematches, invite links and a spectator page.
 
 ### Stack
 
@@ -11,13 +13,14 @@ Magic: The Gathering game client. Ships as a desktop/mobile app via Tauri v2, wi
 | React | 19 | UI framework |
 | TypeScript | 5.7 (strict) | Type safety, zero `any` |
 | Vite | 6 | Build tool, HMR |
-| Tauri | 2 | Desktop/mobile shell, native file I/O |
+| Tauri | 2 | Desktop shell, native file I/O |
 | react-three-fiber | 9 | 3D card rendering and battlefield |
 | @react-three/drei | 10 | R3F helpers (Text, OrbitControls) |
 | @react-spring/three | 10 | Physics-based animations |
 | zustand | 5 | Lightweight state management |
 | react-router-dom | 7 | Client-side routing |
-| vitest | 3 | Testing framework |
+| vitest | 3 | Unit tests |
+| @playwright/test | 1.66 | Browser tests |
 
 ## Theme System
 
@@ -83,37 +86,40 @@ Theme interface
 frontend/
 ├── src/
 │   ├── types/              # Domain types mirroring the Smithy model
-│   │   ├── enums.ts        # GameFormat, GameStatus, ManaType, LegalActionType
-│   │   ├── models.ts       # PlayerInfo, DecklistEntry, LegalAction, etc.
-│   │   ├── actions.ts      # ActionInput union, SpellTarget, MakeChoice answers
-│   │   ├── api.ts          # Request and response types for every operation
-│   │   └── game3d.ts       # Card and zone data for the 3D board
 │   ├── api/
 │   │   ├── client.ts       # MtgApiClient: typed fetch wrapper, one method per operation
-│   │   ├── playerTokens.ts # Player tokens in sessionStorage
+│   │   ├── playerTokens.ts # Player tokens in localStorage for 24 hours
 │   │   ├── devProxy.ts     # Vite dev proxy path, so the browser avoids CORS
 │   │   └── hooks.tsx       # ApiClientProvider context, useApiClient hook
 │   ├── theme/              # Theme engine and the three themes
 │   ├── services/           # StorageService (Tauri or web), card image cache
 │   ├── stores/             # zustand: gameStore (polling), lobbyStore, uiStore, toastStore
-│   ├── hooks/              # useGameActions, useCardImage
-│   ├── utils/              # Preset decks, registry card names, mana payment, turn hints
+│   ├── hooks/              # useGameActions, useCardImage, shortcuts, focus, reduced motion
+│   ├── utils/              # Preset decks, deck validation, mana payment, attackers, turn hints
 │   ├── components/
 │   │   ├── shared/         # Button, Input, Select, Modal, ErrorBanner, LoadingSpinner
-│   │   ├── lobby/          # LobbyPage, CreateGameForm, DeckPicker, GameList, WaitingRoom
+│   │   ├── lobby/          # LobbyPage, CreateGameForm, DeckPicker, GameList, WaitingRoom,
+│   │   │                   # invite and watch links, resume, rematch
+│   │   ├── match/          # MatchPanel, MatchScore, SideboardingScreen, countdown
+│   │   ├── spectate/       # SpectatePage at /games/:gameId/watch
 │   │   ├── game/           # GamePage, ActionBar, casting, combat, mana, stack, log,
-│   │   │   │               # mulligan, game over, turn guide, hotkeys
+│   │   │   │               # mulligan, game over, turn guide, hotkeys, idle auto-pass
+│   │   │   ├── clock/      # ChessClock for time banks
 │   │   │   └── decision/   # DecisionDialog and one view per decision kind
 │   │   ├── game3d/         # R3F board, Card3D, zones, animations, camera
-│   │   ├── deckbuilder/    # DeckBuilderPage (Tauri file I/O or localStorage)
+│   │   ├── deckbuilder/    # DeckBuilderPage and CardSearch
 │   │   └── settings/       # SettingsPanel
+│   ├── test/               # Vitest setup and the axe accessibility helper
 │   └── styles/global.css
+├── e2e/                    # Playwright specs and run-local.sh
 ├── src-tauri/              # Tauri v2 backend (Rust)
 │   ├── tauri.conf.json     # App config (1280x800, devUrl, frontendDist)
-│   ├── capabilities/       # Permissions: fs:appdata read/write, dialog, opener
-│   └── src/lib.rs          # 6 Tauri commands and the mobile entry point
+│   ├── capabilities/       # Permissions: fs appdata read and write, dialog
+│   └── src/lib.rs          # 6 Tauri commands
 └── package.json
 ```
+
+Routes (`src/App.tsx`): `/` is the lobby, `/game/:gameId` the game, `/games/:gameId/watch` the spectator page and `/deckbuilder` the deck builder.
 
 ## Tauri Integration
 
@@ -157,7 +163,7 @@ All commands use the platform-appropriate AppData directory and create directori
 
 ```bash
 cd frontend
-npm ci
+npm ci --legacy-peer-deps
 ```
 
 **Connect to the test stage** (one-time setup):
@@ -185,7 +191,7 @@ npm run dev
 npm run dev:local
 
 # Build desktop app
-npm run tauri build
+npm run tauri:build
 ```
 
 ### Environment Files
@@ -200,9 +206,22 @@ In dev mode the browser calls the server through the Vite proxy (`src/api/devPro
 
 ## API Surface
 
-The server's API is summarized in the root [PLANNING.md](../PLANNING.md#api-surface). The client (`src/api/client.ts`) calls every operation: Ping, CreateGame, JoinGame, LeaveGame, ListGames, SetReady, GetGameState, SubmitAction (with `makeChoice` for decisions), GetLegalActions and GetCardImage.
+The server's API is in the root [PLANNING.md](../PLANNING.md#api-surface). The client (`src/api/client.ts`) calls every operation: `ping`, `createGame`, `joinGame`, `setReady`, `getGameState`, `submitAction`, `makeChoice`, `getLegalActions`, `listGames`, `leaveGame`, `getCardImage`, `getCard`, `listImplementedCards`, `getMatch`, `submitMatchDeck`, `choosePlayOrDraw`, `concedeMatch` and `offerRematch`. Reads time out after 15 seconds (`READ_TIMEOUT_MS`).
 
-Every request for a seated player sends the `x-mtg-player-token` header. The token comes from CreateGame or JoinGame and lives in `sessionStorage`, so a reload keeps the seat and closing the tab ends it.
+Every request for a seated player sends the `x-mtg-player-token` header. The token comes from CreateGame or JoinGame and lives in `localStorage` for 24 hours (`PLAYER_TOKEN_TTL_HOURS`, `src/api/playerTokens.ts`), so a player can close the browser and resume the seat from the lobby. A browser that refuses `localStorage` keeps tokens in memory. `offerRematch` also sends `x-mtg-lobby-token`, the token of the player's seat in the lobby they offer.
+
+### How the client uses the server
+
+- **Polling**: the game page polls `getGameState` and `getLegalActions` every 2 seconds (`GAME_POLL_INTERVAL_MS`, `src/stores/gameStore.ts`) and sends the `actionCount` it holds as `knownActionCount`. A `notModified` answer keeps the state it has. The lobby's game list and the match view poll every 3 seconds (`GAME_LIST_POLL_MS`, `MATCH_POLL_INTERVAL_MS`).
+- **Targets**: the casting overlay offers the `legalTargets` of each target requirement (`src/components/game/CastingOverlay.tsx`). The target kinds are a fallback for a server that sends no list (`src/components/game/targetCandidates.ts`).
+- **Cast ways**: for a card with bestow, the overlay asks first whether to cast it as a creature or bestow it onto one of `bestowTarget.legalTargets`, then sends that choice as `castWay`, so the server does not ask again.
+- **Attackers**: the combat panel offers the creatures in the `attackers` list of the `DECLARE_ATTACKERS` action (`src/components/game/CombatPanel.tsx`).
+- **Decisions**: `DecisionDialog` has a view for each kind: yes or no, choose objects, choose a number, choose modes, and order objects (trigger order, replacement order) (`src/components/game/decision/`).
+- **Matches**: `MatchPanel` shows the score. Between games, `SideboardingScreen` swaps cards with the sideboard, submits the deck and lets the chooser pick play or draw, with a countdown to the sideboarding deadline (`src/components/match/`).
+- **Rematch**: `RematchButton` opens a lobby and offers it with `offerRematch`, and both players end up in the lobby the server answers with (`src/components/lobby/rematch.ts`).
+- **Spectators**: `SpectatePage` reads the game without a token, so it shows public information only.
+- **Deck builder**: the card search lists the cards from `listImplementedCards`, 250 per page (`src/utils/registryCardNames.ts`), and the deck builder checks a deck against the Modern rules (`src/utils/deckValidation.ts`).
+- **Presets**: `src/utils/presetDecks.ts` holds the nine decks. `src/utils/__tests__/presetDecksServerSync.test.ts` reads `server/src/cards/tests_decklists.rs` and fails when a preset differs.
 
 ### Key Types
 
@@ -212,48 +231,24 @@ Every request for a seated player sends the `x-mtg-player-token` header. The tok
 - **PendingDecisionInfo**: the pending decision the player owes (yesNo, chooseObjects, chooseNumber, chooseMode, orderObjects)
 - **SpellTarget**: tagged union (player or object)
 
-## Phase Plan
+## Tests
 
-| # | Phase | Status |
-|---|-------|--------|
-| 0 | API surface exploration | Done |
-| 1 | Project scaffold (Vite, React, TS, R3F, zustand) | Done |
-| 2 | Core types and API client layer | Done |
-| 3 | State management (zustand stores) | Done |
-| 4 | 2D UI screens (lobby, game HUD, deck builder, settings) | Done |
-| 5 | 3D game board (R3F canvas, cards, zones, camera) | Done |
-| 6 | Game interaction (actions, priority, combat) | Done |
-| 7 | Animations and polish (react-spring, particles) | Done |
-| 8 | Testing | Done |
-| 9 | Refactor and polish | Done |
-| 10 | .gitignore and Tauri v2 integration | Done |
-| 11 | Theme system (Classic Dark, Cubist, Shattered Glass) | Done |
-| 12 | Player tokens that survive a reload | Done |
-| 13 | Decision dialog for every decision kind | Done |
-| 14 | Casting choices: X, modes, alternative costs, Phyrexian life, restricted mana | Done |
-| 15 | Game log, stack view, graveyard viewer, mulligan and game over screens | Done |
-| 16 | Deck presets for Boros Energy and Eldrazi Tron | Done |
-| 17 | Playtest of Boros vs Tron in a real browser | Done |
-
-## Statistics
-
-| Metric | Value |
+| Command | What it runs |
 |---|---|
-| Source files (non-test `.ts`/`.tsx`) | 124 |
-| Test files | 88 |
-| Total tests | 555 |
-| TSC errors | 0 |
-| ESLint errors | 0 |
-| Themes | 3 |
+| `npm test` | Vitest: 172 test files, 1002 tests at commit `5c5ceb9`, including axe accessibility checks |
+| `npm run lint` | ESLint |
+| `npm run build` | `tsc --noEmit`, then the Vite build |
+| `npm run e2e:typecheck` | `tsc` over the Playwright specs |
+| `npm run e2e:local` | The Playwright specs against a seeded server in Docker (`e2e/run-local.sh`) |
+| `npm run test:coverage` | Vitest with coverage. CI does not track coverage. |
 
-Coverage is not tracked in CI. Run `npm run test:coverage` to measure it.
+`e2e/run-local.sh` starts a Postgres container on port 55433 and the server on port 13735, so it runs beside `./test-local.sh`. Each spec in `e2e/*.e2e.ts` names its game seed in a `const GAME_SEED = N;` line, and the script starts the server once per seed. The root [README.md](../README.md#browser-tests) lists the specs. CI runs the browser tests with `MTG_GAME_SEED=4`, so it runs the specs that name seed 4.
 
 ## Known Limitations
 
-1. **Polling only**: no WebSocket. The game page polls every 2 seconds and the lobby every 3 seconds.
-2. **No spectator view**: the server has no spectator support yet.
-3. **No mobile builds yet**: `tauri ios init` and `tauri android init` have not been run.
-4. **Static card name list**: `src/utils/registryCardNames.ts` copies the server registry. A test reads the Rust card list in `server/src/cards/tests_completeness.rs` to keep them in sync.
+1. **Polling only**: no WebSocket.
+2. **No mobile builds yet**: `tauri ios init` and `tauri android init` have not been run.
+3. **Two seats**: the board lays out a near player and a far player (`src/components/game3d/boardSeats.ts`), and the server seats two.
 
 ## Future Improvements
 
@@ -261,11 +256,10 @@ Coverage is not tracked in CI. Run `npm run test:coverage` to measure it.
 - [ ] WebSocket for real-time game state push
 - [ ] Mobile builds (iOS/Android via Tauri v2)
 - [ ] Sound effects for actions, combat, spells
-- [ ] Spectator mode
 - [ ] Card foil/holographic shader effects
 - [ ] Particle systems per mana color
 - [ ] Camera animations on spell resolution
 
 ## Current Status
 
-The frontend plays a full Boros Energy vs Eldrazi Tron game against the local server in the browser. It runs as a web app (`npm run dev`, `npm run dev:local`) and as a Tauri desktop app (`npm run tauri:test`, `npm run tauri:local`). CI runs `npm test`, `tsc`, `npm run lint` and `npm run build` on every push.
+The frontend offers all nine decks as presets and plays them against the local server in the browser, in single games and in best-of-three matches. It runs as a web app (`npm run dev`, `npm run dev:local`) and as a Tauri desktop app (`npm run tauri:test`, `npm run tauri:local`). CI runs `npm test`, `npm run lint` and `npm run build` in one job, and the browser tests in another.

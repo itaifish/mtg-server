@@ -116,6 +116,18 @@ To look at one game again, replace `"--all"` with `"--game-id","<game id>"`. On 
 
 Against a database that a shell can reach, such as the local one, the same check is `cargo run --bin mtg-admin -- replay-check --all --database-url "host=localhost port=5432 user=mtg_admin password=localdev dbname=mtg"`.
 
+The options of `mtg-admin replay-check` (`server/src/admin/mod.rs`):
+
+| Option | Effect |
+|---|---|
+| `--game-id ID` | Check one game. |
+| `--all` | Check every started game, newest first. Pass exactly one of `--game-id` and `--all`. |
+| `--since DATE` | With `--all`: only games saved at or after DATE in UTC, such as `2026-12-15` or `2026-12-15T18:00:00Z`. |
+| `--limit N` | With `--all`: check at most N games. |
+| `--database-url URL` | A Postgres connection string. Without it, the check reads `DB_SECRET` or `DATABASE_URL`, as the server does. |
+| `--tls` | Use TLS with `--database-url`. |
+| `--statement-timeout-secs N` | Cancel a statement after N seconds. The default is 30. |
+
 Then check the API on the copy:
 
 - `curl -s "$SCRATCH_API_URL/ping"` returns 200.
