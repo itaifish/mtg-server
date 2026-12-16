@@ -4,7 +4,9 @@ use crate::game::ability::{Abilities, ActivatedAbility, StaticAbility, Triggered
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{ExtendedFilter, ExtendedTargetKind};
-use crate::game::effect::{target_requirements, ControllerFilter, TargetKind, TargetSpec, Value};
+use crate::game::effect::{
+    target_requirements, ControllerFilter, TargetKind, TargetSpec, Value, ANY_TARGET,
+};
 use crate::game::effect::{Effect, Filter};
 use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
 use crate::game::mana::{Color, ManaCost, ManaSymbol, ManaType};
@@ -275,15 +277,9 @@ pub(super) fn restricted(
     })
 }
 
-/// CR 115.4: "any target" is a creature, a player, a planeswalker, or a
-/// battle.
+/// CR 115.4
 pub(super) fn any_target() -> Vec<TargetKind> {
-    vec![
-        TargetKind::Player,
-        TargetKind::Creature,
-        TargetKind::Planeswalker,
-        TargetKind::Battle,
-    ]
+    ANY_TARGET.to_vec()
 }
 
 pub(super) fn charge() -> CounterType {

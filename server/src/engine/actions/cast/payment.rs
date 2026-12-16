@@ -312,9 +312,12 @@ pub(super) fn pay_cost(
     for permanent in objects.sacrificed {
         state.sacrifice(player_id, permanent);
     }
+    // CR 701.9a, 614.1: a discarded card goes to the graveyard through
+    // its replacement effects. A move that waits on a CR 616.1 choice is
+    // asked once the spell is cast, before anyone gets priority.
     for card in objects.discarded {
         if state.is_in_hand(player_id, card) {
-            state.move_object(card, ZoneType::Graveyard);
+            state.send_to_graveyard(card);
         }
     }
     Ok(spent_restrictions

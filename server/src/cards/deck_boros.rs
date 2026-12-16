@@ -13,7 +13,7 @@ use crate::game::counter::CounterType;
 use crate::game::effect::extended::{ExtendedCondition, ExtendedEffect, ExtendedFilter};
 use crate::game::effect::{
     target_requirements, Condition, ControllerFilter, Effect, Filter, PlayerSpec, Selector,
-    TargetKind, TargetSpec, TokenDefinition, TokenSource, Value,
+    TargetKind, TargetSpec, TokenDefinition, TokenSource, Value, ANY_TARGET,
 };
 use crate::game::event::{EventModification, TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::keyword::Keyword;
@@ -81,11 +81,7 @@ fn chosen(index: usize, kinds: Vec<TargetKind>) -> TargetSpec {
 }
 
 fn any_target() -> Vec<TargetKind> {
-    vec![
-        TargetKind::Player,
-        TargetKind::Creature,
-        TargetKind::Planeswalker,
-    ]
+    ANY_TARGET.to_vec()
 }
 
 fn create_token(token: TokenDefinition, count: u32) -> Effect {

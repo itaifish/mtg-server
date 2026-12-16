@@ -31,9 +31,15 @@ mod sacrifice;
 mod splice;
 mod targets;
 #[cfg(test)]
+mod tests_bestow_from_pool;
+#[cfg(test)]
+mod tests_discard_replacement;
+#[cfg(test)]
 mod tests_resolution_mana;
 #[cfg(test)]
 mod tests_review9_delve;
+#[cfg(test)]
+mod tests_splice_offer;
 #[cfg(test)]
 mod tests_target_reduction;
 #[cfg(test)]
@@ -352,7 +358,9 @@ fn cast_steps(
     let payment = Payment {
         base: &base,
         x,
-        explicit,
+        // An empty payment, as a client sends for a bestowed cast, pays
+        // from the pool.
+        explicit: explicit.filter(|payments| !payments.is_empty()),
         reduced_for_targets,
         paid_for_generic,
     };

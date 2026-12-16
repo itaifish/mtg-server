@@ -17,8 +17,7 @@ impl From<TargetKind> for api::TargetKind {
             TargetKind::Player => Self::Player,
             TargetKind::Creature => Self::Creature,
             TargetKind::Planeswalker => Self::Planeswalker,
-            // The API has no battle kind, and a battle is a permanent.
-            TargetKind::Battle => Self::Permanent,
+            TargetKind::Battle => Self::Battle,
             TargetKind::Artifact => Self::Artifact,
             TargetKind::Enchantment => Self::Enchantment,
             TargetKind::Land => Self::Land,
@@ -241,6 +240,8 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
     }
 }
 
+#[cfg(test)]
+mod tests_battle_kind;
 #[cfg(test)]
 mod tests_bestow_target;
 #[cfg(test)]

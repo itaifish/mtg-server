@@ -80,8 +80,9 @@ impl TryFrom<&api::SpellTarget> for SpellTarget {
 /// CR 601.2b: the way of the card that `way` names. A card can have two
 /// costs of one kind, such as bestow from the hand and bestow from the
 /// graveyard, so the cost for the zone the card is in comes first. A card
-/// with no cost of that kind is refused here, and a way the card can't be
-/// cast now is refused by the cast.
+/// with flashback from an effect and none printed is cast with flashback
+/// for its mana cost. A card with no cost of that kind is refused here,
+/// and a way the card can't be cast now is refused by the cast.
 pub fn cast_way(
     state: &GameState,
     object_id: ObjectId,
@@ -95,15 +96,23 @@ pub fn cast_way(
         .find(|(named, _)| named == way)
         .map(|(_, kind)| *kind)
         .ok_or_else(|| illegal(WAY_NOT_AVAILABLE))?;
-    let costs = state
-        .objects
-        .get(&object_id)
+    let card = state.objects.get(&object_id);
+    let costs = card
         .map(|card| card.definition.casting.alternative_costs.as_slice())
         .unwrap_or_default();
     let zone = state.find_zone(object_id).map(|(zone, _)| zone);
     let of_kind: Vec<usize> = (0..costs.len())
         .filter(|index| costs[*index].kind == kind)
         .collect();
+    // CR 702.34a: flashback granted by an effect, such as Past in Flames,
+    // casts the card for its mana cost. Such an effect grants flashback to
+    // cards in the graveyard of its controller, who owns them.
+    let granted_flashback = kind == AlternativeCostKind::Flashback
+        && of_kind.is_empty()
+        && card.is_some_and(|card| state.has_granted_flashback(&card.owner, object_id));
+    if granted_flashback {
+        return Ok(CastWay::Normal);
+    }
     of_kind
         .iter()
         .find(|index| Some(costs[**index].from_zone) == zone)
@@ -192,3 +201,7 @@ pub fn auto_pass_mode(action: &api::SetAutoPassAction, current_turn: u32) -> Aut
         ),
     }
 }
+
+#[cfg(test)]
+#[path = "tests_cast_way_flashback.rs"]
+mod tests_cast_way_flashback;

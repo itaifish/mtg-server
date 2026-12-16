@@ -8,7 +8,7 @@ use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::continuous::{class_level_counter, Duration, RuleEffectKind};
 use crate::game::effect::combo::ComboEffect;
 use crate::game::effect::extended::ExtendedAnswer;
-use crate::game::effect::{Effect, PlayerSpec, TargetKind, TargetSpec, Value};
+use crate::game::effect::{Effect, PlayerSpec, TargetSpec, Value, ANY_TARGET};
 use crate::game::mana::ManaType;
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
@@ -229,12 +229,7 @@ fn ask_divided_damage_targets(
         state,
         &context.controller,
         Some(context.source_id),
-        &[
-            TargetKind::Player,
-            TargetKind::Creature,
-            TargetKind::Planeswalker,
-            TargetKind::Battle,
-        ],
+        &ANY_TARGET,
     );
     if legal.is_empty() {
         return;

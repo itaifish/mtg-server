@@ -3,7 +3,7 @@ use std::{iter, slice};
 use crate::engine::actions::legality::check_targets_from;
 use crate::game::card::ObjectId;
 use crate::game::effect::extended::ExtendedAnswer;
-use crate::game::effect::{target_requirements, TargetKind};
+use crate::game::effect::{target_requirements, TargetKind, ANY_TARGET};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
     AnswerContinuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
@@ -19,13 +19,6 @@ const CHOOSING: &str = "choosing for";
 const ACCEPTED: &str = "accepted";
 const ALLOWED_BY_THE_TARGET_RULES: &str = "allowed by the target rules";
 const REFUSED_BY_THE_TARGET_RULES: &str = "refused by the target rules";
-/// CR 115.4: "any target" is a creature, a player or a planeswalker. No
-/// card in the pool is a battle.
-const ANY_TARGET: [TargetKind; 3] = [
-    TargetKind::Player,
-    TargetKind::Creature,
-    TargetKind::Planeswalker,
-];
 
 /// The target rules of a decision that chooses targets: the source whose
 /// protection and hexproof apply, and the kinds of each slot of the answer.
