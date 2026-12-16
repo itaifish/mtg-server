@@ -3,6 +3,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { StackCard } from './StackCard';
 
 const STACK_PANEL_INSET = '8px';
+export const STACK_PANEL_MAX_HEIGHT = `calc(100% - 2 * ${STACK_PANEL_INSET})`;
 
 /**
  * The spells and abilities on the stack, newest first. It sits in the top
@@ -25,6 +26,8 @@ export function StackOverlay() {
         background: 'var(--color-surface)', border: '1px solid var(--color-border)',
         borderRadius: 'var(--radius)', padding: '8px', zIndex: 30,
         maxWidth: '270px', width: 'max-content',
+        // A tall stack scrolls inside the table, so it never covers the buttons below the table.
+        maxHeight: STACK_PANEL_MAX_HEIGHT, overflowY: 'auto', boxSizing: 'border-box',
         boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
       }}
     >

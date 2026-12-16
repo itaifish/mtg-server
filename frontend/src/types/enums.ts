@@ -75,6 +75,13 @@ export const TargetKind = {
 } as const;
 export type TargetKind = (typeof TargetKind)[keyof typeof TargetKind];
 
+/** CR 601.2b, 118.9: the cost a card is cast for. The client sends the ways it asks the player about. */
+export const CastWay = {
+  NORMAL: 'NORMAL',
+  BESTOW: 'BESTOW',
+} as const;
+export type CastWay = (typeof CastWay)[keyof typeof CastWay];
+
 export const AutoPassMode = {
   NONE: 'NONE',
   UNTIL_PHASE: 'UNTIL_PHASE',

@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Runs the browser test against a Postgres and a game server that only this
+# Runs the browser tests against a Postgres and a game server that only this
 # script uses, so it can run beside ./test-local.sh. Arguments go to Playwright.
+#
+# Each spec file names the game seed its steps follow in a line like
+# `const GAME_SEED = 4;`. The server deals every game from one seed, so the
+# script starts it once per seed and runs Playwright with E2E_GAME_SEED set.
+# The specs of the other seeds skip themselves in that run.
 set -euo pipefail
 
 FRONTEND_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_DIR="$(cd "$FRONTEND_DIR/.." && pwd)"
+E2E_DIR="$FRONTEND_DIR/e2e"
 
 PG_CONTAINER="mtg-e2e-pg"
 SERVER_CONTAINER="mtg-e2e-server"
@@ -18,8 +24,8 @@ SERVER_LISTEN_PORT="13734"
 PG_USER="mtg_admin"
 PG_PASS="localdev"
 PG_DB="mtg"
-GAME_SEED="4"
 SERVER_BINARY="$REPO_DIR/target/release/mtg-server"
+SEED_LINE='^const GAME_SEED = [0-9]+;$'
 
 port_in_use() {
     ss -ltn | grep -q ":$1 "
@@ -33,6 +39,14 @@ cleanup() {
     docker rm -f "$SERVER_CONTAINER" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+
+missing="$(grep -LE "$SEED_LINE" "$E2E_DIR"/*.e2e.ts || true)"
+if [ -n "$missing" ]; then
+    echo "These spec files name no GAME_SEED:"
+    echo "$missing"
+    exit 1
+fi
+seeds="$(grep -hoE "$SEED_LINE" "$E2E_DIR"/*.e2e.ts | grep -oE '[0-9]+' | sort -un)"
 
 docker rm -f "$SERVER_CONTAINER" >/dev/null 2>&1 || true
 if port_in_use "$SERVER_PORT"; then
@@ -70,21 +84,32 @@ fi
 
 cargo build --release --bin mtg-server --manifest-path "$REPO_DIR/server/Cargo.toml"
 
-# The Postgres image has the shared libraries the server binary links against.
-docker run -d --name "$SERVER_CONTAINER" --network "$NETWORK" \
-    -p "127.0.0.1:$SERVER_PORT:$SERVER_LISTEN_PORT" \
-    -v "$SERVER_BINARY:/usr/local/bin/mtg-server:ro" \
-    -e DATABASE_URL="host=$PG_CONTAINER port=$PG_CONTAINER_PORT user=$PG_USER password=$PG_PASS dbname=$PG_DB" \
-    -e MTG_GAME_SEED="$GAME_SEED" -e RUST_LOG=info \
-    --entrypoint /usr/local/bin/mtg-server "$PG_IMAGE" >/dev/null
+start_server() {
+    docker rm -f "$SERVER_CONTAINER" >/dev/null 2>&1 || true
+    # The Postgres image has the shared libraries the server binary links against.
+    docker run -d --name "$SERVER_CONTAINER" --network "$NETWORK" \
+        -p "127.0.0.1:$SERVER_PORT:$SERVER_LISTEN_PORT" \
+        -v "$SERVER_BINARY:/usr/local/bin/mtg-server:ro" \
+        -e DATABASE_URL="host=$PG_CONTAINER port=$PG_CONTAINER_PORT user=$PG_USER password=$PG_PASS dbname=$PG_DB" \
+        -e MTG_GAME_SEED="$1" -e RUST_LOG=info \
+        --entrypoint /usr/local/bin/mtg-server "$PG_IMAGE" >/dev/null
 
-until curl -sf "http://localhost:$SERVER_PORT/ping" >/dev/null; do
-    if ! container_runs "$SERVER_CONTAINER"; then
-        docker logs "$SERVER_CONTAINER"
-        exit 1
-    fi
-    sleep 1
-done
+    until curl -sf "http://localhost:$SERVER_PORT/ping" >/dev/null; do
+        if ! container_runs "$SERVER_CONTAINER"; then
+            docker logs "$SERVER_CONTAINER"
+            exit 1
+        fi
+        sleep 1
+    done
+}
 
 cd "$FRONTEND_DIR"
-E2E_SERVER_URL="http://localhost:$SERVER_PORT" npx playwright test "$@"
+for seed in $seeds; do
+    echo "Game seed $seed"
+    start_server "$seed"
+    if ! E2E_SERVER_URL="http://localhost:$SERVER_PORT" E2E_GAME_SEED="$seed" npx playwright test "$@"; then
+        echo "Server errors with game seed $seed:"
+        docker logs "$SERVER_CONTAINER" 2>&1 | grep -iE "error|panic" | tail -n 40
+        exit 1
+    fi
+done

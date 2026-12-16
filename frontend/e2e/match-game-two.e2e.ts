@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { requireGameSeed } from './support/game';
 
+/** The seed the CI job runs the server with. */
+const GAME_SEED = 4;
 const GAME_NAME_PREFIX = 'Match e2e';
 const ALICE = 'Alice';
 const BOB = 'Bob';
@@ -10,6 +13,8 @@ const PREGAME_TIMEOUT_MS = 60_000;
 const MATCH_TIMEOUT_MS = 120_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
 const CLICK_TIMEOUT_MS = 2_000;
+
+requireGameSeed(GAME_SEED);
 
 function gameLog(page: Page): Locator {
   return page.getByRole('log', { name: 'Game events' });
