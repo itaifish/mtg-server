@@ -155,7 +155,8 @@ fn next_choice(costs: &[AbilityCost], chosen: &[Vec<ObjectId>]) -> Option<(usize
         let count = match cost {
             AbilityCost::Sacrifice { count, .. }
             | AbilityCost::ExileFromGraveyard { count, .. }
-            | AbilityCost::Discard(count) => *count,
+            | AbilityCost::Discard(count)
+            | AbilityCost::ExileFromHand(count) => *count,
             AbilityCost::TapAnotherCreature | AbilityCost::ReturnUnblockedAttacker => 1,
             _ => continue,
         };

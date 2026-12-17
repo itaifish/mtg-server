@@ -277,6 +277,8 @@ pub enum EventModification {
     ChooseCardName,
     /// CR 614.1c: "As this permanent enters, choose a number."
     ChooseNumber,
+    /// CR 614.1c, 105.4: "As this permanent enters, choose a color."
+    ChooseColor,
     /// CR 614.12a: the affected player may pay `cost` before the permanent
     /// enters. If the player does not pay, `fallback` applies.
     ChooseOrElse {

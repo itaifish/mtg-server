@@ -29,6 +29,9 @@ impl GameState {
     pub fn ability_purpose(&self, source_id: ObjectId) -> SpendPurpose {
         SpendPurpose::Ability {
             of_colorless_eldrazi: self.is_colorless_eldrazi(source_id),
+            of_land: self
+                .effective_card(source_id)
+                .is_some_and(|card| card.card_types.contains(&CardType::Land)),
         }
     }
 
@@ -41,7 +44,8 @@ impl GameState {
     /// CR 119.3
     /// CR 119.9: gaining 0 life is not a life gain event.
     pub fn gain_life(&mut self, player_id: &str, amount: u32) {
-        if amount == 0 {
+        // CR 119.7
+        if amount == 0 || self.life_total_cant_change(player_id) {
             return;
         }
         let Some(player) = self.get_player_mut(player_id) else {
@@ -57,7 +61,8 @@ impl GameState {
 
     /// CR 119.3
     pub fn lose_life(&mut self, player_id: &str, amount: u32) {
-        if amount == 0 {
+        // CR 119.8
+        if amount == 0 || self.life_total_cant_change(player_id) {
             return;
         }
         let Some(player) = self.get_player_mut(player_id) else {
@@ -74,9 +79,14 @@ impl GameState {
     /// CR 119.4: a player can pay life only if their life total is at least
     /// the payment.
     /// CR 119.4b: a player can always pay 0 life.
+    /// CR 119.8: a player who can't lose life can pay no other amount.
     pub fn can_pay_life(&self, player_id: &str, amount: u32) -> bool {
+        if amount == 0 {
+            return self.get_player(player_id).is_some();
+        }
         self.get_player(player_id)
-            .is_some_and(|player| amount == 0 || player.life_total >= amount as i32)
+            .is_some_and(|player| player.life_total >= amount as i32)
+            && !self.life_total_cant_change(player_id)
     }
 
     /// CR 119.4: paying life is losing that much life. Returns false, and

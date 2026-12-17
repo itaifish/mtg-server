@@ -624,3 +624,39 @@ export const ESPER_CONTROL: Deck = {
 		['Consign to Memory', 2],
 	]),
 };
+
+/// Boros Ponza (mtgtop8 deck 924640) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const BOROS_PONZA: Deck = {
+	decklist: entries([
+		['Avengers Disassembled', 2],
+		['Castle Ardenvale', 1],
+		['Cleansing Wildfire', 4],
+		['Cori Mountain Monastery', 4],
+		['Platinum Emperion', 2],
+		['Erode', 4],
+		['Plains', 4],
+		['High Noon', 3],
+		['Madcap Experiment', 3],
+		['Mountain', 2],
+		['Price of Freedom', 4],
+		['Path to Exile', 4],
+		['Field of Ruin', 4],
+		['Demolition Field', 4],
+		['Wrath of the Skies', 4],
+		['Q, Stacking the Deck', 1],
+		['Sacred Foundry', 3],
+		['Solitude', 4],
+		['Sunken Citadel', 3],
+	]),
+	sideboard: entries([
+		['High Noon', 1],
+		['Q, Stacking the Deck', 1],
+		['Containment Priest', 2],
+		['Drannith Magistrate', 2],
+		['Wrath of God', 1],
+		['Rest in Peace', 3],
+		["Orim's Chant", 2],
+		['Hexing Squelcher', 3],
+	]),
+};

@@ -7,9 +7,9 @@ use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, AMULET_MAIN, AMULET_SIDEBOARD, BLINK_MAIN,
     BLINK_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
     DIMIR_SIDEBOARD, DOMAIN_MAIN, DOMAIN_SIDEBOARD, ESPER_MAIN, ESPER_SIDEBOARD, LIVING_END_MAIN,
-    LIVING_END_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD,
-    REANIMATOR_MAIN, REANIMATOR_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TOOLBOX_MAIN,
-    TOOLBOX_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    LIVING_END_SIDEBOARD, PONZA_MAIN, PONZA_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD,
+    RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN, REANIMATOR_SIDEBOARD, STORM_MAIN,
+    STORM_SIDEBOARD, TOOLBOX_MAIN, TOOLBOX_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -49,10 +49,11 @@ pub(crate) enum Deck {
     DomainZoo,
     ChordToolbox,
     EsperControl,
+    BorosPonza,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 15] = [
+const DECK_NAMES: [(&str, Deck); 16] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -68,6 +69,7 @@ const DECK_NAMES: [(&str, Deck); 15] = [
     ("domain", Deck::DomainZoo),
     ("toolbox", Deck::ChordToolbox),
     ("esper", Deck::EsperControl),
+    ("ponza", Deck::BorosPonza),
 ];
 
 impl Deck {
@@ -112,6 +114,7 @@ impl Deck {
             Deck::DomainZoo => (&DOMAIN_MAIN, &DOMAIN_SIDEBOARD),
             Deck::ChordToolbox => (&TOOLBOX_MAIN, &TOOLBOX_SIDEBOARD),
             Deck::EsperControl => (&ESPER_MAIN, &ESPER_SIDEBOARD),
+            Deck::BorosPonza => (&PONZA_MAIN, &PONZA_SIDEBOARD),
         }
     }
 }
@@ -1118,6 +1121,135 @@ pub(crate) const ESPER_MATCHUPS: [Matchup; 29] = [
     },
 ];
 
+/// The matchups the Boros Ponza deck adds: each other deck from both
+/// seats, and the mirror.
+pub(crate) const PONZA_MATCHUPS: [Matchup; 31] = [
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::EsperControl,
+    },
+    Matchup {
+        first: Deck::EsperControl,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::BorosPonza,
+    },
+];
+
 /// The matchups the Living End deck adds: each other deck from both seats,
 /// and the mirror.
 pub(crate) const LIVING_END_MATCHUPS: [Matchup; 21] = [
@@ -1241,6 +1373,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &TOOLBOX_SIDEBOARD[..],
         &ESPER_MAIN[..],
         &ESPER_SIDEBOARD[..],
+        &PONZA_MAIN[..],
+        &PONZA_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

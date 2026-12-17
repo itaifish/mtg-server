@@ -65,6 +65,8 @@ const RESTRICTION_ALLOWS = {
   [ManaRestriction.CREATURE_SPELL]: (purpose: SpendPurpose) => purpose.isCreatureSpell,
   [ManaRestriction.ELDRAZI_SPELL_OR_ABILITY]: (purpose: SpendPurpose) => purpose.isColorlessEldrazi,
   [ManaRestriction.HASTE_FOR_CREATURE_SPELL]: () => true,
+  /** No purpose says whether its source is a land, so this client pays nothing with the mana. */
+  [ManaRestriction.LAND_ABILITY]: () => false,
   [ManaRestriction.LEGENDARY_SPELL]: (purpose: SpendPurpose) => purpose.isLegendarySpell,
 } as const satisfies Record<ManaRestriction, (purpose: SpendPurpose) => boolean>;
 

@@ -514,6 +514,35 @@ Sideboard
 2 High Noon
 2 Consign to Memory`;
 
+const BOROS_PONZA = `2 Avengers Disassembled
+1 Castle Ardenvale
+4 Cleansing Wildfire
+4 Cori Mountain Monastery
+2 Platinum Emperion
+4 Erode
+4 Plains
+3 High Noon
+3 Madcap Experiment
+2 Mountain
+4 Price of Freedom
+4 Path to Exile
+4 Field of Ruin
+4 Demolition Field
+4 Wrath of the Skies
+1 Q, Stacking the Deck
+3 Sacred Foundry
+4 Solitude
+3 Sunken Citadel
+Sideboard
+1 High Noon
+1 Q, Stacking the Deck
+2 Containment Priest
+2 Drannith Magistrate
+1 Wrath of God
+3 Rest in Peace
+2 Orim's Chant
+3 Hexing Squelcher`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -531,4 +560,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'domain-zoo', name: 'Domain Zoo', text: DOMAIN_ZOO },
   { id: 'chord-toolbox', name: 'Chord Toolbox', text: CHORD_TOOLBOX },
   { id: 'esper-control', name: 'Esper Control', text: ESPER_CONTROL },
+  { id: 'boros-ponza', name: 'Boros Ponza', text: BOROS_PONZA },
 ];

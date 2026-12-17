@@ -603,3 +603,38 @@ pub(crate) const ESPER_SIDEBOARD: [(&str, u32); 8] = [
     ("High Noon", 2),
     ("Consign to Memory", 2),
 ];
+
+/// Boros Ponza, mtgtop8 deck 924640: stefansson30952, 3-4 at MTGO Challenge
+/// 32 on 15/12/26 (https://www.mtgtop8.com/event?e=95527&d=924640&f=MO).
+pub(crate) const PONZA_MAIN: [(&str, u32); 19] = [
+    ("Avengers Disassembled", 2),
+    ("Castle Ardenvale", 1),
+    ("Cleansing Wildfire", 4),
+    ("Cori Mountain Monastery", 4),
+    ("Platinum Emperion", 2),
+    ("Erode", 4),
+    ("Plains", 4),
+    ("High Noon", 3),
+    ("Madcap Experiment", 3),
+    ("Mountain", 2),
+    ("Price of Freedom", 4),
+    ("Path to Exile", 4),
+    ("Field of Ruin", 4),
+    ("Demolition Field", 4),
+    ("Wrath of the Skies", 4),
+    ("Q, Stacking the Deck", 1),
+    ("Sacred Foundry", 3),
+    ("Solitude", 4),
+    ("Sunken Citadel", 3),
+];
+
+pub(crate) const PONZA_SIDEBOARD: [(&str, u32); 8] = [
+    ("High Noon", 1),
+    ("Q, Stacking the Deck", 1),
+    ("Containment Priest", 2),
+    ("Drannith Magistrate", 2),
+    ("Wrath of God", 1),
+    ("Rest in Peace", 3),
+    ("Orim's Chant", 2),
+    ("Hexing Squelcher", 3),
+];

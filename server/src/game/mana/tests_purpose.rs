@@ -17,9 +17,11 @@ const ELDRAZI_SPELL: SpendPurpose = SpendPurpose::Spell {
 };
 const ELDRAZI_ABILITY: SpendPurpose = SpendPurpose::Ability {
     of_colorless_eldrazi: true,
+    of_land: false,
 };
 const OTHER_ABILITY: SpendPurpose = SpendPurpose::Ability {
     of_colorless_eldrazi: false,
+    of_land: false,
 };
 
 fn one(mana_type: ManaType) -> (ManaCost, Vec<SymbolPayment>) {

@@ -197,6 +197,9 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Mana that makes the spell it pays for uncounterable (Delighted Halfling) | CR 106.6 | `game/mana/mod.rs`, `game/state/targeting.rs` |
 | "Counter unless its controller pays", with a countered spell exiled (No More Lies) | CR 118.12a, 614.1a | `engine/actions/resolve/extended/stack_objects.rs`, `engine/actions/resolve/extended/esper.rs` |
 | A counterspell whose target's controller creates a token (Strix Serenade) | CR 701.6a | `engine/actions/resolve/extended/esper.rs` |
+| A copy of a card in exile, cast for its costs while an ability resolves (Q, Stacking the Deck) | CR 707.12, 608.2g | `engine/actions/resolve/extended/ponza.rs` |
+| "Spells you control can't be countered" and "can't cast spells from anywhere other than their hands" (Hexing Squelcher, Drannith Magistrate) | CR 101.2 | `game/continuous/rules/ponza.rs`, `game/state/targeting.rs`, `game/continuous/rules/casting.rs` |
+| Mana that pays only for abilities of lands (Sunken Citadel) | CR 106.6 | `game/mana/mod.rs`, `game/state/resources.rs` |
 
 ### Abilities
 
@@ -206,6 +209,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Mana abilities. One that sacrifices another permanent takes the tapped ones first. An ability that a mana ability triggers waits for the player's next action that is not a mana ability | CR 605, 601.2g | `engine/actions/mana_ability.rs` |
 | Abilities that function in a graveyard (Cauldron Familiar) | CR 113.6 | `engine/actions/activate.rs`, `cards/deck_toolbox/creatures.rs` |
 | A mana ability that adds other mana when its controller played a land this turn (River of Tears) | CR 305.1, 305.4 | `cards/deck_esper/lands.rs`, `game/event/query.rs` |
+| An ability that a card in exile got from an effect, with "exile a card from your hand" as its cost (Q, Stacking the Deck) | CR 113.6, 400.7, 602.5b | `game/effect/ponza.rs`, `engine/actions/ability_cost.rs` |
 | Planeswalkers and loyalty | CR 306, 606 | `game/ability/`, `cards/deck_*/planeswalkers.rs` |
 | Ninjutsu | CR 702.49 | `game/state/ninjutsu.rs`, `game/ability/cost.rs` |
 | Cycling | CR 702.29 | `game/ability/cost.rs`, `cards/deck_rakdos/cycling.rs` |
@@ -216,6 +220,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Delayed triggers (dash return, mobilize sacrifice, blink returns, rebound) | CR 603.7 | `game/continuous/delayed.rs` |
 | Reflexive triggers ("when you do") | CR 603.12 | `engine/actions/resolve/extended/payment.rs` |
 | Ward | CR 702.21 | `game/ability/keyword_triggers.rs` |
+| Ward with a life cost (Hexing Squelcher) | CR 702.21a, 118.12a | `cards/deck_ponza/creatures.rs`, `engine/actions/resolve/extended/ponza.rs` |
 | Undying | CR 702.93 | `game/ability/keyword_triggers.rs`, `game/event/bind_epoch.rs` |
 | "Becomes tapped" and "becomes blocked by a creature" triggers | CR 603.2e, 509.3c | `game/state/toolbox.rs`, `engine/actions/combat/mod.rs` |
 | "One or more cards are put into exile from graveyards and/or the battlefield" triggers (Ketramose) | CR 603.2c, 603.6 | `game/event/filter.rs`, `cards/deck_esper/creatures.rs` |
@@ -227,7 +232,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 
 `GameState::effective_card` (`server/src/game/continuous/layers.rs`) computes an object's characteristics after continuous effects. Effects apply in CR 613 layer order, sorted by timestamp inside a layer (CR 613.7). Counters apply in layer 7c and keyword counters in layer 6. The `Layer` enum lists layers 1 to 3, and no effect uses them yet (`server/src/game/continuous/mod.rs`). Dependency order (CR 613.8) is not implemented. The engine reads `effective_card` for legality, combat, selectors and the API view. Blood Moon is an example: it sets nonbasic lands to Mountains in layer 4.
 
-`EventModification` (`server/src/game/event/mod.rs`) lists the replacements: prevent, enters tapped, enters tapped unless, enters with counters (fixed or a value), choose a card name or a number as it enters, pay a cost or else (shock lands), redirect to another zone (Rest in Peace, Leyline of the Void), and replace with an effect. Zone-change replacements apply in CR 614 and 616 order (`server/src/game/replacement/zone_change.rs`): self-replacement effects first, and each effect applies once. When two or more apply, the affected object's controller (or its owner) chooses one with a decision (CR 616.1), the game applies it and asks again for the rest (CR 616.1f) (`server/src/engine/actions/choice/replacement.rs`). Every other step waits until that choice is made (`check_state_and_triggers`, `server/src/engine/actions/mod.rs`).
+`EventModification` (`server/src/game/event/mod.rs`) lists the replacements: prevent, enters tapped, enters tapped unless, enters with counters (fixed or a value), choose a card name, a number or a color as it enters, pay a cost or else (shock lands), redirect to another zone (Rest in Peace, Leyline of the Void), and replace with an effect. Zone-change replacements apply in CR 614 and 616 order (`server/src/game/replacement/zone_change.rs`): self-replacement effects first, and each effect applies once. When two or more apply, the affected object's controller (or its owner) chooses one with a decision (CR 616.1), the game applies it and asks again for the rest (CR 616.1f) (`server/src/engine/actions/choice/replacement.rs`). Every other step waits until that choice is made (`check_state_and_triggers`, `server/src/engine/actions/mod.rs`).
 
 ### Permanents and objects
 
@@ -248,6 +253,10 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Cards exiled with a permanent, for the ability that reads "the exiled card" (Skyclave Apparition) | CR 607.2a | `game/state/toolbox.rs` |
 | Static abilities that function off the battlefield (Grist is a creature card in a library, a hand, a graveyard, exile and on the stack) | CR 113.6 | `game/continuous/layers.rs` |
 | "Can't attack or block unless there are seven or more cards in exile" (Ketramose) | CR 508.1c, 509.1b | `game/continuous/statics.rs`, `engine/actions/combat/mod.rs` |
+| A life total that can't change: no life gain, no life loss, no life payment except 0 (Platinum Emperion) | CR 119.7, 119.8 | `game/state/resources.rs`, `game/continuous/rules/ponza.rs` |
+| A nontoken creature that enters without having been cast is exiled instead (Containment Priest) | CR 614.1a | `engine/actions/etb.rs`, `game/continuous/rules/ponza.rs` |
+| Destruction that can't be regenerated (Wrath of God) | CR 701.19c | `game/state/destroy.rs` |
+| Reveal cards from the top of a library until an artifact card, which enters the battlefield (Madcap Experiment) | CR 701.20 | `engine/actions/resolve/extended/ponza.rs` |
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
 
@@ -367,6 +376,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Domain Zoo | Pleyboy, 2nd at MTGO Challenge 32 on 07/12/26, mtgtop8 deck 921894 | 24 / 8 | `cards/deck_domain/` |
 | Chord Toolbox | Erleb666, 3-4 at Sunday Night - Aledark99 on 13/12/26, mtgtop8 deck 923567 | 25 / 13 | `cards/deck_toolbox/` |
 | Esper Control | sokos13, 3-4 at MTGO Challenge 32 on 10/12/26, mtgtop8 deck 922340 | 27 / 8 | `cards/deck_esper/` |
+| Boros Ponza | stefansson30952, 3-4 at MTGO Challenge 32 on 15/12/26, mtgtop8 deck 924640 | 19 / 8 | `cards/deck_ponza/` |
 
 Paths are under `server/src/`.
 
@@ -402,6 +412,12 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Cauldron Familiar's graveyard ability returns the card even if it left the graveyard and came back after the ability was activated (CR 400.7).
 - Ketramose's last ability triggers once for the cards exiled during one player action. An effect that exiles a card, waits for a choice and exiles another card triggers it twice (CR 603.2c) (`server/src/game/event/collect.rs`).
 - River of Tears has two mana abilities, one for {U} and one for {B}, and only the one that matches the turn can be activated. The printed card has one ability (`server/src/cards/deck_esper/lands.rs`).
+- Sunken Citadel has ten mana abilities, two for each color, and only the two of the chosen color can be activated. The printed card has two (`server/src/cards/deck_ponza/lands.rs`).
+- The frontend pays no cost with mana that has the `LandAbility` restriction, the two mana of Sunken Citadel, because its spend purpose does not say whether the source of an ability is a land. The server accepts that mana for an ability of a land (`frontend/src/utils/manaPayment.ts`, `server/src/game/mana/mod.rs`).
+- The ability Q, Stacking the Deck gives is written on the exiled card's stored definition, with a condition that holds only while the card stays the object Q exiled (CR 400.7). The copy gets its targets before X is announced, so a target that depends on X reads X as 0 (`server/src/engine/actions/resolve/extended/ponza.rs`).
+- Madcap Experiment and Q, Stacking the Deck show the other player no revealed card. The game has no reveal event for cards that stay in a library (`server/src/engine/actions/resolve/extended/ponza.rs`).
+- Field of Ruin and Demolition Field let the controller of the destroyed land search first, then the controller of the ability. The lands do not enter at the same time in turn order (CR 101.4) (`server/src/cards/deck_ponza/lands.rs`).
+- Containment Priest takes every card that enters from the stack as cast. No card in the pool puts a creature card on the stack another way (`server/src/engine/actions/etb.rs`).
 - The frontend cannot name the permanent a mana ability sacrifices. Gilded Goose can spend the Food whose ability is being activated, and two Geese can count the same Food (`server/src/engine/actions/mana_ability.rs`, `frontend/src/utils/abilityManaSources.ts`).
 - The frontend has no `REVEAL_OPENING_HAND` action, so it cannot reveal Leyline of the Guildpact or Devourer of Destiny from the opening hand, and "Skip idle steps" passes through the first untap step (`server/src/engine/legal_actions/mod.rs`, `frontend/src/utils/idleAutoPass.ts`).
 - The frontend counts a creature with a mana ability twice for convoke, as a mana source and as a convoke payment, so Chord of Calling offers an X that the server cannot pay (`frontend/src/utils/manaPayment.ts`).

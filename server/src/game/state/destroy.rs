@@ -22,6 +22,19 @@ impl GameState {
         true
     }
 
+    /// CR 701.19c: destroys a permanent that can't be regenerated, so its
+    /// regeneration shields are not applied. Returns whether it went to
+    /// the graveyard.
+    pub fn destroy_without_regeneration(&mut self, object_id: ObjectId) -> bool {
+        if !self.battlefield.contains(&object_id)
+            || self.has_effective_keyword(object_id, &Keyword::Indestructible)
+        {
+            return false;
+        }
+        self.send_to_graveyard(object_id);
+        true
+    }
+
     /// CR 701.19a: the permanent is tapped, the damage marked on it is
     /// removed, and an attacking or blocking creature is removed from combat
     /// (CR 506.4). Its attacker stays blocked (CR 509.1h).

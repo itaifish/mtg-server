@@ -77,7 +77,7 @@ fn ability_cost_info(cost: &AbilityCost) -> Option<api::AbilityCostInfo> {
         }
         AbilityCost::PayLife(amount) => (api::AbilityCostKind::PayLife, Some(*amount as i32)),
         AbilityCost::ExileSelf => (api::AbilityCostKind::ExileSelf, None),
-        AbilityCost::ExileFromGraveyard { count, .. } => {
+        AbilityCost::ExileFromGraveyard { count, .. } | AbilityCost::ExileFromHand(count) => {
             (api::AbilityCostKind::ExileSelf, Some(*count as i32))
         }
         AbilityCost::Discard(count) => (api::AbilityCostKind::Discard, Some(*count as i32)),

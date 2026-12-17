@@ -1,6 +1,7 @@
 use super::object_matches_filters_from;
+use crate::game::ability::chosen_color_counter;
 use crate::game::card::{CardInstance, ObjectId};
-use crate::game::effect::extended::ExtendedCondition;
+use crate::game::effect::extended::{ExtendedCondition, ObjectEpoch};
 use crate::game::effect::{Condition, ControllerFilter, Filter, Selector};
 use crate::game::stack::SpellTarget;
 use crate::game::state::GameState;
@@ -136,6 +137,18 @@ impl GameState {
                 }
                 ExtendedCondition::DuringYourTurn => self.active_player().id == you,
                 ExtendedCondition::PlayedLandThisTurn => self.played_land_this_turn(you),
+                ExtendedCondition::SourceChoseColor(color) => source_id
+                    .and_then(|source_id| self.objects.get(&source_id))
+                    .is_some_and(|source| source.counter_count(&chosen_color_counter(*color)) > 0),
+                ExtendedCondition::YourTurnWhileSourceExiledAt(zone_timestamp) => {
+                    self.active_player().id == you
+                        && source_id.is_some_and(|object_id| {
+                            self.is_exiled_at_epoch(&ObjectEpoch {
+                                object_id,
+                                zone_timestamp: *zone_timestamp,
+                            })
+                        })
+                }
             },
         })
     }

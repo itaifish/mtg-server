@@ -9,13 +9,14 @@ use crate::engine::actions::resolve::deck::{
 };
 use crate::engine::actions::resolve::set_copy_targets;
 use crate::engine::actions::ActionError;
-use crate::game::ability::chosen_name_counter;
+use crate::game::ability::{chosen_color_counter, chosen_name_counter, COLORS};
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::continuous::chosen_number_counter;
 use crate::game::effect::blink::BlinkEffect;
 use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
+use crate::game::effect::ponza::PonzaEffect;
 use crate::game::effect::reanimator::ReanimatorEffect;
 use crate::game::effect::supplemental::SupplementalEffect;
 use crate::game::effect::toolbox::ToolboxEffect;
@@ -33,6 +34,7 @@ use super::{
 };
 
 const NOT_ENOUGH_ENERGY: &str = "not enough {E} to pay";
+const NO_COLOR_CHOSEN: &str = "choose one of the five colors";
 /// Stone Brain exiles up to four cards with the chosen name.
 const STONE_BRAIN_MAX: u32 = 4;
 
@@ -103,6 +105,31 @@ pub(super) fn apply(
             enter_after_choice(state, entry, decision, |state| {
                 if let Some(card) = state.objects.get_mut(&object_id) {
                     card.add_counters(chosen_number_counter(number), 1);
+                }
+            })
+        }
+        (
+            ExtendedAnswer::ColorAsEnters {
+                object_id,
+                tapped,
+                then,
+            },
+            DecisionAnswer::Modes(indices),
+        ) => {
+            let color = indices
+                .first()
+                .and_then(|index| COLORS.get(*index as usize))
+                .copied()
+                .ok_or_else(|| illegal(NO_COLOR_CHOSEN))?;
+            state.pending_decision = None;
+            let entry = WaitingEntry {
+                object_id,
+                tapped,
+                then: then.map(|then| *then),
+            };
+            enter_after_choice(state, entry, decision, |state| {
+                if let Some(card) = state.objects.get_mut(&object_id) {
+                    card.add_counters(chosen_color_counter(color), 1);
                 }
             })
         }
@@ -178,6 +205,21 @@ pub(super) fn apply(
                 card_id,
                 targets: chosen,
                 mana_value_below,
+            };
+            resume_with_effects(state, continuation, decision, vec![cast.into()])
+        }
+        (
+            ExtendedAnswer::PaidCopyCastTarget {
+                card,
+                targets: mut chosen,
+            },
+            DecisionAnswer::Objects(targets),
+        ) => {
+            chosen.extend(targets);
+            state.pending_decision = None;
+            let cast = PonzaEffect::CastCopyOf {
+                card,
+                targets: chosen,
             };
             resume_with_effects(state, continuation, decision, vec![cast.into()])
         }

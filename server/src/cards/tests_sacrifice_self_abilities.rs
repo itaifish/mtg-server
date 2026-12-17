@@ -31,11 +31,19 @@ const LIBRARY_COPIES: usize = 2;
 
 /// The abilities that the board of this test cannot activate, with what
 /// each one needs.
-const NOT_ACTIVATED: [(&str, usize, &str); 1] = [(
-    "Mirrorpool",
-    1,
-    "an instant or sorcery spell you control on the stack",
-)];
+const NOT_ACTIVATED: [(&str, usize, &str); 3] = [
+    (
+        "Mirrorpool",
+        1,
+        "an instant or sorcery spell you control on the stack",
+    ),
+    ("Field of Ruin", 1, "a nonbasic land an opponent controls"),
+    (
+        "Demolition Field",
+        1,
+        "a nonbasic land an opponent controls",
+    ),
+];
 
 struct Case {
     card: CardDefinition,

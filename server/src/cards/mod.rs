@@ -11,6 +11,7 @@ mod deck_dimir;
 mod deck_domain;
 mod deck_esper;
 mod deck_living_end;
+mod deck_ponza;
 mod deck_prowess;
 mod deck_rakdos;
 mod deck_reanimator;
@@ -133,6 +134,8 @@ mod tests_decklist_esper;
 #[cfg(test)]
 mod tests_decklist_living_end;
 #[cfg(test)]
+mod tests_decklist_ponza;
+#[cfg(test)]
 mod tests_decklist_prowess;
 #[cfg(test)]
 mod tests_decklist_rakdos;
@@ -216,6 +219,20 @@ mod tests_modal_land_in_hand;
 mod tests_ninjutsu_from_hand;
 #[cfg(test)]
 mod tests_ninjutsu_replacement;
+#[cfg(test)]
+mod tests_ponza_emperion;
+#[cfg(test)]
+mod tests_ponza_lands;
+#[cfg(test)]
+mod tests_ponza_oracle;
+#[cfg(test)]
+mod tests_ponza_q;
+#[cfg(test)]
+mod tests_ponza_sideboard;
+#[cfg(test)]
+mod tests_ponza_spells;
+#[cfg(test)]
+mod tests_ponza_support;
 #[cfg(test)]
 mod tests_prowess_creatures;
 #[cfg(test)]

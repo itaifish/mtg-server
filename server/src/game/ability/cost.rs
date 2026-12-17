@@ -50,6 +50,9 @@ pub enum AbilityCost {
     PayLife(u32),
     /// CR 701.9a: the player chooses the cards as the cost is paid.
     Discard(u32),
+    /// CR 406.1: exile this many cards from your hand, chosen as the cost
+    /// is paid.
+    ExileFromHand(u32),
     /// CR 107.14
     PayEnergy(u32),
     /// CR 122.1
@@ -90,6 +93,9 @@ impl AbilityCost {
             }
             Self::PayLife(amount) => format!("Pay {amount} life"),
             Self::Discard(count) => format!("Discard {}", counted(*count, CARD, CARDS)),
+            Self::ExileFromHand(count) => {
+                format!("Exile {} from your hand", counted(*count, CARD, CARDS))
+            }
             Self::PayEnergy(amount) => format!("Pay {}", ENERGY_SYMBOL.repeat(*amount as usize)),
             Self::RemoveCounters { counter, count } => {
                 format!("Remove {} from this permanent", counters(*count, counter))
@@ -115,6 +121,7 @@ impl AbilityCost {
             Self::Sacrifice { .. }
                 | Self::ExileFromGraveyard { .. }
                 | Self::Discard(_)
+                | Self::ExileFromHand(_)
                 | Self::TapAnotherCreature
                 | Self::ReturnUnblockedAttacker
         )

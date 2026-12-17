@@ -12,6 +12,7 @@ const PLAIN_SPELL: SpendPurpose = SpendPurpose::Spell {
 };
 const ABILITY: SpendPurpose = SpendPurpose::Ability {
     of_colorless_eldrazi: false,
+    of_land: false,
 };
 
 // CR 106.6: "Spend this mana only to cast a legendary spell".
