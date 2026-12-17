@@ -24,7 +24,7 @@ use sentence::{continuous_effects, Part, Writer, HAVE};
 
 /// What an effect does, for the effects whose sentence is always the
 /// same.
-const EFFECT_LABELS: [(&str, &str); 27] = [
+const EFFECT_LABELS: [(&str, &str); 28] = [
     (
         "DestroyNonlandWithManaValueOfSourceCounters",
         "Destroy each nonland permanent with mana value equal to the number of counters on this",
@@ -107,6 +107,10 @@ const EFFECT_LABELS: [(&str, &str); 27] = [
     (
         "RevealUntilLandDealDamage",
         "Reveal cards from the top of your library until you reveal a land card, and deal damage equal to the nonland cards revealed to any target",
+    ),
+    (
+        "SearchLandsForDamage",
+        "You may search your library for up to that many land cards and put them onto the battlefield tapped",
     ),
     (
         "ReturnIfManaValueAtMostX",

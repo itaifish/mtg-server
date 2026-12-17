@@ -1,6 +1,6 @@
 use std::ops::ControlFlow;
 
-use crate::game::card::ObjectId;
+use crate::game::card::{CardType, ObjectId};
 use crate::game::casting::CastRequest;
 use crate::game::state::GameState;
 
@@ -23,7 +23,11 @@ pub(super) fn choose_discard(
     let Some(count) = costs.discard() else {
         return Ok(ControlFlow::Continue(vec![]));
     };
-    let candidates = discard_candidates(state, player_id, request.object_id);
+    let candidates = if costs.discards_lands() {
+        land_discard_candidates(state, player_id, request.object_id)
+    } else {
+        discard_candidates(state, player_id, request.object_id)
+    };
     Ok(match &request.cost_objects {
         Some(chosen) => {
             let valid = chosen.len() == count as usize
@@ -60,4 +64,21 @@ pub(crate) fn discard_candidates(
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// CR 702.81a: the land cards in the player's hand other than the spell.
+pub(crate) fn land_discard_candidates(
+    state: &GameState,
+    player_id: &str,
+    spell: ObjectId,
+) -> Vec<ObjectId> {
+    discard_candidates(state, player_id, spell)
+        .into_iter()
+        .filter(|card| {
+            state
+                .objects
+                .get(card)
+                .is_some_and(|card| card.definition.card_types.contains(&CardType::Land))
+        })
+        .collect()
 }

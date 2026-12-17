@@ -222,6 +222,13 @@ pub(crate) fn check_filter(
                 in_draw_step && state.turn_trackers.cards_drawn_this_step_by(player_id) <= 1;
             !first_in_draw_step
         }
+        TriggerFilter::DamageTargetIsSelf => matches!(
+            event,
+            GameEvent::DamageDealt {
+                target: DamageTarget::Object(object_id),
+                ..
+            } if *object_id == source_id
+        ),
         TriggerFilter::DamageTargetIsPlayerOrPlaneswalker => match event {
             GameEvent::DamageDealt {
                 target: DamageTarget::Player(_),

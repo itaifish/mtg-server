@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Eighteen frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Nineteen frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -209,6 +209,8 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | A cost that returns a land you control to its owner's hand (Tameshi, Reality Architect) | CR 602.2b | `game/ability/cost.rs`, `engine/actions/ability_cost.rs` |
 | An alternative cost of a sacrificed nontoken creature of a color (Flare of Denial) | CR 118.9 | `game/casting/mod.rs`, `game/ability/cost.rs` |
 | Offspring: an optional additional cost, and a 1/1 token copy as the creature enters (Thundertrap Trainer) | CR 702.175a | `cards/deck_belcher/creatures.rs`, `engine/actions/resolve/extended/belcher.rs` |
+| An alternative cost that only works on the caster's turn (Mine Collapse) | CR 118.9 | `game/casting/mod.rs`, `engine/actions/legality.rs` |
+| Retrace from an emblem: an instant or sorcery card cast from the graveyard with the discard of a land card as an additional cost (Wrenn and Six) | CR 702.81a, 114.4 | `game/continuous/rules/ramp.rs`, `engine/actions/cast.rs`, `engine/actions/cast/discard.rs` |
 
 ### Abilities
 
@@ -275,6 +277,10 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Counter a spell if its mana value is X, with X read from the exiled card (Disrupting Shoal) | CR 107.3, 118.9 | `engine/actions/resolve/extended/belcher.rs` |
 | Tap all creatures a player controls, then stun counters for the energy paid (Suppression Ray) | CR 701.26a, 122.1d | `engine/actions/resolve/extended/belcher.rs` |
 | A library search for an instant card or a card with flash (Waterlogged Teachings) | CR 701.23 | `game/effect/mod.rs` |
+| An additional land each turn, and lands played from the graveyard (Icetill Explorer, Dryad of the Ilysian Grove) | CR 305.1, 305.2a | `game/continuous/rules/ramp.rs`, `engine/actions/legality.rs`, `engine/legal_actions/mod.rs` |
+| A trigger on damage dealt to the creature, which searches for as many lands as the damage (Hexhaven Invigorator) | CR 120.1, 701.23 | `game/event/filter.rs`, `game/effect/valakut.rs`, `engine/actions/resolve/extended/valakut.rs` |
+| A Mountain entering beside five others deals 3 damage, with every land a Mountain beside Dryad of the Ilysian Grove (Valakut, the Molten Pinnacle) | CR 603.4, 305.6 | `cards/deck_valakut/lands.rs` |
+| Noncreature spells can't be cast from graveyards or exile, and permanent cards can't enter from graveyards (Soulless Jailer) | CR 101.2 | `game/continuous/rules/ramp.rs`, `cards/deck_valakut/sideboard.rs` |
 | Reveal cards from the top of a library until an artifact card, which enters the battlefield (Madcap Experiment) | CR 701.20 | `engine/actions/resolve/extended/ponza.rs` |
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
@@ -376,7 +382,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 18 rows of this table is one deck.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 19 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -398,6 +404,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Boros Ponza | stefansson30952, 3-4 at MTGO Challenge 32 on 15/12/26, mtgtop8 deck 924640 | 19 / 8 | `cards/deck_ponza/` |
 | Allosaurus Combo | MynameisSylar, 5-8 at MTGO Challenge 16 on 15/12/26, mtgtop8 deck 924328 | 28 / 7 | `cards/deck_allosaurus/` |
 | Landless Belcher | Felipe Alves, 5-8 at Final @ LigaFest 2026 (São Paulo, Brazil) on 13/12/26, mtgtop8 deck 923687 | 16 / 7 | `cards/deck_belcher/` |
+| Gruul Valakut | Policeman10, 3-4 at Saturday Shambles - Forgotten_woods @ Endstep on 12/12/26, mtgtop8 deck 923551 | 24 / 7 | `cards/deck_valakut/` |
 
 Paths are under `server/src/`.
 
@@ -409,7 +416,7 @@ Paths are under `server/src/`.
 
 [README.md](README.md#tests) has every test command. The layers:
 
-1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 171 pairings of the 18 decks.
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 190 pairings of the 19 decks.
 2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
@@ -447,6 +454,8 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Hydroelectric Specimen can target an instant or sorcery spell with more than one target. Its trigger then leaves the targets as they are (`server/src/cards/deck_belcher/creatures.rs`).
 - Thundertrap Trainer makes no offspring token when it left the battlefield before its trigger resolves. The rules copy it as it last existed (CR 702.175a, 608.2h) (`server/src/engine/actions/resolve/extended/belcher.rs`).
 - The soak bot counts only land cards when it decides to mulligan, so it mulligans every Landless Belcher hand to five cards. Its modal double-faced cards have land faces but are not land cards in the hand (`server/src/soak/pregame.rs`).
+- Wrenn and Six's emblem does not give retrace to a card with a printed graveyard cost, such as flashback or escape. That card is cast for the printed cost. No card in the Gruul Valakut 75 has one (CR 702.81a) (`server/src/engine/actions/cast.rs`).
+- A retrace cast shows in the legal actions with its mana cost only. The discard of a land card is asked during the cast (`server/src/engine/legal_actions/mod.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

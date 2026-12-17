@@ -39,6 +39,7 @@ fn flashback(mana: ManaCost) -> CastingRules {
             from_zone: ZoneType::Graveyard,
             components: vec![],
             any_turn: false,
+            your_turn_only: false,
         }],
         ..Default::default()
     }

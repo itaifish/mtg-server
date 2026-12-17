@@ -180,6 +180,7 @@ fn past_in_flames() -> CardDefinition {
                 from_zone: ZoneType::Graveyard,
                 components: vec![],
                 any_turn: false,
+                your_turn_only: false,
             }],
             ..Default::default()
         },
@@ -204,6 +205,7 @@ fn twinned_vision() -> CardDefinition {
         from_zone: ZoneType::Graveyard,
         components: vec![CostComponent::Discard(TWINNED_DISCARD)],
         any_turn: false,
+        your_turn_only: false,
     };
     CardDefinition {
         rules_text: TWINNED_TEXT.into(),

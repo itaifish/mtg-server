@@ -9,7 +9,7 @@ use crate::game::state::{AttackTarget, CombatState, GameState};
 use crate::game::zone::ZoneType;
 
 use super::ability_cost::can_pay_costs;
-use super::cast::{discard_candidates, sacrifice_candidates};
+use super::cast::{discard_candidates, land_discard_candidates, sacrifice_candidates};
 use super::combat::{
     ATTACKERS_ALREADY_DECLARED, BLOCKERS_ALREADY_DECLARED, NOT_ACTIVE_PLAYER,
     NOT_DECLARE_ATTACKERS_STEP, NOT_DECLARE_BLOCKERS_STEP, NOT_DEFENDING_PLAYER, NO_COMBAT,
@@ -56,12 +56,11 @@ pub(crate) const ILLEGAL_TARGET: &str = "illegal target";
 pub(crate) const WRONG_CAST_TIME: &str = "this spell can't be cast at this time";
 pub(crate) const ACTIVATION_CONDITION_UNMET: &str =
     "the condition for activating this ability is not met";
+pub(crate) const CANT_CAST_NONCREATURE_FROM_ZONE: &str =
+    "noncreature spells can't be cast from this zone";
 pub(crate) const BEFORE_FIRST_TURN: &str = "no player gets priority before the first turn";
 pub(crate) const DECLARATIONS_FIRST: &str =
     "spells and abilities wait until attackers or blockers are declared";
-
-/// CR 305.2
-const LANDS_PER_TURN: u32 = 1;
 
 pub(crate) fn illegal(message: &str) -> ActionError {
     ActionError::Illegal(message.into())
@@ -199,6 +198,15 @@ fn cast_zone(state: &GameState, player_id: &str, object_id: ObjectId) -> Option<
         .then_some(ZoneType::Exile)
 }
 
+/// CR 702.81a: the card is cast from the graveyard by its retrace, which
+/// needs a land card in the hand to discard. Another permission to cast it
+/// from the graveyard needs no discard.
+pub(crate) fn retrace_applies(state: &GameState, player_id: &str, object_id: ObjectId) -> bool {
+    state.has_retrace(player_id, object_id)
+        && !state.may_cast_from_graveyard(player_id, object_id)
+        && !land_discard_candidates(state, player_id, object_id).is_empty()
+}
+
 /// Whether the parts of an alternative cost that are not mana can be paid.
 fn can_pay_components(
     state: &GameState,
@@ -267,6 +275,9 @@ fn can_pay_all(
         }
         CostComponent::Discard(count) => {
             discard_candidates(state, player_id, object_id).len() >= *count as usize
+        }
+        CostComponent::DiscardLand(count) => {
+            land_discard_candidates(state, player_id, object_id).len() >= *count as usize
         }
         // Exiling no card pays the cost.
         CostComponent::ExileAnyNumberFromHand { .. } => true,
@@ -345,8 +356,9 @@ fn castable_ways_with_timing(
 
     let mut ways = vec![];
     let free_from_exile = state.may_cast_free_from_exile(player_id, object_id);
-    let allowed_from_zone =
-        zone != ZoneType::Graveyard || state.may_cast_from_graveyard(player_id, object_id);
+    let allowed_from_zone = zone != ZoneType::Graveyard
+        || state.may_cast_from_graveyard(player_id, object_id)
+        || retrace_applies(state, player_id, object_id);
     if (allowed_from_zone && card.definition.mana_cost.is_some()) || free_from_exile {
         ways.push(CastWay::Normal);
     }
@@ -356,9 +368,10 @@ fn castable_ways_with_timing(
             .iter()
             .enumerate()
             .filter(|(_, cost)| {
-                let timing_allows = cost.kind != AlternativeCostKind::Pitch
-                    || cost.any_turn
-                    || state.active_player().id != player_id;
+                let is_your_turn = state.active_player().id == player_id;
+                let timing_allows =
+                    (cost.kind != AlternativeCostKind::Pitch || cost.any_turn || !is_your_turn)
+                        && (!cost.your_turn_only || is_your_turn);
                 // CR 601.2c: a bestowed spell needs a creature to target.
                 let has_targets = cost.kind != AlternativeCostKind::Bestow
                     || !bestow_targets(state, player_id, object_id).is_empty();
@@ -388,12 +401,15 @@ fn castable_ways_with_timing(
     if let Some(reason) = state.cast_prohibition(player_id, zone) {
         return Err(illegal(reason));
     }
-    // CR 601.2e: a spell whose mana value is known before X and the modes
-    // are chosen can't start to be cast when an effect forbids that value.
     let spell_types = state.effective_card(object_id).map_or_else(
         || card.definition.card_types.clone(),
         |spell| spell.card_types,
     );
+    if state.noncreature_cast_prohibited(&spell_types, zone) {
+        return Err(illegal(CANT_CAST_NONCREATURE_FROM_ZONE));
+    }
+    // CR 601.2e: a spell whose mana value is known before X and the modes
+    // are chosen can't start to be cast when an effect forbids that value.
     let forbidden = fixed_mana_value(&card.definition)
         .and_then(|mana_value| state.spell_mana_value_prohibition(&spell_types, mana_value));
     if let Some(reason) = forbidden {
@@ -424,19 +440,21 @@ fn fixed_mana_value(definition: &CardDefinition) -> Option<u32> {
     (!varies).then(|| cost.mana_value())
 }
 
-/// CR 305.1, 305.2
-/// TODO: effects that raise the land limit (Exploration) or let a player
-/// play a land from another zone (Crucible of Worlds)
+/// CR 305.1, 305.2, 305.2a
 pub(crate) fn check_land_play(
     state: &GameState,
     player_id: &str,
     object_id: ObjectId,
 ) -> Result<(), ActionError> {
     check_sorcery_speed(state, player_id)?;
-    if state.lands_played_this_turn >= LANDS_PER_TURN {
+    let has_played_a_land = state.lands_played_this_turn > 0;
+    if has_played_a_land && state.lands_played_this_turn >= state.land_plays_allowed(player_id) {
         return Err(illegal(LAND_ALREADY_PLAYED));
     }
-    if !state.is_in_hand(player_id, object_id) && !state.may_play_from_exile(player_id, object_id) {
+    if !state.is_in_hand(player_id, object_id)
+        && !state.may_play_from_exile(player_id, object_id)
+        && !may_play_from_graveyard(state, player_id, object_id)
+    {
         return Err(illegal(NOT_IN_HAND));
     }
     let is_land = state
@@ -450,6 +468,21 @@ pub(crate) fn check_land_play(
         return Err(illegal(NOT_A_LAND));
     }
     Ok(())
+}
+
+/// CR 305.1: a land card in the player's graveyard that an effect lets them
+/// play, unless a rule keeps it from entering the battlefield from there.
+fn may_play_from_graveyard(state: &GameState, player_id: &str, object_id: ObjectId) -> bool {
+    let is_land_card = state.objects.get(&object_id).is_some_and(|card| {
+        card.definition.card_types.contains(&CardType::Land) || card.has_modal_land_back()
+    });
+    is_land_card
+        && state
+            .player_zones
+            .get(player_id)
+            .is_some_and(|zones| zones.graveyard.contains(&object_id))
+        && state.may_play_lands_from_graveyard(player_id)
+        && !state.entry_from_zone_prohibited(object_id, ZoneType::Graveyard)
 }
 
 /// CR 605.3a: whether the player can activate this mana ability now. Returns

@@ -34,6 +34,7 @@ mod stack_objects;
 mod supplemental;
 mod tempo;
 mod toolbox;
+mod valakut;
 
 pub(crate) use stack_objects::set_copy_targets;
 
@@ -146,6 +147,7 @@ pub(super) fn resolve(
         ExtendedEffect::Belcher(effect) => {
             belcher::resolve(state, effect, context, work, completion)
         }
+        ExtendedEffect::Valakut(effect) => valakut::resolve(effect, work),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,

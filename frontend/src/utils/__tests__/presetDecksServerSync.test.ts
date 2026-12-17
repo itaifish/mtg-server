@@ -24,6 +24,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'boros-ponza': 'PONZA',
   'allosaurus-combo': 'ALLOSAURUS',
   'landless-belcher': 'BELCHER',
+  'gruul-valakut': 'VALAKUT',
 };
 
 const RUST_LIST_END = '];';

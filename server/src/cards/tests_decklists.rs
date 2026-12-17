@@ -713,3 +713,43 @@ pub(crate) const BELCHER_SIDEBOARD: [(&str, u32); 7] = [
     ("Flusterstorm", 2),
     ("Mystical Dispute", 2),
 ];
+
+/// Gruul Valakut (Valakut), mtgtop8 deck 923551: Policeman10, 3-4 at
+/// Saturday Shambles - Forgotten_woods @ Endstep on 12/12/26
+/// (https://www.mtgtop8.com/event?e=95370&d=923551&f=MO).
+pub(crate) const VALAKUT_MAIN: [(&str, u32); 24] = [
+    ("Genesis Device", 3),
+    ("Mine Collapse", 3),
+    ("Green Sun's Zenith", 4),
+    ("Lightning Bolt", 4),
+    ("Farseek", 4),
+    ("Wrenn and Six", 4),
+    ("Icetill Explorer", 1),
+    ("Dryad of the Ilysian Grove", 1),
+    ("Sakura-Tribe Elder", 1),
+    ("Arboreal Grazer", 2),
+    ("Hexhaven Invigorator", 4),
+    ("Roiling Canopy", 1),
+    ("Arid Mesa", 1),
+    ("Yavimaya, Cradle of Growth", 1),
+    ("Dryad Arbor", 1),
+    ("Boseiju, Who Endures", 2),
+    ("Forest", 2),
+    ("Windswept Heath", 2),
+    ("Mountain", 2),
+    ("Sheltered Thicket", 2),
+    ("Valakut, the Molten Pinnacle", 3),
+    ("Stomping Ground", 4),
+    ("Commercial District", 4),
+    ("Wooded Foothills", 4),
+];
+
+pub(crate) const VALAKUT_SIDEBOARD: [(&str, u32); 7] = [
+    ("Engineered Explosives", 2),
+    ("Collector Ouphe", 1),
+    ("Damping Sphere", 4),
+    ("Endurance", 2),
+    ("Guerrilla Gorilla", 1),
+    ("Soulless Jailer", 2),
+    ("Test of Courage", 3),
+];

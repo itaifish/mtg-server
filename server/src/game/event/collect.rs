@@ -1,6 +1,7 @@
 use crate::game::ability::{keyword_triggers, TriggeredAbility};
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::effect::extended::bind_event_subjects;
+use crate::game::effect::valakut::bind_damage_amount;
 use crate::game::effect::Effect;
 use crate::game::stack::StackEntryKind;
 use crate::game::state::GameState;
@@ -325,6 +326,7 @@ fn pending_trigger(
 ) -> PendingTrigger {
     let mut effect = effect.clone();
     bind_event_subjects(&mut effect, event_object_id(event), event_subject(event));
+    bind_damage_amount(&mut effect, event);
     for filter in filters {
         if let TriggerFilter::InterveningIf(condition) = filter {
             effect = Effect::Conditional {
