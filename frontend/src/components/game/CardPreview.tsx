@@ -8,7 +8,7 @@ import type { CardData } from '@/types/game3d';
 import { mapGameStateToZones } from '@/types/game3d';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import type { CardInfo } from '@/types/api';
-import { counterLabel } from '@/utils/counterLabel';
+import { counterInfoLabel } from '@/utils/counterLabel';
 import { faceDownCardOf, faceDownLabel, isToken } from '@/utils/faceDown';
 
 const HOVER_DELAY_MS = 250;
@@ -100,7 +100,7 @@ function CardZoom({ card, faceDownCard, onClose }: CardZoomProps) {
         )}
         {card.counters && card.counters.length > 0 && (
           <div style={{ color: 'var(--color-gold-text, var(--color-gold))', fontSize: '0.8rem', fontWeight: 600 }}>
-            {card.counters.map((counter) => counterLabel(counter.counterType, counter.count)).filter(Boolean).join(', ')}
+            {card.counters.map((counter) => counterInfoLabel(counter)).filter(Boolean).join(', ')}
           </div>
         )}
       </div>

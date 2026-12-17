@@ -2,7 +2,7 @@
  * Types for 3D game board zones and cards.
  */
 
-import type { GetGameStateResponse, PermanentInfo, CardInfo, StackEntryInfo } from './api';
+import type { GetGameStateResponse, PermanentInfo, CardInfo, CounterInfo, StackEntryInfo } from './api';
 import type { ThemeScene } from '@/theme';
 
 export interface CardData {
@@ -17,7 +17,7 @@ export interface CardData {
   tapped?: boolean;
   manaValue?: number;
   manaCost?: string[];
-  counters?: { counterType: string; count: number }[];
+  counters?: CounterInfo[];
 }
 
 export interface ZoneData {

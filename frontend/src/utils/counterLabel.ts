@@ -1,8 +1,5 @@
-/**
- * The words a player reads for a counter. The server sends the counter kind in
- * its debug form, such as `PowerToughness(PtModifier { power: -1, toughness: -1 })`
- * or `Named("color:Red")`, so this turns that form into plain text.
- */
+import type { CounterInfo, CounterKind } from '@/types/api';
+
 const POWER_TOUGHNESS_KIND = 'PowerToughness';
 const POWER_TOUGHNESS = /^PowerToughness\(PtModifier \{ power: (-?\d+), toughness: (-?\d+) \}\)$/;
 const NAMED = /^Named\("(.*)"\)$/;
@@ -17,11 +14,24 @@ const CHOICE_PREFIXES = [
 /** Named counters that only link the permanent to a card it exiled, which the player never needs to read. */
 const LINK_PREFIXES = ['Imprint:', 'ExiledWith:'] as const;
 
+const CHOICE_INTROS = {
+  CHOSEN_COLOR: 'Chosen color: ',
+  CHOSEN_NAME: 'Chosen name: ',
+  CHOSEN_NUMBER: 'Chosen number: ',
+} as const satisfies Partial<Record<CounterKind, string>>;
+
+const HIDDEN_KINDS: ReadonlySet<CounterKind> = new Set(['LINKED_CARD']);
+const POWER_TOUGHNESS_COUNTER_KIND: CounterKind = 'POWER_TOUGHNESS';
+
 function signed(value: number): string {
   return value < 0 ? `${value}` : `+${value}`;
 }
 
-/** The label of `count` counters of `counterType`, or undefined for a counter that means nothing to the player. */
+/**
+ * The label of `count` counters from the internal `counterType` form, such as
+ * `PowerToughness(PtModifier { power: -1, toughness: -1 })`, for a server that
+ * sends no `kind`. Undefined for a counter that means nothing to the player.
+ */
 export function counterLabel(counterType: string, count: number): string | undefined {
   const modifier = POWER_TOUGHNESS.exec(counterType);
   if (modifier) {
@@ -36,4 +46,25 @@ export function counterLabel(counterType: string, count: number): string | undef
     return `${named} x${count}`;
   }
   return `${counterType.replace(WORD_BOUNDARY, '$1 $2').toLowerCase()} x${count}`;
+}
+
+function isChoiceKind(kind: CounterKind): kind is keyof typeof CHOICE_INTROS {
+  return kind in CHOICE_INTROS;
+}
+
+/** The label of a counter, from `kind` and `label` when the server sends them. */
+export function counterInfoLabel(counter: CounterInfo): string | undefined {
+  const { kind, label, count } = counter;
+  if (kind === undefined || label === undefined) return counterLabel(counter.counterType, count);
+  if (HIDDEN_KINDS.has(kind)) return undefined;
+  if (isChoiceKind(kind)) return `${CHOICE_INTROS[kind]}${label}`;
+  if (kind === POWER_TOUGHNESS_COUNTER_KIND && counter.powerDelta !== undefined && counter.toughnessDelta !== undefined) {
+    return `${signed(counter.powerDelta * count)}/${signed(counter.toughnessDelta * count)}`;
+  }
+  return `${label} x${count}`;
+}
+
+/** CR 122.1a: whether the counter changes power and toughness. */
+export function isPowerToughnessCounter(counter: CounterInfo): boolean {
+  return counter.kind === undefined ? counter.counterType.startsWith(POWER_TOUGHNESS_KIND) : counter.kind === POWER_TOUGHNESS_COUNTER_KIND;
 }

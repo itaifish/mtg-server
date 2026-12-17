@@ -3,7 +3,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useUiStore } from '@/stores/uiStore';
 import { showsSummoningSickness } from '@/utils/summoningSickness';
-import { counterLabel } from '@/utils/counterLabel';
+import { counterInfoLabel, isPowerToughnessCounter } from '@/utils/counterLabel';
 import type { CardInfo, CombatInfo, GetGameStateResponse, PermanentInfo } from '@/types/api';
 import { faceDownCardFor, faceDownLabel, isFaceDown, isToken } from '@/utils/faceDown';
 
@@ -27,12 +27,11 @@ function handRow(card: CardInfo): SummaryRow {
   return { objectId: card.objectId, name: card.name, details: card.manaCost?.length ? [card.manaCost.join('')] : [] };
 }
 
-const POWER_TOUGHNESS_COUNTER = 'PowerToughness';
 const COUNTERS_SUFFIX = ' counters';
 
 function counterText(counter: PermanentInfo['counters'][number]): string | undefined {
-  const label = counterLabel(counter.counterType, counter.count);
-  return label && counter.counterType.startsWith(POWER_TOUGHNESS_COUNTER) ? `${label}${COUNTERS_SUFFIX}` : label;
+  const label = counterInfoLabel(counter);
+  return label && isPowerToughnessCounter(counter) ? `${label}${COUNTERS_SUFFIX}` : label;
 }
 
 function faceDownDetail(permanent: PermanentInfo, viewerId: string | null): string {

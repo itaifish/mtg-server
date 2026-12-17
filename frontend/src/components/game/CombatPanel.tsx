@@ -8,11 +8,20 @@ import { Button, WithShortcut } from '@/components/shared';
 import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import { ConfirmDialog } from './ConfirmDialog';
 import { declarableAttackers } from '@/utils/declarableAttackers';
-import { canBlockDespiteEvasion } from '@/utils/blockEvasion';
+import { blockableAttackers, minimumBlockersFor, shortBlocks } from '@/utils/blockOptions';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
 
 const SELECTED_MARK = '✓';
 const NO_BLOCKABLE_ATTACKER = 'cannot block any attacker';
+const ONE_BLOCKER = 1;
+
+function needsBlockersText(minimumBlockers: number): string {
+  return `needs ${minimumBlockers} blockers`;
+}
+
+function shortBlockText(name: string, blockerCount: number, minimumBlockers: number): string {
+  return `${name} can be blocked only by ${minimumBlockers} or more creatures. Add ${minimumBlockers - blockerCount} more or remove the block.`;
+}
 
 interface CombatPanelProps {
   /** How many numbered buttons the Actions list shows before this panel. */
@@ -34,7 +43,9 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
 
   const listedAttackers = legalActions.find((a) => a.actionType === LegalActionType.DECLARE_ATTACKERS)?.attackers;
   const isAttacking = legalActions.some((a) => a.actionType === LegalActionType.DECLARE_ATTACKERS);
-  const isBlocking = legalActions.some((a) => a.actionType === LegalActionType.DECLARE_BLOCKERS);
+  const blockAction = legalActions.find((a) => a.actionType === LegalActionType.DECLARE_BLOCKERS);
+  const isBlocking = blockAction !== undefined;
+  const blockOptions = blockAction?.blockOptions;
 
   const [blockers, setBlockers] = useState<BlockerEntry[]>([]);
   const [confirmingAttack, setConfirmingAttack] = useState(false);
@@ -81,11 +92,22 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
     let position = shortcutOffset;
     return eligibleBlockers.map((blocker) => ({
       blocker,
-      choices: attackingCreatures
-        .filter((attacker) => canBlockDespiteEvasion(blocker, attacker))
-        .map((attacker) => ({ attacker, position: position++ })),
+      choices: blockableAttackers(blocker, attackingCreatures, blockOptions)
+        .map((attacker) => ({ attacker, minimumBlockers: minimumBlockersFor(attacker.objectId, blockOptions), position: position++ })),
     }));
-  }, [eligibleBlockers, attackingCreatures, shortcutOffset]);
+  }, [eligibleBlockers, attackingCreatures, blockOptions, shortcutOffset]);
+  const offeredBlocks = useMemo(
+    () => blockers.filter((block) =>
+      blockRows.some((row) => row.blocker.objectId === block.objectId && row.choices.some((choice) => choice.attacker.objectId === block.blockingId))),
+    [blockers, blockRows],
+  );
+  const shortBlockMessages = useMemo(
+    () => shortBlocks(offeredBlocks, blockOptions).map(({ attackerId, blockerCount, minimumBlockers }) => {
+      const name = attackingCreatures.find((attacker) => attacker.objectId === attackerId)?.name ?? `Creature #${attackerId}`;
+      return shortBlockText(name, blockerCount, minimumBlockers);
+    }),
+    [offeredBlocks, blockOptions, attackingCreatures],
+  );
   const confirmBlockersPosition = shortcutOffset + blockRows.reduce((total, row) => total + row.choices.length, 0);
 
   const toggleBlocker = useCallback(
@@ -201,7 +223,7 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
                 ) : (
                   <span aria-hidden="true" style={{ color: 'var(--color-text-muted)', margin: '0 6px' }}>blocks →</span>
                 )}
-                {choices.map(({ attacker: atk, position }) => {
+                {choices.map(({ attacker: atk, minimumBlockers, position }) => {
                   const blocking = existing?.blockingId === atk.objectId;
                   return (
                     <WithShortcut key={atk.objectId} shortcut={shortcutFor(position)}>
@@ -215,6 +237,7 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
                       {blocking && <span aria-hidden="true">{SELECTED_MARK}</span>}
                       <span className="sr-only">{blocker.name} blocks </span>
                       <span>{atk.name}</span>
+                      {minimumBlockers > ONE_BLOCKER && <span> ({needsBlockersText(minimumBlockers)})</span>}
                     </Button>
                     </WithShortcut>
                   );
@@ -225,16 +248,21 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
           {eligibleBlockers.length === 0 && (
             <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>No eligible blockers</span>
           )}
+          {shortBlockMessages.map((message) => (
+            <p key={message} role="alert" style={{ color: 'var(--color-danger-text, var(--color-danger))', margin: '6px 0 0', fontSize: '0.8rem' }}>
+              {message}
+            </p>
+          ))}
           <div style={{ marginTop: '8px' }}>
             <WithShortcut shortcut={shortcutFor(confirmBlockersPosition)}>
               <Button
                 variant="primary"
-                disabled={isLoading}
+                disabled={isLoading || shortBlockMessages.length > 0}
                 loading={isLoading}
-                onClick={() => { declareBlockers(blockers); setBlockers([]); }}
+                onClick={() => { declareBlockers(offeredBlocks); setBlockers([]); }}
                 {...shortcutProps(confirmBlockersPosition)}
               >
-                Confirm Blockers ({blockers.length})
+                Confirm Blockers ({offeredBlocks.length})
               </Button>
             </WithShortcut>
           </div>

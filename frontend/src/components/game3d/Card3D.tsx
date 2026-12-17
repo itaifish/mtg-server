@@ -19,7 +19,7 @@ import { useCardImage } from '@/hooks/useCardImage';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useManaTap } from '@/components/game/GameInteractionContext';
 import { isOpenTarget, isTargetSelected, showsLegalTargets, toggleTarget } from '@/components/game/targeting';
-import { counterLabel } from '@/utils/counterLabel';
+import { counterInfoLabel } from '@/utils/counterLabel';
 
 export interface Card3DCard extends CardData {
   isToken?: boolean;
@@ -348,7 +348,7 @@ export function Card3D({
   if (isCombatBlocker) badges.push({ label: BLOCKING_BADGE, color: 'var(--color-text)' });
   if (isChosenTarget) badges.push({ label: TARGETED_BADGE, color: GOLD_TEXT });
   for (const counter of card.counters ?? []) {
-    const label = counterLabel(counter.counterType, counter.count);
+    const label = counterInfoLabel(counter);
     if (label) badges.push({ label, color: GOLD_TEXT });
   }
 

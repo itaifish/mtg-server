@@ -66,9 +66,34 @@ export interface GetGameStateRequest {
   knownActionCount?: number;
 }
 
+/** CR 122.1: the sorts of counter. The four after NAMED record a choice or a linked card. */
+export type CounterKind =
+  | 'POWER_TOUGHNESS'
+  | 'KEYWORD'
+  | 'SHIELD'
+  | 'STUN'
+  | 'LOYALTY'
+  | 'DEFENSE'
+  | 'FINALITY'
+  | 'NAMED'
+  | 'CHOSEN_COLOR'
+  | 'CHOSEN_NAME'
+  | 'CHOSEN_NUMBER'
+  | 'LINKED_CARD';
+
 export interface CounterInfo {
+  /** The server's internal form. Read only when `kind` is absent, from a server older than the field. */
   counterType: string;
   count: number;
+  kind?: CounterKind;
+  /** The counter as a player reads it, or the recorded choice itself for the CHOSEN kinds. */
+  label?: string;
+  /** CR 122.1a: for POWER_TOUGHNESS, the change to power one counter gives. */
+  powerDelta?: number;
+  /** CR 122.1a: for POWER_TOUGHNESS, the change to toughness one counter gives. */
+  toughnessDelta?: number;
+  /** CR 105.4: for CHOSEN_COLOR. */
+  chosenColor?: CardColor;
 }
 
 export interface PermanentInfo {

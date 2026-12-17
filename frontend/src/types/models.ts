@@ -115,7 +115,19 @@ export interface LegalAction {
    * as an attacker now. Absent from a server older than the field.
    */
   attackers?: number[];
+  /**
+   * For DECLARE_BLOCKERS: CR 509.1a, 509.1b, each attacker with every
+   * creature that may block it. Absent from a server older than the field.
+   */
+  blockOptions?: BlockOption[];
   description?: string;
+}
+
+export interface BlockOption {
+  attackerId: number;
+  blockerIds: number[];
+  /** CR 702.111b, 509.1b: the attacker is blocked by none or by at least this many. */
+  minimumBlockers: number;
 }
 
 export type AbilityCostKind =
