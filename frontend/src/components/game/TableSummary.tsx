@@ -3,10 +3,12 @@ import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useUiStore } from '@/stores/uiStore';
 import { showsSummoningSickness } from '@/utils/summoningSickness';
+import { counterLabel } from '@/utils/counterLabel';
 import type { CardInfo, CombatInfo, GetGameStateResponse, PermanentInfo } from '@/types/api';
+import { isFaceDown, isToken } from '@/utils/faceDown';
 
 export const TABLE_SUMMARY_LABEL = 'Table as text';
-const POWER_TOUGHNESS_COUNTER = 'PowerToughness';
+const FACE_DOWN_DETAIL = 'face down';
 const EXPANDED_MARK = '▾';
 const COLLAPSED_MARK = '▸';
 
@@ -25,10 +27,12 @@ function handRow(card: CardInfo): SummaryRow {
   return { objectId: card.objectId, name: card.name, details: card.manaCost?.length ? [card.manaCost.join('')] : [] };
 }
 
-function counterText(counter: PermanentInfo['counters'][number]): string {
-  return counter.counterType.startsWith(POWER_TOUGHNESS_COUNTER)
-    ? `+${counter.count}/+${counter.count} counters`
-    : `${counter.counterType} x${counter.count}`;
+const POWER_TOUGHNESS_COUNTER = 'PowerToughness';
+const COUNTERS_SUFFIX = ' counters';
+
+function counterText(counter: PermanentInfo['counters'][number]): string | undefined {
+  const label = counterLabel(counter.counterType, counter.count);
+  return label && counter.counterType.startsWith(POWER_TOUGHNESS_COUNTER) ? `${label}${COUNTERS_SUFFIX}` : label;
 }
 
 function permanentRow(permanent: PermanentInfo, battlefield: readonly PermanentInfo[], combat: CombatInfo | undefined): SummaryRow {
@@ -44,8 +48,9 @@ function permanentRow(permanent: PermanentInfo, battlefield: readonly PermanentI
     combat?.attackers?.some((attacker) => attacker.objectId === permanent.objectId) ? 'attacking' : '',
     blocked ? `blocking ${blockedName ?? 'an attacker'}` : '',
     permanent.damageMarked > 0 ? `${permanent.damageMarked} damage` : '',
-    ...(permanent.counters ?? []).map(counterText),
-    (permanent.oracleId ?? '').trim() === '' ? 'token' : '',
+    ...(permanent.counters ?? []).map((counter) => counterText(counter) ?? ''),
+    isToken(permanent) ? 'token' : '',
+    isFaceDown(permanent) ? FACE_DOWN_DETAIL : '',
   ].filter((detail) => detail !== '');
   return { objectId: permanent.objectId, name: permanent.name, details };
 }

@@ -160,7 +160,7 @@ describe('Card3D', () => {
     expect(screen.getByText('Token')).toBeInTheDocument();
     expect(screen.getByText('Tapped')).toBeInTheDocument();
     expect(screen.getByText('Summoning sick')).toBeInTheDocument();
-    expect(screen.getByText('PlusOnePlusOne x2')).toBeInTheDocument();
+    expect(screen.getByText('plus one plus one x2')).toBeInTheDocument();
   });
 
   it('useFrame callback runs without error', () => {

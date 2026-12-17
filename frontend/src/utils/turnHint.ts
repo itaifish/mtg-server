@@ -25,6 +25,9 @@ const PLAY_PHRASES: readonly [LegalActionType, string][] = [
   [LegalActionType.ACTIVATE_ABILITY, 'activate abilities'],
 ];
 
+export const OPENING_HAND_HINT =
+  'Before the first turn: use a card from your opening hand below, or pass to start the game without it.';
+
 function joinWithOr(phrases: string[]): string {
   if (phrases.length <= 1) return phrases.join('');
   return `${phrases.slice(0, -1).join(', ')} or ${phrases[phrases.length - 1]}`;
@@ -47,6 +50,11 @@ export function turnHint(
     return state.pendingDecision.playerId === playerId
       ? 'Answer the question on screen to continue.'
       : `Waiting for ${opponentName} to make a choice.`;
+  }
+
+  // CR 103.6: opening-hand actions come before the first turn and need no priority.
+  if (legalActions.some((action) => action.actionType === LegalActionType.REVEAL_OPENING_HAND)) {
+    return OPENING_HAND_HINT;
   }
 
   const isMyTurn = state.activePlayerId === playerId;

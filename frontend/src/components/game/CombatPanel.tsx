@@ -8,9 +8,11 @@ import { Button, WithShortcut } from '@/components/shared';
 import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import { ConfirmDialog } from './ConfirmDialog';
 import { declarableAttackers } from '@/utils/declarableAttackers';
+import { canBlockDespiteEvasion } from '@/utils/blockEvasion';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
 
 const SELECTED_MARK = '✓';
+const NO_BLOCKABLE_ATTACKER = 'cannot block any attacker';
 
 interface CombatPanelProps {
   /** How many numbered buttons the Actions list shows before this panel. */
@@ -71,9 +73,20 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
     const bf = gameState?.battlefield ?? [];
     return combatAttackers.map((atk) => {
       const perm = bf.find((p) => p.objectId === atk.objectId);
-      return { ...atk, name: perm?.name ?? `Creature #${atk.objectId}` };
+      return { ...atk, name: perm?.name ?? `Creature #${atk.objectId}`, keywords: perm?.keywords ?? [] };
     });
   }, [gameState?.combat, gameState?.battlefield]);
+
+  const blockRows = useMemo(() => {
+    let position = shortcutOffset;
+    return eligibleBlockers.map((blocker) => ({
+      blocker,
+      choices: attackingCreatures
+        .filter((attacker) => canBlockDespiteEvasion(blocker, attacker))
+        .map((attacker) => ({ attacker, position: position++ })),
+    }));
+  }, [eligibleBlockers, attackingCreatures, shortcutOffset]);
+  const confirmBlockersPosition = shortcutOffset + blockRows.reduce((total, row) => total + row.choices.length, 0);
 
   const toggleBlocker = useCallback(
     (objectId: number, blockingId: number) => {
@@ -154,7 +167,7 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
               variant="primary"
               disabled={isLoading}
               loading={isLoading}
-              onClick={() => setConfirmingAttack(true)}
+              onClick={() => (declaredIds.length === 0 ? confirmAttackers() : setConfirmingAttack(true))}
               {...shortcutProps(shortcutOffset + eligibleAttackers.length)}
             >
               Confirm Attackers ({declaredIds.length})
@@ -166,7 +179,7 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
       {confirmingAttack && (
         <ConfirmDialog
           title="Declare attackers?"
-          message={`Attack with ${attackSummary || 'no creatures'} against ${attackTargetNames || 'the opponent'}. This cannot be undone.`}
+          message={`Attack with ${attackSummary} against ${attackTargetNames || 'the opponent'}. This cannot be undone.`}
           confirmLabel="Declare Attackers"
           onConfirm={confirmAttackers}
           onCancel={() => setConfirmingAttack(false)}
@@ -178,15 +191,18 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
           <p style={{ color: 'var(--color-text-muted)', margin: '0 0 8px', fontSize: '0.85rem' }}>
             Assign blockers to attacking creatures.
           </p>
-          {eligibleBlockers.map((blocker, row) => {
+          {blockRows.map(({ blocker, choices }) => {
             const existing = blockers.find((b) => b.objectId === blocker.objectId);
             return (
               <div key={blocker.objectId} role="group" aria-label={`${blocker.name} blocks`} style={{ marginBottom: '6px', fontSize: '0.8rem' }}>
                 <span style={{ fontWeight: 600 }}>{blocker.name} {blocker.effectivePower ?? blocker.power}/{blocker.effectiveToughness ?? blocker.toughness}</span>
-                <span aria-hidden="true" style={{ color: 'var(--color-text-muted)', margin: '0 6px' }}>blocks →</span>
-                {attackingCreatures.map((atk, column) => {
+                {choices.length === 0 ? (
+                  <span style={{ color: 'var(--color-text-muted)', margin: '0 6px' }}>{NO_BLOCKABLE_ATTACKER}</span>
+                ) : (
+                  <span aria-hidden="true" style={{ color: 'var(--color-text-muted)', margin: '0 6px' }}>blocks →</span>
+                )}
+                {choices.map(({ attacker: atk, position }) => {
                   const blocking = existing?.blockingId === atk.objectId;
-                  const position = shortcutOffset + row * attackingCreatures.length + column;
                   return (
                     <WithShortcut key={atk.objectId} shortcut={shortcutFor(position)}>
                     <Button
@@ -210,13 +226,13 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
             <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>No eligible blockers</span>
           )}
           <div style={{ marginTop: '8px' }}>
-            <WithShortcut shortcut={shortcutFor(shortcutOffset + eligibleBlockers.length * attackingCreatures.length)}>
+            <WithShortcut shortcut={shortcutFor(confirmBlockersPosition)}>
               <Button
                 variant="primary"
                 disabled={isLoading}
                 loading={isLoading}
                 onClick={() => { declareBlockers(blockers); setBlockers([]); }}
-                {...shortcutProps(shortcutOffset + eligibleBlockers.length * attackingCreatures.length)}
+                {...shortcutProps(confirmBlockersPosition)}
               >
                 Confirm Blockers ({blockers.length})
               </Button>

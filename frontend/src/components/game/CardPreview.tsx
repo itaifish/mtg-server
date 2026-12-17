@@ -6,6 +6,7 @@ import { ManaCost } from './ManaCost';
 import { useCardOracle } from './useCardOracle';
 import type { CardData } from '@/types/game3d';
 import { mapGameStateToZones } from '@/types/game3d';
+import { counterLabel } from '@/utils/counterLabel';
 
 const HOVER_DELAY_MS = 250;
 const PREVIEW_WIDTH = 280;
@@ -91,11 +92,7 @@ function CardZoom({ card, onClose }: CardZoomProps) {
         )}
         {card.counters && card.counters.length > 0 && (
           <div style={{ color: 'var(--color-gold-text, var(--color-gold))', fontSize: '0.8rem', fontWeight: 600 }}>
-            {card.counters.map((counter) =>
-              counter.counterType.startsWith('PowerToughness')
-                ? `+${counter.count}/+${counter.count}`
-                : `${counter.counterType} x${counter.count}`,
-            ).join(', ')}
+            {card.counters.map((counter) => counterLabel(counter.counterType, counter.count)).filter(Boolean).join(', ')}
           </div>
         )}
       </div>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/shared';
 import type { ChooseNumberDecision } from '@/types/api';
 import { useUiStore } from '@/stores/uiStore';
+import { numberRange } from './promptText';
 
 interface ChooseNumberViewProps {
   decision: ChooseNumberDecision;
@@ -15,6 +16,7 @@ export function ChooseNumberView({ decision, submitting, onAnswer }: ChooseNumbe
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>{numberRange(decision)}</p>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <Button
           variant="secondary"

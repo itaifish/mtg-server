@@ -66,7 +66,7 @@ test('Galvanic Discharge offers only your creature when the opponent has none', 
   await expect(stack(bob)).toContainText(`Targets: ${CREATURE}`);
   await passUntil(decision(alice), alice, bob);
   const energy = decision(alice);
-  await expect(energy).toContainText('Choose how much {E} to pay');
+  await expect(energy).toContainText('Choose how much energy to pay');
   for (let paid = 0; paid < ENERGY_PAID; paid += 1) {
     await energy.getByRole('button', { name: 'Increase', exact: true }).click();
   }
