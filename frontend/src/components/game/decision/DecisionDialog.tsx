@@ -6,6 +6,7 @@ import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import type { PendingDecisionInfo } from '@/types/api';
+import { decisionSource } from './askingAbility';
 import { ChooseModeView } from './ChooseModeView';
 import { ResolvingSourceLine } from './ResolvingSourceLine';
 import { ChooseNumberView } from './ChooseNumberView';
@@ -14,6 +15,7 @@ import { DECISION_DIALOG_PADDING_PX } from './ConfirmBar';
 import { decisionHelp } from './decisionNotes';
 import { OrderObjectsView } from './OrderObjectsView';
 import { tidyPrompt } from './promptText';
+import { useAskingAbility } from './useAskingAbility';
 import { YesNoView } from './YesNoView';
 
 const DIALOG_CONTROLS_FALLBACK_PX = 80;
@@ -33,6 +35,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
   const storePlayerId = useLobbyStore((state) => state.playerId);
   const [submitting, setSubmitting] = useState(false);
   const promptId = useId();
+  const askingAbility = useAskingAbility();
 
   const pending = pendingProp === undefined ? storePending : pendingProp;
   const playerId = playerIdProp === undefined ? storePlayerId ?? undefined : playerIdProp;
@@ -58,6 +61,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
 
   const decision = mine.decision;
   const help = decisionHelp(mine.prompt);
+  const source = decisionSource(mine, askingAbility);
 
   return (
     <div
@@ -84,7 +88,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
       }}
     >
-      {mine.sourceName && <ResolvingSourceLine name={mine.sourceName} />}
+      {source && <ResolvingSourceLine name={source.name} abilityText={source.abilityText} />}
       <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{tidyPrompt(mine.prompt)}</p>
       {help.note && (
         <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>{help.note}</p>
