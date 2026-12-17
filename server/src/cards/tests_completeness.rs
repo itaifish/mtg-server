@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use super::registry::{all_cards, CARD_SETS};
 use super::{all_card_names, card_by_name, card_by_oracle_id};
 
-const REGISTERED_CARDS: [&str; 287] = [
+const REGISTERED_CARDS: [&str; 291] = [
     "Abrupt Decay",
     "Ajani's Pridemate",
     "Ajani, Nacatl Pariah",
@@ -128,6 +128,7 @@ const REGISTERED_CARDS: [&str; 287] = [
     "Kaito, Bane of Nightmares",
     "Kappa Cannoneer",
     "Karn, the Great Creator",
+    "Ketramose, the New Dawn",
     "Kozilek's Command",
     "Krang, Master Mind",
     "Lava Dart",
@@ -162,6 +163,7 @@ const REGISTERED_CARDS: [&str; 287] = [
     "Narset, Parter of Veils",
     "Nethergoyf",
     "Nihil Spellbomb",
+    "No More Lies",
     "Ob Nixilis, the Adversary",
     "Obsidian Charmaw",
     "Ocelot Pride",
@@ -192,6 +194,7 @@ const REGISTERED_CARDS: [&str; 287] = [
     "Reckless Impulse",
     "Relic of Progenitus",
     "Rest in Peace",
+    "River of Tears",
     "Roiling Canopy",
     "Ruby Medallion",
     "Runeclaw Bear",
@@ -230,6 +233,7 @@ const REGISTERED_CARDS: [&str; 287] = [
     "Stomping Ground",
     "Street Wraith",
     "Striped Riverwinder",
+    "Strix Serenade",
     "Stubborn Denial",
     "Subtlety",
     "Summoner's Pact",

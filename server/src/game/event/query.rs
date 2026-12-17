@@ -135,6 +135,7 @@ impl GameState {
                     source_id.is_some_and(|source_id| self.class_level(source_id) == *level)
                 }
                 ExtendedCondition::DuringYourTurn => self.active_player().id == you,
+                ExtendedCondition::PlayedLandThisTurn => self.played_land_this_turn(you),
             },
         })
     }

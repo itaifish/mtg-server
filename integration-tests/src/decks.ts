@@ -580,3 +580,47 @@ export const CHORD_TOOLBOX: Deck = {
 		['Vexing Bauble', 1],
 	]),
 };
+
+/// Esper Control (mtgtop8 deck 922340) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const ESPER_CONTROL: Deck = {
+	decklist: entries([
+		['Teferi, Time Raveler', 1],
+		['Cling to Dust', 1],
+		['Spell Snare', 1],
+		['Strix Serenade', 1],
+		['Consign to Memory', 2],
+		['Ephemerate', 2],
+		['No More Lies', 3],
+		['Prismatic Ending', 4],
+		['Thoughtseize', 4],
+		['Ketramose, the New Dawn', 2],
+		['Solitude', 4],
+		['Quantum Riddler', 4],
+		['Psychic Frog', 4],
+		['Phelia, Exuberant Shepherd', 4],
+		['Godless Shrine', 1],
+		['Meticulous Archive', 1],
+		['River of Tears', 1],
+		['Watery Grave', 1],
+		['Undercity Sewers', 1],
+		['Swamp', 1],
+		['Plains', 1],
+		['Shadowy Backstreet', 1],
+		['Island', 1],
+		['Hallowed Fountain', 2],
+		['Flooded Strand', 4],
+		['Polluted Delta', 4],
+		['Marsh Flats', 4],
+	]),
+	sideboard: entries([
+		['Force of Negation', 2],
+		['Mystical Dispute', 2],
+		['Wrath of the Skies', 2],
+		['Fatal Push', 1],
+		['Celestial Purge', 3],
+		['Nihil Spellbomb', 1],
+		['High Noon', 2],
+		['Consign to Memory', 2],
+	]),
+};

@@ -18,6 +18,7 @@ mod choices;
 mod combo;
 mod control;
 mod domain;
+mod esper;
 mod lasting;
 mod living_end;
 mod mobilize;
@@ -134,6 +135,7 @@ pub(super) fn resolve(
         ExtendedEffect::Toolbox(effect) => {
             toolbox::resolve(state, effect, context, work, completion)
         }
+        ExtendedEffect::Esper(effect) => esper::resolve(state, effect, context, work, completion),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,

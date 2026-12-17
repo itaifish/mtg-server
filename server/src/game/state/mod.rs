@@ -249,6 +249,14 @@ impl GameState {
         }
     }
 
+    /// CR 305.1: whether `player_id` played a land this turn. The land
+    /// action counts the land before `record_action` copies the count to
+    /// the trackers.
+    pub(crate) fn played_land_this_turn(&self, player_id: &str) -> bool {
+        self.turn_trackers.lands_played_by(player_id) > 0
+            || (self.active_player().id == player_id && self.lands_played_this_turn > 0)
+    }
+
     pub(crate) fn record_spell_cast(&mut self, player_id: &str, is_creature: bool) {
         self.turn_trackers.record_spell_cast(player_id, is_creature);
     }

@@ -5,6 +5,7 @@ use super::combo::ComboEffect;
 use super::control::ControlEffect;
 use super::domain::DomainEffect;
 use super::entry::EntryEffect;
+use super::esper::EsperEffect;
 use super::living_end::LivingEndEffect;
 use super::ramp::RampEffect;
 use super::reanimator::ReanimatorEffect;
@@ -318,6 +319,7 @@ pub enum ExtendedEffect {
     Reanimator(ReanimatorEffect),
     Domain(DomainEffect),
     Toolbox(ToolboxEffect),
+    Esper(EsperEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -495,6 +497,8 @@ pub enum ExtendedCondition {
     ClassLevelIs(u32),
     /// CR 500: it is the turn of the player.
     DuringYourTurn,
+    /// CR 305.1: the player played a land this turn.
+    PlayedLandThisTurn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -721,6 +725,7 @@ impl ExtendedEffect {
             Self::Reanimator(effect) => effect.name(),
             Self::Domain(effect) => effect.name(),
             Self::Toolbox(effect) => effect.name(),
+            Self::Esper(effect) => effect.name(),
         }
     }
 }

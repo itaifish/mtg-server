@@ -560,3 +560,46 @@ pub(crate) const TOOLBOX_SIDEBOARD: [(&str, u32); 13] = [
     ("Thoughtseize", 2),
     ("Vexing Bauble", 1),
 ];
+
+/// Esper Control, mtgtop8 deck 922340: sokos13, 3-4 at MTGO Challenge 32 on
+/// 10/12/26 (https://www.mtgtop8.com/event?e=95199&d=922340&f=MO).
+pub(crate) const ESPER_MAIN: [(&str, u32); 27] = [
+    ("Teferi, Time Raveler", 1),
+    ("Cling to Dust", 1),
+    ("Spell Snare", 1),
+    ("Strix Serenade", 1),
+    ("Consign to Memory", 2),
+    ("Ephemerate", 2),
+    ("No More Lies", 3),
+    ("Prismatic Ending", 4),
+    ("Thoughtseize", 4),
+    ("Ketramose, the New Dawn", 2),
+    ("Solitude", 4),
+    ("Quantum Riddler", 4),
+    ("Psychic Frog", 4),
+    ("Phelia, Exuberant Shepherd", 4),
+    ("Godless Shrine", 1),
+    ("Meticulous Archive", 1),
+    ("River of Tears", 1),
+    ("Watery Grave", 1),
+    ("Undercity Sewers", 1),
+    ("Swamp", 1),
+    ("Plains", 1),
+    ("Shadowy Backstreet", 1),
+    ("Island", 1),
+    ("Hallowed Fountain", 2),
+    ("Flooded Strand", 4),
+    ("Polluted Delta", 4),
+    ("Marsh Flats", 4),
+];
+
+pub(crate) const ESPER_SIDEBOARD: [(&str, u32); 8] = [
+    ("Force of Negation", 2),
+    ("Mystical Dispute", 2),
+    ("Wrath of the Skies", 2),
+    ("Fatal Push", 1),
+    ("Celestial Purge", 3),
+    ("Nihil Spellbomb", 1),
+    ("High Noon", 2),
+    ("Consign to Memory", 2),
+];

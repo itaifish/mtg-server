@@ -20,6 +20,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'instant-reanimator': 'REANIMATOR',
   'domain-zoo': 'DOMAIN',
   'chord-toolbox': 'TOOLBOX',
+  'esper-control': 'ESPER',
 };
 
 const RUST_LIST_END = '];';
