@@ -166,6 +166,8 @@ mod tests_domain_value;
 #[cfg(test)]
 mod tests_flute_as_enters;
 #[cfg(test)]
+mod tests_food_token;
+#[cfg(test)]
 mod tests_force_of_vigor_targets;
 #[cfg(test)]
 mod tests_greedy_player;
@@ -247,6 +249,8 @@ mod tests_reanimator_spider_copy;
 mod tests_reanimator_theorist;
 #[cfg(test)]
 mod tests_sacrifice_events;
+#[cfg(test)]
+mod tests_sacrifice_self_abilities;
 #[cfg(test)]
 mod tests_spells;
 #[cfg(test)]

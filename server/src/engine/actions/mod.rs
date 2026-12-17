@@ -69,6 +69,8 @@ mod tests;
 #[cfg(test)]
 mod tests_ability_cost;
 #[cfg(test)]
+mod tests_ability_descriptions;
+#[cfg(test)]
 mod tests_activate;
 #[cfg(test)]
 mod tests_activation_payment;
@@ -94,6 +96,8 @@ mod tests_control_rules;
 mod tests_effect_label;
 #[cfg(test)]
 mod tests_effect_label_keywords;
+#[cfg(test)]
+mod tests_effect_sentences;
 #[cfg(test)]
 mod tests_effective;
 #[cfg(test)]

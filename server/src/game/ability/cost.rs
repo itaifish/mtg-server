@@ -4,6 +4,7 @@ use crate::game::counter::CounterType;
 use crate::game::effect::extended::ExtendedFilter;
 use crate::game::effect::Filter;
 use crate::game::mana::{ManaCost, ManaSymbol, ManaType, SymbolPayment};
+use crate::game::text::with_article;
 
 const TAP_TEXT: &str = "{T}";
 const SACRIFICE_SELF_TEXT: &str = "Sacrifice this permanent";
@@ -16,9 +17,11 @@ const ENERGY_SYMBOL: &str = "{E}";
 const COST_SEPARATOR: &str = ", ";
 const ANY_PERMANENT: &str = "permanent";
 const ANOTHER: &str = "another";
-const VOWELS: &str = "aeiou";
 const CARD: &str = "card";
 const CARDS: &str = "cards";
+const COUNTER: &str = "counter";
+const COUNTERS: &str = "counters";
+const NO_LOYALTY_CHANGE: i32 = 0;
 
 /// CR 118: one cost of an activated ability. "This" is the object the
 /// ability is on.
@@ -86,17 +89,20 @@ impl AbilityCost {
                 exile_from_graveyard_text(*count, filters)
             }
             Self::PayLife(amount) => format!("Pay {amount} life"),
-            Self::Discard(count) => format!("Discard {count} card(s)"),
+            Self::Discard(count) => format!("Discard {}", counted(*count, CARD, CARDS)),
             Self::PayEnergy(amount) => format!("Pay {}", ENERGY_SYMBOL.repeat(*amount as usize)),
             Self::RemoveCounters { counter, count } => {
-                format!("Remove {count} {counter:?} counter(s)")
+                format!("Remove {} from this permanent", counters(*count, counter))
             }
+            // CR 606.4: a loyalty cost of zero is printed "0".
+            Self::Loyalty(NO_LOYALTY_CHANGE) => NO_LOYALTY_CHANGE.to_string(),
             Self::Loyalty(change) => format!("{change:+}"),
             Self::ExertSelf => EXERT_SELF_TEXT.into(),
             Self::TapAnotherCreature => TAP_ANOTHER_CREATURE_TEXT.into(),
-            Self::RemoveCountersAmong { counter, count } => {
-                format!("Remove {count} {counter:?} counter(s) from among permanents you control")
-            }
+            Self::RemoveCountersAmong { counter, count } => format!(
+                "Remove {} from among permanents you control",
+                counters(*count, counter)
+            ),
             Self::DiscardSelf => DISCARD_SELF_TEXT.into(),
             Self::ReturnUnblockedAttacker => RETURN_ATTACKER_TEXT.into(),
         }
@@ -122,6 +128,23 @@ pub fn costs_text(costs: &[AbilityCost]) -> String {
         .map(AbilityCost::text)
         .collect::<Vec<_>>()
         .join(COST_SEPARATOR)
+}
+
+fn counted(count: u32, singular: &str, plural: &str) -> String {
+    if count == 1 {
+        with_article(singular)
+    } else {
+        format!("{count} {plural}")
+    }
+}
+
+fn counters(count: u32, counter: &CounterType) -> String {
+    let label = counter.label();
+    counted(
+        count,
+        &format!("{label} {COUNTER}"),
+        &format!("{label} {COUNTERS}"),
+    )
 }
 
 /// The noun a single card type or subtype filter stands for, such as
@@ -151,14 +174,7 @@ fn sacrifice_text(count: u32, filters: &[Filter]) -> String {
     let another = filters.len() > 1;
     match noun {
         Some(noun) if another => format!("Sacrifice {ANOTHER} {noun}"),
-        Some(noun) if count == 1 => {
-            let starts_with_vowel = noun
-                .chars()
-                .next()
-                .is_some_and(|c| VOWELS.contains(c.to_ascii_lowercase()));
-            let article = if starts_with_vowel { "an" } else { "a" };
-            format!("Sacrifice {article} {noun}")
-        }
+        Some(noun) if count == 1 => format!("Sacrifice {}", with_article(&noun)),
         Some(noun) => format!("Sacrifice {count} {noun}s"),
         None => format!("Sacrifice {count} permanent(s): {}", filters_text(filters)),
     }

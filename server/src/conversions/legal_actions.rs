@@ -5,6 +5,7 @@ use crate::engine::legal_actions::{
     AlternativeWayCost, LegalAction, TargetRequirement, TargetedCost,
 };
 use crate::game::ability::AbilityCost;
+use crate::game::card::ObjectId;
 use crate::game::effect::extended::ExtendedTargetKind;
 use crate::game::effect::TargetKind;
 use crate::game::mana::{ManaCost, ManaPool, ManaSymbol};
@@ -13,6 +14,7 @@ use crate::game::state::{AttackTarget, GameState};
 
 const NO_MANA: ManaSymbol = ManaSymbol::Generic(0);
 const TARGET_SEPARATOR: &str = ", ";
+const UNKNOWN_CARD: &str = "this card";
 
 impl From<TargetKind> for api::TargetKind {
     fn from(kind: TargetKind) -> Self {
@@ -267,6 +269,22 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
         LegalAction::DeclareBlockers => base(api::LegalActionType::DeclareBlockers),
         LegalAction::MakeChoice => base(api::LegalActionType::MakeChoice),
         LegalAction::Concede => base(api::LegalActionType::Concede),
+        LegalAction::RevealOpeningHand { object_id } => api::LegalAction {
+            object_id: Some(object_id as i64),
+            description: Some(opening_hand_text(state, object_id)),
+            ..base(api::LegalActionType::RevealOpeningHand)
+        },
+    }
+}
+
+/// CR 103.6a, 103.6b: what the opening hand action does with the card.
+fn opening_hand_text(state: &GameState, object_id: ObjectId) -> String {
+    let card = state.objects.get(&object_id).map(|card| &card.definition);
+    let name = card.map_or(UNKNOWN_CARD, |card| card.name.as_str());
+    if card.is_some_and(|card| card.casting.opening_hand_battlefield) {
+        format!("Begin the game with {name} on the battlefield")
+    } else {
+        format!("Reveal {name} from your opening hand")
     }
 }
 
@@ -280,6 +298,8 @@ mod tests_bestow_target;
 mod tests_carried_cost;
 #[cfg(test)]
 mod tests_fewest_targets;
+#[cfg(test)]
+mod tests_opening_hand;
 #[cfg(test)]
 mod tests_target_costs;
 #[cfg(test)]

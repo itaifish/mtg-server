@@ -1,15 +1,28 @@
+use crate::game::card::CardType;
 use crate::game::continuous::{Duration, Modification};
+use crate::game::effect::blink::BlinkEffect;
+use crate::game::effect::combo::ComboEffect;
 use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::{ExtendedEffect, ObjectAction};
 use crate::game::effect::living_end::LivingEndEffect;
+use crate::game::effect::ramp::RampEffect;
 use crate::game::effect::supplemental::SupplementalEffect;
-use crate::game::effect::{Effect, PlayerSpec};
+use crate::game::effect::{Effect, PlayerSpec, TargetSpec};
 use crate::game::keyword::Keyword;
+use crate::game::text::{
+    and_list, capitalized, lower_words, number_word, uncapitalized, with_article,
+};
 
-/// What an effect does, for effects whose name does not read as plain
-/// English once the client splits it into words. "ForTargetController"
-/// would read "For target controller".
-const EFFECT_LABELS: [(&str, &str); 24] = [
+mod nouns;
+mod objects;
+mod sentence;
+
+use nouns::{card_type_name, color_name};
+use sentence::{continuous_effects, Part, Writer, HAVE};
+
+/// What an effect does, for the effects whose sentence is always the
+/// same.
+const EFFECT_LABELS: [(&str, &str); 26] = [
     (
         "DestroyNonlandWithManaValueOfSourceCounters",
         "Destroy each nonland permanent with mana value equal to the number of counters on this",
@@ -67,7 +80,6 @@ const EFFECT_LABELS: [(&str, &str); 24] = [
         "MayCastSorceriesAsFlash",
         "Cast sorcery spells as though they had flash until your next turn",
     ),
-    ("Exile", "Exile the target"),
     (
         "ReturnSourceFromGraveyard",
         "Return this card from your graveyard to the battlefield",
@@ -79,6 +91,15 @@ const EFFECT_LABELS: [(&str, &str); 24] = [
         "Each opponent loses life equal to the number of creature cards in your graveyard",
     ),
     ("RingTemptsYou", "The Ring tempts you"),
+    ("Proliferate", "Proliferate"),
+    (
+        "Ninjutsu",
+        "Put this card onto the battlefield tapped and attacking",
+    ),
+    (
+        "EachOpponentChoosesAndSacrificesRest",
+        "Each opponent chooses an artifact, a creature, an enchantment and a planeswalker from among the nonland permanents they control, then sacrifices the rest",
+    ),
 ];
 
 /// What the first effect of "[first]. Its controller [then]." does to the
@@ -162,28 +183,30 @@ fn lookup<K: PartialEq, const N: usize>(
         .map(|(_, text)| *text)
 }
 
-/// "FirstStrike" becomes "first strike".
-fn words(name: &str) -> String {
-    let mut text = String::with_capacity(name.len() + 4);
-    for (index, character) in name.chars().enumerate() {
-        if character.is_uppercase() && index > 0 {
-            text.push(' ');
-        }
-        text.extend(character.to_lowercase());
-    }
-    text
+/// What an activated ability's effect does, for the player who reads the
+/// ability. An effect with no sentence is named in plain words, such as
+/// "For each".
+pub(crate) fn effect_label(effect: &Effect) -> String {
+    effect_sentence(effect).unwrap_or_else(|| capitalized(&lower_words(effect.name())))
 }
 
-/// What an activated ability's effect does, for the player who reads the
-/// ability. An effect with no sentence keeps its name, such as
-/// "DrawCards", which the client shows as "Draw cards".
-pub(crate) fn effect_label(effect: &Effect) -> String {
-    let Effect::Extended(extended) = effect else {
-        return named_label(effect);
-    };
-    match extended.as_ref() {
+/// The effect as a sentence with no full stop. `None` when the effect, or
+/// an effect inside it, has no sentence.
+pub(crate) fn effect_sentence(effect: &Effect) -> Option<String> {
+    Writer::default()
+        .part(effect)
+        .map(|part| part.text)
+        .filter(|text| !text.is_empty())
+}
+
+fn named_part(effect: &Effect) -> Option<Part> {
+    lookup(&EFFECT_LABELS, &effect.name()).map(Part::clause)
+}
+
+fn extended_part(writer: &mut Writer, extended: &ExtendedEffect) -> Option<Part> {
+    let text = match extended {
         ExtendedEffect::Control(ControlEffect::ForTargetController { first, then, .. }) => {
-            for_target_controller(first, then)
+            for_target_controller(writer, first, then)?
         }
         ExtendedEffect::Control(ControlEffect::LookAtTopMayTake { count, .. }) => format!(
             "Look at the top {count} cards of your library, and you may put one into your hand"
@@ -193,6 +216,10 @@ pub(crate) fn effect_label(effect: &Effect) -> String {
                 "Look at the top {count} cards of your library, put one into your hand and the rest into your graveyard"
             )
         }
+        ExtendedEffect::LivingEnd(LivingEndEffect::Suspend { time_counters }) => format!(
+            "Suspend this card with {} time counters on it",
+            number_word(*time_counters)
+        ),
         ExtendedEffect::ExileGraveyard { player } => {
             format!("Exile {} graveyard", graveyard_owner(player))
         }
@@ -206,34 +233,219 @@ pub(crate) fn effect_label(effect: &Effect) -> String {
             lookup(&OBJECT_ACTIONS, action).unwrap_or_default()
         ),
         ExtendedEffect::Continuous {
+            target,
             modification,
             duration,
             ..
-        } => format!(
-            "{}{}",
-            modification_text(modification),
-            lookup(&DURATIONS, &DurationKind::from(duration)).unwrap_or_default()
+        } => {
+            let duration = DurationKind::from(duration);
+            let mut becoming = Becoming::default();
+            if becoming.add(modification) {
+                becoming.sentence(writer, target, duration)
+            } else {
+                format!(
+                    "{}{}",
+                    modification_text(modification),
+                    lookup(&DURATIONS, &duration).unwrap_or_default()
+                )
+            }
+        }
+        ExtendedEffect::ContinuousUntilNextTurn { modification, .. } => match modification {
+            Modification::AddTriggeredAbility(ability) => {
+                let ability = Part::sentence(&ability.description).text;
+                format!("Until your next turn, {}", uncapitalized(&ability))
+            }
+            other => format!("{} until your next turn", modification_text(other)),
+        },
+        ExtendedEffect::Reflexive { description, .. }
+        | ExtendedEffect::DelayedTrigger { description, .. } => {
+            return Some(Part::sentence(description));
+        }
+        ExtendedEffect::DeclareTarget { index, kinds } => {
+            writer.declare(*index, kinds);
+            return Some(Part::silent());
+        }
+        ExtendedEffect::ExileNamedCards { player } => format!(
+            "Choose a card name, then search {} graveyard, hand and library for up to four cards with that name and exile them",
+            writer.whose(player)
         ),
-        _ => named_label(effect),
-    }
+        ExtendedEffect::LookAtTopOfLibrary { player } => {
+            format!("Look at the top card of {} library", writer.whose(player))
+        }
+        ExtendedEffect::NoMaximumHandSize { player } => {
+            writer.does(player, &HAVE, "no maximum hand size")
+        }
+        ExtendedEffect::Attach { target } => {
+            format!("Attach this permanent to {}", writer.target(target))
+        }
+        ExtendedEffect::Regenerate { target } => format!("Regenerate {}", writer.target(target)),
+        ExtendedEffect::Blink(BlinkEffect::Adapt { count }) => format!("Adapt {count}"),
+        ExtendedEffect::Ramp(RampEffect::Earthbend { counters, .. }) => {
+            format!("Earthbend {counters}")
+        }
+        ExtendedEffect::Combo(ComboEffect::SpellsCostLessUntilNextTurn { card_types, amount }) => {
+            format!(
+                "Until your next turn, {} spells you cast cost {{{amount}}} less to cast",
+                type_names(card_types)
+            )
+        }
+        ExtendedEffect::Combo(ComboEffect::ExileTopMayCastFree { count, card_types }) => format!(
+            "Exile the top {} cards of your library. You may cast {} spells from among them this turn without paying their mana costs",
+            number_word(*count),
+            type_names(card_types)
+        ),
+        ExtendedEffect::Combo(ComboEffect::DividedDamageAmong {
+            amount,
+            fewest,
+            targets,
+        }) => format!(
+            "Deal {amount} damage divided as you choose among {}",
+            target_count(*fewest, targets.len())
+        ),
+        other => lookup(&EFFECT_LABELS, &other.name())?.to_string(),
+    };
+    Some(Part::clause(text))
 }
 
-fn named_label(effect: &Effect) -> String {
-    let name = effect.name();
-    lookup(&EFFECT_LABELS, &name).unwrap_or(name).to_string()
+fn type_names(card_types: &[CardType]) -> String {
+    let names: Vec<String> = card_types.iter().copied().map(card_type_name).collect();
+    and_list(&names)
+}
+
+/// "one or two targets", for a spell or ability that takes from `fewest`
+/// to `most` targets.
+fn target_count(fewest: usize, most: usize) -> String {
+    let word = |count: usize| number_word(u32::try_from(count).unwrap_or(u32::MAX));
+    if fewest == most {
+        let noun = if most == 1 { "target" } else { "targets" };
+        format!("{} {noun}", word(most))
+    } else if fewest + 1 == most {
+        format!("{} or {} targets", word(fewest), word(most))
+    } else {
+        format!("{} to {} targets", word(fewest), word(most))
+    }
 }
 
 /// "Destroy the target, then its controller searches their library".
-fn for_target_controller(first: &Effect, then: &Effect) -> String {
-    let first_text =
-        lookup(&TARGET_ACTIONS, &first.name()).map_or_else(|| effect_label(first), str::to_string);
-    match lookup(&CONTROLLER_ACTIONS, &then.name()) {
+fn for_target_controller(writer: &mut Writer, first: &Effect, then: &Effect) -> Option<String> {
+    let first_text = match lookup(&TARGET_ACTIONS, &first.name()) {
+        Some(text) => text.to_string(),
+        None => writer.part(first)?.text,
+    };
+    Some(match lookup(&CONTROLLER_ACTIONS, &then.name()) {
         Some(then_text) => format!("{first_text}, then its controller {then_text}"),
         None => format!(
             "{first_text}, then its controller: {}",
-            words(&effect_label(then))
+            uncapitalized(&writer.part(then)?.text)
         ),
+    })
+}
+
+/// What a permanent becomes for a while: a manland that turns into a
+/// creature, with the colors, types, size and keywords it gets.
+#[derive(Default)]
+struct Becoming {
+    size: Option<String>,
+    colors: Vec<String>,
+    subtypes: Vec<String>,
+    card_types: Vec<String>,
+    keywords: Vec<String>,
+    lost_keywords: Vec<String>,
+    size_change: Option<String>,
+}
+
+impl Becoming {
+    fn add(&mut self, modification: &Modification) -> bool {
+        match modification {
+            Modification::SetPT { power, toughness } => {
+                self.size = Some(format!("{power}/{toughness}"));
+            }
+            Modification::SetColors(colors) => {
+                self.colors = colors.iter().copied().map(color_name).collect();
+            }
+            Modification::AddTypes {
+                card_types,
+                subtypes,
+                ..
+            } => {
+                self.subtypes.extend(subtypes.iter().cloned());
+                self.card_types
+                    .extend(card_types.iter().copied().map(card_type_name));
+            }
+            Modification::AddKeyword(keyword) => self.keywords.push(keyword_text(keyword)),
+            Modification::RemoveKeyword(keyword) => {
+                self.lost_keywords.push(keyword_text(keyword));
+            }
+            Modification::ModifyPT { power, toughness } => {
+                self.size_change = Some(format!("{power:+}/{toughness:+}"));
+            }
+            _ => return false,
+        }
+        true
     }
+
+    /// "becomes a 4/4 white and blue Elemental creature with flying and
+    /// vigilance", or "gains flying" when nothing else changes.
+    fn text(self) -> String {
+        let mut phrases = vec![];
+        let mut nouns: Vec<String> = self.size.into_iter().collect();
+        if !self.colors.is_empty() {
+            nouns.push(and_list(&self.colors));
+        }
+        nouns.extend(self.subtypes);
+        nouns.extend(self.card_types);
+        let keywords = and_list(&self.keywords);
+        match (nouns.is_empty(), self.keywords.is_empty()) {
+            (true, true) => {}
+            (true, false) => phrases.push(format!("gains {keywords}")),
+            (false, true) => phrases.push(format!("becomes {}", with_article(&nouns.join(" ")))),
+            (false, false) => phrases.push(format!(
+                "becomes {} with {keywords}",
+                with_article(&nouns.join(" "))
+            )),
+        }
+        if !self.lost_keywords.is_empty() {
+            phrases.push(format!("loses {}", and_list(&self.lost_keywords)));
+        }
+        phrases.extend(self.size_change.map(|change| format!("gets {change}")));
+        and_list(&phrases)
+    }
+
+    fn sentence(self, writer: &mut Writer, target: &TargetSpec, duration: DurationKind) -> String {
+        format!(
+            "{} {}{}",
+            capitalized(&writer.target(target)),
+            self.text(),
+            lookup(&DURATIONS, &duration).unwrap_or_default()
+        )
+    }
+}
+
+/// One sentence for a run of continuous effects on the same objects for
+/// the same time: "This permanent becomes a 4/4 white and blue Elemental
+/// creature with flying and vigilance until end of turn". `None` when the
+/// effects are not such a run.
+fn merged_continuous(writer: &mut Writer, effects: &[Effect]) -> Option<String> {
+    let continuous = continuous_effects(effects)?;
+    let mut shared: Option<(&TargetSpec, DurationKind)> = None;
+    let mut becoming = Becoming::default();
+    for effect in continuous {
+        let ExtendedEffect::Continuous {
+            target,
+            modification,
+            duration,
+            ..
+        } = effect
+        else {
+            return None;
+        };
+        let this = (target, DurationKind::from(duration));
+        if *shared.get_or_insert(this) != this || !becoming.add(modification) {
+            return None;
+        }
+    }
+    let (target, duration) = shared?;
+    Some(becoming.sentence(writer, target, duration))
 }
 
 fn graveyard_owner(player: &PlayerSpec) -> &'static str {
@@ -260,7 +472,7 @@ fn keyword_text(keyword: &Keyword) -> String {
         Keyword::BlockedOnlyByAtLeast(blockers) => {
             format!("\"can't be blocked except by {blockers} or more creatures\"")
         }
-        other => words(&format!("{other:?}")),
+        other => lower_words(&format!("{other:?}")),
     }
 }
 
@@ -270,10 +482,7 @@ fn modification_text(modification: &Modification) -> String {
         Modification::RemoveKeyword(keyword) => format!("Remove {}", keyword_text(keyword)),
         Modification::ModifyPT { power, toughness } => format!("Give {power:+}/{toughness:+}"),
         Modification::AddTypes { card_types, .. } if !card_types.is_empty() => {
-            let types: Vec<String> = card_types
-                .iter()
-                .map(|card_type| words(&format!("{card_type:?}")))
-                .collect();
+            let types: Vec<String> = card_types.iter().copied().map(card_type_name).collect();
             format!("Add the {} type", types.join(" and "))
         }
         _ => CHANGES_CHARACTERISTICS.to_string(),

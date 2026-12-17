@@ -2,12 +2,11 @@ use super::registry::all_cards;
 use crate::engine::actions::activate::ability_description;
 
 /// The client shows the part of a description after the last separator as
-/// the effect. A single name such as "DrawCards" is split into words.
+/// the effect.
 const EFFECT_SEPARATOR: &str = ": ";
 
 /// Text that shows an internal name or an unfilled template instead of
-/// what the ability does, checked in lower case after the client splits
-/// names into words. "ForTargetController" reads "for target controller".
+/// what the ability does, checked in lower case.
 const PLACEHOLDER_PATTERNS: [&str; 16] = [
     "for target controller",
     "as player",
@@ -26,40 +25,6 @@ const PLACEHOLDER_PATTERNS: [&str; 16] = [
     "::",
     "{ ",
 ];
-
-/// Effect names that read as plain English once split into words. The
-/// client leaves "Sequence" out and shows only the costs.
-const READABLE_NAMES: [&str; 17] = [
-    "AddCounters",
-    "AddMana",
-    "Adapt",
-    "Attach",
-    "Bounce",
-    "CreateToken",
-    "DealDamage",
-    "Discard",
-    "DrawCards",
-    "Earthbend",
-    "GainLife",
-    "Ninjutsu",
-    "Proliferate",
-    "Regenerate",
-    "SearchLibrary",
-    "Sequence",
-    "Suspend",
-];
-
-/// "ForTargetController" becomes "for target controller".
-fn as_words(effect: &str) -> String {
-    let mut text = String::new();
-    for (index, character) in effect.chars().enumerate() {
-        if character.is_uppercase() && index > 0 {
-            text.push(' ');
-        }
-        text.extend(character.to_lowercase());
-    }
-    text
-}
 
 /// The card name and the effect part of every activated ability's
 /// description, in every zone.
@@ -86,7 +51,7 @@ fn no_ability_description_has_placeholder_phrasing() {
     let found: Vec<String> = effects()
         .into_iter()
         .filter(|(_, effect)| {
-            let text = as_words(effect);
+            let text = effect.to_lowercase();
             PLACEHOLDER_PATTERNS
                 .iter()
                 .any(|pattern| text.contains(pattern))
@@ -95,20 +60,6 @@ fn no_ability_description_has_placeholder_phrasing() {
         .collect();
 
     assert!(found.is_empty(), "placeholder descriptions: {found:?}");
-}
-
-#[test]
-fn an_effect_shown_by_its_name_has_a_name_that_reads_as_english() {
-    let found: Vec<String> = effects()
-        .into_iter()
-        .filter(|(_, effect)| !effect.contains(' ') && !READABLE_NAMES.contains(&effect.as_str()))
-        .map(|(card, effect)| format!("{card}: {effect}"))
-        .collect();
-
-    assert!(
-        found.is_empty(),
-        "add a label in effect_label.rs: {found:?}"
-    );
 }
 
 #[test]

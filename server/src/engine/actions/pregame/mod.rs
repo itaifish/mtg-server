@@ -238,8 +238,8 @@ fn opening_hand(state: &GameState, player_id: &str) -> BTreeSet<ObjectId> {
         .unwrap_or_default()
 }
 
-/// CR 103.6b: the cards the player may reveal from the opening hand now.
-#[cfg(test)]
+/// CR 103.6a, 103.6b: the cards the player may reveal from the opening
+/// hand, or begin the game with on the battlefield, now.
 pub fn revealable_opening_hand_cards(state: &GameState, player_id: &str) -> Vec<ObjectId> {
     if !state.is_before_first_turn() {
         return vec![];

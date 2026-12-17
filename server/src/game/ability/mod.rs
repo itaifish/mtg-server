@@ -319,6 +319,8 @@ mod tests_cost;
 #[cfg(test)]
 mod tests_cost_text;
 #[cfg(test)]
+mod tests_cost_text_counts;
+#[cfg(test)]
 mod tests_cost_text_subtypes;
 #[cfg(test)]
 mod tests_intrinsic_once;
