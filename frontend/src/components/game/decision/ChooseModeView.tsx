@@ -5,6 +5,8 @@ import type { ChooseModeDecision } from '@/types/api';
 import { ManaCost } from '../ManaCost';
 import { ConfirmBar } from './ConfirmBar';
 import { labelParts, optionRows } from './modeOptions';
+import { modeRulesText } from './modeRulesText';
+import { useCardOracle } from '../useCardOracle';
 
 const OPTION_SYMBOL_SIZE = 16;
 
@@ -12,6 +14,8 @@ interface ChooseModeViewProps {
   decision: ChooseModeDecision;
   submitting: boolean;
   onAnswer: (indices: number[]) => void;
+  /** The card whose modes these are, which gives each named mode its rules text. */
+  sourceName?: string;
 }
 
 function OptionLabel({ label }: { label: string }) {
@@ -24,7 +28,8 @@ function OptionLabel({ label }: { label: string }) {
   );
 }
 
-export function ChooseModeView({ decision, submitting, onAnswer }: ChooseModeViewProps) {
+export function ChooseModeView({ decision, submitting, onAnswer, sourceName }: ChooseModeViewProps) {
+  const { data: source } = useCardOracle(sourceName);
   const [selected, setSelected] = useState<number[]>([]);
   const rows = useMemo(() => optionRows(decision.options, decision.max), [decision.options, decision.max]);
 
@@ -51,6 +56,7 @@ export function ChooseModeView({ decision, submitting, onAnswer }: ChooseModeVie
         {rows.map((row, position) => {
           const index = row.indices[0];
           const chosen = selected.includes(index);
+          const rulesText = modeRulesText(source?.oracleText, row.label);
           return (
             <WithShortcut key={`${row.label}-${index}`} shortcut={shortcutFor(position)}>
               <Button
@@ -61,9 +67,14 @@ export function ChooseModeView({ decision, submitting, onAnswer }: ChooseModeVie
                 {...shortcutProps(position)}
                 style={{ justifyContent: 'flex-start', textAlign: 'left', flex: 1 }}
               >
-                {chosen ? '✓ ' : ''}
-                <OptionLabel label={row.label} />
-                {row.indices.length > 1 ? ` (x${row.indices.length})` : ''}
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
+                  <span>
+                    {chosen ? '✓ ' : ''}
+                    <OptionLabel label={row.label} />
+                    {row.indices.length > 1 ? ` (x${row.indices.length})` : ''}
+                  </span>
+                  {rulesText && <span style={{ fontWeight: 400, fontSize: '0.8rem' }}>{rulesText}</span>}
+                </span>
               </Button>
             </WithShortcut>
           );

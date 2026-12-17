@@ -104,6 +104,9 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
         )}
         <span style={{ display: 'block', padding: '4px 6px', fontSize: '0.72rem' }}>
           <span style={{ display: 'block', fontWeight: 600 }}>{card.name}</span>
+          {card.effectivePower !== undefined && card.effectiveToughness !== undefined && (
+            <span style={{ display: 'block' }}>{card.effectivePower}/{card.effectiveToughness}</span>
+          )}
           {card.manaCost && card.manaCost.length > 0 && (
             <span style={{ display: 'flex', justifyContent: 'center', marginTop: '4px' }}>
               <ManaCost symbols={card.manaCost} size={14} />

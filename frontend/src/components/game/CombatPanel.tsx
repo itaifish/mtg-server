@@ -9,6 +9,7 @@ import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import { ConfirmDialog } from './ConfirmDialog';
 import { declarableAttackers } from '@/utils/declarableAttackers';
 import { blockableAttackers, minimumBlockersFor, shortBlocks } from '@/utils/blockOptions';
+import { combatKeywordWords } from '@/utils/combatKeywords';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
 
 const SELECTED_MARK = '✓';
@@ -17,6 +18,12 @@ const ONE_BLOCKER = 1;
 
 function needsBlockersText(minimumBlockers: number): string {
   return `needs ${minimumBlockers} blockers`;
+}
+
+/** What a defender needs to know about an attacker before blocking it, as "menace, needs 2 blockers". */
+function attackerNotes(combatKeywords: readonly string[], minimumBlockers: number): string {
+  const needs = minimumBlockers > ONE_BLOCKER ? [needsBlockersText(minimumBlockers)] : [];
+  return [...combatKeywords, ...needs].join(', ');
 }
 
 function shortBlockText(name: string, blockerCount: number, minimumBlockers: number): string {
@@ -84,7 +91,14 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
     const bf = gameState?.battlefield ?? [];
     return combatAttackers.map((atk) => {
       const perm = bf.find((p) => p.objectId === atk.objectId);
-      return { ...atk, name: perm?.name ?? `Creature #${atk.objectId}`, keywords: perm?.keywords ?? [] };
+      const stats = perm ? ` ${perm.effectivePower ?? perm.power}/${perm.effectiveToughness ?? perm.toughness}` : '';
+      return {
+        ...atk,
+        name: perm?.name ?? `Creature #${atk.objectId}`,
+        stats,
+        combatKeywords: combatKeywordWords(perm?.keywords),
+        keywords: perm?.keywords ?? [],
+      };
     });
   }, [gameState?.combat, gameState?.battlefield]);
 
@@ -236,8 +250,8 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
                     >
                       {blocking && <span aria-hidden="true">{SELECTED_MARK}</span>}
                       <span className="sr-only">{blocker.name} blocks </span>
-                      <span>{atk.name}</span>
-                      {minimumBlockers > ONE_BLOCKER && <span> ({needsBlockersText(minimumBlockers)})</span>}
+                      <span>{atk.name}</span>{atk.stats && <span>{atk.stats}</span>}
+                      {attackerNotes(atk.combatKeywords, minimumBlockers) && <span> ({attackerNotes(atk.combatKeywords, minimumBlockers)})</span>}
                     </Button>
                     </WithShortcut>
                   );

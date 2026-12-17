@@ -160,7 +160,7 @@ describe('a turn played with the keyboard only (WCAG 2.1.1, 2.4.3)', () => {
 
     serverAnswers(BEING_ATTACKED, BLOCK_ACTIONS);
     const blockers = await screen.findByRole('region', { name: 'Declare blockers' });
-    await tabTo(user, within(blockers).getByRole('button', { name: 'Grizzly Bears blocks Goblin Guide' }));
+    await tabTo(user, within(blockers).getByRole('button', { name: 'Grizzly Bears blocks Goblin Guide 2/2' }));
     await user.keyboard('{Enter}');
     await tabTo(user, within(blockers).getByRole('button', { name: 'Confirm Blockers (1)' }));
     await user.keyboard('{Enter}');

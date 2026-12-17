@@ -20,6 +20,8 @@ import { YesNoView } from './YesNoView';
 
 const DIALOG_CONTROLS_FALLBACK_PX = 80;
 const DIALOG_GAP_PX = 8;
+/** Tall enough to show the top of a second row of cards above the confirm bar, which tells the player the list scrolls. */
+const DIALOG_MAX_HEIGHT = '60vh';
 
 interface DecisionDialogProps {
   pending?: PendingDecisionInfo;
@@ -79,7 +81,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         transform: 'translateX(-50%)',
         zIndex: 70,
         width: 'min(620px, 80vw)',
-        maxHeight: '45vh',
+        maxHeight: DIALOG_MAX_HEIGHT,
         overflowY: 'auto',
         padding: `${DECISION_DIALOG_PADDING_PX}px 16px`,
         background: 'var(--color-surface)',
@@ -125,6 +127,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         {'chooseMode' in decision && (
           <ChooseModeView
             decision={decision.chooseMode}
+            sourceName={mine.sourceName}
             submitting={submitting}
             onAnswer={(indices) => answer({ chooseMode: { indices } })}
           />

@@ -10,6 +10,8 @@ const UNHELPFUL_EFFECT_NAMES: ReadonlySet<string> = new Set([
 
 export const ABILITY_DESCRIPTION_SEPARATOR = ': ';
 const WORD_BOUNDARY = /(?<=[a-z])(?=[A-Z])/g;
+/** A {0} cost, as in Lotus Bloom's suspend, reaches the client as an empty first cost: ", Exile this card: ...". */
+const LEADING_EMPTY_COST = /^,\s*/;
 
 function humanize(effectName: string): string {
   const words = effectName.split(WORD_BOUNDARY).map((word) => word.toLowerCase());
@@ -18,7 +20,8 @@ function humanize(effectName: string): string {
 }
 
 /** "{T}, Pay 1 life: SearchLibrary" becomes "{T}, Pay 1 life: Search library". */
-export function abilityLabel(description: string): string {
+export function abilityLabel(rawDescription: string): string {
+  const description = rawDescription.replace(LEADING_EMPTY_COST, '');
   const split = description.lastIndexOf(ABILITY_DESCRIPTION_SEPARATOR);
   if (split < 0) return description;
   const costs = description.slice(0, split);

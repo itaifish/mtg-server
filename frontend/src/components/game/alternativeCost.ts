@@ -41,3 +41,17 @@ export function otherAlternativeCosts(
   );
   return (cast?.alternativeCosts ?? []).filter((cost) => cost.castWay !== CastWay.BESTOW);
 }
+
+const NO_X = 0;
+
+/**
+ * CR 107.3, 118.9: the largest X worth announcing for a spell that an
+ * alternative cost with no mana can pay, such as Disrupting Shoal's "exile a
+ * blue card with mana value X from your hand". The exiled card sets X, so the
+ * cap is the largest mana value among the other cards in hand. Zero when every
+ * listed alternative cost needs mana.
+ */
+export function freeAlternativeXLimit(costs: readonly AlternativeCost[], otherHandManaValues: readonly number[]): number {
+  if (!costs.some((cost) => cost.manaCost.length === 0)) return NO_X;
+  return Math.max(NO_X, ...otherHandManaValues);
+}

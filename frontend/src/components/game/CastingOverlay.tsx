@@ -29,7 +29,7 @@ import { abilityPurposeFor, costCardOf, hasRestrictedMana, spendPurposeFor } fro
 import { useCardOracle } from './useCardOracle';
 import { useCardOracles } from './useCardOracles';
 import { aboveGameControls } from '@/hooks/useHeightVariable';
-import { ALTERNATIVE_COST_LABELS, alternativeCostOf, otherAlternativeCosts } from './alternativeCost';
+import { ALTERNATIVE_COST_LABELS, alternativeCostOf, freeAlternativeXLimit, otherAlternativeCosts } from './alternativeCost';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
@@ -477,6 +477,14 @@ export function CastingOverlay() {
   }
 
   if (!choicesMade) {
+    const xChoice = () => {
+      const payableMax = maxXWithConvokeMana(manaCost, pool, manaAbilities, convokeMana, choices);
+      const otherHandManaValues = (gameState?.hand ?? [])
+        .filter((handCard) => handCard.objectId !== pendingCast.objectId)
+        .map((handCard) => handCard.manaValue ?? 0);
+      const freeMax = alternative ? 0 : freeAlternativeXLimit(otherCosts, otherHandManaValues);
+      return { value: choices.x, max: Math.max(payableMax, freeMax), payableMax };
+    };
     const lifeSymbols = choices.phyrexianLife;
     const affordableLifeSymbols = lifeTotal === undefined
       ? phyrexianCount
@@ -486,9 +494,7 @@ export function CastingOverlay() {
       <CastChoicesPanel
         cardName={pendingCast.cardName}
         manaCost={pendingCast.manaCost}
-        x={xCount > 0
-          ? { value: choices.x, max: maxXWithConvokeMana(manaCost, pool, manaAbilities, convokeMana, choices) }
-          : undefined}
+        x={xCount > 0 ? xChoice() : undefined}
         convoke={convoke}
         phyrexianLife={phyrexianCount > 0
           ? { value: lifeSymbols, max: affordableLifeSymbols, total: phyrexianCount }

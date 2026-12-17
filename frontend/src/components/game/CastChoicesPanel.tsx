@@ -10,6 +10,8 @@ const X_KEY_STEPS: Readonly<Record<string, number>> = {
   ArrowLeft: -1,
 };
 
+export const FREE_COST_X_NOTE = 'A cost that needs no mana, such as exiling a card with mana value X, allows X up to';
+
 interface StepperProps {
   label: string;
   value: number;
@@ -48,8 +50,12 @@ function Stepper({ label, value, max, onChange }: StepperProps) {
 export interface CastChoicesPanelProps {
   cardName: string;
   manaCost?: string[];
-  /** Present when the cost has {X}: the announced X and the largest X the player can pay. */
-  x?: { value: number; max: number };
+  /**
+   * Present when the cost has {X}: the announced X, the largest X worth
+   * announcing, and the largest X mana can pay. `max` is larger than
+   * `payableMax` when an alternative cost that needs no mana can pay for the spell.
+   */
+  x?: { value: number; max: number; payableMax?: number };
   /** The largest X counts creatures that can be tapped for convoke. */
   convoke?: boolean;
   /** Present when the cost has Phyrexian symbols: how many are paid with life, and how many can be. */
@@ -111,7 +117,8 @@ export function CastChoicesPanel({
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
             {convoke
               ? `Your mana, untapped lands and untapped creatures pay for X up to ${x.max}. Each creature pays {1} or one mana of its color.`
-              : `Your mana pool and untapped lands pay for X up to ${x.max}.`}{' '}
+              : `Your mana pool and untapped lands pay for X up to ${x.payableMax ?? x.max}.`}{' '}
+            {x.payableMax !== undefined && x.max > x.payableMax && `${FREE_COST_X_NOTE} ${x.max}.`}{' '}
             Use the arrow keys to change X.
           </div>
         </>

@@ -69,7 +69,7 @@ describe('GamePage accessibility', () => {
 
   it('has no serious or critical violations while declaring blockers', async () => {
     const { baseElement } = renderGame(BEING_ATTACKED, BLOCK_ACTIONS);
-    await userEvent.click(screen.getByRole('button', { name: 'Grizzly Bears blocks Goblin Guide' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Grizzly Bears blocks Goblin Guide 2/2' }));
     expect(await axe(baseElement)).toHaveNoViolations();
   });
 

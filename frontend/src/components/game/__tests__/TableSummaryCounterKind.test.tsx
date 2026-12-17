@@ -33,7 +33,7 @@ describe('TableSummary counters with the kind the server sends', () => {
     const mine = within(screen.getByRole('region', { name: TABLE_SUMMARY_LABEL })).getByRole('group', { name: 'Your battlefield' });
     const bears = within(mine).getAllByRole('listitem').find((item) => item.textContent?.startsWith('Grizzly Bears'));
 
-    expect(bears?.textContent).toContain('+2/+2 counters, Chosen color: Red');
+    expect(bears?.textContent).toContain('2 +1/+1 counters, Chosen color: Red');
     expect(bears?.textContent).not.toContain('exiled card');
   });
 });
