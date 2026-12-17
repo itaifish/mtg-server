@@ -234,33 +234,121 @@ export function buildManaPayment(
   return assigned.map((paidWith) => ({ paidWith }));
 }
 
-export function canPayManaCost(
+/** One mana each creature can pay for convoke, by its colors. */
+export type ConvokeMana = readonly (readonly ManaType[])[];
+
+function convokeSources(creatures: ConvokeMana): ManaSource<number>[] {
+  return creatures.map((colors, index) => {
+    const types = colors.length > 0 ? colors : [ManaType.COLORLESS];
+    const options = types.map((manaType) => {
+      const produced = emptyAvailable();
+      produced[manaType] = 1;
+      return { ability: index, produced };
+    });
+    return { options };
+  });
+}
+
+/**
+ * CR 702.51a: whether the pool and the creatures tapped for convoke pay the
+ * cost. A creature pays one mana of its color, which also pays generic mana.
+ */
+export function canPayWithConvokeMana(
   manaCost: string[],
   pool: ManaPoolInfo,
+  creatures: ConvokeMana,
   choices?: Partial<CastChoices>,
 ): boolean {
   const resolved = withDefaults(choices);
   const { requirements, supported } = requirementsFor(manaCost, resolved);
+  if (!supported || !canPayLife(manaCost, resolved)) return false;
+  return planSources(
+    requirements,
+    availableFrom(pool, resolved.purpose),
+    convokeSources(creatures),
+  ) !== undefined;
+}
+
+function canPayWithSources(
+  manaCost: string[],
+  pool: ManaPoolInfo,
+  manaAbilities: readonly LegalAction[],
+  creatures: ConvokeMana,
+  choices: CastChoices,
+): boolean {
+  const { requirements, supported } = requirementsFor(manaCost, choices);
+  if (!supported || !canPayLife(manaCost, choices)) return false;
+  const sources: ManaSource<LegalAction | number>[] = [
+    ...sourcesFrom([...manaAbilities], choices.purpose),
+    ...convokeSources(creatures),
+  ];
+  return planSources(requirements, availableFrom(pool, choices.purpose), sources) !== undefined;
+}
+
+/**
+ * The largest X that the pool, the untapped mana sources and the convoke
+ * creatures pay for.
+ */
+export function maxXWithConvokeMana(
+  manaCost: string[],
+  pool: ManaPoolInfo,
+  manaAbilities: readonly LegalAction[],
+  creatures: ConvokeMana,
+  choices?: Partial<CastChoices>,
+): number {
+  const xCount = xSymbolCount(manaCost);
+  if (xCount === 0) return 0;
+  const resolved = withDefaults(choices);
+  const landSources = new Set(manaAbilities.map((ability) => ability.objectId)).size;
+  const total = MANA_TYPES.reduce(
+    (sum, manaType) => sum + availableFor(pool[POOL_SLOT_BY_MANA_TYPE[manaType]], resolved.purpose),
+    landSources + creatures.length,
+  );
+  let best = 0;
+  for (let x = 0; x * xCount <= total; x++) {
+    if (canPayWithSources(manaCost, pool, manaAbilities, creatures, { ...resolved, x })) best = x;
+  }
+  return best;
+}
+
+export function canPayManaCost(
+  manaCost: string[],
+  pool: ManaPoolInfo,
+  choices?: Partial<CastChoices>,
+  extraGeneric = 0,
+): boolean {
+  const resolved = withDefaults(choices);
+  const { requirements, supported } = requirementsFor(manaCost, resolved);
+  const available = availableFrom(pool, resolved.purpose);
+  // CR 702.51a: a creature tapped for convoke pays one generic mana or one
+  // mana of its color. The client does not know the colors of every creature,
+  // so it counts them as generic only and leaves colored costs to the pool.
+  available[ManaType.COLORLESS] += extraGeneric;
   return supported
     && canPayLife(manaCost, resolved)
-    && assignMana(requirements, availableFrom(pool, resolved.purpose)) !== undefined;
+    && assignMana(requirements, available) !== undefined;
 }
 
 /**
  * CR 107.3a: the largest X that `pool` pays for along with the rest of the
  * cost. 0 when the cost has no {X} or the pool cannot pay even X=0.
  */
-export function maxX(manaCost: string[], pool: ManaPoolInfo, choices?: Partial<CastChoices>): number {
+export function maxX(
+  manaCost: string[],
+  pool: ManaPoolInfo,
+  choices?: Partial<CastChoices>,
+  extraGeneric = 0,
+): number {
   const xCount = xSymbolCount(manaCost);
   if (xCount === 0) return 0;
   const resolved = withDefaults(choices);
   const total = MANA_TYPES.reduce(
     (sum, manaType) => sum + availableFor(pool[POOL_SLOT_BY_MANA_TYPE[manaType]], resolved.purpose),
-    0,
+    extraGeneric,
   );
   let best = 0;
   for (let x = 0; x * xCount <= total; x++) {
-    if (canPayManaCost(manaCost, pool, { ...resolved, x })) best = x;
+    if (canPayManaCost(manaCost, pool, { ...resolved, x }, extraGeneric)) best = x;
   }
   return best;
 }
@@ -324,6 +412,29 @@ function sourcesFrom(manaAbilities: LegalAction[], purpose: SpendPurpose): ManaS
     byObject.set(ability.objectId, options);
   }
   return [...byObject.values()].map((options) => ({ options }));
+}
+
+/**
+ * The next land to tap so that the pool and the convoke creatures pay the
+ * cost, or undefined when no land helps. The plan comes from the same search
+ * that decides whether the cost is payable.
+ */
+export function nextManaAbilityToTapForConvoke(
+  manaCost: string[],
+  pool: ManaPoolInfo,
+  manaAbilities: LegalAction[],
+  creatures: ConvokeMana,
+  choices?: Partial<CastChoices>,
+): LegalAction | undefined {
+  const resolved = withDefaults(choices);
+  const { requirements, supported } = requirementsFor(manaCost, resolved);
+  if (!supported || !canPayLife(manaCost, resolved)) return undefined;
+  const sources: ManaSource<LegalAction | number>[] = [
+    ...sourcesFrom(manaAbilities, resolved.purpose),
+    ...convokeSources(creatures),
+  ];
+  const plan = planSources(requirements, availableFrom(pool, resolved.purpose), sources);
+  return plan?.find((entry): entry is LegalAction => typeof entry !== 'number');
 }
 
 /**

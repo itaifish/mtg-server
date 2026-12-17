@@ -50,6 +50,8 @@ export interface CastChoicesPanelProps {
   manaCost?: string[];
   /** Present when the cost has {X}: the announced X and the largest X the player can pay. */
   x?: { value: number; max: number };
+  /** The largest X counts creatures that can be tapped for convoke. */
+  convoke?: boolean;
   /** Present when the cost has Phyrexian symbols: how many are paid with life, and how many can be. */
   phyrexianLife?: { value: number; max: number; total: number };
   onXChange: (x: number) => void;
@@ -63,6 +65,7 @@ export function CastChoicesPanel({
   cardName,
   manaCost,
   x,
+  convoke = false,
   phyrexianLife,
   onXChange,
   onPhyrexianLifeChange,
@@ -105,7 +108,10 @@ export function CastChoicesPanel({
         <>
           <Stepper label="X" value={x.value} max={x.max} onChange={onXChange} />
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-            Your mana pool and untapped lands pay for X up to {x.max}. Use the arrow keys to change X.
+            {convoke
+              ? `Your mana, untapped lands and untapped creatures pay for X up to ${x.max}. Each creature pays {1} or one mana of its color.`
+              : `Your mana pool and untapped lands pay for X up to ${x.max}.`}{' '}
+            Use the arrow keys to change X.
           </div>
         </>
       )}

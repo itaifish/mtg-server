@@ -1,8 +1,9 @@
-import { createContext, useContext, useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { MtgApiClient } from './client';
 import type { ApiClientConfig } from './client';
+import { ApiClientContext } from './apiClientContext';
 
-export const ApiClientContext = createContext<MtgApiClient | null>(null);
+export { ApiClientContext };
 
 export function ApiClientProvider({
   config,

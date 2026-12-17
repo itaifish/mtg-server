@@ -73,16 +73,22 @@ export interface GameState {
 }
 
 export interface GameActions {
-  /** With `playerId`, the fetched state includes that player's hand. */
+  /**
+   * With `playerId`, the fetched state includes that player's hand. `force`
+   * skips the conditional request, which an action needs when it changes
+   * the state without changing the action count.
+   */
   fetchGameState: (
     client: MtgApiClient,
     gameId: string,
     playerId?: string,
+    force?: boolean,
   ) => Promise<void>;
   fetchLegalActions: (
     client: MtgApiClient,
     gameId: string,
     playerId: string,
+    force?: boolean,
   ) => Promise<void>;
   /**
    * Rejects with the server's error when the action fails. The error is also
@@ -226,8 +232,8 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     set({ ...state, error: message });
   };
 
-  const refresh = async (client: MtgApiClient, gameId: string, playerId: string) => {
-    await get().fetchGameState(client, gameId, playerId);
+  const refresh = async (client: MtgApiClient, gameId: string, playerId: string, force = false) => {
+    await get().fetchGameState(client, gameId, playerId, force);
     // Polling stops when the game is over. The player token stays: in a match
     // it is the credential for the match and for every later game, and the
     // match panel forgets it once the match is over.
@@ -235,7 +241,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
       get().stopPolling();
       return;
     }
-    await get().fetchLegalActions(client, gameId, playerId);
+    await get().fetchLegalActions(client, gameId, playerId, force);
   };
 
   /**
@@ -272,14 +278,14 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
   return {
     ...initialState,
 
-    fetchGameState: async (client, gameId, playerId?) => {
+    fetchGameState: async (client, gameId, playerId?, force = false) => {
       const seat: Seat = { gameId, playerId: playerId ?? null };
       latestStateSeat = seat;
       const heldSeat = get().gameStateSeat;
       if (heldSeat !== null && !canStandIn(heldSeat, seat)) set({ gameState: null, gameStateSeat: null });
       set({ isLoading: true });
       try {
-        const known = sameSeat(get().gameStateSeat, seat) ? knownActionCount(get().gameState) : undefined;
+        const known = !force && sameSeat(get().gameStateSeat, seat) ? knownActionCount(get().gameState) : undefined;
         const gameState = await client.getGameState({
           gameId,
           playerId,
@@ -312,14 +318,14 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
       }
     },
 
-    fetchLegalActions: async (client, gameId, playerId) => {
+    fetchLegalActions: async (client, gameId, playerId, force = false) => {
       const seat: Seat = { gameId, playerId };
       latestActionsSeat = seat;
       if (!sameSeat(get().legalActionsSeat, seat)) {
         set({ legalActions: [], legalActionsActionCount: null, legalActionsSeat: null });
       }
       try {
-        const known = get().legalActionsActionCount;
+        const known = force ? null : get().legalActionsActionCount;
         const res = await client.getLegalActions({
           gameId,
           playerId,
@@ -361,7 +367,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
         await get().fetchGameState(client, gameId);
         return;
       }
-      await refresh(client, gameId, playerId);
+      await refresh(client, gameId, playerId, true);
     },
 
     startPolling: (client, gameId, playerId, intervalMs = GAME_POLL_INTERVAL_MS) => {
