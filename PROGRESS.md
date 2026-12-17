@@ -144,3 +144,4 @@ Two popular modern decks playable end to end against each other with every card 
 - 2026-12-17T03:27Z Wave 38 running: review15-server, review15-frontend, thirteenth-deck (all Fable). No merges yet.
 - 2026-12-17T04:17Z review15-frontend (e0c0ff1) and thirteenth-deck Domain Zoo (54cc85a) committed; review15-server still editing (101 turns). Holding merges until server lands.
 - 2026-12-17T04:47Z Merged thirteenth-deck (Domain Zoo, a5a83c8). Verify: cargo 2293+41 passed (56.4s), clippy clean, frontend 1086, integration 170 passed/4 skipped x2.
+- 2026-12-17T04:53Z Merged review15-server (f51d8f5, conflict with Domain Zoo resolved by keeping both modules) and review15-frontend (e0c0ff1). Verify: cargo 2314+41 (68.7s with the deck agent compiling alongside), clippy clean, frontend 1100, integration 170/4 skipped x2, Postgres 61/61. All 3 review 15 P1s closed.
