@@ -56,6 +56,10 @@ pub struct CastingRules {
     /// of which pays for {1} of the total cost.
     #[serde(default, skip_serializing_if = "is_false")]
     pub delve: bool,
+    /// CR 702.51a: the caster may tap untapped creatures, each of which
+    /// pays for {1} or one mana of that creature's color.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub convoke: bool,
     /// CR 702.103a: the card has a bestow ability.
     #[serde(default)]
     pub bestow: bool,
@@ -630,6 +634,9 @@ pub struct CastRequest {
     /// CR 702.126a: the untapped artifacts tapped to pay for {1} each.
     #[serde(default)]
     pub improvise: Option<Vec<ObjectId>>,
+    /// CR 702.51a: the untapped creatures tapped to pay for mana.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub convoke: Option<Vec<ObjectId>>,
     /// CR 702.56a: how many times the replicate cost is paid.
     #[serde(default)]
     pub replicate: Option<u32>,
@@ -670,6 +677,8 @@ pub enum CastChoice {
     X,
     ModeTargets,
     Improvise,
+    /// CR 702.51a
+    Convoke,
     Replicate,
     Sacrifice,
     Casualty,

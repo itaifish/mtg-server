@@ -1,4 +1,4 @@
-use crate::game::ability::{Abilities, BASIC_LAND_TYPES};
+use crate::game::ability::{Abilities, StaticAbility, BASIC_LAND_TYPES};
 use crate::game::card::{CardInstance, CardType, ObjectId};
 use crate::game::effect::{ControllerFilter, Selector};
 use crate::game::event::effective_matches_filters;
@@ -7,7 +7,7 @@ use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 use super::statics::has_static_continuous;
-use super::{AffectedSelector, ContinuousEffect, EffectiveCard, Layer, Modification};
+use super::{AffectedSelector, ContinuousEffect, Duration, EffectiveCard, Layer, Modification};
 
 /// CR 613.1: the number of the last layer.
 const LAST_LAYER: u8 = 7;
@@ -184,6 +184,7 @@ impl GameState {
             }
         } else {
             add_keyword_counters(card, &mut effective);
+            self.apply_statics_of_zone(card, &mut effective);
         }
 
         // CR 613.4c: +1/+1 and -1/-1 counters apply in layer 7c.
@@ -195,6 +196,36 @@ impl GameState {
                 .map(|toughness| toughness + modifier.toughness);
         }
         Some(effective)
+    }
+
+    /// CR 113.6: a static ability of a card that says it functions in the
+    /// zone the card is in, such as "As long as Grist isn't on the
+    /// battlefield, it's a 1/1 Insect creature in addition to its other
+    /// types."
+    fn apply_statics_of_zone(&self, card: &CardInstance, effective: &mut EffectiveCard) {
+        let statics = &card.definition.abilities.static_abilities;
+        if statics.keys().all(|zone| *zone == ZoneType::Battlefield) {
+            return;
+        }
+        let Some((zone, _)) = self.find_zone(card.id) else {
+            return;
+        };
+        for ability in card.definition.abilities.static_in(zone) {
+            let StaticAbility::Continuous(ability) = ability else {
+                continue;
+            };
+            if ability.affected != AffectedSelector::Source {
+                continue;
+            }
+            let effect = ContinuousEffect::new(
+                card.id,
+                ability.layer,
+                Duration::WhileSourceOnBattlefield,
+                AffectedSelector::Source,
+                ability.modification.clone(),
+            );
+            apply(self, card.id, &effect, ability.layer, 0, effective);
+        }
     }
 
     /// CR 613.4c: how many permanents a "for each" power and toughness

@@ -11,6 +11,7 @@ use crate::game::state::{
 
 use super::super::legality::{choosable_modes, illegal, TOO_FEW_MODES, UNANNOUNCED_X};
 use super::super::ActionError;
+use super::convoke::convoke_creatures;
 use super::cost::pool_total;
 
 /// CR 601.2b: a spell is cast for one cost.
@@ -27,6 +28,7 @@ const OPTIONAL_COST_PROMPT: &str = "Choose the optional costs to pay";
 const COST_OBJECTS_PROMPT: &str = "Choose the cards to exile for the cost";
 const X_PROMPT: &str = "Choose the value of X";
 const IMPROVISE_PROMPT: &str = "Choose artifacts to tap for improvise";
+const CONVOKE_PROMPT: &str = "Choose creatures to tap for convoke";
 const SACRIFICE_PROMPT: &str = "Choose the permanents to sacrifice for the cost";
 const CASUALTY_PROMPT: &str = "Sacrifice a creature for casualty?";
 const REPLICATE_PROMPT: &str = "Choose how many times to pay the replicate cost";
@@ -195,10 +197,19 @@ pub(super) fn ask_x(state: &mut GameState, player_id: &str, request: CastRequest
         .filter(|symbol| **symbol == ManaSymbol::X)
         .count();
     let x_symbols = u32::try_from(x_symbols).unwrap_or(u32::MAX).max(1);
-    let max = state
-        .get_player(player_id)
-        .map_or(0, |player| pool_total(&player.mana_pool, &purpose))
-        / x_symbols;
+    // CR 702.51a: each creature that can convoke pays for one mana.
+    let convokes = state
+        .objects
+        .get(&request.object_id)
+        .is_some_and(|card| card.definition.casting.convoke);
+    let helpers = if convokes {
+        u32::try_from(convoke_creatures(state, player_id).len()).unwrap_or(u32::MAX)
+    } else {
+        0
+    };
+    let max = state.get_player(player_id).map_or(0, |player| {
+        pool_total(&player.mana_pool, &purpose).saturating_add(helpers)
+    }) / x_symbols;
     let kind = DecisionKind::ChooseNumber { min: 0, max };
     ask(
         state,
@@ -249,6 +260,35 @@ pub(super) fn ask_improvise(
     let choice = CastChoice::Improvise;
     let prompt = IMPROVISE_PROMPT.into();
     ask(state, player_id, request, choice, kind, prompt)
+}
+
+/// CR 702.51a: the caster may tap up to `most` of `candidates`.
+pub(super) fn ask_convoke(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+    candidates: &[ObjectId],
+    most: u32,
+) {
+    let kind = DecisionKind::ChooseObjects {
+        min: 0,
+        max: most,
+        legal: candidates
+            .iter()
+            .copied()
+            .map(SpellTarget::Object)
+            .collect(),
+        reveal_hidden: false,
+        allow_repeats: false,
+    };
+    ask(
+        state,
+        player_id,
+        request,
+        CastChoice::Convoke,
+        kind,
+        CONVOKE_PROMPT.into(),
+    )
 }
 
 /// CR 701.21a: the caster chooses `count` of `candidates` to sacrifice.

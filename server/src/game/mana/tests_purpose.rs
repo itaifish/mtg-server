@@ -3,14 +3,17 @@ use super::*;
 const CREATURE_SPELL: SpendPurpose = SpendPurpose::Spell {
     is_creature: true,
     is_colorless_eldrazi: false,
+    is_legendary: false,
 };
 const SORCERY: SpendPurpose = SpendPurpose::Spell {
     is_creature: false,
     is_colorless_eldrazi: false,
+    is_legendary: false,
 };
 const ELDRAZI_SPELL: SpendPurpose = SpendPurpose::Spell {
     is_creature: true,
     is_colorless_eldrazi: true,
+    is_legendary: false,
 };
 const ELDRAZI_ABILITY: SpendPurpose = SpendPurpose::Ability {
     of_colorless_eldrazi: true,

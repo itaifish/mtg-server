@@ -90,6 +90,9 @@ pub enum LegalAction {
         ability_index: usize,
         // TODO: also surface positive effects (e.g., Arena of Glory haste grant)
         mana_produced: Vec<ManaProduction>,
+        /// CR 605.1a: the costs of the ability, so a client can tell a
+        /// source that spends another permanent, such as Gilded Goose.
+        costs: Vec<AbilityCost>,
     },
     ActivateAbility {
         object_id: ObjectId,
@@ -178,6 +181,7 @@ fn mana_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
                 object_id,
                 ability_index,
                 mana_produced: produced,
+                costs: ability.costs.clone(),
             });
         }
     }
@@ -402,6 +406,8 @@ mod tests_fewest_targets;
 mod tests_legal_targets;
 #[cfg(test)]
 mod tests_legality;
+#[cfg(test)]
+mod tests_mana_ability_costs_listed;
 #[cfg(test)]
 mod tests_pending_choice;
 #[cfg(test)]

@@ -29,6 +29,7 @@ mod removal;
 mod stack_objects;
 mod supplemental;
 mod tempo;
+mod toolbox;
 
 pub(crate) use stack_objects::set_copy_targets;
 
@@ -130,6 +131,9 @@ pub(super) fn resolve(
             reanimator::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::Domain(effect) => domain::resolve(state, effect, context),
+        ExtendedEffect::Toolbox(effect) => {
+            toolbox::resolve(state, effect, context, work, completion)
+        }
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,

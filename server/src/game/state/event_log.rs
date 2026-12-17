@@ -253,7 +253,9 @@ impl GameState {
             )),
             GameEvent::BecameTarget { .. }
             | GameEvent::CountersPut { .. }
-            | GameEvent::EnteredTapped { .. } => None,
+            | GameEvent::EnteredTapped { .. }
+            | GameEvent::BecameTapped { .. }
+            | GameEvent::BecameBlocked { .. } => None,
             GameEvent::Sacrificed {
                 object_id,
                 controller,

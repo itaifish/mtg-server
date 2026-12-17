@@ -37,6 +37,7 @@ mod sacrifice;
 mod sagas;
 mod simultaneous_entry;
 mod targeting;
+mod toolbox;
 mod tracking;
 mod turn;
 mod zones;
@@ -55,10 +56,12 @@ pub use event_log::{EventLog, LogEntry};
 pub use exile_until_leaves::LinkedExile;
 pub use player::Player;
 pub use priority::AutoPassMode;
-#[cfg(test)]
 pub use sagas::lore_counter;
 pub use sagas::{LORE_PER_STEP, SAGA_SUBTYPE};
 pub use simultaneous_entry::SimultaneousEntry;
+pub use toolbox::ToolboxState;
+#[cfg(test)]
+pub(crate) use toolbox::RING_NAME;
 pub use tracking::TurnTrackers;
 pub use zones::{PlayerZones, ZoneMove};
 
@@ -153,6 +156,10 @@ pub struct GameState {
     /// CR 610.3: cards exiled "until [a permanent] leaves the battlefield".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exiled_until_leaves: Vec<LinkedExile>,
+    /// CR 701.54, 607.2a: the Ring of each player, and the cards exiled
+    /// with a permanent.
+    #[serde(default, skip_serializing_if = "ToolboxState::is_empty")]
+    pub toolbox: ToolboxState,
     /// The card registry that wrote this state, if it stores cards by
     /// name.
     #[serde(default, skip_serializing_if = "RegistryStamp::is_omitted")]
@@ -214,6 +221,7 @@ impl GameState {
             additional_combat_phases: 0,
             pending_zone_changes: vec![],
             exiled_until_leaves: vec![],
+            toolbox: ToolboxState::default(),
             card_registry: RegistryStamp::default(),
         };
         for player in players {
@@ -286,6 +294,8 @@ mod tests_resources;
 mod tests_sacrifice;
 #[cfg(test)]
 mod tests_sagas;
+#[cfg(test)]
+mod tests_toolbox;
 #[cfg(test)]
 mod tests_tracking;
 #[cfg(test)]

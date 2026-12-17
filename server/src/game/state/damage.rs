@@ -144,20 +144,10 @@ impl GameState {
         }
     }
 
-    /// CR 702.16e: damage that a source of a protected-from color would
-    /// deal to the permanent is prevented.
+    /// CR 702.16e: damage that a source with the protected-from quality
+    /// would deal to the permanent is prevented.
     fn damage_is_prevented_by_protection(&self, source: ObjectId, object_id: ObjectId) -> bool {
-        let Some(source) = self.effective_card(source) else {
-            return false;
-        };
-        let Some(target) = self.effective_card(object_id) else {
-            return false;
-        };
-        source.colors.iter().any(|color| {
-            target
-                .keywords
-                .contains_key(&Keyword::Protection(color.name().to_string()))
-        })
+        self.is_protected_from(object_id, source)
     }
 }
 

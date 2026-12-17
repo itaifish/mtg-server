@@ -19,6 +19,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'living-end': 'LIVING_END',
   'instant-reanimator': 'REANIMATOR',
   'domain-zoo': 'DOMAIN',
+  'chord-toolbox': 'TOOLBOX',
 };
 
 const RUST_LIST_END = '];';

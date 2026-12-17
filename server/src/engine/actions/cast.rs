@@ -22,6 +22,7 @@ use super::{check_state_and_triggers, ActionError};
 
 mod ask;
 mod checks;
+mod convoke;
 mod cost;
 mod delve;
 mod discard;
@@ -69,8 +70,10 @@ use ask::{
     ask_way, ask_x,
 };
 use checks::{check_cost_objects, check_modes};
+use convoke::choose_convoke;
 use cost::{
     announced_x, colored_mana_spent, colors_spent, generic_mana, mana_spent, reduce_generic,
+    x_as_generic,
 };
 use delve::{choose_delve, delve_applies};
 use discard::choose_discard;
@@ -93,6 +96,8 @@ pub(crate) const INVALID_COST_OBJECTS: &str = "the cards chosen for the cost can
 pub(crate) const TOO_MANY_TARGETS: &str = "a mode has more targets than it allows";
 pub(crate) const INVALID_IMPROVISE: &str =
     "improvise taps untapped artifacts you control, at most one for each generic mana";
+pub(crate) const INVALID_CONVOKE: &str =
+    "convoke taps untapped creatures you control, each for one generic mana or one mana of its color";
 pub(crate) const INVALID_SACRIFICE: &str =
     "the cost sacrifices that many different permanents you control that it allows";
 /// CR 107.3: an optional cost has no {X} to announce.
@@ -204,6 +209,9 @@ pub(super) fn answer_cast_choice(
         }
         (CastChoice::Improvise, DecisionAnswer::Objects(targets)) => {
             request.improvise = Some(object_ids(&targets));
+        }
+        (CastChoice::Convoke, DecisionAnswer::Objects(targets)) => {
+            request.convoke = Some(object_ids(&targets));
         }
         (CastChoice::Replicate, DecisionAnswer::Number(times)) => request.replicate = Some(times),
         (CastChoice::Sacrifice, DecisionAnswer::Objects(targets)) => {
@@ -340,7 +348,21 @@ fn cast_steps(
     };
     let reduced_for_targets = reduce_for_targets(state, &definition, &mut base, &targets);
     let mana_value = spell_mana_value(&definition, modes, x);
-    if let Some(reason) = state.spell_mana_value_prohibition(&definition.card_types, mana_value) {
+    // CR 113.6: the card types of the card where it is cast from.
+    let spell_types = state
+        .effective_card(object_id)
+        .map_or_else(|| definition.card_types.clone(), |card| card.card_types);
+    if let Some(reason) = state.spell_mana_value_prohibition(&spell_types, mana_value) {
+        return Err(illegal(reason));
+    }
+    let has_x = definition
+        .mana_cost
+        .as_ref()
+        .is_some_and(|cost| cost.symbols.contains(&ManaSymbol::X));
+    if let Some(reason) = state
+        .spell_with_x_prohibition(&spell_types)
+        .filter(|_| has_x)
+    {
         return Err(illegal(reason));
     }
     // CR 702.85a: cascade allows the cast only for a resulting spell with
@@ -361,6 +383,7 @@ fn cast_steps(
     let improvised_off = GenericOff {
         reduction,
         paid: improvised_count,
+        ..Default::default()
     };
     // CR 702.66b: delve applies once the total cost is determined.
     let delve_generic = has_delve.then(|| {
@@ -375,6 +398,23 @@ fn cast_steps(
     let generic_off = GenericOff {
         reduction,
         paid: improvised_count.saturating_add(delved_count),
+        ..Default::default()
+    };
+    // CR 702.51b: convoke applies once the total cost is determined.
+    let convoke_total = definition.casting.convoke.then(|| {
+        let mut total = total_from_pool(state, player_id, &definition, &base, x, generic_off);
+        x_as_generic(&mut total, x);
+        total
+    });
+    let ControlFlow::Continue(convoked) =
+        choose_convoke(state, player_id, &request, convoke_total.as_ref(), x)?
+    else {
+        return Ok(CastProgress::AwaitsChoice);
+    };
+    let generic_off = GenericOff {
+        paid: generic_off.paid.saturating_add(convoked.generic),
+        colored: convoked.colored,
+        ..generic_off
     };
 
     let purpose = state.spell_purpose(object_id);
@@ -405,14 +445,16 @@ fn cast_steps(
     let mut sacrificed = sacrificed;
     sacrificed.extend(choices.casualty);
     exiled.extend(delved);
+    let mut tapped = improvised;
+    tapped.extend(convoked.creatures);
     let objects = CostObjects {
         exiled,
-        tapped: improvised,
+        tapped,
         sacrificed,
         discarded,
     };
     let exiled_cost_cards = objects.exiled.clone();
-    let gains_haste = pay_cost(state, player_id, &total, &payments, &purpose, life, objects)?;
+    let riders = pay_cost(state, player_id, &total, &payments, &purpose, life, objects)?;
 
     // CR 601.2a
     let from_hand = state.is_in_hand(player_id, object_id);
@@ -432,7 +474,8 @@ fn cast_steps(
         colors_spent: colors_spent(&payments),
         colored_mana_spent: colored_mana_spent(&payments),
         effect,
-        gains_haste,
+        gains_haste: riders.gains_haste,
+        cant_be_countered: riders.cant_be_countered,
         permanent_epoch: None,
         mana_spent: mana_spent(&payments),
         replicate_count: choices.replicate,
@@ -443,7 +486,7 @@ fn cast_steps(
         spliced,
     };
     let cast = CastFacts {
-        is_creature: definition.card_types.contains(&CardType::Creature),
+        is_creature: spell_types.contains(&CardType::Creature),
         is_instant_or_sorcery: definition.card_types.contains(&CardType::Instant)
             || definition.card_types.contains(&CardType::Sorcery),
         has_storm: definition.keywords.contains_key(&Keyword::Storm),

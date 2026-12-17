@@ -3,7 +3,7 @@ use crate::engine::actions::pass_priority;
 use crate::engine::actions::tests_support::{
     chosen, creature, free_spell, in_hand, land, main_phase_game, on_battlefield, ALICE, BOB,
 };
-use crate::game::ability::ActivatedAbility;
+use crate::game::ability::{AbilityCost, ActivatedAbility};
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::effect::{Effect, TargetKind};
 use crate::game::mana::{ManaProduction, ManaType};
@@ -89,6 +89,7 @@ fn a_mana_ability_is_offered_while_its_cost_can_be_paid() {
         object_id: source,
         ability_index: FIRST_ABILITY,
         mana_produced: vec![ManaProduction::new(ManaType::Red, 1)],
+        costs: vec![AbilityCost::TapSelf],
     };
     assert!(for_player(&state, ALICE).contains(&action));
 

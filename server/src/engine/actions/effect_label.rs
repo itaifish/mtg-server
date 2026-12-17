@@ -9,7 +9,7 @@ use crate::game::keyword::Keyword;
 /// What an effect does, for effects whose name does not read as plain
 /// English once the client splits it into words. "ForTargetController"
 /// would read "For target controller".
-const EFFECT_LABELS: [(&str, &str); 18] = [
+const EFFECT_LABELS: [(&str, &str); 24] = [
     (
         "DestroyNonlandWithManaValueOfSourceCounters",
         "Destroy each nonland permanent with mana value equal to the number of counters on this",
@@ -67,6 +67,18 @@ const EFFECT_LABELS: [(&str, &str); 18] = [
         "MayCastSorceriesAsFlash",
         "Cast sorcery spells as though they had flash until your next turn",
     ),
+    ("Exile", "Exile the target"),
+    (
+        "ReturnSourceFromGraveyard",
+        "Return this card from your graveyard to the battlefield",
+    ),
+    ("TokenThenMill", "Create a creature token, then mill a card"),
+    ("MaySacrificeCreature", "You may sacrifice a creature"),
+    (
+        "LoseLifePerCreatureCardInGraveyard",
+        "Each opponent loses life equal to the number of creature cards in your graveyard",
+    ),
+    ("RingTemptsYou", "The Ring tempts you"),
 ];
 
 /// What the first effect of "[first]. Its controller [then]." does to the

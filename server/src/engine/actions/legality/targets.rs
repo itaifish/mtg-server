@@ -223,21 +223,7 @@ fn protected_from_source(
     let Some(source_id) = source_id else {
         return false;
     };
-    let Some(source) = state.effective_card(source_id) else {
-        return false;
-    };
-    let Some(target) = state.effective_card(object_id) else {
-        return false;
-    };
-    target.keywords.keys().any(|keyword| {
-        let Keyword::Protection(quality) = keyword else {
-            return false;
-        };
-        source
-            .colors
-            .iter()
-            .any(|color| color.name() == quality.as_str())
-    })
+    state.is_protected_from(object_id, source_id)
 }
 
 /// Every player, permanent, spell, and card in a graveyard that `controller`

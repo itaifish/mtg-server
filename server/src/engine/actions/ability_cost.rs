@@ -1,7 +1,7 @@
 use crate::game::ability::{only_payment, AbilityCost};
 use crate::game::card::ObjectId;
 use crate::game::counter::CounterType;
-use crate::game::event::object_matches_filters;
+use crate::game::event::{object_matches_filters, object_matches_filters_from};
 use crate::game::keyword::Keyword;
 use crate::game::mana::{ManaCost, SymbolPayment};
 use crate::game::state::GameState;
@@ -151,7 +151,7 @@ pub(crate) fn cost_choices(
                     .objects
                     .get(object_id)
                     .is_some_and(|card| card.controller() == player_id)
-                    && object_matches_filters(state, **object_id, filters)
+                    && object_matches_filters_from(state, **object_id, filters, Some(source_id))
             })
             .copied()
             .collect(),
@@ -230,9 +230,7 @@ pub(crate) fn pay_costs(
         match cost {
             AbilityCost::Mana(_) => {}
             AbilityCost::TapSelf => {
-                if let Some(card) = state.objects.get_mut(&source_id) {
-                    card.tapped = true;
-                }
+                state.tap_permanent(source_id);
             }
             AbilityCost::SacrificeSelf => state.sacrifice(player_id, source_id),
             AbilityCost::Sacrifice { .. } => {

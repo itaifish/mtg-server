@@ -354,10 +354,24 @@ fn castable_ways_with_timing(
     }
     // CR 601.2e: a spell whose mana value is known before X and the modes
     // are chosen can't start to be cast when an effect forbids that value.
-    let forbidden = fixed_mana_value(&card.definition).and_then(|mana_value| {
-        state.spell_mana_value_prohibition(&card.definition.card_types, mana_value)
-    });
+    let spell_types = state.effective_card(object_id).map_or_else(
+        || card.definition.card_types.clone(),
+        |spell| spell.card_types,
+    );
+    let forbidden = fixed_mana_value(&card.definition)
+        .and_then(|mana_value| state.spell_mana_value_prohibition(&spell_types, mana_value));
     if let Some(reason) = forbidden {
+        return Err(illegal(reason));
+    }
+    let has_x = card
+        .definition
+        .mana_cost
+        .as_ref()
+        .is_some_and(|cost| cost.symbols.contains(&ManaSymbol::X));
+    if let Some(reason) = state
+        .spell_with_x_prohibition(&spell_types)
+        .filter(|_| has_x)
+    {
         return Err(illegal(reason));
     }
     if let Some(modes) = &card.definition.casting.modes {

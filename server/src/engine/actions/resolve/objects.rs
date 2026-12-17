@@ -22,7 +22,11 @@ pub(super) fn resolve(
         Effect::Bounce { target } => move_existing(state, target, context, ZoneType::Hand)?,
         // CR 701.26a
         Effect::Tap { target } => {
-            for_each_permanent(state, target, context, |card| card.tapped = true)?;
+            for object_id in referenced_objects(state, target, context)? {
+                if state.battlefield.contains(&object_id) {
+                    state.tap_permanent(object_id);
+                }
+            }
         }
         // CR 701.26b
         Effect::Untap { target } => {

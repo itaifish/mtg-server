@@ -18,6 +18,7 @@ use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
 use crate::game::effect::reanimator::ReanimatorEffect;
 use crate::game::effect::supplemental::SupplementalEffect;
+use crate::game::effect::toolbox::ToolboxEffect;
 use crate::game::effect::Effect;
 use crate::game::event::{CopyException, PendingTrigger};
 use crate::game::stack::SpellTarget;
@@ -308,6 +309,11 @@ pub(super) fn apply(
                 exile_named_and_draw(state, &objects, &player);
             };
             on_chosen(state, &targets, continuation, decision, act)
+        }
+        (ExtendedAnswer::Toolbox(step), DecisionAnswer::Objects(chosen)) => {
+            state.pending_decision = None;
+            let answered = ToolboxEffect::Answered { step, chosen };
+            resume_with_effects(state, continuation, decision, vec![answered.into()])
         }
         (ExtendedAnswer::Cast { request, choice }, answer) => {
             state.pending_decision = None;

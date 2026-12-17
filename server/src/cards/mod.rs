@@ -14,6 +14,7 @@ mod deck_prowess;
 mod deck_rakdos;
 mod deck_reanimator;
 mod deck_storm;
+mod deck_toolbox;
 mod deck_tron;
 pub(crate) mod lands;
 mod lifegain;
@@ -136,6 +137,8 @@ mod tests_decklist_rakdos;
 mod tests_decklist_reanimator;
 #[cfg(test)]
 mod tests_decklist_storm;
+#[cfg(test)]
+mod tests_decklist_toolbox;
 #[cfg(test)]
 pub(crate) mod tests_decklists;
 #[cfg(test)]
@@ -268,6 +271,28 @@ mod tests_sundering_titan_choices;
 mod tests_support;
 #[cfg(test)]
 mod tests_tokens_enter_together;
+#[cfg(test)]
+mod tests_toolbox_chord;
+#[cfg(test)]
+mod tests_toolbox_creatures;
+#[cfg(test)]
+mod tests_toolbox_grist;
+#[cfg(test)]
+mod tests_toolbox_halfling;
+#[cfg(test)]
+mod tests_toolbox_lands;
+#[cfg(test)]
+mod tests_toolbox_oracle;
+#[cfg(test)]
+mod tests_toolbox_ring;
+#[cfg(test)]
+mod tests_toolbox_ritual;
+#[cfg(test)]
+mod tests_toolbox_sideboard;
+#[cfg(test)]
+mod tests_toolbox_support;
+#[cfg(test)]
+mod tests_toolbox_yawgmoth;
 #[cfg(test)]
 mod tests_wistfulness_order;
 

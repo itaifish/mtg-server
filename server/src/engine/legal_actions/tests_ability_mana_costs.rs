@@ -50,6 +50,7 @@ fn mana_ability_for(state: &GameState, object_id: ObjectId, mana_type: ManaType)
                 object_id: listed,
                 ability_index,
                 mana_produced,
+                ..
             } if listed == object_id
                 && mana_produced
                     .iter()

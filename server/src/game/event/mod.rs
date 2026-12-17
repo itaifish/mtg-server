@@ -105,6 +105,18 @@ pub enum GameEvent {
         object_id: ObjectId,
         controller: PlayerId,
     },
+    /// CR 701.26a: an untapped permanent became tapped.
+    BecameTapped {
+        object_id: ObjectId,
+        controller: PlayerId,
+    },
+    /// CR 509.3c: `attacker` became blocked by the creature `blocker`,
+    /// which `controller` controls.
+    BecameBlocked {
+        attacker: ObjectId,
+        blocker: ObjectId,
+        controller: PlayerId,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,6 +161,11 @@ pub enum TriggerEvent {
     CountersPutOnSource(CounterType),
     /// "Whenever a permanent enters tapped".
     EntersTapped,
+    /// CR 603.2e: "whenever this permanent becomes tapped".
+    BecomesTapped,
+    /// CR 509.3c: "whenever this creature becomes blocked by a creature".
+    /// The object of the event is the blocking creature.
+    BecomesBlocked,
 }
 
 /// Narrows which events match a trigger.

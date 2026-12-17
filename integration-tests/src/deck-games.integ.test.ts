@@ -5,6 +5,7 @@ import {
 	AZORIUS_CONTROL,
 	BOROS_ENERGY,
 	cardCount,
+	CHORD_TOOLBOX,
 	DIMIR_CONTROL,
 	DOMAIN_ZOO,
 	ELDRAZI_TRON,
@@ -48,6 +49,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Living End', deck: LIVING_END },
 	{ name: 'Instant Reanimator', deck: INSTANT_REANIMATOR },
 	{ name: 'Domain Zoo', deck: DOMAIN_ZOO },
+	{ name: 'Chord Toolbox', deck: CHORD_TOOLBOX },
 ];
 
 interface Pairing {
