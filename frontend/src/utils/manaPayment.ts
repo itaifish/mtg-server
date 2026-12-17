@@ -2,7 +2,10 @@ import { ManaType } from '@/types/enums';
 import { ManaRestriction } from '@/types/models';
 import { assignMana, emptyAvailable, MANA_TYPES, planSources, sourceCostRank } from './manaSearch';
 import type { Available, ManaSource, SourceOption, SymbolRequirement } from './manaSearch';
+import { assignSacrifices, NO_SACRIFICE } from './sacrificeAssignment';
+import type { SacrificeNeed } from './sacrificeAssignment';
 import type {
+  AbilityCostKind,
   LegalAction,
   ManaPoolInfo,
   ManaPoolSlotInfo,
@@ -47,7 +50,7 @@ export interface SpendPurpose {
   isCreatureSpell: boolean;
   /** CR 105.2c, 205.3m: a colorless spell with the creature type Eldrazi. */
   isColorlessEldrazi: boolean;
-  /** CR 205.4d: a spell with the supertype legendary. */
+  /** CR 205.4a: a spell with the supertype legendary. */
   isLegendarySpell: boolean;
 }
 
@@ -241,19 +244,104 @@ export function buildManaPayment(
   return assigned.map((paidWith) => ({ paidWith }));
 }
 
-/** One mana each creature can pay for convoke, by its colors. */
-export type ConvokeMana = readonly (readonly ManaType[])[];
+/**
+ * CR 702.51a: a creature that can be tapped for convoke, and the one mana
+ * it pays by its colors.
+ */
+export interface ConvokeCreature {
+  objectId: number;
+  mana: readonly ManaType[];
+}
 
-function convokeSources(creatures: ConvokeMana): ManaSource<number>[] {
-  return creatures.map((colors, index) => {
-    const types = colors.length > 0 ? colors : [ManaType.COLORLESS];
-    const options = types.map((manaType) => {
+export type ConvokeMana = readonly ConvokeCreature[];
+
+const NO_CONVOKE: ConvokeMana = [];
+const SACRIFICE_COST: AbilityCostKind = 'SACRIFICE';
+const SACRIFICE_COUNT_WHEN_UNSAID = 1;
+
+interface ConvokeTap {
+  convokeObjectId: number;
+}
+
+type PaymentStep = LegalAction | ConvokeTap;
+
+function isManaAbility(step: PaymentStep): step is LegalAction {
+  return 'actionType' in step;
+}
+
+function stepCostRank(step: PaymentStep): number {
+  return sourceCostRank(isManaAbility(step) ? step.costs : undefined);
+}
+
+/**
+ * CR 602.2b: what a mana ability sacrifices, when the legal action lists
+ * the permanents to choose from.
+ */
+function sacrificeNeedOf(ability: LegalAction): SacrificeNeed | undefined {
+  if (!ability.sacrificeCandidates) return undefined;
+  const count = (ability.costs ?? [])
+    .filter((cost) => cost.kind === SACRIFICE_COST)
+    .reduce((sum, cost) => sum + (cost.amount ?? SACRIFICE_COUNT_WHEN_UNSAID), 0);
+  return { candidates: ability.sacrificeCandidates, count };
+}
+
+/**
+ * CR 702.51a: every permanent that can help pay, once. A creature with a
+ * mana ability either taps for mana or is tapped for convoke, so its mana
+ * abilities and its convoke payments are the options of one source.
+ */
+function paymentSources(
+  manaAbilities: readonly LegalAction[],
+  creatures: ConvokeMana,
+  purpose: SpendPurpose,
+): ManaSource<PaymentStep>[] {
+  const byObject = new Map<number, SourceOption<PaymentStep>[]>();
+  const optionsOf = (objectId: number): SourceOption<PaymentStep>[] => {
+    let options = byObject.get(objectId);
+    if (!options) {
+      options = [];
+      byObject.set(objectId, options);
+    }
+    return options;
+  };
+  for (const ability of manaAbilities) {
+    if (ability.objectId == null || !ability.manaProduced) continue;
+    optionsOf(ability.objectId).push({
+      ability,
+      produced: availableFrom(ability.manaProduced, purpose),
+      sacrifice: sacrificeNeedOf(ability),
+    });
+  }
+  for (const creature of creatures) {
+    const types = creature.mana.length > 0 ? creature.mana : [ManaType.COLORLESS];
+    for (const manaType of types) {
       const produced = emptyAvailable();
       produced[manaType] = 1;
-      return { ability: index, produced };
-    });
-    return { options };
-  });
+      optionsOf(creature.objectId).push({ ability: { convokeObjectId: creature.objectId }, produced });
+    }
+  }
+  return [...byObject.values()].map((options) => ({ options }));
+}
+
+function manaCount(available: Available): number {
+  return MANA_TYPES.reduce((sum, manaType) => sum + available[manaType], 0);
+}
+
+function planPayment(
+  manaCost: string[],
+  pool: ManaPoolInfo,
+  manaAbilities: readonly LegalAction[],
+  creatures: ConvokeMana,
+  choices: CastChoices,
+): PaymentStep[] | undefined {
+  const { requirements, supported } = requirementsFor(manaCost, choices);
+  if (!supported || !canPayLife(manaCost, choices)) return undefined;
+  return planSources(
+    requirements,
+    availableFrom(pool, choices.purpose),
+    paymentSources(manaAbilities, creatures, choices.purpose),
+    stepCostRank,
+  );
 }
 
 /**
@@ -266,35 +354,7 @@ export function canPayWithConvokeMana(
   creatures: ConvokeMana,
   choices?: Partial<CastChoices>,
 ): boolean {
-  const resolved = withDefaults(choices);
-  const { requirements, supported } = requirementsFor(manaCost, resolved);
-  if (!supported || !canPayLife(manaCost, resolved)) return false;
-  return planSources(
-    requirements,
-    availableFrom(pool, resolved.purpose),
-    convokeSources(creatures),
-  ) !== undefined;
-}
-
-function canPayWithSources(
-  manaCost: string[],
-  pool: ManaPoolInfo,
-  manaAbilities: readonly LegalAction[],
-  creatures: ConvokeMana,
-  choices: CastChoices,
-): boolean {
-  const { requirements, supported } = requirementsFor(manaCost, choices);
-  if (!supported || !canPayLife(manaCost, choices)) return false;
-  const sources: ManaSource<LegalAction | number>[] = [
-    ...sourcesFrom([...manaAbilities], choices.purpose),
-    ...convokeSources(creatures),
-  ];
-  return planSources(
-    requirements,
-    availableFrom(pool, choices.purpose),
-    sources,
-    (ability: LegalAction | number) => (typeof ability === 'number' ? sourceCostRank(undefined) : sourceCostRank(ability.costs)),
-  ) !== undefined;
+  return planPayment(manaCost, pool, [], creatures, withDefaults(choices)) !== undefined;
 }
 
 /**
@@ -311,14 +371,13 @@ export function maxXWithConvokeMana(
   const xCount = xSymbolCount(manaCost);
   if (xCount === 0) return 0;
   const resolved = withDefaults(choices);
-  const landSources = new Set(manaAbilities.map((ability) => ability.objectId)).size;
-  const total = MANA_TYPES.reduce(
-    (sum, manaType) => sum + availableFor(pool[POOL_SLOT_BY_MANA_TYPE[manaType]], resolved.purpose),
-    landSources + creatures.length,
-  );
+  const mostFromSources = paymentSources(manaAbilities, creatures, resolved.purpose)
+    .map((source) => Math.max(...source.options.map((option) => manaCount(option.produced))))
+    .reduce((sum, most) => sum + most, 0);
+  const total = manaCount(availableFrom(pool, resolved.purpose)) + mostFromSources;
   let best = 0;
   for (let x = 0; x * xCount <= total; x++) {
-    if (canPayWithSources(manaCost, pool, manaAbilities, creatures, { ...resolved, x })) best = x;
+    if (planPayment(manaCost, pool, manaAbilities, creatures, { ...resolved, x }) !== undefined) best = x;
   }
   return best;
 }
@@ -414,71 +473,47 @@ export function poolWithSources(
   return total;
 }
 
-/** The mana abilities of each permanent, which can be tapped for one of them. */
-function sourcesFrom(manaAbilities: LegalAction[], purpose: SpendPurpose): ManaSource<LegalAction>[] {
-  const byObject = new Map<number, SourceOption<LegalAction>[]>();
-  for (const ability of manaAbilities) {
-    if (ability.objectId == null || !ability.manaProduced) continue;
-    const options = byObject.get(ability.objectId) ?? [];
-    options.push({ ability, produced: availableFrom(ability.manaProduced, purpose) });
-    byObject.set(ability.objectId, options);
-  }
-  return [...byObject.values()].map((options) => ({ options }));
+export interface ManaTap {
+  ability: LegalAction;
+  /**
+   * CR 602.2b, 601.2h: the permanent the ability sacrifices, which no
+   * later ability of the plan needs.
+   */
+  chosenPermanent?: number;
 }
 
 /**
- * The next land to tap so that the pool and the convoke creatures pay the
- * cost, or undefined when no land helps. The plan comes from the same search
- * that decides whether the cost is payable.
- */
-export function nextManaAbilityToTapForConvoke(
-  manaCost: string[],
-  pool: ManaPoolInfo,
-  manaAbilities: LegalAction[],
-  creatures: ConvokeMana,
-  choices?: Partial<CastChoices>,
-): LegalAction | undefined {
-  const resolved = withDefaults(choices);
-  const { requirements, supported } = requirementsFor(manaCost, resolved);
-  if (!supported || !canPayLife(manaCost, resolved)) return undefined;
-  const sources: ManaSource<LegalAction | number>[] = [
-    ...sourcesFrom(manaAbilities, resolved.purpose),
-    ...convokeSources(creatures),
-  ];
-  const plan = planSources(
-    requirements,
-    availableFrom(pool, resolved.purpose),
-    sources,
-    (ability: LegalAction | number) => (typeof ability === 'number' ? sourceCostRank(undefined) : sourceCostRank(ability.costs)),
-  );
-  return plan?.find((entry): entry is LegalAction => typeof entry !== 'number');
-}
-
-/**
- * Picks the next mana ability to activate so that the pool can pay `manaCost`.
+ * Picks the next mana ability to activate so that the pool, with the
+ * creatures tapped for convoke, can pay `manaCost`.
  *
  * It searches for the fewest permanents, each tapped for one of its
  * abilities, that pay the whole cost together with the pool. A dual land
- * stays untapped when a basic land does the same job. CR 605.1a: a source
- * whose cost is only tapping comes first, and a permanent is sacrificed
- * only when no other payment exists. Returns undefined when the pool
- * already pays the cost, or when no choice of abilities in `manaAbilities`
+ * stays untapped when a basic land does the same job. A source whose cost
+ * is only tapping comes first, and a permanent is sacrificed only when no
+ * other payment exists. Returns undefined when the pool and the creatures
+ * already pay the cost, or when no choice of abilities in `manaAbilities`
  * pays it.
  */
+export function nextManaTap(
+  manaCost: string[],
+  pool: ManaPoolInfo,
+  manaAbilities: readonly LegalAction[],
+  choices?: Partial<CastChoices>,
+  creatures: ConvokeMana = NO_CONVOKE,
+): ManaTap | undefined {
+  const plan = planPayment(manaCost, pool, manaAbilities, creatures, withDefaults(choices));
+  const abilities = (plan ?? []).filter(isManaAbility);
+  if (abilities.length === 0) return undefined;
+  const sacrifices = assignSacrifices(abilities.map((ability) => sacrificeNeedOf(ability) ?? NO_SACRIFICE));
+  const chosenPermanent = sacrifices?.[0][0];
+  return chosenPermanent === undefined ? { ability: abilities[0] } : { ability: abilities[0], chosenPermanent };
+}
+
 export function nextManaAbilityToTap(
   manaCost: string[],
   pool: ManaPoolInfo,
-  manaAbilities: LegalAction[],
+  manaAbilities: readonly LegalAction[],
   choices?: Partial<CastChoices>,
 ): LegalAction | undefined {
-  const resolved = withDefaults(choices);
-  const { requirements, supported } = requirementsFor(manaCost, resolved);
-  if (!supported || !canPayLife(manaCost, resolved)) return undefined;
-  const plan = planSources(
-    requirements,
-    availableFrom(pool, resolved.purpose),
-    sourcesFrom(manaAbilities, resolved.purpose),
-    (ability: LegalAction) => sourceCostRank(ability.costs),
-  );
-  return plan?.[0];
+  return nextManaTap(manaCost, pool, manaAbilities, choices)?.ability;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextManaAbilityToTap, nextManaAbilityToTapForConvoke } from '../manaPayment';
+import { nextManaAbilityToTap, nextManaTap } from '../manaPayment';
 import { LegalActionType } from '@/types/enums';
 import type { AbilityCostInfo, LegalAction, ManaPoolInfo } from '@/types/models';
 
@@ -66,6 +66,6 @@ describe('auto-tap avoids spending permanents', () => {
   });
 
   it('prefers a tap-only source for the convoke planner', () => {
-    expect(nextManaAbilityToTapForConvoke(R, EMPTY, [GOOSE_RED, MOUNTAIN], [])).toBe(MOUNTAIN);
+    expect(nextManaTap(R, EMPTY, [GOOSE_RED, MOUNTAIN], undefined, [])).toEqual({ ability: MOUNTAIN });
   });
 });

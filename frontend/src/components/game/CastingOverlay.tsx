@@ -15,16 +15,15 @@ import {
   buildManaPayment,
   canPayManaCost,
   lifeCost,
-  nextManaAbilityToTap,
-  nextManaAbilityToTapForConvoke,
+  nextManaTap,
   phyrexianSymbolCount,
   PHYREXIAN_LIFE,
   xSymbolCount,
   canPayWithConvokeMana,
   maxXWithConvokeMana,
 } from '@/utils/manaPayment';
-import type { CastChoices } from '@/utils/manaPayment';
-import { withoutManaOfSource } from '@/utils/abilityManaSources';
+import type { CastChoices, ConvokeMana } from '@/utils/manaPayment';
+import { manaAbilitiesPayingFor } from '@/utils/abilityManaSources';
 import { CastChoicesPanel } from './CastChoicesPanel';
 import { abilityPurposeFor, costCardOf, hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
@@ -37,7 +36,7 @@ import { fewestTargetsFor, targetCountHint } from './targetCount';
 import { legalTargetLists } from '@/utils/targetLegality';
 import { convokeCreatures, hasConvoke } from '@/utils/convoke';
 import type { SpellTarget } from '@/types/actions';
-import type { CardColor, PendingDecisionInfo } from '@/types/api';
+import type { CardColor, PendingDecisionInfo, PermanentInfo } from '@/types/api';
 import type { LegalAction } from '@/types/models';
 
 const CONTROLS_FALLBACK_PX = 52;
@@ -54,6 +53,7 @@ const NO_BESTOW_TARGET_HINT = 'No creature can be the target.';
 export const BESTOW_PAY_HINT =
   'The bestow cost is paid from your mana pool. Tap lands for it under Mana Abilities, then confirm.';
 const NO_MANA_SENT: string[] = [];
+const NO_CREATURES: PermanentInfo[] = [];
 const MANA_TYPE_BY_CARD_COLOR = {
   WHITE: ManaType.WHITE,
   BLUE: ManaType.BLUE,
@@ -174,14 +174,16 @@ export function CastingOverlay() {
   }, []);
 
   const isAbility = pendingCast?.abilityIndex !== undefined;
+  const battlefield = gameState?.battlefield;
   const manaAbilities = useMemo(
-    () => withoutManaOfSource(
+    () => manaAbilitiesPayingFor(
       isAbility ? { objectId: pendingCast.objectId, costs: pendingCast.abilityCosts } : null,
       legalActions.filter(
         (action) => action.actionType === LegalActionType.ACTIVATE_MANA_ABILITY && action.objectId != null,
       ),
+      battlefield,
     ),
-    [legalActions, isAbility, pendingCast],
+    [legalActions, isAbility, pendingCast, battlefield],
   );
   const player = gameState?.players.find((candidate) => candidate.playerId === playerId);
   const pool = player?.manaPool ?? EMPTY_POOL;
@@ -205,9 +207,13 @@ export function CastingOverlay() {
   const card = costCardOf(gameState, pendingCast?.objectId, isAbility);
   const restrictedManaInPlay = hasRestrictedMana(pool)
     || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
+  const untappedCreatures = useMemo(
+    () => (pendingCast && !isAbility ? convokeCreatures(battlefield, playerId) : NO_CREATURES),
+    [pendingCast, isAbility, battlefield, playerId],
+  );
   // Convoke is not on the legal action, so the card text says whether the
   // client must let the caster tap creatures for the cost.
-  const mayUseConvoke = !isAbility && xSymbolCount(pendingCast?.manaCost ?? []) > 0;
+  const mayUseConvoke = untappedCreatures.length > 0;
   const needsOracle = (restrictedManaInPlay || mayUseConvoke) && card?.oracleId !== undefined;
   // The Actions list starts a cast with its button label as the card name when
   // the card is not in the zones it reads, so the hand card names the lookup.
@@ -239,18 +245,23 @@ export function CastingOverlay() {
   const current = pendingCast && announced?.cast === pendingCast ? announced : null;
   const xCount = xSymbolCount(manaCost);
   const convoke = !isAbility && hasConvoke(oracle?.oracleText);
-  const convokePermanents = useMemo(
-    () => (convoke ? convokeCreatures(gameState?.battlefield, playerId) : []),
-    [convoke, gameState?.battlefield, playerId],
-  );
+  const convokePermanents = convoke ? untappedCreatures : NO_CREATURES;
   const convokeNames = useMemo(
-    () => [...new Set(convokePermanents.map((permanent) => permanent.name))].sort(),
+    () => [...new Set(
+      convokePermanents.filter((permanent) => permanent.colors === undefined).map((permanent) => permanent.name),
+    )].sort(),
     [convokePermanents],
   );
   const convokeOracles = useCardOracles(convokeNames);
-  const convokeMana = useMemo(
-    () => convokePermanents.map((permanent) =>
-      (convokeOracles.get(permanent.name)?.colors ?? []).map((color) => MANA_TYPE_BY_CARD_COLOR[color])),
+  // CR 702.51a, 105.2: a creature pays for convoke by the colors it has now.
+  // A token has no card text, and a server older than the colors field sends
+  // none, so the card text is read only then.
+  const convokeMana: ConvokeMana = useMemo(
+    () => convokePermanents.map((permanent) => ({
+      objectId: permanent.objectId,
+      mana: (permanent.colors ?? convokeOracles.get(permanent.name)?.colors ?? [])
+        .map((color) => MANA_TYPE_BY_CARD_COLOR[color]),
+    })),
     [convokePermanents, convokeOracles],
   );
   const phyrexianCount = phyrexianSymbolCount(manaCost);
@@ -335,11 +346,18 @@ export function CastingOverlay() {
     if (pendingCast && !awaitingWay && choicesMade && awaitingTargets && !targetingMode) chooseTargets();
   }, [pendingCast, awaitingWay, choicesMade, awaitingTargets, targetingMode, chooseTargets]);
 
-  const tap = useCallback(async (objectId: number, abilityIndex: number, seenActionCount: number) => {
+  const tap = useCallback(async (
+    objectId: number,
+    abilityIndex: number,
+    seenActionCount: number,
+    chosenPermanent?: number,
+  ) => {
     lastTapActionCount.current = seenActionCount;
     setSubmitting(true);
     try {
-      await activateManaAbility(objectId, abilityIndex);
+      await (chosenPermanent === undefined
+        ? activateManaAbility(objectId, abilityIndex)
+        : activateManaAbility(objectId, abilityIndex, chosenPermanent));
     } finally {
       // A tap the server refused leaves the action count unchanged. The next source may then be tried.
       if (useGameStore.getState().gameState?.actionCount === seenActionCount) lastTapActionCount.current = null;
@@ -359,12 +377,10 @@ export function CastingOverlay() {
     if (actionCount === undefined || lastTapActionCount.current === actionCount) return;
     const attempted = attemptedFor(pendingCast);
     const remaining = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
-    const next = convoke
-      ? nextManaAbilityToTapForConvoke(manaCost, pool, remaining, convokeMana, choices)
-      : nextManaAbilityToTap(manaCost, pool, remaining, choices);
-    if (next?.objectId != null) {
-      attempted.add(abilityKey(next));
-      void tap(next.objectId, next.abilityIndex ?? 0, actionCount);
+    const next = nextManaTap(manaCost, pool, remaining, choices, convokeMana);
+    if (next?.ability.objectId != null) {
+      attempted.add(abilityKey(next.ability));
+      void tap(next.ability.objectId, next.ability.abilityIndex ?? 0, actionCount, next.chosenPermanent);
     }
   }, [
     pendingCast,
@@ -383,7 +399,6 @@ export function CastingOverlay() {
     pool,
     choices,
     manaAbilities,
-    convoke,
     convokeMana,
     tap,
     proceedAfterMana,
@@ -477,9 +492,7 @@ export function CastingOverlay() {
 
   const attempted = attemptedFor(pendingCast);
   const untried = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
-  const autoPayFound = convoke
-    ? nextManaAbilityToTapForConvoke(manaCost, pool, untried, convokeMana, choices) !== undefined
-    : nextManaAbilityToTap(manaCost, pool, untried, choices) !== undefined;
+  const autoPayFound = nextManaTap(manaCost, pool, untried, choices, convokeMana) !== undefined;
   const choosingTargets = targetingMode !== null || awaitingTargets;
   const showAutoTap = autoTapLands && !bestowCostUnknown && !choosingTargets
     && (isLoading || submitting || canPay || canPayWithConvoke || autoPayFound);

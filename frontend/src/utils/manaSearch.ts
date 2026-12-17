@@ -1,5 +1,7 @@
 import { ManaType } from '@/types/enums';
 import type { AbilityCostInfo, AbilityCostKind } from '@/types/models';
+import { assignSacrifices, sacrificeKey } from './sacrificeAssignment';
+import type { SacrificeNeed } from './sacrificeAssignment';
 
 /** Every mana type, in the order generic costs take them. */
 export const MANA_TYPES = Object.values(ManaType);
@@ -26,9 +28,11 @@ export interface SymbolRequirement {
 export interface SourceOption<T> {
   ability: T;
   produced: Available;
+  /** CR 602.2b: the permanents the ability sacrifices from, when the player chooses them. */
+  sacrifice?: SacrificeNeed;
 }
 
-/** CR 605.1a: how much a mana ability gives up besides what it adds. */
+/** How much a mana ability gives up besides what it adds. */
 export type SourceCost = 'TAP_ONLY' | 'OTHER' | 'PERMANENT';
 
 const SOURCE_COST_RANK: Record<SourceCost, number> = { TAP_ONLY: 0, OTHER: 1, PERMANENT: 2 };
@@ -122,6 +126,8 @@ export function assignMana(
 interface SourceGroup<T> {
   /** The mana each ability adds. Every member lists its abilities in this order. */
   produced: Available[];
+  /** CR 602.2b: what each ability sacrifices, in the order of `produced`. */
+  sacrifices: (SacrificeNeed | undefined)[];
   keys: string[];
   members: T[][];
   /** How many mana types the group can add, used to tap the least flexible sources first. */
@@ -131,6 +137,8 @@ interface SourceGroup<T> {
 type ManaView = (amounts: Available) => Available;
 
 const SIGNATURE_SEPARATOR = '|';
+const SACRIFICE_SEPARATOR = '/';
+const SACRIFICED_SEPARATOR = ';';
 
 /** CR 107.4b */
 function genericOnlyAsOneType(requirements: SymbolRequirement[]): ManaView {
@@ -147,7 +155,11 @@ function genericOnlyAsOneType(requirements: SymbolRequirement[]): ManaView {
   };
 }
 
-/** Puts permanents that add the same mana in one group, since tapping either is the same. */
+/**
+ * Puts permanents that add the same mana in one group, since tapping either
+ * is the same. CR 602.2b: abilities that sacrifice from different permanents
+ * are different abilities here.
+ */
 function groupSources<T>(sources: ManaSource<T>[], view: ManaView): SourceGroup<T>[] {
   const groups = new Map<string, SourceGroup<T>>();
   for (const source of sources) {
@@ -157,14 +169,21 @@ function groupSources<T>(sources: ManaSource<T>[], view: ManaView): SourceGroup<
     const byKey = new Map<string, SourceOption<T>>();
     for (const option of options) {
       const produced = view(option.produced);
-      const key = keyOf(produced);
-      if (!byKey.has(key)) byKey.set(key, { ability: option.ability, produced });
+      const key = `${keyOf(produced)}${SACRIFICE_SEPARATOR}${sacrificeKey(option.sacrifice)}`;
+      if (!byKey.has(key)) byKey.set(key, { ability: option.ability, produced, sacrifice: option.sacrifice });
     }
     const keys = [...byKey.keys()];
     const signature = [flexibility, ...[...keys].sort()].join(SIGNATURE_SEPARATOR);
     let group = groups.get(signature);
     if (!group) {
-      group = { produced: [...byKey.values()].map((option) => option.produced), keys, members: [], flexibility };
+      const grouped = [...byKey.values()];
+      group = {
+        produced: grouped.map((option) => option.produced),
+        sacrifices: grouped.map((option) => option.sacrifice),
+        keys,
+        members: [],
+        flexibility,
+      };
       groups.set(signature, group);
     }
     const abilities: T[] = [];
@@ -228,9 +247,11 @@ function tapRank(requirements: SymbolRequirement[], produced: Available): number
 /**
  * The fewest mana abilities, at most one per permanent, whose mana together
  * with `available` pays the cost. Returns them in the order to activate, or
- * undefined when no choice of abilities pays the cost. CR 605.1a: with
- * `costOf`, a plan that only taps comes before one with another cost, and a
- * plan that gives up no permanent comes before one that does.
+ * undefined when no choice of abilities pays the cost. With `costOf`, a plan
+ * that only taps comes before one with another cost, and a plan that gives
+ * up no permanent comes before one that does. CR 602.2b, 601.2h: the
+ * abilities of a plan that sacrifice permanents each sacrifice different
+ * ones.
  */
 export function planSources<T>(
   requirements: SymbolRequirement[],
@@ -268,6 +289,7 @@ function fewestTaps<T>(
   const demand = demandOf(requirements);
   const mostPerTap = mostFromOneTap(groups);
   const picked: { ability: T; produced: Available }[] = [];
+  const sacrificed: SacrificeNeed[] = [];
 
   const search = (
     groupIndex: number,
@@ -279,7 +301,8 @@ function fewestTaps<T>(
     if (missingMana(demand, left) > tapsLeft * mostPerTap) return false;
     if (tapsLeft === 0) return assignMana(requirements, left) !== undefined;
     if (groupIndex === groups.length || membersFrom[groupIndex] - used < tapsLeft) return false;
-    const key = `${groupIndex}|${optionIndex}|${used}|${tapsLeft}|${keyOf(left)}`;
+    const sacrificedKey = sacrificed.map(sacrificeKey).join(SACRIFICED_SEPARATOR);
+    const key = `${groupIndex}|${optionIndex}|${used}|${tapsLeft}|${keyOf(left)}|${sacrificedKey}`;
     if (failed.has(key)) return false;
     const group = groups[groupIndex];
     let found: boolean;
@@ -289,13 +312,18 @@ function fewestTaps<T>(
       found = false;
       if (used < group.members.length) {
         const produced = group.produced[optionIndex];
-        addInto(left, produced, 1);
-        picked.push({ ability: group.members[used][optionIndex], produced });
-        found = search(groupIndex, optionIndex, used + 1, tapsLeft - 1, failed);
-        if (!found) {
-          picked.pop();
-          addInto(left, produced, -1);
+        const sacrifice = group.sacrifices[optionIndex];
+        if (sacrifice) sacrificed.push(sacrifice);
+        if (!sacrifice || assignSacrifices(sacrificed) !== undefined) {
+          addInto(left, produced, 1);
+          picked.push({ ability: group.members[used][optionIndex], produced });
+          found = search(groupIndex, optionIndex, used + 1, tapsLeft - 1, failed);
+          if (!found) {
+            picked.pop();
+            addInto(left, produced, -1);
+          }
         }
+        if (sacrifice && !found) sacrificed.pop();
       }
       found ||= search(groupIndex, optionIndex + 1, used, tapsLeft, failed);
     }

@@ -4,8 +4,9 @@ import {
   canPayWithConvokeMana,
   maxX,
   maxXWithConvokeMana,
-  nextManaAbilityToTapForConvoke,
+  nextManaTap,
 } from '../manaPayment';
+import type { ConvokeMana } from '../manaPayment';
 import type { LegalAction, ManaPoolInfo } from '@/types/models';
 import { LegalActionType } from '@/types/enums';
 import { ManaType } from '@/types/enums';
@@ -40,6 +41,8 @@ function creature(objectId: number, controller: string, tapped = false): Permane
 }
 
 const CHORD = ['{X}', '{G}', '{G}', '{G}'];
+const GREEN_CREATURE = { objectId: 20, mana: [ManaType.GREEN] };
+const CREATURES: ConvokeMana = [GREEN_CREATURE, { objectId: 21, mana: [ManaType.BLACK] }];
 
 describe('convoke', () => {
   it('reads the keyword from the card text', () => {
@@ -78,16 +81,14 @@ describe('convoke', () => {
       manaProduced: { ...pool(0), green: { unrestricted: 1 } },
     };
     const lands = [forest, { ...forest, objectId: 11 }, { ...forest, objectId: 12 }];
-    const creatures = [[ManaType.GREEN], [ManaType.BLACK]];
     const choices = { x: 2, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false } };
-    expect(lands).toContain(nextManaAbilityToTapForConvoke(CHORD, pool(0), lands, creatures, choices));
-    expect(nextManaAbilityToTapForConvoke(CHORD, pool(3), [], creatures, choices)).toBeUndefined();
+    expect(lands).toContain(nextManaTap(CHORD, pool(0), lands, choices, CREATURES)?.ability);
+    expect(nextManaTap(CHORD, pool(3), [], choices, CREATURES)).toBeUndefined();
   });
 
   it('lets a green creature pay a green symbol and a black creature pay generic', () => {
     const choices = { x: 1, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false } };
-    const creatures = [[ManaType.GREEN], [ManaType.BLACK]];
-    expect(canPayWithConvokeMana(['{G}'], pool(0), [[ManaType.GREEN]], choices)).toBe(true);
-    expect(maxXWithConvokeMana(CHORD, pool(2), [], creatures, { ...choices, x: 0 })).toBe(1);
+    expect(canPayWithConvokeMana(['{G}'], pool(0), [GREEN_CREATURE], choices)).toBe(true);
+    expect(maxXWithConvokeMana(CHORD, pool(2), [], CREATURES, { ...choices, x: 0 })).toBe(1);
   });
 });

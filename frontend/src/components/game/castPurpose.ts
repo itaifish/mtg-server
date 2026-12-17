@@ -8,8 +8,13 @@ import type { SpendPurpose } from '@/utils/manaPayment';
 
 const CREATURE_TYPE = 'Creature';
 const ELDRAZI_SUBTYPE = 'Eldrazi';
-/** CR 205.4d */
+/** CR 205.4a */
 const LEGENDARY_SUPERTYPE = 'Legendary';
+/**
+ * CR 113.6b: an ability that names the zones it works in works there, so
+ * this text of Grist, the Hunger Tide makes the card in hand a creature.
+ */
+const CREATURE_OFF_THE_BATTLEFIELD = /isn't on the battlefield, it's an? [^.\n]*\bcreature in addition to its other types/;
 /** CR 702.114a: devoid makes a card colorless whatever its mana cost. */
 const DEVOID = 'Devoid';
 /** The dash between the types and the subtypes of a Scryfall type line. */
@@ -27,7 +32,7 @@ function subtypesOf(typeLine: string): string[] {
   return wordsOf(typeLine.split(SUBTYPE_SEPARATOR)[1]);
 }
 
-/** CR 205.1a: the supertypes and card types come before the dash. */
+/** CR 205.3b, 205.4a: the supertypes and card types come before the dash. */
 function typesOf(typeLine: string): string[] {
   return wordsOf(typeLine.split(SUBTYPE_SEPARATOR)[0]);
 }
@@ -42,7 +47,9 @@ function isColorless(card: PurposeCard, oracle: CardOracle): boolean {
  * CR 106.6: what the mana that casts `card` is spent on. The game state
  * lists no supertypes, and no subtypes for cards in hand, so the legendary
  * and Eldrazi checks read the type line from `oracle`. Until it loads, the
- * spell counts as neither.
+ * spell counts as neither. CR 113.6b: the game state lists the printed card
+ * types of a card in hand, so a card that its text makes a creature there
+ * is a creature spell once `oracle` loads.
  */
 export function spendPurposeFor(card: PurposeCard | undefined, oracle: CardOracle | null): SpendPurpose {
   if (!card) return UNNAMED_PURPOSE;
@@ -50,7 +57,9 @@ export function spendPurposeFor(card: PurposeCard | undefined, oracle: CardOracl
     && subtypesOf(oracle.typeLine).includes(ELDRAZI_SUBTYPE)
     && isColorless(card, oracle);
   const isLegendarySpell = oracle != null && typesOf(oracle.typeLine).includes(LEGENDARY_SUPERTYPE);
-  return { isCreatureSpell: card.cardTypes.includes(CREATURE_TYPE), isColorlessEldrazi, isLegendarySpell };
+  const isCreatureSpell = card.cardTypes.includes(CREATURE_TYPE)
+    || (oracle != null && CREATURE_OFF_THE_BATTLEFIELD.test(oracle.oracleText));
+  return { isCreatureSpell, isColorlessEldrazi, isLegendarySpell };
 }
 
 /** CR 106.6 */

@@ -1,6 +1,6 @@
 import { LegalActionType } from '@/types/enums';
 import type { LegalAction, ManaPoolInfo } from '@/types/models';
-import { withoutManaOfSource } from './abilityManaSources';
+import { manaAbilitiesPayingFor } from './abilityManaSources';
 import { canPayManaCost, nextManaAbilityToTap, phyrexianSymbolCount, UNNAMED_PURPOSE } from './manaPayment';
 import type { SpendPurpose } from './manaPayment';
 
@@ -28,6 +28,6 @@ export function makeAffordabilityCheck(
     const purpose = play && purposeOf ? purposeOf(play) : UNNAMED_PURPOSE;
     const choices = { x: 0, phyrexianLife: phyrexianSymbolCount(cost), purpose, lifeTotal };
     return canPayManaCost(cost, pool, choices)
-      || nextManaAbilityToTap(cost, pool, withoutManaOfSource(play, manaAbilities), choices) !== undefined;
+      || nextManaAbilityToTap(cost, pool, manaAbilitiesPayingFor(play, manaAbilities), choices) !== undefined;
   };
 }
