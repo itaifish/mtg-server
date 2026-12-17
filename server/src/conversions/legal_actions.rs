@@ -62,6 +62,7 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
         target_costs: None,
         attack_targets: None,
         attackers: None,
+        sacrifice_candidates: None,
     }
 }
 
@@ -228,11 +229,18 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             ability_index,
             mana_produced,
             costs,
+            sacrifice_candidates,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             ability_index: Some(ability_index as i32),
             mana_produced: Some((&ManaPool::from(mana_produced.as_slice())).into()),
             costs: Some(costs.iter().filter_map(ability_cost_info).collect()),
+            sacrifice_candidates: (!sacrifice_candidates.is_empty()).then(|| {
+                sacrifice_candidates
+                    .iter()
+                    .map(|object_id| *object_id as i64)
+                    .collect()
+            }),
             ..base(api::LegalActionType::ActivateManaAbility)
         },
         LegalAction::ActivateAbility {

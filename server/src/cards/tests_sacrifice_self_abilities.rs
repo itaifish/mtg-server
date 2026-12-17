@@ -189,6 +189,8 @@ fn check_mana_ability(case: &Case) {
     GameAction::ActivateManaAbility {
         object_id: source,
         ability_index: case.index,
+        chosen_permanent: None,
+        paying_for: None,
     }
     .apply(&mut state, ALICE)
     .unwrap_or_else(|error| panic!("{}: {error:?}", case.label()));

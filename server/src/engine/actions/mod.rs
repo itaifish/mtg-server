@@ -28,7 +28,10 @@ pub use choice::{choose_trigger_targets, resolve_choice};
 pub use concede::concede;
 pub use land::play_land;
 pub(crate) use legality::validate_player;
+#[cfg(test)]
 pub use mana_ability::activate_mana_ability;
+pub(crate) use mana_ability::mana_ability_sacrifice_candidates;
+pub use mana_ability::{activate_mana_ability_with_choice, SacrificeChoice};
 pub(crate) use priority::process_auto_passes;
 pub use priority::{pass_priority, set_auto_pass};
 

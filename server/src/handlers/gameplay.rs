@@ -271,6 +271,8 @@ fn game_action(
         ActionInput::ActivateManaAbility(activate) => GameAction::ActivateManaAbility {
             object_id: object_id(activate.object_id)?,
             ability_index: ability_index(activate.ability_index)?,
+            chosen_permanent: activate.chosen_permanent.map(object_id).transpose()?,
+            paying_for: activate.paying_for.map(object_id).transpose()?,
         },
         ActionInput::ActivateAbility(activate) => GameAction::ActivateAbility {
             object_id: object_id(activate.object_id)?,

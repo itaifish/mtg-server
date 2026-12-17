@@ -1,11 +1,15 @@
 //! CR 111.10b: Food, "{2}, {T}, Sacrifice this token: You gain 3 life."
 
 use super::tests_support::{
-    add_mana, cast, game, in_hand, life, permanent, resolve, tokens_named, ALICE, BOB,
+    add_mana, cast, custom_permanent, game, in_hand, life, permanent, resolve, tokens_named, ALICE,
+    BOB,
 };
+use super::tokens;
+use crate::engine::actions::ability_cost::NOT_ENOUGH_OBJECTS;
 use crate::engine::actions::tests_support::assert_illegal;
+use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::{for_player, LegalAction};
-use crate::game::card::ObjectId;
+use crate::game::card::{CardDefinition, ObjectId};
 use crate::game::mana::{ManaType, SymbolPayment};
 use crate::game::state::GameState;
 use crate::store::action::GameAction;
@@ -17,7 +21,6 @@ const FOOD_ABILITY: usize = 0;
 const FOOD_MANA: u32 = 2;
 const FOOD_LIFE: i32 = 3;
 const ALICE_SACRIFICED_FOOD: &str = "Alice sacrificed Food";
-const NO_ABILITY_HERE: &str = "no such ability on this object";
 
 /// Alice controls Gilded Goose and the Food token that it made as it
 /// entered. The Goose can tap for mana.
@@ -111,30 +114,59 @@ fn the_food_ability_waits_on_the_stack_after_the_token_is_gone() {
     assert_eq!(times_logged(&state, ALICE_SACRIFICED_FOOD), 1);
 }
 
-// CR 605.3b: Gilded Goose's "{T}, Sacrifice a Food: Add one mana of any
-// color" is a mana ability, so the Food is gone as the mana is added. With
-// one land, the Goose and one Food, the mana for the Food's {2} costs the
-// Food itself, and no life is gained.
+/// Taps `source` for green mana that pays for an ability of `food`.
+fn tap_for_food(
+    state: &mut GameState,
+    source: ObjectId,
+    food: ObjectId,
+) -> Result<(), ActionError> {
+    let ability_index = mana_ability_producing(state, source, ManaType::Green);
+    GameAction::ActivateManaAbility {
+        object_id: source,
+        ability_index,
+        chosen_permanent: None,
+        paying_for: Some(food),
+    }
+    .apply(state, ALICE)
+}
+
+// CR 605.3a, 601.2h: Gilded Goose's "{T}, Sacrifice a Food: Add one mana of
+// any color" pays for the older Food's {2}. The Goose sacrifices the other
+// Food, so the older one is still there to pay "Sacrifice this token".
 #[test]
-fn the_food_that_gilded_goose_sacrifices_for_mana_gains_no_life() {
-    let (mut state, goose, food) = goose_and_food();
+fn gilded_goose_pays_for_a_food_with_the_other_food() {
+    let (mut state, goose, older_food) = goose_and_food();
+    let newer_food = custom_permanent(&mut state, ALICE, CardDefinition::from(tokens::food()));
     let land = permanent(&mut state, ALICE, TEMPLE_GARDEN);
     let before = life(&state, ALICE);
-    assert!(offers_food_ability(&state, food));
 
-    for permanent in [land, goose] {
-        let ability_index = mana_ability_producing(&state, permanent, ManaType::Green);
-        GameAction::ActivateManaAbility {
-            object_id: permanent,
-            ability_index,
-        }
-        .apply(&mut state, ALICE)
-        .unwrap();
+    for source in [land, goose] {
+        tap_for_food(&mut state, source, older_food).unwrap();
     }
 
     assert_eq!(times_logged(&state, ALICE_SACRIFICED_FOOD), 1);
-    assert!(!offers_food_ability(&state, food));
-    assert_illegal(eat(food).apply(&mut state, ALICE), NO_ABILITY_HERE);
-    assert_eq!(life(&state, ALICE), before);
+    assert!(!state.battlefield.contains(&newer_food));
+    assert!(offers_food_ability(&state, older_food));
+
+    eat(older_food).apply(&mut state, ALICE).unwrap();
+    GameAction::PassPriority.apply(&mut state, BOB).unwrap();
+
+    assert_eq!(life(&state, ALICE), before + FOOD_LIFE);
     assert!(state.stack.is_empty());
+}
+
+// With one land, the Goose and one Food, the Goose has no other Food to
+// sacrifice for the Food's {2}. The tap is refused and the Food stays.
+#[test]
+fn gilded_goose_does_not_sacrifice_the_only_food_to_pay_for_it() {
+    let (mut state, goose, food) = goose_and_food();
+    let land = permanent(&mut state, ALICE, TEMPLE_GARDEN);
+
+    tap_for_food(&mut state, land, food).unwrap();
+    assert_illegal(tap_for_food(&mut state, goose, food), NOT_ENOUGH_OBJECTS);
+
+    assert_eq!(times_logged(&state, ALICE_SACRIFICED_FOOD), 0);
+    assert!(state.battlefield.contains(&food));
+    assert!(!state.objects[&goose].tapped);
+    assert!(offers_food_ability(&state, food));
 }

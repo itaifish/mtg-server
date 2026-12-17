@@ -886,6 +886,8 @@ impl Bot {
                 let tap = GameAction::ActivateManaAbility {
                     object_id: source.object_id,
                     ability_index: source.ability_index,
+                    chosen_permanent: None,
+                    paying_for: None,
                 };
                 tap.apply(&mut trial, player).map_err(|error| {
                     rejected(

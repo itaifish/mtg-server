@@ -6,7 +6,7 @@ use crate::game::card::{CardInstance, CardType, ObjectId};
 use crate::game::continuous::EffectiveCard;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
 use crate::game::keyword::Keyword;
-use crate::game::mana::ManaCost;
+use crate::game::mana::{Color, ManaCost};
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
@@ -16,6 +16,16 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 const UNKNOWN_SOURCE_NAME: &str = "Unknown";
+
+/// CR 105.1: the five colors in white, blue, black, red, green order, with
+/// the name the API has for each.
+const CARD_COLORS: [(Color, api::CardColor); 5] = [
+    (Color::White, api::CardColor::White),
+    (Color::Blue, api::CardColor::Blue),
+    (Color::Black, api::CardColor::Black),
+    (Color::Red, api::CardColor::Red),
+    (Color::Green, api::CardColor::Green),
+];
 
 /// Builds the view of the game for one caller.
 ///
@@ -369,6 +379,13 @@ fn permanent_info(state: &GameState, card: &CardInstance) -> Option<api::Permane
             .filter(|(_, count)| **count > 0)
             .map(|(keyword, _)| format!("{keyword:?}"))
             .collect(),
+        colors: Some(
+            CARD_COLORS
+                .iter()
+                .filter(|(color, _)| effective.colors.contains(color))
+                .map(|(_, card_color)| card_color.clone())
+                .collect(),
+        ),
     })
 }
 
@@ -452,3 +469,6 @@ impl From<&SpellTarget> for api::SpellTarget {
         }
     }
 }
+
+#[cfg(test)]
+mod tests_permanent_colors;

@@ -6,7 +6,9 @@ use mtg_server_sdk::model::{
 
 use super::gameplay::apply_action;
 use crate::cards::card_by_name;
+use crate::cards::tokens;
 use crate::engine::actions::ActionError;
+use crate::game::card::CardDefinition;
 use crate::game::mana::ManaType;
 use crate::game::phases_and_steps::Phase;
 use crate::game::state::tests_helper::{add_object, add_to_hand, two_player_game};
@@ -17,6 +19,9 @@ const BOB: &str = "bob";
 const NEGATIVE_ID: i64 = -1;
 const BOLT_DAMAGE: i32 = 3;
 const STARTING_LIFE: i32 = 20;
+/// Gilded Goose's "{T}, Sacrifice a Food: Add {G}".
+const GOOSE_GREEN_MANA: i32 = 5;
+const GILDED_GOOSE: &str = "Gilded Goose";
 
 fn main_phase_game() -> GameState {
     let mut state = two_player_game();
@@ -81,6 +86,8 @@ fn negative_object_id_is_rejected_before_the_engine_runs() {
     let activate = ActionInput::ActivateManaAbility(ActivateManaAbilityAction {
         object_id: NEGATIVE_ID,
         ability_index: 0,
+        chosen_permanent: None,
+        paying_for: None,
     });
 
     for action in [play, keep, activate] {
@@ -96,10 +103,104 @@ fn negative_ability_index_is_rejected() {
     let action = ActionInput::ActivateManaAbility(ActivateManaAbilityAction {
         object_id: mountain as i64,
         ability_index: -1,
+        chosen_permanent: None,
+        paying_for: None,
     });
 
     assert!(is_illegal(apply_action(&mut state, ALICE, &action, false)));
     assert!(!state.objects[&mountain].tapped);
+}
+
+#[test]
+fn activate_mana_ability_sends_the_chosen_permanent() {
+    let mut state = main_phase_game();
+    let goose = add_object(
+        &mut state,
+        ALICE,
+        card_by_name(GILDED_GOOSE).unwrap().clone(),
+    );
+    let older = add_object(&mut state, ALICE, CardDefinition::from(tokens::food()));
+    let newer = add_object(&mut state, ALICE, CardDefinition::from(tokens::food()));
+    state.battlefield.extend([goose, older, newer]);
+
+    let action = ActionInput::ActivateManaAbility(ActivateManaAbilityAction {
+        object_id: goose as i64,
+        ability_index: GOOSE_GREEN_MANA,
+        chosen_permanent: Some(newer as i64),
+        paying_for: None,
+    });
+    apply_action(&mut state, ALICE, &action, false).unwrap();
+
+    assert!(state.battlefield.contains(&older));
+    assert!(!state.battlefield.contains(&newer));
+}
+
+#[test]
+fn a_negative_chosen_permanent_is_rejected() {
+    let mut state = main_phase_game();
+    let goose = add_object(
+        &mut state,
+        ALICE,
+        card_by_name(GILDED_GOOSE).unwrap().clone(),
+    );
+    let food = add_object(&mut state, ALICE, CardDefinition::from(tokens::food()));
+    state.battlefield.extend([goose, food]);
+
+    let action = ActionInput::ActivateManaAbility(ActivateManaAbilityAction {
+        object_id: goose as i64,
+        ability_index: GOOSE_GREEN_MANA,
+        chosen_permanent: Some(NEGATIVE_ID),
+        paying_for: None,
+    });
+    assert!(is_illegal(apply_action(&mut state, ALICE, &action, false)));
+    assert!(state.battlefield.contains(&food));
+    assert!(!state.objects[&goose].tapped);
+}
+
+#[test]
+fn activate_mana_ability_sends_the_object_the_mana_is_for() {
+    let mut state = main_phase_game();
+    let goose = add_object(
+        &mut state,
+        ALICE,
+        card_by_name(GILDED_GOOSE).unwrap().clone(),
+    );
+    let older = add_object(&mut state, ALICE, CardDefinition::from(tokens::food()));
+    let newer = add_object(&mut state, ALICE, CardDefinition::from(tokens::food()));
+    state.battlefield.extend([goose, older, newer]);
+
+    let action = ActionInput::ActivateManaAbility(ActivateManaAbilityAction {
+        object_id: goose as i64,
+        ability_index: GOOSE_GREEN_MANA,
+        chosen_permanent: None,
+        paying_for: Some(older as i64),
+    });
+    apply_action(&mut state, ALICE, &action, false).unwrap();
+
+    assert!(state.battlefield.contains(&older));
+    assert!(!state.battlefield.contains(&newer));
+}
+
+#[test]
+fn a_negative_paying_for_is_rejected() {
+    let mut state = main_phase_game();
+    let goose = add_object(
+        &mut state,
+        ALICE,
+        card_by_name(GILDED_GOOSE).unwrap().clone(),
+    );
+    let food = add_object(&mut state, ALICE, CardDefinition::from(tokens::food()));
+    state.battlefield.extend([goose, food]);
+
+    let action = ActionInput::ActivateManaAbility(ActivateManaAbilityAction {
+        object_id: goose as i64,
+        ability_index: GOOSE_GREEN_MANA,
+        chosen_permanent: None,
+        paying_for: Some(NEGATIVE_ID),
+    });
+    assert!(is_illegal(apply_action(&mut state, ALICE, &action, false)));
+    assert!(state.battlefield.contains(&food));
+    assert!(!state.objects[&goose].tapped);
 }
 
 #[test]
