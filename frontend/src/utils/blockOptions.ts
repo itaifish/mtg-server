@@ -41,6 +41,11 @@ export function blockableAttackers<A extends Creature>(
   });
 }
 
+/** CR 509.1a, 509.1b: whether any attacker in the server's list can be legally blocked. */
+export function canBlockAny(options: readonly BlockOption[]): boolean {
+  return options.some((option) => option.blockerIds.length > 0 && canBeBlocked(option));
+}
+
 /** CR 509.1b: the fewest creatures that may block the attacker together. */
 export function minimumBlockersFor(attackerId: number, options: readonly BlockOption[] | undefined): number {
   return (options && optionFor(attackerId, options)?.minimumBlockers) ?? ONE_BLOCKER;

@@ -2,6 +2,7 @@ import { GamePhase, LegalActionType } from '@/types/enums';
 import type { LegalAction } from '@/types/models';
 import type { PermanentInfo } from '@/types/api';
 import type { AffordabilityCheck } from './affordability';
+import { canBlockAny } from './blockOptions';
 import { possibleCosts } from './manaPayment';
 
 /**
@@ -77,7 +78,12 @@ export function emptyCombatDeclaration(
 ): EmptyCombatDeclaration | null {
   const asked = (type: LegalActionType) => actions.find((action) => action.actionType === type);
   const creatures = untappedCreatures(battlefield, playerId);
-  if (asked(LegalActionType.DECLARE_BLOCKERS) && creatures.length === 0) return 'blockers';
+  const block = asked(LegalActionType.DECLARE_BLOCKERS);
+  if (block !== undefined) {
+    // CR 509.1a: the server's list is the legal blocks. An older server sends none.
+    const canBlock = block.blockOptions !== undefined ? canBlockAny(block.blockOptions) : creatures.length > 0;
+    if (!canBlock) return 'blockers';
+  }
   const attack = asked(LegalActionType.DECLARE_ATTACKERS);
   if (attack === undefined) return null;
   // CR 508.1a: the server's list is the creatures that can attack. An older server sends none.
