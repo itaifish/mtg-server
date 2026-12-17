@@ -1,4 +1,4 @@
-use super::super::builders::{cost, instant, sorcery, FIRST_TARGET, G, M2, M3, R, X};
+use super::super::builders::{cost, instant, sorcery, FIRST_TARGET, G, M0, M2, M3, R, X};
 use super::texts::*;
 use crate::game::card::{CardDefinition, CardType};
 use crate::game::casting::{AlternativeCost, CastingRules};
@@ -71,7 +71,7 @@ fn summoners_pact() -> CardDefinition {
         ..instant(
             "Summoner's Pact",
             SUMMONER_S_PACT_ID,
-            cost(&[]),
+            cost(&[M0]),
             &[Color::Green],
             Effect::Sequence(vec![
                 Effect::SearchLibrary {

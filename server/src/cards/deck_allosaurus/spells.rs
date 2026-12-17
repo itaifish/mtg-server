@@ -1,5 +1,5 @@
 use super::super::builders::{
-    card_type, chosen, cost, instant, sorcery, subtypes, G, M1, M3, U, X,
+    card_type, chosen, cost, instant, sorcery, subtypes, G, M0, M1, M3, U, X,
 };
 use super::texts::{
     ELDRITCH_EVOLUTION_ID, ELDRITCH_EVOLUTION_TEXT, NEOFORM_ID, NEOFORM_TEXT, NOURISHING_SHOAL_ID,
@@ -142,7 +142,7 @@ fn pact_of_negation() -> CardDefinition {
         ..instant(
             "Pact of Negation",
             PACT_OF_NEGATION_ID,
-            cost(&[]),
+            cost(&[M0]),
             &[Color::Blue],
             Effect::Sequence(vec![
                 ExtendedEffect::CounterSpell {

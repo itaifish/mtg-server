@@ -235,7 +235,7 @@ impl GameState {
             return 0;
         };
         let x = match self.cast_record(object_id) {
-            Some(record) if record.is_spell() => record.x,
+            Some(record) if record.is_spell() => self.spell_x(record),
             _ => 0,
         };
         let x_symbols = cost
@@ -244,5 +244,19 @@ impl GameState {
             .filter(|symbol| **symbol == ManaSymbol::X)
             .count();
         cost.mana_value() + x * u32::try_from(x_symbols).unwrap_or(u32::MAX)
+    }
+
+    /// CR 107.3a: X of a spell on the stack. A spell cast by exiling a card
+    /// with mana value X from the hand has the exiled card's mana value.
+    fn spell_x(&self, record: &CastRecord) -> u32 {
+        if record.alternative != Some(AlternativeCostKind::Pitch) {
+            return record.x;
+        }
+        let exiled: u32 = record
+            .exiled_cost_cards
+            .iter()
+            .map(|card_id| self.mana_value(*card_id))
+            .sum();
+        record.x + exiled
     }
 }
