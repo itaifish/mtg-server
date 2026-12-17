@@ -324,6 +324,8 @@ mod tests_toolbox_ring;
 #[cfg(test)]
 mod tests_toolbox_ritual;
 #[cfg(test)]
+mod tests_toolbox_ritual_put;
+#[cfg(test)]
 mod tests_toolbox_sideboard;
 #[cfg(test)]
 mod tests_toolbox_support;

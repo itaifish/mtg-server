@@ -68,9 +68,9 @@ impl AnswerContinuation {
     /// Hidden cards the decision shows in addition to its legal choices.
     pub(crate) fn revealed_cards(&self) -> &[ObjectId] {
         match self {
-            Self::Extended(ExtendedAnswer::Toolbox(ToolboxStep::RitualSacrifice { looked })) => {
-                looked
-            }
+            Self::Extended(ExtendedAnswer::Toolbox(
+                ToolboxStep::RitualSacrifice { looked } | ToolboxStep::RitualPut { looked },
+            )) => looked,
             _ => &[],
         }
     }

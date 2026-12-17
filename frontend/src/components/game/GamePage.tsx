@@ -20,6 +20,8 @@ import { GraveyardOverlay } from './GraveyardOverlay';
 import { TargetArrows } from './TargetArrows';
 import { ManaPoolDisplay, EMPTY_POOL } from './ManaPoolDisplay';
 import { ManaAbilityPicker } from './ManaAbilityPicker';
+import { ManaTapSacrificeChoice } from './ManaTapSacrificeChoice';
+import { useManaAbilityTap } from './useManaAbilityTap';
 import { WaitingForOpponent } from './WaitingForOpponent';
 import { ErrorToasts } from './ErrorToasts';
 import { GameLogPanel } from './GameLogPanel';
@@ -124,20 +126,13 @@ export function GamePage() {
     return () => useUiStore.getState().setManaAbilityIds(new Set());
   }, [manaAbilities]);
 
-  const handleManaTap = useCallback((objectId: number) => {
-    const abilities = manaAbilities.filter((action) => action.objectId === objectId);
-    if (abilities.length === 1) {
-      void gameActions.activateManaAbility(objectId, abilities[0].abilityIndex ?? 0);
-    } else if (abilities.length > 1) {
-      useUiStore.getState().setManaAbilityPicker({ objectId, abilities });
-    }
-  }, [manaAbilities, gameActions]);
+  const manaTap = useManaAbilityTap(manaAbilities);
 
   const handleAction = (action: ActionInput) => {
     if ('passPriority' in action) void gameActions.passPriority();
     else if ('playLand' in action) void gameActions.playLand(action.playLand.objectId);
     else if ('castSpell' in action) void gameActions.castSpell(action.castSpell.objectId, action.castSpell.manaPayment, action.castSpell.targets);
-    else if ('activateManaAbility' in action) void gameActions.activateManaAbility(action.activateManaAbility.objectId, action.activateManaAbility.abilityIndex);
+    else if ('activateManaAbility' in action) manaTap.activate(action.activateManaAbility.objectId, action.activateManaAbility.abilityIndex, action.activateManaAbility.chosenPermanent);
     else if ('declareAttackers' in action) void gameActions.declareAttackers(action.declareAttackers.attackers);
     else if ('declareBlockers' in action) void gameActions.declareBlockers(action.declareBlockers.blockers);
     else if ('chooseFirstPlayer' in action) void gameActions.chooseFirstPlayer(action.chooseFirstPlayer.firstPlayerId);
@@ -204,7 +199,7 @@ export function GamePage() {
     gameState.graveyards?.find((entry) => entry.playerId === ownerId)?.cards.length ?? 0;
 
   return (
-    <GameInteractionProvider tapMana={handleManaTap}>
+    <GameInteractionProvider tapMana={manaTap.tapPermanent}>
       <main ref={setPage} tabIndex={-1} className="game-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
         {/* WCAG 2.4.6: the page has a heading for a screen reader to land on. The table fills the screen, so it shows none. */}
         <h1 className="sr-only">{GAME_PAGE_HEADING}</h1>
@@ -295,6 +290,7 @@ export function GamePage() {
         <CardHoverPreview />
         <CastingOverlay />
         <ManaAbilityPicker />
+        <ManaTapSacrificeChoice pending={manaTap.pendingSacrifice} />
         <TargetArrows />
         <GraveyardOverlay />
         <PendingDecisionDialog />

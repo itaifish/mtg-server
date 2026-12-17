@@ -454,7 +454,9 @@ fn ritual_sacrifice(
         (NO_OBJECT, ONE),
         legal,
         format!("{RITUAL_PUT_PROMPT}{limit}{RITUAL_PUT_SUFFIX}"),
-        ToolboxStep::RitualPut,
+        ToolboxStep::RitualPut {
+            looked: looked.to_vec(),
+        },
         (context, work, completion),
     );
 }
@@ -545,7 +547,7 @@ fn answered(
         ToolboxStep::RitualSacrifice { looked } => {
             ritual_sacrifice(state, looked, chosen, context, work, completion);
         }
-        ToolboxStep::RitualPut => {
+        ToolboxStep::RitualPut { .. } => {
             let card = chosen
                 .iter()
                 .cloned()

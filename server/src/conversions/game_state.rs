@@ -164,10 +164,15 @@ fn decision_info(state: &GameState, decision: &PendingDecision) -> api::Decision
         } => {
             let mut cards = visible_decision_cards(state, legal, *reveal_hidden);
             if *reveal_hidden {
-                cards.extend(card_infos(
-                    state,
-                    decision.continuation.answer.revealed_cards(),
-                ));
+                let revealed: Vec<ObjectId> = decision
+                    .continuation
+                    .answer
+                    .revealed_cards()
+                    .iter()
+                    .copied()
+                    .filter(|id| !cards.iter().any(|card| card.object_id == *id as i64))
+                    .collect();
+                cards.extend(card_infos(state, &revealed));
             }
             api::Decision::ChooseObjects(api::ChooseObjectsDecision {
                 min: *min as i32,

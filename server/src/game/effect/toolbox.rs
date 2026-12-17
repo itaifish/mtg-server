@@ -75,7 +75,8 @@ pub enum ToolboxStep {
     /// cards the player looked at.
     RitualSacrifice { looked: Vec<ObjectId> },
     /// Birthing Ritual: the creature card to put onto the battlefield.
-    RitualPut,
+    /// `looked` holds the cards the player looked at.
+    RitualPut { looked: Vec<ObjectId> },
     /// The creature sacrificed for `MaySacrificeCreature`.
     SacrificeForTrigger {
         then: Box<Effect>,
