@@ -99,6 +99,16 @@ impl GameState {
         })
     }
 
+    /// CR 702.103b: the spell on the stack was cast bestowed, so it is an
+    /// Aura enchantment spell with enchant creature.
+    pub(super) fn is_bestowed_spell(&self, object_id: ObjectId) -> bool {
+        self.cast_record(object_id).is_some_and(|record| {
+            record.is_spell()
+                && record.way != CastWay::Normal
+                && record.alternative == Some(AlternativeCostKind::Bestow)
+        })
+    }
+
     /// `amount` when the spell or permanent was cast for an alternative
     /// cost of `kind`, and 0 otherwise.
     pub(crate) fn amount_if_cast_for(

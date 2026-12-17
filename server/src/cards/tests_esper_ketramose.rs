@@ -212,7 +212,7 @@ fn ketramose_does_not_draw_during_an_opponents_turn() {
     assert_eq!(life(&state, BOB), STARTING_LIFE);
 }
 
-// CR 111.1: a token is not a card.
+// CR 108.2b: a token is not a card.
 #[test]
 fn ketramose_does_not_draw_for_an_exiled_token() {
     let mut state = game();
@@ -262,8 +262,9 @@ fn ketramose_does_not_draw_for_a_card_exiled_from_a_hand() {
     assert_eq!(life(&state, ALICE), STARTING_LIFE);
 }
 
-// CR 603.2: the ability triggers for the exile, and the creature returns in
-// the same resolution.
+// CR 603.6c, 603.10a: the exile from the battlefield is a
+// leaves-the-battlefield event, so the ability looks back in time and
+// triggers even though the creature returns in the same resolution.
 #[test]
 fn ketramose_draws_when_ephemerate_exiles_a_creature() {
     let mut state = game();

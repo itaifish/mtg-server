@@ -17,6 +17,8 @@ const TYPE_LAYERS_END: u8 = 6;
 /// CR 613.4a: the layer of the characteristic-defining abilities that set
 /// power and toughness.
 const CDA_LAYER: Layer = Layer::PowerToughnessA;
+/// CR 303.4
+const AURA: &str = "Aura";
 
 /// CR 205.3i: the land types. A land that gets a new basic land type keeps
 /// every subtype that is not on this list.
@@ -169,6 +171,12 @@ impl GameState {
         let mut effective = EffectiveCard::from_printed(card);
         if let Some(colors) = self.split_spell_colors(object_id) {
             effective.colors = colors;
+        }
+        // CR 702.103b, 205.1a: the creature type and the creature subtypes
+        // are replaced while the spell is a bestowed Aura spell.
+        if self.is_bestowed_spell(object_id) {
+            effective.card_types = vec![CardType::Enchantment];
+            effective.subtypes = vec![AURA.into()];
         }
         // CR 604.3: a characteristic-defining ability functions in every
         // zone. On the battlefield it is one of `effects`.

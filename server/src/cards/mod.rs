@@ -167,6 +167,8 @@ mod tests_domain_spells;
 #[cfg(test)]
 mod tests_domain_value;
 #[cfg(test)]
+mod tests_esper_bestow_target;
+#[cfg(test)]
 mod tests_esper_counters;
 #[cfg(test)]
 mod tests_esper_ketramose;

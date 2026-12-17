@@ -36,8 +36,9 @@ fn restriction(keyword: Keyword) -> StaticAbility {
     .into()
 }
 
-/// CR 603.2c: the last ability triggers once for the cards of one event.
-/// CR 111.1: a token is not a card.
+/// CR 603.2c: the last ability triggers once for all the cards that one
+/// player action exiles.
+/// CR 108.2b: a token is not a card.
 fn ketramose() -> CardDefinition {
     let exiled = triggered(
         TriggerEvent::EntersZone {
