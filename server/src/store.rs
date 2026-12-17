@@ -622,6 +622,8 @@ mod tests;
 #[cfg(test)]
 mod tests_action_priority;
 #[cfg(test)]
+mod tests_action_version;
+#[cfg(test)]
 mod tests_cache;
 #[cfg(test)]
 mod tests_format;

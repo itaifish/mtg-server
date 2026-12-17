@@ -113,5 +113,9 @@ pub struct CounterEntry {
     pub count: u32,
 }
 
+mod label;
+
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_label;

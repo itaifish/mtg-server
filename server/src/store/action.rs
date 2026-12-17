@@ -64,8 +64,20 @@ pub enum GameAction {
 }
 
 impl GameAction {
-    /// Runs the action for `player_id` through the engine.
+    /// Runs the action for `player_id` through the engine. Every action
+    /// the engine accepts advances `action_count`, so a client that reads
+    /// the game with the count it knows gets the new state. An activation
+    /// that stops to ask which permanent pays a cost is one such action.
     pub fn apply(&self, state: &mut GameState, player_id: &str) -> Result<(), ActionError> {
+        let action_count = state.action_count;
+        self.run(state, player_id)?;
+        if state.action_count == action_count {
+            state.record_action();
+        }
+        Ok(())
+    }
+
+    fn run(&self, state: &mut GameState, player_id: &str) -> Result<(), ActionError> {
         match self {
             Self::PassPriority => actions::pass_priority(state, player_id),
             Self::PlayLand { object_id } => actions::play_land(state, player_id, *object_id),

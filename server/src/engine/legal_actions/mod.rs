@@ -18,6 +18,7 @@ use super::actions::legality::{
     check_land_play, check_mana_ability, check_priority, fewest_ability_targets,
     fewest_effect_targets, is_bestow, legal_targets_from,
 };
+use super::actions::pregame::revealable_opening_hand_cards;
 
 mod ability_costs;
 mod costs;
@@ -115,6 +116,11 @@ pub enum LegalAction {
     DeclareBlockers,
     MakeChoice,
     Concede,
+    /// CR 103.6: a card of the opening hand that the player may reveal, or
+    /// begin the game with on the battlefield, before the first turn.
+    RevealOpeningHand {
+        object_id: ObjectId,
+    },
 }
 
 /// The actions the player can take now. Each one passes the check that the
@@ -133,6 +139,13 @@ pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
         }
         return actions;
     }
+
+    // CR 103.6: these actions need no priority.
+    actions.extend(
+        revealable_opening_hand_cards(state, player_id)
+            .into_iter()
+            .map(|object_id| LegalAction::RevealOpeningHand { object_id }),
+    );
 
     if check_declare_blockers(state, player_id).is_ok() {
         actions.push(LegalAction::DeclareBlockers);
@@ -408,6 +421,8 @@ mod tests_legal_targets;
 mod tests_legality;
 #[cfg(test)]
 mod tests_mana_ability_costs_listed;
+#[cfg(test)]
+mod tests_opening_hand;
 #[cfg(test)]
 mod tests_pending_choice;
 #[cfg(test)]

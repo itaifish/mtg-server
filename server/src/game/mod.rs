@@ -13,6 +13,7 @@ pub mod phases_and_steps;
 pub mod replacement;
 pub mod stack;
 pub mod state;
+pub mod text;
 pub mod zone;
 
 #[cfg(test)]

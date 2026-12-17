@@ -756,6 +756,10 @@ structure LegalAction {
     @required
     actionType: LegalActionType
 
+    /// The card or permanent that the action uses. For REVEAL_OPENING_HAND
+    /// it is a card of the opening hand that the player may reveal, or
+    /// begin the game with on the battlefield, before the first turn
+    /// (CR 103.6). A client sends it back in revealOpeningHand.
     objectId: Long
 
     /// For ACTIVATE_MANA_ABILITY and ACTIVATE_ABILITY: the index to send
@@ -959,6 +963,7 @@ enum LegalActionType {
     MULLIGAN
     CONCEDE
     MAKE_CHOICE
+    REVEAL_OPENING_HAND
 }
 
 // --- Card Image ---

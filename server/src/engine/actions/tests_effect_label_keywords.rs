@@ -26,7 +26,7 @@ fn gives(keyword: Keyword) -> String {
 fn ward_is_named_with_its_cost() {
     assert_eq!(
         gives(Keyword::Ward(WARD_COST)),
-        "Give ward {2} until end of turn"
+        "This permanent gains ward {2} until end of turn"
     );
 }
 
@@ -35,7 +35,7 @@ fn ward_is_named_with_its_cost() {
 fn protection_is_named_with_its_quality() {
     assert_eq!(
         gives(Keyword::Protection("red".into())),
-        "Give protection from red until end of turn"
+        "This permanent gains protection from red until end of turn"
     );
 }
 
@@ -44,7 +44,7 @@ fn protection_is_named_with_its_quality() {
 fn landwalk_is_named_with_its_land_type() {
     assert_eq!(
         gives(Keyword::Landwalk("Swamp".into())),
-        "Give swampwalk until end of turn"
+        "This permanent gains swampwalk until end of turn"
     );
 }
 
@@ -53,7 +53,7 @@ fn landwalk_is_named_with_its_land_type() {
 fn a_blocking_restriction_is_named_with_its_number_of_blockers() {
     assert_eq!(
         gives(Keyword::BlockedOnlyByAtLeast(FEWEST_BLOCKERS)),
-        "Give \"can't be blocked except by 3 or more creatures\" until end of turn"
+        "This permanent gains \"can't be blocked except by 3 or more creatures\" until end of turn"
     );
 }
 
@@ -61,13 +61,16 @@ fn a_blocking_restriction_is_named_with_its_number_of_blockers() {
 fn a_removed_keyword_with_a_cost_is_named_the_same_way() {
     let effect = until_end_of_turn(Modification::RemoveKeyword(Keyword::Ward(WARD_COST)));
 
-    assert_eq!(effect_label(&effect), "Remove ward {2} until end of turn");
+    assert_eq!(
+        effect_label(&effect),
+        "This permanent loses ward {2} until end of turn"
+    );
 }
 
 #[test]
 fn a_keyword_of_two_words_keeps_its_plain_name() {
     assert_eq!(
         gives(Keyword::FirstStrike),
-        "Give first strike until end of turn"
+        "This permanent gains first strike until end of turn"
     );
 }
