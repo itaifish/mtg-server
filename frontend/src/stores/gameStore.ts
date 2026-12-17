@@ -2,13 +2,12 @@ import { create } from 'zustand';
 import { ApiError } from '../api/client';
 import type { MtgApiClient } from '../api/client';
 import type { ActionInput } from '../types/actions';
-import type { GameLogEntry, GetGameStateResponse, StackEntryInfo } from '../types/api';
+import type { GameLogEntry, GetGameStateResponse } from '../types/api';
 import { GameStatus } from '../types/enums';
 import type { GamePhase } from '../types/enums';
 import type { LegalAction, PlayerInfo } from '../types/models';
 import { mergeEventHistory } from '../utils/eventHistory';
 import type { EventHistory } from '../utils/eventHistory';
-import { nextResolvingSource } from '../utils/resolvingSource';
 import { useToastStore } from './toastStore';
 
 export const GAME_POLL_INTERVAL_MS = 2000;
@@ -71,8 +70,6 @@ export interface GameState {
   pollingInterval: number | null;
   /** Every log entry this client has seen in the game, beyond the latest ones a state carries. */
   eventHistory: EventHistory | null;
-  /** The spell or ability whose resolution asks the pending decision, when the client saw it leave the stack. */
-  resolvingSource: StackEntryInfo | null;
 }
 
 export interface GameActions {
@@ -167,7 +164,6 @@ const initialState: GameState = {
   error: null,
   pollingInterval: null,
   eventHistory: null,
-  resolvingSource: null,
 };
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -242,6 +238,37 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     await get().fetchLegalActions(client, gameId, playerId);
   };
 
+  /**
+   * Runs `load` every `intervalMs`, and once more soon after a run that found
+   * the game moved on. Returns the poll, for a caller that loads at once.
+   */
+  const pollEvery = (intervalMs: number, load: () => Promise<void>): () => Promise<void> => {
+    // A slow response must not let requests pile up, so a tick is skipped
+    // while the previous one is still waiting for the server.
+    let inFlight = false;
+    const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      const before = get().gameState?.actionCount;
+      try {
+        await load();
+      } finally {
+        inFlight = false;
+      }
+      const after = get().gameState?.actionCount;
+      if (before !== undefined && after !== before && get().pollingInterval === id) {
+        cancelFollowUpPoll();
+        followUpPoll = setTimeout(() => {
+          followUpPoll = null;
+          void poll();
+        }, GAME_FOLLOW_UP_POLL_MS);
+      }
+    };
+    const id = window.setInterval(() => void poll(), intervalMs);
+    set({ pollingInterval: id });
+    return poll;
+  };
+
   return {
     ...initialState,
 
@@ -279,7 +306,6 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
           gameStateSeat: seat,
           isLoading: false,
           eventHistory: mergeEventHistory(get().eventHistory, gameId, gameState.recentEvents ?? []),
-          resolvingSource: nextResolvingSource(current, gameState, held.resolvingSource),
         });
       } catch (e) {
         recordError(errorMessage(e, 'Failed to fetch game state'), { isLoading: false });
@@ -341,29 +367,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     startPolling: (client, gameId, playerId, intervalMs = GAME_POLL_INTERVAL_MS) => {
       get().stopPolling();
       clearOtherViews({ gameId, playerId });
-      // A slow response must not let requests pile up, so a tick is skipped
-      // while the previous one is still waiting for the server.
-      let inFlight = false;
-      const poll = async () => {
-        if (inFlight) return;
-        inFlight = true;
-        const before = get().gameState?.actionCount;
-        try {
-          await refresh(client, gameId, playerId);
-        } finally {
-          inFlight = false;
-        }
-        const after = get().gameState?.actionCount;
-        if (before !== undefined && after !== before && get().pollingInterval === id) {
-          cancelFollowUpPoll();
-          followUpPoll = setTimeout(() => {
-            followUpPoll = null;
-            void poll();
-          }, GAME_FOLLOW_UP_POLL_MS);
-        }
-      };
-      const id = window.setInterval(() => void poll(), intervalMs);
-      set({ pollingInterval: id });
+      pollEvery(intervalMs, () => refresh(client, gameId, playerId));
     },
 
     startSpectating: (client, gameId, intervalMs = GAME_POLL_INTERVAL_MS) => {
@@ -371,19 +375,10 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
       clearOtherViews({ gameId, playerId: null });
       latestActionsSeat = null;
       set({ legalActions: [], legalActionsActionCount: null, legalActionsSeat: null });
-      let inFlight = false;
-      const watch = async () => {
-        if (inFlight) return;
-        inFlight = true;
-        try {
-          await get().fetchGameState(client, gameId);
-          if (get().gameState?.status === GameStatus.FINISHED) get().stopPolling();
-        } finally {
-          inFlight = false;
-        }
-      };
-      const id = window.setInterval(watch, intervalMs);
-      set({ pollingInterval: id });
+      const watch = pollEvery(intervalMs, async () => {
+        await get().fetchGameState(client, gameId);
+        if (get().gameState?.status === GameStatus.FINISHED) get().stopPolling();
+      });
       void watch();
     },
 

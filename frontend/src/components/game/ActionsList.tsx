@@ -76,7 +76,7 @@ export function ActionsList() {
       targetRequirements: action.targetRequirements,
       fewestTargets: action.fewestTargets,
       ...(option.kind === LegalActionType.ACTIVATE_ABILITY
-        ? { abilityIndex: action.abilityIndex ?? 0, abilityDescription: action.description ? abilityLabel(action.description) : undefined }
+        ? { abilityIndex: action.abilityIndex ?? 0, abilityDescription: action.description ? abilityLabel(action.description) : undefined, abilityCosts: action.costs }
         : { targetCosts: action.targetCosts, targetCostNote: action.description, bestowTarget: action.bestowTarget }),
     });
   };

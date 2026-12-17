@@ -13,28 +13,20 @@ vi.mock('@/hooks/useGameActions', () => ({
 vi.mock('@/hooks/useCardImage', () => ({ useCardImage: () => null }));
 vi.mock('@/components/game/useCardOracle', () => ({ useCardOracle: () => ({ data: undefined, loading: false }) }));
 
-function yesNo(prompt: string): PendingDecisionInfo {
-  return { playerId: ME, prompt, decision: { yesNo: {} } };
+function yesNo(prompt: string, sourceName?: string): PendingDecisionInfo {
+  return { playerId: ME, prompt, decision: { yesNo: {} }, sourceName };
 }
 
 describe('DecisionDialog context', () => {
   beforeEach(() => {
     answerDecision.mockReset();
-    useGameStore.setState({ gameState: IN_GAME, resolvingSource: null });
+    useGameStore.setState({ gameState: IN_GAME });
   });
 
-  it('names the ability that asks, with its text', () => {
-    useGameStore.setState({
-      resolvingSource: {
-        name: 'Simic Growth Chamber ability',
-        controller: ME,
-        abilityText: "When this land enters, return a land you control to its owner's hand.",
-      },
-    });
-    render(<DecisionDialog pending={yesNo('Choose a permanent you control')} playerId={ME} />);
+  it('names the card the server says is asking', () => {
+    render(<DecisionDialog pending={yesNo('Choose a permanent you control', 'Simic Growth Chamber')} playerId={ME} />);
 
-    const dialog = screen.getByRole('dialog', { name: 'Game decision' });
-    expect(dialog).toHaveTextContent("From Simic Growth Chamber ability: When this land enters, return a land you control to its owner's hand.");
+    expect(screen.getByRole('dialog', { name: 'Game decision' })).toHaveTextContent('From Simic Growth Chamber');
   });
 
   it('says what the answers of a surveil do and still answers yes', async () => {
@@ -51,14 +43,5 @@ describe('DecisionDialog context', () => {
 
     expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'No' })).toBeInTheDocument();
-  });
-
-  it('shows an activated ability with its effect in words', () => {
-    useGameStore.setState({
-      resolvingSource: { name: 'Oliphaunt ability', controller: ME, abilityText: '{1}, Discard this card: SearchLibrary' },
-    });
-    render(<DecisionDialog pending={yesNo('Search your library')} playerId={ME} />);
-
-    expect(screen.getByRole('dialog', { name: 'Game decision' })).toHaveTextContent('From Oliphaunt ability: {1}, Discard this card: Search library');
   });
 });

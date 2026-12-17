@@ -20,9 +20,11 @@ import {
   phyrexianSymbolCount,
   PHYREXIAN_LIFE,
   poolWithSources,
+  UNNAMED_PURPOSE,
   xSymbolCount,
 } from '@/utils/manaPayment';
 import type { CastChoices } from '@/utils/manaPayment';
+import { withoutManaOfSource } from '@/utils/abilityManaSources';
 import { CastChoicesPanel } from './CastChoicesPanel';
 import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
@@ -155,11 +157,15 @@ export function CastingOverlay() {
     return attempted;
   }, []);
 
+  const isAbility = pendingCast?.abilityIndex !== undefined;
   const manaAbilities = useMemo(
-    () => legalActions.filter(
-      (action) => action.actionType === LegalActionType.ACTIVATE_MANA_ABILITY && action.objectId != null,
+    () => withoutManaOfSource(
+      isAbility ? { objectId: pendingCast.objectId, costs: pendingCast.abilityCosts } : null,
+      legalActions.filter(
+        (action) => action.actionType === LegalActionType.ACTIVATE_MANA_ABILITY && action.objectId != null,
+      ),
     ),
-    [legalActions],
+    [legalActions, isAbility, pendingCast],
   );
   const player = gameState?.players.find((candidate) => candidate.playerId === playerId);
   const pool = player?.manaPool ?? EMPTY_POOL;
@@ -203,11 +209,13 @@ export function CastingOverlay() {
     },
     [bestowed, bestowCost, costTargets, listedCost, targetCosts],
   );
-  // CR 702.103b: a bestowed spell is an Aura spell, not a creature spell.
   const purpose = useMemo(() => {
+    // CR 106.6: cycling a creature card is an ability, and no restriction names it.
+    if (isAbility) return UNNAMED_PURPOSE;
     const castPurpose = spendPurposeFor(card, oracle);
+    // CR 702.103b: a bestowed spell is an Aura spell, not a creature spell.
     return bestowed ? { ...castPurpose, isCreatureSpell: false } : castPurpose;
-  }, [card, oracle, bestowed]);
+  }, [isAbility, card, oracle, bestowed]);
 
   const current = pendingCast && announced?.cast === pendingCast ? announced : null;
   const xCount = xSymbolCount(manaCost);
@@ -342,7 +350,6 @@ export function CastingOverlay() {
 
   if (!pendingCast) return null;
 
-  const isAbility = pendingCast.abilityIndex !== undefined;
   const verb = isAbility ? 'Activate' : 'Cast';
   const heading = isAbility
     ? `Activating ${pendingCast.cardName}${pendingCast.abilityDescription ? `: ${pendingCast.abilityDescription}` : ''}`

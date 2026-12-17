@@ -29,7 +29,6 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
   const { answerDecision, error } = useGameActions();
   const players = useGameStore((state) => state.gameState?.players ?? []);
   const storePending = useGameStore((state) => state.gameState?.pendingDecision);
-  const source = useGameStore((state) => state.resolvingSource);
   const actionCount = useGameStore((state) => state.gameState?.actionCount);
   const storePlayerId = useLobbyStore((state) => state.playerId);
   const [submitting, setSubmitting] = useState(false);
@@ -85,7 +84,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
       }}
     >
-      {source && <ResolvingSourceLine source={source} />}
+      {mine.sourceName && <ResolvingSourceLine name={mine.sourceName} />}
       <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{tidyPrompt(mine.prompt)}</p>
       {help.note && (
         <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>{help.note}</p>
