@@ -18,6 +18,7 @@ use super::actions::legality::{
     check_land_play, check_mana_ability, check_priority, fewest_ability_targets,
     fewest_effect_targets, is_bestow, legal_targets_from,
 };
+use super::actions::mana_ability_sacrifice_candidates;
 use super::actions::pregame::revealable_opening_hand_cards;
 
 mod ability_costs;
@@ -91,9 +92,13 @@ pub enum LegalAction {
         ability_index: usize,
         // TODO: also surface positive effects (e.g., Arena of Glory haste grant)
         mana_produced: Vec<ManaProduction>,
-        /// CR 605.1a: the costs of the ability, so a client can tell a
-        /// source that spends another permanent, such as Gilded Goose.
+        /// CR 602.1a: the activation cost, so a client can tell a source
+        /// that spends another permanent, such as Gilded Goose.
         costs: Vec<AbilityCost>,
+        /// CR 602.2b, 601.2h: the permanents the player may sacrifice to
+        /// pay the costs. Empty when no cost sacrifices a permanent the
+        /// player chooses.
+        sacrifice_candidates: Vec<ObjectId>,
     },
     ActivateAbility {
         object_id: ObjectId,
@@ -190,11 +195,14 @@ fn mana_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
             if produced.is_empty() {
                 continue;
             }
+            let sacrifice_candidates =
+                mana_ability_sacrifice_candidates(state, player_id, object_id, &ability.costs);
             actions.push(LegalAction::ActivateManaAbility {
                 object_id,
                 ability_index,
                 mana_produced: produced,
                 costs: ability.costs.clone(),
+                sacrifice_candidates,
             });
         }
     }
@@ -421,6 +429,8 @@ mod tests_legal_targets;
 mod tests_legality;
 #[cfg(test)]
 mod tests_mana_ability_costs_listed;
+#[cfg(test)]
+mod tests_mana_sacrifice_candidates;
 #[cfg(test)]
 mod tests_opening_hand;
 #[cfg(test)]

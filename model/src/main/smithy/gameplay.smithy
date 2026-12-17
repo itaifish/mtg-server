@@ -333,6 +333,12 @@ structure PermanentInfo {
 
     @required
     keywords: StringList
+
+    /// CR 105.2: the colors of the permanent after continuous effects, in
+    /// white, blue, black, red, green order. Empty for a colorless
+    /// permanent. A token has its colors here and no card text to read
+    /// them from.
+    colors: CardColorList
 }
 
 list StringList {
@@ -548,6 +554,18 @@ structure ActivateManaAbilityAction {
 
     @required
     abilityIndex: Integer
+
+    /// For a mana ability with a cost that sacrifices a permanent the
+    /// player chooses (CR 602.2b, 601.2h): the permanent to sacrifice, one
+    /// of the sacrificeCandidates of the legal action. When absent, the
+    /// server picks one: a tapped permanent first, then the oldest.
+    chosenPermanent: Long
+
+    /// The object whose spell or ability this mana is for (CR 605.3a), such
+    /// as the Food a player activates with mana from Gilded Goose. The
+    /// mana ability never sacrifices this object, and the action is refused
+    /// when no other permanent can pay the cost.
+    payingFor: Long
 }
 
 /// CR 602: Activate an ability that is not a mana ability. The ability goes
@@ -823,6 +841,12 @@ structure LegalAction {
 
     /// For ACTIVATE_MANA_ABILITY: mana that will be produced.
     manaProduced: ManaPoolInfo
+
+    /// For ACTIVATE_MANA_ABILITY: every permanent the player may sacrifice
+    /// to pay the costs (CR 602.2b, 601.2h). A client sends one of them
+    /// back as chosenPermanent. Absent when no cost sacrifices a permanent
+    /// the player chooses.
+    sacrificeCandidates: ObjectIdList
 
     /// Human-readable description of the action.
     description: String

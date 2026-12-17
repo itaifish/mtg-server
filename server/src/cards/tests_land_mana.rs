@@ -161,6 +161,7 @@ fn blood_moon_takes_the_search_ability_from_a_fetch_land() {
         ability_index: TAP_FOR_MANA,
         mana_produced: vec![ManaProduction::new(ManaType::Red, 1)],
         costs: vec![AbilityCost::TapSelf],
+        sacrifice_candidates: vec![],
     }));
     assert!(!actions
         .iter()

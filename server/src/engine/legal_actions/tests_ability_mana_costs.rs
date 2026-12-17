@@ -85,6 +85,8 @@ fn the_listed_cycling_ability_is_accepted_after_the_land_is_tapped() {
     let tap = GameAction::ActivateManaAbility {
         object_id: pool,
         ability_index: mana_ability_for(&state, pool, ManaType::Blue),
+        chosen_permanent: None,
+        paying_for: None,
     };
     tap.apply(&mut state, ALICE).unwrap();
     let cycle = GameAction::ActivateAbility {
@@ -158,6 +160,8 @@ fn tap_for(state: &mut GameState, land: ObjectId, mana_type: ManaType) {
     let tap = GameAction::ActivateManaAbility {
         object_id: land,
         ability_index: mana_ability_for(state, land, mana_type),
+        chosen_permanent: None,
+        paying_for: None,
     };
     tap.apply(state, ALICE).unwrap();
 }

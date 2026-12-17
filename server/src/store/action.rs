@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::engine::actions::combat::must_declare_attackers;
-use crate::engine::actions::{self, combat, pregame, ActionError};
+use crate::engine::actions::{self, combat, pregame, ActionError, SacrificeChoice};
 use crate::engine::triggers::is_target_decision;
 use crate::game::card::ObjectId;
 use crate::game::casting::CastRequest;
@@ -27,6 +27,10 @@ pub enum GameAction {
     ActivateManaAbility {
         object_id: ObjectId,
         ability_index: usize,
+        #[serde(default)]
+        chosen_permanent: Option<ObjectId>,
+        #[serde(default)]
+        paying_for: Option<ObjectId>,
     },
     ActivateAbility {
         object_id: ObjectId,
@@ -94,7 +98,18 @@ impl GameAction {
             Self::ActivateManaAbility {
                 object_id,
                 ability_index,
-            } => actions::activate_mana_ability(state, player_id, *object_id, *ability_index),
+                chosen_permanent,
+                paying_for,
+            } => actions::activate_mana_ability_with_choice(
+                state,
+                player_id,
+                *object_id,
+                *ability_index,
+                SacrificeChoice {
+                    chosen_permanent: *chosen_permanent,
+                    paying_for: *paying_for,
+                },
+            ),
             Self::ActivateAbility {
                 object_id,
                 ability_index,
@@ -231,3 +246,6 @@ impl LoggedAction {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests_mana_ability_serde;

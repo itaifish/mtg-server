@@ -90,6 +90,7 @@ fn a_mana_ability_is_offered_while_its_cost_can_be_paid() {
         ability_index: FIRST_ABILITY,
         mana_produced: vec![ManaProduction::new(ManaType::Red, 1)],
         costs: vec![AbilityCost::TapSelf],
+        sacrifice_candidates: vec![],
     };
     assert!(for_player(&state, ALICE).contains(&action));
 

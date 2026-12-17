@@ -87,6 +87,8 @@ pub(super) fn with_mana(
         let tap = GameAction::ActivateManaAbility {
             object_id: source.object_id,
             ability_index: source.ability_index,
+            chosen_permanent: None,
+            paying_for: None,
         };
         // Two sources that each cost life can be lethal together.
         let can_go_on = tap.apply(&mut tapped, player).is_ok()
