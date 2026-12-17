@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button, WithShortcut } from '@/components/shared';
+import { useCardImage } from '@/hooks/useCardImage';
 import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import type { SpellTarget } from '@/types/actions';
 import type { CardInfo, ChooseObjectsDecision } from '@/types/api';
 import type { PlayerInfo } from '@/types/models';
+import { ManaCost } from '../ManaCost';
 import { ConfirmBar } from './ConfirmBar';
 import { DecisionCard } from './DecisionCard';
 
@@ -13,11 +15,56 @@ const HIDDEN_CARD_LABEL = 'Face-down card';
 const AMOUNT_INPUT_WIDTH = '56px';
 // WCAG 2.5.8: the smallest target is 24 by 24 CSS pixels.
 const REMOVE_BUTTON_SIZE = '24px';
+export const SEEN_CARDS_LABEL = 'Also seen, not choosable';
+export const NOT_CHOOSABLE_LABEL = 'Not choosable';
+const SEEN_CARD_WIDTH = '112px';
+const TYPE_SEPARATOR = ' ';
 
 export function decisionTargetKey(target: SpellTarget): string {
   return 'object' in target
     ? `${OBJECT_KEY_PREFIX}${target.object.objectId}`
     : `${PLAYER_KEY_PREFIX}${target.player.playerId}`;
+}
+
+/** The cards of the decision that no legal target names, in the order the server sent them. */
+export function seenOnlyCards(decision: ChooseObjectsDecision): CardInfo[] {
+  const choosable = new Set(
+    decision.legalTargets.flatMap((target) => ('object' in target ? [target.object.objectId] : [])),
+  );
+  return decision.cards.filter((card) => !choosable.has(card.objectId));
+}
+
+function SeenCard({ card }: { card: CardInfo }) {
+  const imageUrl = useCardImage(card.oracleId);
+  return (
+    <li
+      style={{
+        width: SEEN_CARD_WIDTH,
+        background: 'var(--color-bg-secondary)',
+        border: '1px dashed var(--color-border)',
+        borderRadius: 'var(--radius)',
+        overflow: 'hidden',
+        fontSize: '0.72rem',
+        textAlign: 'center',
+      }}
+    >
+      {imageUrl && (
+        <img src={imageUrl} alt="" style={{ width: '100%', display: 'block', filter: 'grayscale(1)' }} />
+      )}
+      <span style={{ display: 'block', padding: '4px 6px' }}>
+        <span style={{ display: 'block', fontWeight: 600 }}>{card.name}</span>
+        <span style={{ display: 'block', color: 'var(--color-text-muted)' }}>
+          {card.cardTypes.join(TYPE_SEPARATOR)}
+        </span>
+        {card.manaCost && card.manaCost.length > 0 && (
+          <span style={{ display: 'flex', justifyContent: 'center', marginTop: '4px' }}>
+            <ManaCost symbols={card.manaCost} size={14} />
+          </span>
+        )}
+        <span style={{ display: 'block', marginTop: '4px', fontStyle: 'italic' }}>{NOT_CHOOSABLE_LABEL}</span>
+      </span>
+    </li>
+  );
 }
 
 interface ChooseObjectsViewProps {
@@ -39,6 +86,8 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
     () => new Map(decision.cards.map((card) => [card.objectId, card])),
     [decision.cards],
   );
+  const seenOnly = useMemo(() => seenOnlyCards(decision), [decision]);
+  const seenHeadingId = useId();
   const playerNames = useMemo(
     () => new Map(players.map((player) => [player.playerId, player.name])),
     [players],
@@ -209,6 +258,16 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
           );
         })}
       </div>
+      {seenOnly.length > 0 && (
+        <section aria-labelledby={seenHeadingId} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div id={seenHeadingId} style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+            {SEEN_CARDS_LABEL}
+          </div>
+          <ul style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '260px', overflowY: 'auto', margin: 0, padding: 0, listStyle: 'none' }}>
+            {seenOnly.map((card) => <SeenCard key={card.objectId} card={card} />)}
+          </ul>
+        </section>
+      )}
       {repeatsChosen && (
         <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
           The same target is chosen more than once.
