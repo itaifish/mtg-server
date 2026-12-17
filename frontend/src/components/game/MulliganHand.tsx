@@ -60,6 +60,7 @@ function MulliganCard({
       {/* WCAG 2.1.1: a card that cannot be picked still takes focus, so the keyboard shows its text too. WCAG 2.5.3: the name of the button is the text on it. */}
       <button
         type="button"
+        data-hand-card={card.name}
         aria-pressed={selectable ? selected : undefined}
         aria-disabled={selectable ? undefined : true}
         aria-describedby={shownOracle ? textId : undefined}

@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test';
 
 const OPENING_HAND_SIZE = 7;
 const OPENING_HAND_TIMEOUT_MS = 60_000;
+/** Set by MulliganHand on each card button, with the card's name as the value. */
+const HAND_CARD_ATTRIBUTE = 'data-hand-card';
 
 /**
  * The cards a spec's steps need in each opening hand of its seed. A player
@@ -36,10 +38,13 @@ export async function expectOpeningHand(
   seed: number,
   cards: readonly string[],
 ): Promise<void> {
-  const hand = page.getByRole('region', { name: 'Mulligan decision' }).locator('button[aria-pressed]');
+  const hand = page.getByRole('region', { name: 'Mulligan decision' }).locator(`button[${HAND_CARD_ATTRIBUTE}]`);
   await expect(hand, `${player}'s opening hand of ${OPENING_HAND_SIZE} cards did not show`)
     .toHaveCount(OPENING_HAND_SIZE, { timeout: OPENING_HAND_TIMEOUT_MS });
-  const dealt = await hand.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''));
+  const dealt = await hand.evaluateAll(
+    (buttons, attribute) => buttons.map((button) => button.getAttribute(attribute) ?? ''),
+    HAND_CARD_ATTRIBUTE,
+  );
   const missing = missingCards(cards, dealt);
   expect(
     missing,
