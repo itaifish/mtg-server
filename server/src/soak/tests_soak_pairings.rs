@@ -18,7 +18,7 @@ fn decks() -> Vec<Deck> {
         .collect()
 }
 
-fn every_deck_pairing() -> Vec<Matchup> {
+pub(super) fn every_deck_pairing() -> Vec<Matchup> {
     let decks = decks();
     decks
         .iter()

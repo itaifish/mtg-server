@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::coverage_totals::CoverageTotals;
+use super::deck_stats::DeckStats;
 use super::failure::FailureKind;
 use super::matchup::{Matchup, FIRST_SEAT};
 use super::runner::{GameReport, Outcome};
@@ -39,6 +40,7 @@ pub(crate) struct Summary {
     failing: Vec<String>,
     anomalies: BTreeMap<String, u32>,
     storm_counts_over_five: u32,
+    pub(crate) decks: DeckStats,
     pub(crate) coverage: CoverageTotals,
 }
 
@@ -117,6 +119,7 @@ impl Summary {
         if report.max_storm_count > STORM_COUNT_REPORT_THRESHOLD {
             self.storm_counts_over_five += 1;
         }
+        self.decks.add(report);
         self.coverage.add(&report.coverage);
     }
 
@@ -148,6 +151,7 @@ impl fmt::Display for Summary {
                 results.failures
             )?;
         }
+        write!(out, "{}", self.decks)?;
         writeln!(out, "  games by style: {:?}", self.styles)?;
         writeln!(
             out,
