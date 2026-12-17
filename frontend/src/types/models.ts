@@ -99,6 +99,12 @@ export interface LegalAction {
   /** For CAST_SPELL: the costs that only some legal targets give. `manaCost` is the cost with any other targets. */
   targetCosts?: TargetCost[];
   manaProduced?: ManaPoolInfo;
+  /**
+   * For ACTIVATE_MANA_ABILITY: CR 602.2b, 601.2h, every permanent the player
+   * may sacrifice to pay the costs. Absent when no cost sacrifices a
+   * permanent the player chooses, and from a server older than the field.
+   */
+  sacrificeCandidates?: number[];
   /** For ACTIVATE_ABILITY: the costs other than mana. */
   costs?: AbilityCostInfo[];
   /** For DECLARE_ATTACKERS: the players and planeswalkers to attack. */

@@ -23,6 +23,7 @@ import type { ActionInput, MakeChoiceAction, SpellTarget } from '@/types/actions
 import type { AttackerEntry, BlockerEntry, SymbolPaymentEntry } from '@/types/models';
 import { AutoPassMode } from '@/types/enums';
 import type { CastWay, GamePhase } from '@/types/enums';
+import { manaAbilitySacrifice } from '@/utils/abilityManaSources';
 
 export const GAME_CHANGED_NOTICE = 'The game changed, please check again.';
 
@@ -42,7 +43,12 @@ interface UseGameActionsReturn {
   passPriority: () => Promise<void>;
   playLand: (objectId: number) => Promise<void>;
   castSpell: (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[], x?: number, castWay?: CastWay) => Promise<void>;
-  activateManaAbility: (objectId: number, abilityIndex: number) => Promise<void>;
+  /**
+   * CR 605.3a, 601.2h: while a spell or ability is being paid for, the action
+   * names its object, and the mana ability sacrifices `chosenPermanent` or
+   * another permanent that is not that object.
+   */
+  activateManaAbility: (objectId: number, abilityIndex: number, chosenPermanent?: number) => Promise<void>;
   activateAbility: (objectId: number, abilityIndex: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[]) => Promise<void>;
   declareAttackers: (attackers: AttackerEntry[]) => Promise<void>;
   declareBlockers: (blockers: BlockerEntry[]) => Promise<void>;
@@ -110,8 +116,18 @@ export function useGameActions(): UseGameActionsReturn {
       [submit],
     ),
     activateManaAbility: useCallback(
-      (objectId: number, abilityIndex: number) =>
-        submit(() => createActivateManaAbility(objectId, abilityIndex)),
+      (objectId: number, abilityIndex: number, chosenPermanent?: number) =>
+        submit(() => {
+          const { legalActions, gameState } = useGameStore.getState();
+          return createActivateManaAbility(objectId, abilityIndex, manaAbilitySacrifice({
+            legalActions,
+            objectId,
+            abilityIndex,
+            payingFor: useUiStore.getState().pendingCast?.objectId,
+            chosenPermanent,
+            battlefield: gameState?.battlefield,
+          }));
+        }),
       [submit],
     ),
     activateAbility: useCallback(

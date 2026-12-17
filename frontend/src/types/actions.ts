@@ -30,6 +30,13 @@ export interface CastSpellAction {
 export interface ActivateManaAbilityAction {
   objectId: number;
   abilityIndex: number;
+  /**
+   * CR 602.2b, 601.2h: the permanent to sacrifice, one of the
+   * `sacrificeCandidates` of the legal action.
+   */
+  chosenPermanent?: number;
+  /** CR 605.3a: the object whose spell or ability the mana pays for. The server never sacrifices it. */
+  payingFor?: number;
 }
 
 export interface ActivateAbilityAction {
@@ -139,8 +146,9 @@ export function createCastSpell(
 export function createActivateManaAbility(
   objectId: number,
   abilityIndex: number,
+  sacrifice: Pick<ActivateManaAbilityAction, 'chosenPermanent' | 'payingFor'> = {},
 ): ActionInput {
-  return { activateManaAbility: { objectId, abilityIndex } };
+  return { activateManaAbility: { objectId, abilityIndex, ...sacrifice } };
 }
 
 export function createActivateAbility(

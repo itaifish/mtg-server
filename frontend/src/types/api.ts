@@ -90,6 +90,8 @@ export interface PermanentInfo {
   /** CR 306.5c: loyalty counters on a planeswalker. */
   loyalty?: number;
   keywords: string[];
+  /** CR 105.1, 105.2: the colors after continuous effects. Absent from a server older than the field. */
+  colors?: CardColor[];
 }
 
 export interface CardInfo {
