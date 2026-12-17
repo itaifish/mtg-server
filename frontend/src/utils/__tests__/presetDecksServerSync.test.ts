@@ -23,6 +23,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'esper-control': 'ESPER',
   'boros-ponza': 'PONZA',
   'allosaurus-combo': 'ALLOSAURUS',
+  'landless-belcher': 'BELCHER',
 };
 
 const RUST_LIST_END = '];';

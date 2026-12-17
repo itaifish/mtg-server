@@ -681,3 +681,35 @@ pub(crate) const ALLOSAURUS_SIDEBOARD: [(&str, u32); 7] = [
     ("Fanatic of Rhonas", 4),
     ("Test of Courage", 3),
 ];
+
+/// Landless Belcher, mtgtop8 deck 923687: Felipe Alves, 5-8 at Final @
+/// LigaFest 2026 (São Paulo, Brazil) on 13/12/26
+/// (https://www.mtgtop8.com/event?e=95386&d=923687&f=MO).
+pub(crate) const BELCHER_MAIN: [(&str, u32); 16] = [
+    ("Fallaji Archaeologist", 4),
+    ("Thundertrap Trainer", 4),
+    ("Hydroelectric Specimen", 4),
+    ("Tameshi, Reality Architect", 4),
+    ("Lotus Bloom", 4),
+    ("Goblin Charbelcher", 4),
+    ("Spell Snare", 3),
+    ("Disrupting Shoal", 4),
+    ("Jwari Disruption", 4),
+    ("Sink into Stupor", 4),
+    ("Flare of Denial", 3),
+    ("Force of Negation", 2),
+    ("Whir of Invention", 4),
+    ("Waterlogged Teachings", 4),
+    ("Suppression Ray", 4),
+    ("Sea Gate Restoration", 4),
+];
+
+pub(crate) const BELCHER_SIDEBOARD: [(&str, u32); 7] = [
+    ("Tormod's Crypt", 1),
+    ("Engineered Explosives", 3),
+    ("Island", 1),
+    ("Consign to Memory", 4),
+    ("Into the Flood Maw", 2),
+    ("Flusterstorm", 2),
+    ("Mystical Dispute", 2),
+];

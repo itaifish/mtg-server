@@ -5,6 +5,7 @@ mod creatures;
 mod deck_affinity;
 mod deck_allosaurus;
 mod deck_amulet;
+mod deck_belcher;
 mod deck_blink;
 mod deck_boros;
 mod deck_control;
@@ -83,6 +84,16 @@ mod tests_audit_sundering_titan;
 #[cfg(test)]
 mod tests_aura_legality;
 #[cfg(test)]
+mod tests_belcher_artifacts;
+#[cfg(test)]
+mod tests_belcher_creatures;
+#[cfg(test)]
+mod tests_belcher_oracle;
+#[cfg(test)]
+mod tests_belcher_spells;
+#[cfg(test)]
+mod tests_belcher_support;
+#[cfg(test)]
 mod tests_bestow_listed;
 #[cfg(test)]
 mod tests_blink_creatures;
@@ -138,6 +149,8 @@ mod tests_decklist_affinity;
 mod tests_decklist_allosaurus;
 #[cfg(test)]
 mod tests_decklist_amulet;
+#[cfg(test)]
+mod tests_decklist_belcher;
 #[cfg(test)]
 mod tests_decklist_blink;
 #[cfg(test)]

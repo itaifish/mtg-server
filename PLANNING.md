@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Seventeen frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Eighteen frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -205,6 +205,10 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | A spell that exiles itself as its last instruction (Eldritch Evolution) | CR 608.2n | `engine/actions/resolve/extended/allosaurus.rs` |
 | Spells that can't be countered this turn, and hexproof from colors for a player and their permanents (Veil of Summer) | CR 101.2, 702.11d | `game/continuous/rules/allosaurus.rs`, `engine/actions/legality/targets.rs`, `game/state/targeting.rs` |
 | A land that begins the game on the battlefield only for a player who is not the starting player, with a luck counter (Gemstone Caverns) | CR 103.6a | `engine/actions/pregame/mod.rs` |
+| An activated ability with {X} in its cost, where X is the mana paid for the {X} symbol (Tameshi, Reality Architect) | CR 107.3, 602.2b | `engine/actions/activate.rs` |
+| A cost that returns a land you control to its owner's hand (Tameshi, Reality Architect) | CR 602.2b | `game/ability/cost.rs`, `engine/actions/ability_cost.rs` |
+| An alternative cost of a sacrificed nontoken creature of a color (Flare of Denial) | CR 118.9 | `game/casting/mod.rs`, `game/ability/cost.rs` |
+| Offspring: an optional additional cost, and a 1/1 token copy as the creature enters (Thundertrap Trainer) | CR 702.175a | `cards/deck_belcher/creatures.rs`, `engine/actions/resolve/extended/belcher.rs` |
 
 ### Abilities
 
@@ -265,6 +269,12 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Manifest dread: a face-down 2/2 that turns face up for its mana cost as a special action (Abhorrent Oculus) | CR 701.40, 701.62, 708 | `game/effect/allosaurus.rs`, `engine/actions/resolve/extended/allosaurus.rs` |
 | A power and toughness of a number plus a count (Allosaurus Rider) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | A card found by a search that enters with a counter (Neoform) | CR 614.1c | `engine/actions/resolve/search.rs` |
+| A triggered ability that triggers only once each turn, on a noncreature permanent returned to hand, including a land face whose card is a creature card in the hand (Tameshi, Reality Architect) | CR 603.2, 603.10a | `game/event/collect.rs`, `game/event/filter.rs`, `game/state/tracking.rs` |
+| Reveal cards from the top of a library until a land card, and deal damage for the nonland cards, double for a Mountain (Goblin Charbelcher) | CR 701.20 | `engine/actions/resolve/extended/belcher.rs` |
+| Change the target of a spell with a single target to this creature (Hydroelectric Specimen) | CR 115.7 | `engine/actions/resolve/extended/belcher.rs` |
+| Counter a spell if its mana value is X, with X read from the exiled card (Disrupting Shoal) | CR 107.3, 118.9 | `engine/actions/resolve/extended/belcher.rs` |
+| Tap all creatures a player controls, then stun counters for the energy paid (Suppression Ray) | CR 701.26a, 122.1d | `engine/actions/resolve/extended/belcher.rs` |
+| A library search for an instant card or a card with flash (Waterlogged Teachings) | CR 701.23 | `game/effect/mod.rs` |
 | Reveal cards from the top of a library until an artifact card, which enters the battlefield (Madcap Experiment) | CR 701.20 | `engine/actions/resolve/extended/ponza.rs` |
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
@@ -366,7 +376,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 17 rows of this table is one deck.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 18 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -387,6 +397,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Esper Control | sokos13, 3-4 at MTGO Challenge 32 on 10/12/26, mtgtop8 deck 922340 | 27 / 8 | `cards/deck_esper/` |
 | Boros Ponza | stefansson30952, 3-4 at MTGO Challenge 32 on 15/12/26, mtgtop8 deck 924640 | 19 / 8 | `cards/deck_ponza/` |
 | Allosaurus Combo | MynameisSylar, 5-8 at MTGO Challenge 16 on 15/12/26, mtgtop8 deck 924328 | 28 / 7 | `cards/deck_allosaurus/` |
+| Landless Belcher | Felipe Alves, 5-8 at Final @ LigaFest 2026 (São Paulo, Brazil) on 13/12/26, mtgtop8 deck 923687 | 16 / 7 | `cards/deck_belcher/` |
 
 Paths are under `server/src/`.
 
@@ -398,7 +409,7 @@ Paths are under `server/src/`.
 
 [README.md](README.md#tests) has every test command. The layers:
 
-1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 153 pairings of the 17 decks.
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 171 pairings of the 18 decks.
 2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
@@ -431,6 +442,12 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Ureni, the Song Unending offers four target slots for "any number of target creatures and/or planeswalkers", and like Ral's -2 it splits the damage evenly among the targets, the first ones getting the remainder, in place of letting its controller divide it (CR 601.2d) (`server/src/cards/deck_allosaurus/creatures.rs`).
 - Neoform puts the +1/+1 counter on the creature right after it enters, so a replacement or static ability that reads the creature as it enters does not see the counter (CR 614.1c) (`server/src/engine/actions/resolve/search.rs`).
 - Gemstone Caverns has six mana abilities, one for {C} without a luck counter and one for each color with one. The printed card has one (`server/src/cards/deck_allosaurus/sideboard.rs`).
+- Goblin Charbelcher puts the revealed cards on the bottom of the library in a random order. Its controller does not choose the order (`server/src/engine/actions/resolve/extended/belcher.rs`).
+- Tameshi, Reality Architect checks "mana value X or less" as its ability resolves, not as it is activated. A target with a higher mana value can be chosen, and the ability then does nothing (CR 601.2c, 602.2b). The soak bot pays nothing for {X}, so it activates the ability with X of 0 (`server/src/engine/actions/resolve/extended/belcher.rs`).
+- Hydroelectric Specimen can target an instant or sorcery spell with more than one target. Its trigger then leaves the targets as they are (`server/src/cards/deck_belcher/creatures.rs`).
+- Thundertrap Trainer makes no offspring token when it left the battlefield before its trigger resolves. The rules copy it as it last existed (CR 702.175a, 608.2h) (`server/src/engine/actions/resolve/extended/belcher.rs`).
+- Disrupting Shoal cast by exiling a card has mana value 2 on the stack, whatever the mana value of the exiled card. Nourishing Shoal has the same gap (CR 202.3e) (`server/src/game/continuous/cast_record.rs`).
+- The soak bot counts only land cards when it decides to mulligan, so it mulligans every Landless Belcher hand to five cards. Its modal double-faced cards have land faces but are not land cards in the hand (`server/src/soak/pregame.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

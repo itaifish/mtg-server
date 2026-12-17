@@ -1,5 +1,5 @@
 use crate::game::ability::{only_payment, AbilityCost};
-use crate::game::card::ObjectId;
+use crate::game::card::{CardType, ObjectId};
 use crate::game::counter::CounterType;
 use crate::game::event::{object_matches_filters, object_matches_filters_from};
 use crate::game::keyword::Keyword;
@@ -69,7 +69,9 @@ fn check_cost(
             source.is_some_and(|card| card.counter_count(counter) >= *count),
             NOT_ENOUGH_COUNTERS,
         ),
-        AbilityCost::TapAnotherCreature | AbilityCost::ReturnUnblockedAttacker => (
+        AbilityCost::TapAnotherCreature
+        | AbilityCost::ReturnUnblockedAttacker
+        | AbilityCost::ReturnLandToHand => (
             !cost_choices(state, player_id, source_id, cost, &[]).is_empty(),
             NOT_ENOUGH_OBJECTS,
         ),
@@ -184,6 +186,19 @@ pub(crate) fn cost_choices(
             .copied()
             .collect(),
         AbilityCost::ReturnUnblockedAttacker => state.unblocked_attackers_of(player_id),
+        AbilityCost::ReturnLandToHand => state
+            .battlefield
+            .iter()
+            .filter(|object_id| {
+                state.objects.get(object_id).is_some_and(|card| {
+                    card.controller() == player_id
+                        && state
+                            .effective_card(**object_id)
+                            .is_some_and(|effective| effective.card_types.contains(&CardType::Land))
+                })
+            })
+            .copied()
+            .collect(),
         _ => vec![],
     };
     candidates
@@ -301,6 +316,13 @@ pub(crate) fn pay_costs(
                 let chosen_id = choices.next().and_then(|chosen| chosen.first()).copied();
                 if let Some(chosen_id) = chosen_id {
                     state.return_attacker_for(source_id, chosen_id);
+                }
+            }
+            AbilityCost::ReturnLandToHand => {
+                for object_id in choices.next().into_iter().flatten() {
+                    if state.battlefield.contains(object_id) {
+                        state.move_object(*object_id, ZoneType::Hand);
+                    }
                 }
             }
         }

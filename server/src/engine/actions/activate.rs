@@ -157,7 +157,9 @@ fn next_choice(costs: &[AbilityCost], chosen: &[Vec<ObjectId>]) -> Option<(usize
             | AbilityCost::ExileFromGraveyard { count, .. }
             | AbilityCost::Discard(count)
             | AbilityCost::ExileFromHand(count) => *count,
-            AbilityCost::TapAnotherCreature | AbilityCost::ReturnUnblockedAttacker => 1,
+            AbilityCost::TapAnotherCreature
+            | AbilityCost::ReturnUnblockedAttacker
+            | AbilityCost::ReturnLandToHand => 1,
             _ => continue,
         };
         let done = chosen.get(choice_index).map_or(0, Vec::len) as u32;
@@ -229,6 +231,7 @@ fn finish_activation(
     }
 
     let source_id = activation.source_id;
+    let x = paid_x(&ability.costs, activation.mana_payment.as_deref());
     // CR 116.1: a special action happens at once, and the player who took
     // it keeps priority (CR 116.3).
     if ability.special_action {
@@ -254,7 +257,7 @@ fn finish_activation(
         targets: activation.targets,
         target_epochs: vec![],
         mode_choices: vec![],
-        x: 0,
+        x,
         id: 0,
     });
     state.announce_targets(entry_id);
@@ -263,6 +266,27 @@ fn finish_activation(
     state.record_action();
     check_state_and_triggers(state);
     Ok(())
+}
+
+/// CR 107.3, 602.2b: the X of an activation is the amount of mana paid
+/// for the {X} symbol of its cost. A cost with no {X} has an X of 0.
+fn paid_x(costs: &[AbilityCost], mana_payment: Option<&[SymbolPayment]>) -> u32 {
+    let Some(payment) = mana_payment else {
+        return 0;
+    };
+    costs
+        .iter()
+        .find_map(|cost| match cost {
+            AbilityCost::Mana(mana) => mana
+                .symbols
+                .iter()
+                .position(|symbol| *symbol == ManaSymbol::X),
+            _ => None,
+        })
+        .and_then(|index| payment.get(index))
+        .map_or(0, |paid| {
+            u32::try_from(paid.paid_with.len()).unwrap_or(u32::MAX)
+        })
 }
 
 /// CR 602.2a: the activated ability `ability_index` of `source_id`, in the

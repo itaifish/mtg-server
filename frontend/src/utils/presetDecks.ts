@@ -580,6 +580,31 @@ Sideboard
 4 Fanatic of Rhonas
 3 Test of Courage`;
 
+const LANDLESS_BELCHER = `4 Fallaji Archaeologist
+4 Thundertrap Trainer
+4 Hydroelectric Specimen
+4 Tameshi, Reality Architect
+4 Lotus Bloom
+4 Goblin Charbelcher
+3 Spell Snare
+4 Disrupting Shoal
+4 Jwari Disruption
+4 Sink into Stupor
+3 Flare of Denial
+2 Force of Negation
+4 Whir of Invention
+4 Waterlogged Teachings
+4 Suppression Ray
+4 Sea Gate Restoration
+Sideboard
+1 Tormod's Crypt
+3 Engineered Explosives
+1 Island
+4 Consign to Memory
+2 Into the Flood Maw
+2 Flusterstorm
+2 Mystical Dispute`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -599,4 +624,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'esper-control', name: 'Esper Control', text: ESPER_CONTROL },
   { id: 'boros-ponza', name: 'Boros Ponza', text: BOROS_PONZA },
   { id: 'allosaurus-combo', name: 'Allosaurus Combo', text: ALLOSAURUS_COMBO },
+  { id: 'landless-belcher', name: 'Landless Belcher', text: LANDLESS_BELCHER },
 ];

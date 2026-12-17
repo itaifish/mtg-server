@@ -64,6 +64,8 @@ pub struct TurnTrackers {
     /// turn.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spell_colors_cast: BTreeMap<PlayerId, Vec<Color>>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub once_per_turn_triggers: BTreeSet<(ObjectId, usize)>,
 }
 
 impl TurnTrackers {
@@ -85,6 +87,7 @@ impl TurnTrackers {
         self.instants_and_sorceries_cast.clear();
         self.storm_counts.clear();
         self.spell_colors_cast.clear();
+        self.once_per_turn_triggers.clear();
     }
 
     pub fn start_step(&mut self) {
