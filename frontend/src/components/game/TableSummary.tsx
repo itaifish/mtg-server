@@ -5,7 +5,7 @@ import { useUiStore } from '@/stores/uiStore';
 import { showsSummoningSickness } from '@/utils/summoningSickness';
 import { counterLabel } from '@/utils/counterLabel';
 import type { CardInfo, CombatInfo, GetGameStateResponse, PermanentInfo } from '@/types/api';
-import { isFaceDown, isToken } from '@/utils/faceDown';
+import { faceDownCardFor, faceDownLabel, isFaceDown, isToken } from '@/utils/faceDown';
 
 export const TABLE_SUMMARY_LABEL = 'Table as text';
 const FACE_DOWN_DETAIL = 'face down';
@@ -35,7 +35,18 @@ function counterText(counter: PermanentInfo['counters'][number]): string | undef
   return label && counter.counterType.startsWith(POWER_TOUGHNESS_COUNTER) ? `${label}${COUNTERS_SUFFIX}` : label;
 }
 
-function permanentRow(permanent: PermanentInfo, battlefield: readonly PermanentInfo[], combat: CombatInfo | undefined): SummaryRow {
+function faceDownDetail(permanent: PermanentInfo, viewerId: string | null): string {
+  if (!isFaceDown(permanent)) return '';
+  const hidden = faceDownCardFor(permanent, viewerId);
+  return hidden ? faceDownLabel(hidden) : FACE_DOWN_DETAIL;
+}
+
+function permanentRow(
+  permanent: PermanentInfo,
+  battlefield: readonly PermanentInfo[],
+  combat: CombatInfo | undefined,
+  viewerId: string | null,
+): SummaryRow {
   const power = permanent.effectivePower ?? permanent.power;
   const toughness = permanent.effectiveToughness ?? permanent.toughness;
   const blocked = combat?.blockers?.find((blocker) => blocker.objectId === permanent.objectId);
@@ -50,7 +61,7 @@ function permanentRow(permanent: PermanentInfo, battlefield: readonly PermanentI
     permanent.damageMarked > 0 ? `${permanent.damageMarked} damage` : '',
     ...(permanent.counters ?? []).map((counter) => counterText(counter) ?? ''),
     isToken(permanent) ? 'token' : '',
-    isFaceDown(permanent) ? FACE_DOWN_DETAIL : '',
+    faceDownDetail(permanent, viewerId),
   ].filter((detail) => detail !== '');
   return { objectId: permanent.objectId, name: permanent.name, details };
 }
@@ -66,7 +77,7 @@ function summaryGroups(gameState: GetGameStateResponse, playerId: string | null)
       title: player.playerId === playerId ? 'Your battlefield' : `${player.name}'s battlefield`,
       rows: battlefield
         .filter((permanent) => permanent.controller === player.playerId)
-        .map((permanent) => permanentRow(permanent, battlefield, gameState.combat)),
+        .map((permanent) => permanentRow(permanent, battlefield, gameState.combat, playerId)),
     })),
   ];
 }

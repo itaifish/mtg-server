@@ -7,6 +7,7 @@ import { UNNAMED_PURPOSE } from '@/utils/manaPayment';
 import type { SpendPurpose } from '@/utils/manaPayment';
 
 const CREATURE_TYPE = 'Creature';
+const LAND_TYPE = 'Land';
 const ELDRAZI_SUBTYPE = 'Eldrazi';
 /** CR 205.4a */
 const LEGENDARY_SUPERTYPE = 'Legendary';
@@ -59,12 +60,16 @@ export function spendPurposeFor(card: PurposeCard | undefined, oracle: CardOracl
   const isLegendarySpell = oracle != null && typesOf(oracle.typeLine).includes(LEGENDARY_SUPERTYPE);
   const isCreatureSpell = card.cardTypes.includes(CREATURE_TYPE)
     || (oracle != null && CREATURE_OFF_THE_BATTLEFIELD.test(oracle.oracleText));
-  return { isCreatureSpell, isColorlessEldrazi, isLegendarySpell };
+  return { isCreatureSpell, isColorlessEldrazi, isLegendarySpell, isLandAbility: false };
 }
 
 /** CR 106.6 */
 export function abilityPurposeFor(source: PurposeCard | undefined, oracle: CardOracle | null): SpendPurpose {
-  return { ...UNNAMED_PURPOSE, isColorlessEldrazi: spendPurposeFor(source, oracle).isColorlessEldrazi };
+  return {
+    ...UNNAMED_PURPOSE,
+    isColorlessEldrazi: spendPurposeFor(source, oracle).isColorlessEldrazi,
+    isLandAbility: source?.cardTypes.includes(LAND_TYPE) ?? false,
+  };
 }
 
 /** Whether any slot of `pool` holds mana with a restriction. */

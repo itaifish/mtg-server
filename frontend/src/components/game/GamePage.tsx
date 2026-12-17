@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useApiClient } from '@/api/hooks';
 import { useGameStore, selectGameLog, selectHasPriority, GAME_POLL_INTERVAL_MS } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
-import { GameStatus, LegalActionType } from '@/types/enums';
+import { GameStatus, LegalActionType, MatchStatus } from '@/types/enums';
 import { LoadingSpinner } from '@/components/shared';
 import { GameBoard } from '@/components/game3d';
 import { PlayerPanel } from './PlayerPanel';
@@ -294,7 +294,7 @@ export function GamePage() {
         <TargetArrows />
         <GraveyardOverlay />
         <PendingDecisionDialog />
-        {gameState.status === GameStatus.FINISHED && (
+        {gameState.status === GameStatus.FINISHED && match?.status !== MatchStatus.SIDEBOARDING && (
           <GameOverOverlay players={gameState.players} client={client} clock={gameState.clock} match={match} />
         )}
       </main>

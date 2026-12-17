@@ -17,6 +17,7 @@ describe('spendPurposeFor', () => {
       isCreatureSpell: true,
       isColorlessEldrazi: true,
       isLegendarySpell: false,
+      isLandAbility: false,
     });
   });
 
@@ -27,6 +28,7 @@ describe('spendPurposeFor', () => {
       isCreatureSpell: false,
       isColorlessEldrazi: false,
       isLegendarySpell: true,
+      isLandAbility: false,
     });
   });
 
@@ -53,6 +55,7 @@ describe('spendPurposeFor', () => {
       isCreatureSpell: false,
       isColorlessEldrazi: false,
       isLegendarySpell: false,
+      isLandAbility: false,
     });
   });
 

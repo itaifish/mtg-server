@@ -6,7 +6,10 @@ import { ManaCost } from './ManaCost';
 import { useCardOracle } from './useCardOracle';
 import type { CardData } from '@/types/game3d';
 import { mapGameStateToZones } from '@/types/game3d';
+import { useLobbyStore } from '@/stores/lobbyStore';
+import type { CardInfo } from '@/types/api';
 import { counterLabel } from '@/utils/counterLabel';
+import { faceDownCardOf, faceDownLabel, isToken } from '@/utils/faceDown';
 
 const HOVER_DELAY_MS = 250;
 const PREVIEW_WIDTH = 280;
@@ -21,10 +24,12 @@ function findCard(zones: ReturnType<typeof mapGameStateToZones>, objectId: numbe
 
 interface CardZoomProps {
   card: CardData;
+  /** CR 708.5: set only for the controller of a face-down permanent. */
+  faceDownCard?: CardInfo;
   onClose?: () => void;
 }
 
-function CardZoom({ card, onClose }: CardZoomProps) {
+function CardZoom({ card, faceDownCard, onClose }: CardZoomProps) {
   const imageUrl = useCardImage(card.oracleId || undefined);
   const { data: oracle, loading } = useCardOracle(card.oracleId ? card.name : undefined);
   const typeLine = oracle?.typeLine ?? card.cardType;
@@ -84,7 +89,10 @@ function CardZoom({ card, onClose }: CardZoomProps) {
             {oracle.oracleText}
           </div>
         )}
-        {!card.oracleId && (
+        {faceDownCard && (
+          <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{faceDownLabel(faceDownCard)}</div>
+        )}
+        {isToken(card) && (
           <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>Token</div>
         )}
         {(power != null || toughness != null) && (
@@ -111,6 +119,7 @@ export function CardPreview() {
   const selectedObjectId = useUiStore((s) => s.selectedObjectId);
   const deselectObject = useUiStore((s) => s.deselectObject);
   const gameState = useGameStore((s) => s.gameState);
+  const playerId = useLobbyStore((s) => s.playerId);
 
   const card = useMemo(() => {
     if (selectedObjectId == null || !gameState) return undefined;
@@ -131,7 +140,11 @@ export function CardPreview() {
     >
       {card && (
         <section aria-label={CARD_PREVIEW_LABEL}>
-          <CardZoom card={card} onClose={deselectObject} />
+          <CardZoom
+            card={card}
+            faceDownCard={faceDownCardOf(gameState, selectedObjectId, playerId)}
+            onClose={deselectObject}
+          />
         </section>
       )}
     </div>
@@ -143,6 +156,7 @@ export function CardHoverPreview() {
   const hoveredObjectId = useUiStore((s) => s.hoveredObjectId);
   const selectedObjectId = useUiStore((s) => s.selectedObjectId);
   const gameState = useGameStore((s) => s.gameState);
+  const playerId = useLobbyStore((s) => s.playerId);
   const [visibleObjectId, setVisibleObjectId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -181,7 +195,7 @@ export function CardHoverPreview() {
         pointerEvents: 'none',
       }}
     >
-      <CardZoom card={card} />
+      <CardZoom card={card} faceDownCard={faceDownCardOf(gameState, visibleObjectId, playerId)} />
     </div>
   );
 }

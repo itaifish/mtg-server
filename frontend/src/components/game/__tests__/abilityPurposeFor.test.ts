@@ -19,6 +19,7 @@ describe('abilityPurposeFor', () => {
       isCreatureSpell: false,
       isColorlessEldrazi: true,
       isLegendarySpell: false,
+      isLandAbility: false,
     });
   });
 

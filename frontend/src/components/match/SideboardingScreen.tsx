@@ -3,6 +3,7 @@ import { PlayOrDraw } from '@/types/enums';
 import type { MatchDeck, MatchView } from '@/types/api';
 import type { DecklistEntry } from '@/types/models';
 import { Button } from '@/components/shared';
+import { AUTOFOCUS_ATTRIBUTE, keepTabInside, useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { cardCount, deckProblem, moveCard } from './deckSwap';
 import type { DeckPart } from './deckSwap';
 import { lastGameResult, nextGameBlockers } from './sideboardingStatus';
@@ -63,12 +64,19 @@ export function SideboardingScreen({ match, playerId, onSubmitDeck, onChoose, bu
   const problem = deck ? deckProblem(deck) : null;
   const result = lastGameResult(match, playerId);
   const blockers = nextGameBlockers(match, playerId);
+  // WCAG 2.4.3: the screen covers the finished game, so focus moves into it and Tab stays inside it.
+  const panelRef = useOverlayFocus<HTMLDivElement>({ active: true });
 
   return (
     <div
+      ref={panelRef}
       className="panel sideboarding-panel"
       role="dialog"
+      aria-modal="true"
       aria-label="Sideboarding"
+      onKeyDown={(event) => {
+        if (event.key === 'Tab' && panelRef.current) keepTabInside(event, panelRef.current);
+      }}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -82,7 +90,9 @@ export function SideboardingScreen({ match, playerId, onSubmitDeck, onChoose, bu
         borderRadius: 'var(--radius)',
       }}
     >
-      <h2 className="heading-sm" style={{ margin: 0 }}>{`Sideboarding for game ${gameCount + 1}`}</h2>
+      <h2 className="heading-sm" tabIndex={-1} {...{ [AUTOFOCUS_ATTRIBUTE]: '' }} style={{ margin: 0 }}>
+        {`Sideboarding for game ${gameCount + 1}`}
+      </h2>
       {result && <p style={{ margin: 0 }}>{result}</p>}
       {match.sideboardingDeadline && <SideboardingCountdown deadline={match.sideboardingDeadline} />}
       {isChooser ? (

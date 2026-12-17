@@ -24,6 +24,7 @@ describe('spendPurposeFor a card that its text makes a creature in hand', () => 
       isCreatureSpell: true,
       isColorlessEldrazi: false,
       isLegendarySpell: true,
+      isLandAbility: false,
     });
   });
 

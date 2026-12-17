@@ -52,6 +52,8 @@ export interface SpendPurpose {
   isColorlessEldrazi: boolean;
   /** CR 205.4a: a spell with the supertype legendary. */
   isLegendarySpell: boolean;
+  /** CR 106.6: an activated ability of a card with the type land, such as Field of Ruin's. Never a spell. */
+  isLandAbility: boolean;
 }
 
 /** A cost that no restriction names. Only unrestricted mana pays for it. */
@@ -59,14 +61,14 @@ export const UNNAMED_PURPOSE: SpendPurpose = {
   isCreatureSpell: false,
   isColorlessEldrazi: false,
   isLegendarySpell: false,
+  isLandAbility: false,
 };
 
 const RESTRICTION_ALLOWS = {
   [ManaRestriction.CREATURE_SPELL]: (purpose: SpendPurpose) => purpose.isCreatureSpell,
   [ManaRestriction.ELDRAZI_SPELL_OR_ABILITY]: (purpose: SpendPurpose) => purpose.isColorlessEldrazi,
   [ManaRestriction.HASTE_FOR_CREATURE_SPELL]: () => true,
-  /** No purpose says whether its source is a land, so this client pays nothing with the mana. */
-  [ManaRestriction.LAND_ABILITY]: () => false,
+  [ManaRestriction.LAND_ABILITY]: (purpose: SpendPurpose) => purpose.isLandAbility,
   [ManaRestriction.LEGENDARY_SPELL]: (purpose: SpendPurpose) => purpose.isLegendarySpell,
 } as const satisfies Record<ManaRestriction, (purpose: SpendPurpose) => boolean>;
 

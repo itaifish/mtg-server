@@ -9,8 +9,9 @@ const LEGENDARY: SpendPurpose = {
   isCreatureSpell: true,
   isColorlessEldrazi: false,
   isLegendarySpell: true,
+  isLandAbility: false,
 };
-const PLAIN: SpendPurpose = { ...LEGENDARY, isLegendarySpell: false };
+const PLAIN: SpendPurpose = { ...LEGENDARY, isLegendarySpell: false, isLandAbility: false };
 
 const GREEN_ONLY = {
   unrestricted: 0,
@@ -44,7 +45,7 @@ describe('LegendarySpell restricted mana', () => {
   it('does not pay for a nonlegendary spell or an activated ability', () => {
     expect(canPayManaCost(['{G}'], pool(GREEN_ONLY), { purpose: PLAIN })).toBe(false);
     expect(canPayManaCost(['{G}'], pool(GREEN_ONLY), {
-      purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false },
+      purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false, isLandAbility: false },
     })).toBe(false);
   });
 

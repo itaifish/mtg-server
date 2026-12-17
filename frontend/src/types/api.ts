@@ -92,6 +92,8 @@ export interface PermanentInfo {
   keywords: string[];
   /** CR 105.1, 105.2: the colors after continuous effects. Absent from a server older than the field. */
   colors?: CardColor[];
+  /** CR 708.5: the card a face-down permanent is. The server sets it only for the player who controls the permanent. */
+  faceDownCard?: CardInfo;
 }
 
 export interface CardInfo {

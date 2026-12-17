@@ -79,8 +79,9 @@ impl PonzaEffect {
 
 /// "Exile a card from your hand: Create a copy of this card. You may cast
 /// the copy. Activate only during your turn and only if this card is
-/// exiled." CR 400.7: the card has it while it is the object that entered
-/// exile with `zone_timestamp`.
+/// exiled." CR 602.5: the restriction stops the activation. CR 400.7: the
+/// card has it while it is the object that entered exile with
+/// `zone_timestamp`.
 pub fn copy_from_exile_ability(zone_timestamp: u64) -> ActivatedAbility {
     ActivatedAbility::on_stack(
         vec![AbilityCost::ExileFromHand(EXILED_FROM_HAND)],
