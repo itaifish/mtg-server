@@ -87,7 +87,7 @@ test("Detective's Phoenix is bestowed onto the creature the caster picks", async
   await startCast(alice, PHOENIX);
   const frame = castingFrame(alice, PHOENIX);
   await frame.getByRole('button', { name: 'Bestow onto a creature', exact: true }).click();
-  await alice.getByRole('region', { name: 'Mana abilities' }).getByRole('button', { name: 'Blood Crypt Mana cost: {R}' }).click();
+  await alice.getByRole('region', { name: 'Mana abilities' }).getByRole('button', { name: /^Blood Crypt \{R\}/ }).click();
   await expect(frame).not.toContainText('No mana');
   await frame.getByRole('button', { name: 'Choose Targets', exact: true }).click();
 
