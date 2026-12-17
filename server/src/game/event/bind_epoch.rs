@@ -1,4 +1,5 @@
 use crate::game::card::ObjectId;
+use crate::game::effect::domain::DomainEffect;
 use crate::game::effect::extended::{ExtendedEffect, ObjectRef};
 use crate::game::effect::ramp::RampEffect;
 use crate::game::effect::toolbox::ToolboxEffect;
@@ -22,19 +23,23 @@ pub(super) fn bind_untap_epoch(state: &GameState, effect: &mut Effect) {
     }
 }
 
-/// CR 400.7: "return it" names the card the source became when it was put
-/// into the graveyard.
+/// CR 400.7: an ability that names its source means the object the
+/// source was when the ability triggered.
 pub(super) fn bind_source_epoch(state: &GameState, source_id: ObjectId, effect: &mut Effect) {
     let Effect::Extended(extended) = effect else {
         return;
     };
-    let ExtendedEffect::Toolbox(ToolboxEffect::ReturnSourceFromGraveyard { epoch, .. }) =
-        extended.as_mut()
-    else {
-        return;
-    };
-    *epoch = state
-        .objects
-        .get(&source_id)
-        .map(|source| source.zone_timestamp);
+    match extended.as_mut() {
+        ExtendedEffect::Toolbox(ToolboxEffect::ReturnSourceFromGraveyard { epoch, .. }) => {
+            *epoch = state
+                .objects
+                .get(&source_id)
+                .map(|source| source.zone_timestamp);
+        }
+        // CR 610.3b
+        ExtendedEffect::Domain(DomainEffect::ExileUntilSourceLeaves { source, .. }) => {
+            *source = state.object_epoch(source_id);
+        }
+        _ => {}
+    }
 }

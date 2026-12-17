@@ -12,10 +12,15 @@ pub(super) fn resolve(
     context: &ResolutionContext,
 ) -> Result<(), ActionError> {
     match effect {
-        DomainEffect::ExileUntilSourceLeaves { target } => {
+        DomainEffect::ExileUntilSourceLeaves { target, source } => {
             // CR 610.3a, 610.3b: if the source left the battlefield before
-            // the effect would exile, the object does not move.
-            if !state.battlefield.contains(&context.source_id) {
+            // the effect would exile, the object does not move. CR 400.7:
+            // a source that left and came back is a new object.
+            let source_remains = match source {
+                Some(source) => state.is_at_epoch(source),
+                None => state.battlefield.contains(&context.source_id),
+            };
+            if !source_remains {
                 return Ok(());
             }
             for object_id in referenced_objects(state, target, context)? {
@@ -33,3 +38,7 @@ pub(super) fn resolve(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "domain/tests_binding_epoch.rs"]
+mod tests_binding_epoch;

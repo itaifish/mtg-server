@@ -48,6 +48,7 @@ fn leyline_binding() -> CardDefinition {
     let exile = enters(
         DomainEffect::ExileUntilSourceLeaves {
             target: chosen(FIRST_TARGET, vec![target]),
+            source: None,
         }
         .into(),
         BINDING_TRIGGER,
