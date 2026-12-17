@@ -81,7 +81,7 @@ export function CreateGameForm() {
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <h3>Create Game</h3>
+      <h2 className="heading-sm">Create Game</h2>
       <Input label="Game Name" value={gameName} onChange={(e) => setGameName(e.target.value)} placeholder="Friday Night Magic" />
       <Input label="Player Name" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="Your name" />
       <DeckPicker onSelect={handleDeckPick} />

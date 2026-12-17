@@ -43,6 +43,7 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
         onClick={toggle}
         style={{
           display: 'flex',
+          flexShrink: 0,
           justifyContent: 'space-between',
           gap: '8px',
           padding: '8px 10px',

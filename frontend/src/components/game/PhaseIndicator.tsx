@@ -1,5 +1,7 @@
 import type { GameStatus, GamePhase, AutoPassMode } from '@/types/enums';
 import type { PlayerInfo } from '@/types/models';
+import { PHASE_ORDER } from '@/utils/phaseStops';
+import { PHASE_LABELS } from './phaseLabels';
 
 interface PhaseIndicatorProps {
   currentStatus: GameStatus;
@@ -8,7 +10,7 @@ interface PhaseIndicatorProps {
   onPassUntilPhase?: (phase: GamePhase) => void;
   autoPassMode?: AutoPassMode;
   autoPassStopAtPhase?: GamePhase | null;
-  /** Phases the player stops at, set by shift-clicking a phase. */
+  /** Phases the player stops at, set by shift-clicking a phase, pressing S on it, or in Settings. */
   phaseStops?: GamePhase[];
   onTogglePhaseStop?: (phase: GamePhase) => void;
   players?: PlayerInfo[];
@@ -32,22 +34,6 @@ const pregameLabels: Record<string, string> = {
   MULLIGAN: 'Mulligan',
   FINISHED: 'Finished',
 };
-
-const phaseLabels: { key: GamePhase; label: string }[] = [
-  { key: 'UNTAP', label: 'Untap' },
-  { key: 'UPKEEP', label: 'Upkeep' },
-  { key: 'DRAW', label: 'Draw' },
-  { key: 'PRECOMBAT_MAIN', label: 'Main 1' },
-  { key: 'BEGINNING_OF_COMBAT', label: 'Begin Combat' },
-  { key: 'DECLARE_ATTACKERS', label: 'Attackers' },
-  { key: 'DECLARE_BLOCKERS', label: 'Blockers' },
-  { key: 'FIRST_STRIKE_DAMAGE', label: 'First Strike' },
-  { key: 'COMBAT_DAMAGE', label: 'Damage' },
-  { key: 'END_OF_COMBAT', label: 'End Combat' },
-  { key: 'POSTCOMBAT_MAIN', label: 'Main 2' },
-  { key: 'END_STEP', label: 'End Step' },
-  { key: 'CLEANUP', label: 'Cleanup' },
-];
 
 function playerName(players: PlayerInfo[] | undefined, playerId: string | undefined): string | undefined {
   return players?.find((player) => player.playerId === playerId)?.name;
@@ -120,31 +106,32 @@ export function PhaseIndicator({
         <div
           style={{ display: 'flex', gap: '2px', padding: '4px', background: 'var(--color-surface)', borderRadius: 'var(--radius)', flexWrap: 'wrap' }}
           role="group"
-          aria-label={`Phases. Current phase: ${phaseLabels.find((phase) => phase.key === currentPhase)?.label ?? 'unknown'}`}
+          aria-label={`Phases. Current phase: ${currentPhase ? PHASE_LABELS[currentPhase] : 'unknown'}`}
         >
-          {phaseLabels.map((phase) => {
-            const active = phase.key === currentPhase;
-            const isStop = isPassingUntilPhase && phase.key === autoPassStopAtPhase;
-            const isSavedStop = phaseStops.includes(phase.key);
+          {PHASE_ORDER.map((key) => {
+            const label = PHASE_LABELS[key];
+            const active = key === currentPhase;
+            const isStop = isPassingUntilPhase && key === autoPassStopAtPhase;
+            const isSavedStop = phaseStops.includes(key);
             return (
               <button
-                key={phase.key}
+                key={key}
                 type="button"
-                title={`${isStop ? 'Passing' : 'Pass'} until ${phase.label}. Shift-click or press S to ${isSavedStop ? 'remove' : 'add'} a stop.`}
+                title={`${isStop ? 'Passing' : 'Pass'} until ${label}. Shift-click, press S or open Settings to ${isSavedStop ? 'remove' : 'add'} a stop.`}
                 aria-current={active ? 'step' : undefined}
                 aria-pressed={isSavedStop}
                 aria-keyshortcuts={onTogglePhaseStop ? 'S' : undefined}
                 onKeyDown={(event) => {
                   if (event.key.toLowerCase() !== STOP_KEY || event.altKey || event.ctrlKey || event.metaKey || !onTogglePhaseStop) return;
                   event.preventDefault();
-                  onTogglePhaseStop(phase.key);
+                  onTogglePhaseStop(key);
                 }}
                 onClick={(event) => {
                   if (event.shiftKey && onTogglePhaseStop) {
-                    onTogglePhaseStop(phase.key);
+                    onTogglePhaseStop(key);
                     return;
                   }
-                  onPassUntilPhase?.(phase.key);
+                  onPassUntilPhase?.(key);
                 }}
                 style={{
                   padding: '4px 7px',
@@ -161,7 +148,7 @@ export function PhaseIndicator({
               >
                 {isStop && <span aria-hidden="true">{PASS_TARGET_MARK} </span>}
                 {isSavedStop && <span aria-hidden="true">{SAVED_STOP_MARK} </span>}
-                {phase.label}
+                {label}
               </button>
             );
           })}

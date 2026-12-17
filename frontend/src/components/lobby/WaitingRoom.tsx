@@ -64,7 +64,7 @@ export function WaitingRoom() {
 
   return (
     <main className="panel page-container" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '24px', maxWidth: '500px', margin: '0 auto' }}>
-      <h2>Waiting Room</h2>
+      <h1 className="heading-md">Waiting Room</h1>
       {error && <ErrorBanner message={error} onDismiss={clearError} />}
       <p role="status" aria-live="polite">{waitingRoomHint(gameState, playerId, unlisted)}</p>
       <p style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>Game ID: {gameId}</p>

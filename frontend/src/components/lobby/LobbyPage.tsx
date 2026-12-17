@@ -102,7 +102,7 @@ export function LobbyPage() {
       <div className="lobby-columns" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
         <CreateGameForm />
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <h3>Available Games</h3>
+          <h2 className="heading-sm">Available Games</h2>
           <div className="lobby-filters" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 140px' }}>
               <Input aria-label="Search games" placeholder="Search games..." value={search} onChange={(e) => setSearch(e.target.value)} />

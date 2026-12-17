@@ -35,8 +35,8 @@ html, body, #root { height: 100dvh; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html {
-  /* Scale all rem-based UI with viewport size */
-  font-size: clamp(10px, 1.2vw, 16px);
+  /* WCAG 1.4.4: rem sizes follow the browser's default text size and zoom. */
+  font-size: 100%;
 }
 
 body {
@@ -50,6 +50,10 @@ h1, h2, h3 { color: var(--color-gold-text, var(--color-gold)); font-weight: 600;
 h1 { font-size: 1.8rem; }
 h2 { font-size: 1.4rem; }
 h3 { font-size: 1.1rem; }
+
+/* WCAG 1.3.1: a heading's level follows the page outline, and these classes set its size apart from the level. */
+.heading-md { font-size: 1.4rem; }
+.heading-sm { font-size: 1.1rem; }
 
 a { color: var(--color-gold-text, var(--color-gold)); text-decoration: none; transition: color 0.2s ease; }
 a:hover { text-decoration: underline; }
@@ -172,8 +176,8 @@ input, select, textarea {
 }
 
 /* Phones. The 3D table keeps whatever height is left after the controls. */
-@media (max-width: 640px) {
-  html { font-size: 14px; }
+@media (max-width: 40em) {
+  html { font-size: 87.5%; }
   body { overflow-x: hidden; }
 
   .app-nav { padding: 8px 12px !important; flex-wrap: wrap; gap: 8px; }

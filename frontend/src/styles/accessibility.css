@@ -106,6 +106,6 @@ input[type="range"] {
   gap: 4px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   .table-summary { max-width: calc(100% - 16px); }
 }
