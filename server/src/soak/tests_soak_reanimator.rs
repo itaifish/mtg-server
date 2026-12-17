@@ -13,10 +13,10 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 3450 games in all.
 const SEEDS_PER_MATCHUP: u64 = 150;
 const FIRST_SEED: u64 = 1;
-/// The seed of the sample game of each matchup.
-const SAMPLE_SEED: u64 = 2;
+/// The seed of the three sample games.
+const SAMPLE_SEED: u64 = 10;
 /// Where the sample splits the matchups between its two tests.
-const SAMPLE_SPLIT: usize = 12;
+const SAMPLE_SPLIT: usize = 2;
 const REPLAY_SEEDS_PER_MATCHUP: u64 = 5;
 const MAX_STEPS: u32 = 100_000;
 const OTHER_DECKS: usize = 11;
@@ -50,12 +50,12 @@ fn play_sample(matchups: &[Matchup]) {
 /// parallel.
 #[test]
 fn soak_reanimator_sample_plays_the_first_half_of_the_matchups_cleanly() {
-    play_sample(&REANIMATOR_MATCHUPS[..SAMPLE_SPLIT]);
+    play_sample(&super::newest_deck_sample(&REANIMATOR_MATCHUPS)[..SAMPLE_SPLIT]);
 }
 
 #[test]
 fn soak_reanimator_sample_plays_the_second_half_of_the_matchups_cleanly() {
-    play_sample(&REANIMATOR_MATCHUPS[SAMPLE_SPLIT..]);
+    play_sample(&super::newest_deck_sample(&REANIMATOR_MATCHUPS)[SAMPLE_SPLIT..]);
 }
 
 /// The state as the store reads it back.

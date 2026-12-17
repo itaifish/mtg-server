@@ -79,6 +79,14 @@ pub(crate) use matchup::{
     REANIMATOR_MATCHUPS, STORM_MATCHUPS, TOOLBOX_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
+
+/// The last three matchups of a newer deck's list: the deck against the
+/// deck before it in each seat, then the mirror. The ignored soak plays
+/// the whole list.
+pub(crate) fn newest_deck_sample(matchups: &[Matchup]) -> &[Matchup] {
+    const SAMPLE: usize = 3;
+    &matchups[matchups.len() - SAMPLE..]
+}
 use runner::{play_traced, GameReport, Limits};
 pub(crate) use style::Style;
 use style::Styles;

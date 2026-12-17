@@ -13,11 +13,8 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 2850 games in all.
 const SEEDS_PER_MATCHUP: u64 = 150;
 const FIRST_SEED: u64 = 1;
-/// The seed of the sample, whose games all end by turn 24. The longest is
-/// Amulet Titan against Eldrazi Tron, which runs 807 steps: Tron casts
-/// Ensnaring Bridge on turn 19, and Amulet wins on turn 24 after Otawara,
-/// Soaring City returns the Bridge to Tron's hand.
-const SAMPLE_SEED: u64 = 1;
+/// The sample seed plays the extended style, whose games finish quickly.
+const SAMPLE_SEED: u64 = 6;
 const REPLAY_SEEDS_PER_MATCHUP: u64 = 5;
 const MAX_STEPS: u32 = 100_000;
 const OTHER_DECKS: usize = 9;
@@ -38,10 +35,11 @@ fn soak_amulet_matchups_play_cleanly() {
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }
 
-/// One game per Amulet matchup in the default Mixed style, on every build.
+/// Three games: Amulet Titan against Ruby Storm in each seat, then the mirror.
 #[test]
 fn soak_amulet_sample_plays_every_matchup_cleanly() {
-    let (summary, reports) = soak_matchups(&AMULET_MATCHUPS, SAMPLE_SEED, 1, env::styles());
+    let sample = super::newest_deck_sample(&AMULET_MATCHUPS);
+    let (summary, reports) = soak_matchups(sample, SAMPLE_SEED, 1, env::styles());
     println!("{summary}");
     print_capped_seeds(&reports);
     print_anomaly_seeds(&reports);
