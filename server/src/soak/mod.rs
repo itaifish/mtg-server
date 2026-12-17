@@ -77,6 +77,8 @@ mod tests_soak_reanimator_legal_sets;
 mod tests_soak_storm;
 mod tests_soak_toolbox;
 mod tests_soak_toolbox_legal_sets;
+mod tests_soak_valakut;
+mod tests_soak_valakut_legal_sets;
 mod tests_stall;
 mod tests_storm_splice;
 mod tests_style_mix;
@@ -96,7 +98,7 @@ pub(crate) use matchup::{
     new_lobby, Lobby, ALLOSAURUS_MATCHUPS, AMULET_MATCHUPS, BELCHER_MATCHUPS, BLINK_MATCHUPS,
     CONTROL_MATCHUPS, DIMIR_MATCHUPS, DOMAIN_MATCHUPS, ESPER_MATCHUPS, LIVING_END_MATCHUPS,
     MATCHUPS, PONZA_MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS,
-    STORM_MATCHUPS, TOOLBOX_MATCHUPS,
+    STORM_MATCHUPS, TOOLBOX_MATCHUPS, VALAKUT_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
 

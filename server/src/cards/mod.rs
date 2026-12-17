@@ -20,6 +20,7 @@ mod deck_reanimator;
 mod deck_storm;
 mod deck_toolbox;
 mod deck_tron;
+mod deck_valakut;
 pub(crate) mod lands;
 mod lifegain;
 mod registry;
@@ -175,6 +176,8 @@ mod tests_decklist_reanimator;
 mod tests_decklist_storm;
 #[cfg(test)]
 mod tests_decklist_toolbox;
+#[cfg(test)]
+mod tests_decklist_valakut;
 #[cfg(test)]
 pub(crate) mod tests_decklists;
 #[cfg(test)]
@@ -363,6 +366,20 @@ mod tests_toolbox_sideboard;
 mod tests_toolbox_support;
 #[cfg(test)]
 mod tests_toolbox_yawgmoth;
+#[cfg(test)]
+mod tests_valakut_creatures;
+#[cfg(test)]
+mod tests_valakut_lands;
+#[cfg(test)]
+mod tests_valakut_oracle;
+#[cfg(test)]
+mod tests_valakut_retrace;
+#[cfg(test)]
+mod tests_valakut_sideboard;
+#[cfg(test)]
+mod tests_valakut_spells;
+#[cfg(test)]
+mod tests_valakut_support;
 #[cfg(test)]
 mod tests_wistfulness_order;
 

@@ -18,6 +18,9 @@ const NO_MANA_SEPARATOR: &str = ": ";
 const COLLECT_EVIDENCE: &str = "Collect evidence";
 const COLOR_SEPARATOR: &str = " or ";
 const DISCARD_ONE: &str = "Discard a card";
+const DISCARD_LAND: &str = "Discard a land card";
+const RETRACE: &str = "Retrace";
+const RETRACE_DISCARDS: u32 = 1;
 const EXILE_ANY_FROM_HAND: &str = "Exile any number of cards from your hand for a lower cost";
 const PAY_LIFE_X: &str = "Pay X life";
 const ONE: u32 = 1;
@@ -146,6 +149,10 @@ pub struct AlternativeCost {
     /// Rider's.
     #[serde(default, skip_serializing_if = "is_false")]
     pub any_turn: bool,
+    /// "If it's your turn, you may [cost] rather than pay this spell's mana
+    /// cost", such as Mine Collapse's.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub your_turn_only: bool,
 }
 
 impl AlternativeCost {
@@ -168,6 +175,7 @@ impl AlternativeCost {
             from_zone: ZoneType::Hand,
             components: vec![CostComponent::ExileFromHand { colors }],
             any_turn: false,
+            your_turn_only: false,
         }
     }
 
@@ -180,6 +188,7 @@ impl AlternativeCost {
             from_zone: ZoneType::Hand,
             components: vec![CostComponent::ExileFromHand { colors }],
             any_turn: false,
+            your_turn_only: false,
         }
     }
 
@@ -212,6 +221,7 @@ impl AlternativeCost {
             from_zone: ZoneType::Graveyard,
             components: vec![CostComponent::ExileOtherCardsFromGraveyard(exiled_cards)],
             any_turn: false,
+            your_turn_only: false,
         }
     }
 
@@ -224,6 +234,7 @@ impl AlternativeCost {
             from_zone,
             components: vec![CostComponent::CollectEvidence(evidence)],
             any_turn: false,
+            your_turn_only: false,
         }
     }
 
@@ -236,6 +247,7 @@ impl AlternativeCost {
             from_zone: ZoneType::Graveyard,
             components: vec![CostComponent::ExileOtherCardsWithCardTypes(card_types)],
             any_turn: false,
+            your_turn_only: false,
         }
     }
 
@@ -248,6 +260,7 @@ impl AlternativeCost {
             from_zone: ZoneType::Graveyard,
             components: vec![CostComponent::Sacrifice { count, filters }],
             any_turn: false,
+            your_turn_only: false,
         }
     }
 
@@ -260,6 +273,16 @@ impl AlternativeCost {
             from_zone: ZoneType::Hand,
             components: vec![CostComponent::Sacrifice { count, filters }],
             any_turn: false,
+            your_turn_only: false,
+        }
+    }
+
+    /// CR 118.9: "If it's your turn, you may sacrifice `count` [filters]
+    /// rather than pay this spell's mana cost."
+    pub fn sacrifice_on_your_turn(count: u32, filters: Vec<Filter>) -> Self {
+        Self {
+            your_turn_only: true,
+            ..Self::sacrifice(count, filters)
         }
     }
 
@@ -294,6 +317,7 @@ impl AlternativeCost {
             from_zone: ZoneType::Hand,
             components: vec![],
             any_turn: false,
+            your_turn_only: false,
         }
     }
 }
@@ -359,6 +383,16 @@ pub struct AdditionalCost {
 }
 
 impl AdditionalCost {
+    /// CR 702.81a: "discarding a land card as an additional cost".
+    pub fn retrace() -> Self {
+        Self {
+            label: RETRACE.into(),
+            optional: false,
+            mana: None,
+            components: vec![CostComponent::DiscardLand(RETRACE_DISCARDS)],
+        }
+    }
+
     /// CR 702.33a
     pub fn kicker(mana: ManaCost) -> Self {
         Self {
@@ -394,6 +428,8 @@ pub enum CostComponent {
     /// CR 701.9a: discard this many other cards, chosen as the cost is
     /// paid.
     Discard(u32),
+    /// CR 702.81a: discard this many land cards, such as retrace's.
+    DiscardLand(u32),
     /// CR 601.2f: "exile any number of [color] cards from your hand. This
     /// spell costs {`generic_each`} less to cast for each card exiled this
     /// way."
@@ -428,6 +464,10 @@ impl CostComponent {
                 ONE => DISCARD_ONE.into(),
                 total => format!("Discard {} cards", number_word(total)),
             },
+            Self::DiscardLand(each) => match each * count {
+                ONE => DISCARD_LAND.into(),
+                total => format!("Discard {} land cards", number_word(total)),
+            },
             Self::ExileAnyNumberFromHand { .. } => EXILE_ANY_FROM_HAND.into(),
             Self::PayLife(life) => format!("Pay {} life", life * count),
             Self::PayLifeX => PAY_LIFE_X.into(),
@@ -454,7 +494,8 @@ impl CostComponent {
             | Self::Sacrifice { .. }
             | Self::ExileFromHand { .. }
             | Self::ExileAnyNumberFromHand { .. }
-            | Self::Discard(_) => None,
+            | Self::Discard(_)
+            | Self::DiscardLand(_) => None,
         }
     }
 }

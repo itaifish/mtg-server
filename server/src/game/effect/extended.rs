@@ -15,6 +15,7 @@ use super::reanimator::ReanimatorEffect;
 use super::supplemental::SupplementalEffect;
 use super::tempo::TempoEffect;
 use super::toolbox::{deserialize_toolbox_step, ToolboxEffect, ToolboxStep};
+use super::valakut::ValakutEffect;
 use super::{
     Condition, ControllerFilter, Effect, Filter, LibraryFilter, PlayerSpec, Selector, TargetKind,
     TargetSpec, TokenDefinition, Value,
@@ -326,6 +327,7 @@ pub enum ExtendedEffect {
     Ponza(PonzaEffect),
     Allosaurus(AllosaurusEffect),
     Belcher(BelcherEffect),
+    Valakut(ValakutEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -770,6 +772,7 @@ impl ExtendedEffect {
             Self::Ponza(effect) => effect.name(),
             Self::Allosaurus(effect) => effect.name(),
             Self::Belcher(effect) => effect.name(),
+            Self::Valakut(effect) => effect.name(),
         }
     }
 }

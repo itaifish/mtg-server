@@ -104,9 +104,16 @@ impl<'a> ChosenCosts<'a> {
         self.components
             .iter()
             .find_map(|component| match component {
-                CostComponent::Discard(count) => Some(*count),
+                CostComponent::Discard(count) | CostComponent::DiscardLand(count) => Some(*count),
                 _ => None,
             })
+    }
+
+    /// CR 702.81a: whether the discarded cards must be land cards.
+    pub(super) fn discards_lands(&self) -> bool {
+        self.components
+            .iter()
+            .any(|component| matches!(component, CostComponent::DiscardLand(_)))
     }
 
     fn life(&self, x: u32) -> u32 {

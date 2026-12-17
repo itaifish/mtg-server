@@ -13,10 +13,11 @@ use crate::game::keyword::Keyword;
 use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry};
 use crate::game::state::{DecisionAnswer, GameState};
+use crate::game::zone::ZoneType;
 
 use super::legality::{
     castable_ways, castable_ways_in_resolution, check_target_count, check_targets_from,
-    fewest_effect_targets, illegal, validate_player, NOT_ENOUGH_LIFE,
+    fewest_effect_targets, illegal, retrace_applies, validate_player, NOT_ENOUGH_LIFE,
 };
 use super::{check_state_and_triggers, ActionError};
 
@@ -57,9 +58,9 @@ pub(super) use checks::check_fuse_zone;
 pub(crate) use cost::{automatic_payment, NOT_ENOUGH_MANA};
 #[cfg(test)]
 pub(crate) use cost::{UNEQUAL_X, X_NOT_PAID};
-pub(crate) use discard::discard_candidates;
 #[cfg(test)]
 pub(crate) use discard::INVALID_DISCARD;
+pub(crate) use discard::{discard_candidates, land_discard_candidates};
 pub(crate) use payment::cost_to_cast;
 pub(crate) use sacrifice::sacrifice_candidates;
 #[cfg(test)]
@@ -265,6 +266,28 @@ pub(crate) fn advance_cast(
     progress
 }
 
+/// CR 702.81a: a card cast by its retrace has the discard of a land card as
+/// an additional cost. A card with a printed graveyard cost, such as
+/// flashback, is cast for that cost instead.
+fn add_retrace_cost(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+    definition: &mut CardDefinition,
+) {
+    let has_graveyard_cost = definition
+        .casting
+        .alternative_costs
+        .iter()
+        .any(|cost| cost.from_zone == ZoneType::Graveyard);
+    if !has_graveyard_cost && retrace_applies(state, player_id, object_id) {
+        definition
+            .casting
+            .additional_costs
+            .push(AdditionalCost::retrace());
+    }
+}
+
 /// The steps of `advance_cast`. Nothing changes before every choice is
 /// made and checked. `before_mana_abilities` is set to the game as it was
 /// when the steps activate mana abilities for a cast in a resolution.
@@ -275,11 +298,12 @@ fn cast_steps(
     before_mana_abilities: &mut Option<GameState>,
 ) -> Result<CastProgress, ActionError> {
     let object_id = request.object_id;
-    let definition = state
+    let mut definition = state
         .objects
         .get(&object_id)
         .map(|card| card.definition.clone())
         .unwrap_or_default();
+    add_retrace_cost(state, player_id, object_id, &mut definition);
     let ControlFlow::Continue(choices) = make_choices(state, player_id, &mut request, &definition)?
     else {
         return Ok(CastProgress::AwaitsChoice);

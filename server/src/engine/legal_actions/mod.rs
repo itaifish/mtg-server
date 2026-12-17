@@ -297,11 +297,18 @@ pub(crate) fn attack_targets(state: &GameState, player_id: &str) -> Vec<AttackTa
     targets
 }
 
-/// CR 305.1: the lands in the player's hand, and the lands in exile that
-/// an effect lets the player play.
+/// CR 305.1: the lands in the player's hand, and the lands in exile and in
+/// the graveyard that an effect lets the player play.
 fn land_plays(state: &GameState, player_id: &str) -> Vec<LegalAction> {
+    let graveyard = state
+        .player_zones
+        .get(player_id)
+        .filter(|_| state.may_play_lands_from_graveyard(player_id))
+        .map(|zones| zones.graveyard.clone())
+        .unwrap_or_default();
     hand(state, player_id)
         .chain(state.exile.iter().copied())
+        .chain(graveyard)
         .filter(|&object_id| check_land_play(state, player_id, object_id).is_ok())
         .map(|object_id| LegalAction::PlayLand { object_id })
         .collect()

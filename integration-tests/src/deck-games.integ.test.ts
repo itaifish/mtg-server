@@ -13,6 +13,7 @@ import {
 	ELDRAZI_TRON,
 	ESPER_CONTROL,
 	ESPER_BLINK,
+	GRUUL_VALAKUT,
 	INSTANT_REANIMATOR,
 	IZZET_PROWESS,
 	LANDLESS_BELCHER,
@@ -58,6 +59,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Boros Ponza', deck: BOROS_PONZA },
 	{ name: 'Allosaurus Combo', deck: ALLOSAURUS_COMBO },
 	{ name: 'Landless Belcher', deck: LANDLESS_BELCHER },
+	{ name: 'Gruul Valakut', deck: GRUUL_VALAKUT },
 ];
 
 interface Pairing {

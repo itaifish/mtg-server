@@ -605,6 +605,39 @@ Sideboard
 2 Flusterstorm
 2 Mystical Dispute`;
 
+const GRUUL_VALAKUT = `3 Genesis Device
+3 Mine Collapse
+4 Green Sun's Zenith
+4 Lightning Bolt
+4 Farseek
+4 Wrenn and Six
+1 Icetill Explorer
+1 Dryad of the Ilysian Grove
+1 Sakura-Tribe Elder
+2 Arboreal Grazer
+4 Hexhaven Invigorator
+1 Roiling Canopy
+1 Arid Mesa
+1 Yavimaya, Cradle of Growth
+1 Dryad Arbor
+2 Boseiju, Who Endures
+2 Forest
+2 Windswept Heath
+2 Mountain
+2 Sheltered Thicket
+3 Valakut, the Molten Pinnacle
+4 Stomping Ground
+4 Commercial District
+4 Wooded Foothills
+Sideboard
+2 Engineered Explosives
+1 Collector Ouphe
+4 Damping Sphere
+2 Endurance
+1 Guerrilla Gorilla
+2 Soulless Jailer
+3 Test of Courage`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -625,4 +658,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-ponza', name: 'Boros Ponza', text: BOROS_PONZA },
   { id: 'allosaurus-combo', name: 'Allosaurus Combo', text: ALLOSAURUS_COMBO },
   { id: 'landless-belcher', name: 'Landless Belcher', text: LANDLESS_BELCHER },
+  { id: 'gruul-valakut', name: 'Gruul Valakut', text: GRUUL_VALAKUT },
 ];
