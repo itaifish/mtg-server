@@ -5,7 +5,7 @@ use crate::game::mana::{ManaType, SymbolPayment};
 
 const SACRIFICE_FOR_LIFE: usize = 0;
 
-// CR 730.1: an activation whose mana payment can't pay its cost is refused
+// CR 732.1: an activation whose mana payment can't pay its cost is refused
 // before it asks which permanent to sacrifice.
 #[test]
 fn an_unpayable_activation_is_refused_before_its_choices() {

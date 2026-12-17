@@ -246,7 +246,7 @@ fn a_card_that_left_exile_does_not_come_back() {
     assert_eq!(hand(&state, BOB), vec![riddler]);
 }
 
-// CR 614.1c: a returning permanent that chooses a card name as it enters
+// CR 614.12a: a returning permanent that chooses a card name as it enters
 // asks its owner before it is on the battlefield.
 #[test]
 fn a_returning_permanent_asks_its_owner_the_question_it_enters_with() {

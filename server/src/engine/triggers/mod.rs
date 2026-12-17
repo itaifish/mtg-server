@@ -45,7 +45,7 @@ pub fn process_pending_triggers(state: &mut GameState) {
 
         if candidates.iter().any(Vec::is_empty) {
             if trigger.target_optional {
-                // CR 115.1b: "up to one target" can be zero.
+                // CR 115.6, 601.2c: "up to one target" can be zero.
                 put_trigger_on_stack(state, index, vec![]);
             } else {
                 // CR 603.3d: an ability with no legal target is removed.

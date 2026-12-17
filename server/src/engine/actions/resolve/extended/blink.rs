@@ -176,10 +176,7 @@ fn exiled_with_counter(card_id: ObjectId) -> CounterType {
     CounterType::Named(format!("{EXILED_WITH_COUNTER_PREFIX}{card_id}"))
 }
 
-/// Exiles the permanents and returns the cards that reached exile.
-/// CR 111.8: a token that left the battlefield can't come back, so it is
-/// not returned here.
-/// CR 603.6a: the exiled cards return to the battlefield at the same time.
+/// CR 603.6a: the cards return in one event, so each sees the others enter.
 pub(super) fn return_together(cards: Vec<ObjectEpoch>, reward: Option<ObjectEpoch>) -> Effect {
     let effects = cards
         .into_iter()
@@ -188,6 +185,9 @@ pub(super) fn return_together(cards: Vec<ObjectEpoch>, reward: Option<ObjectEpoc
     EntryEffect::Together { effects }.into()
 }
 
+/// Exiles the permanents and returns the cards that reached exile.
+/// CR 111.8: a token that left the battlefield can't come back, so it is
+/// not returned here.
 fn exile_permanents(state: &mut GameState, objects: Vec<ObjectId>) -> Vec<ObjectEpoch> {
     let mut exiled = vec![];
     for object_id in objects {

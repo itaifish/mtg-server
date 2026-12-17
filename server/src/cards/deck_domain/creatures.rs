@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::super::builders::{
-    card_type, chosen, cost, on_battlefield, statics, triggered, vanilla, FIRST_TARGET, G, R,
+    card_type, chosen, cost, on_battlefield, statics, triggered, vanilla, FIRST_TARGET, G, R, STAR,
 };
 use super::texts::{KAVU_ID, KAVU_TEXT, SCION_ID, SCION_TEXT};
 use crate::game::ability::{Abilities, TriggeredAbility};
@@ -21,8 +21,6 @@ const NOTHING: u32 = 0;
 const SCION_COST: ManaSymbol = ManaSymbol::Generic(12);
 const SCION_REDUCTION_PER_TYPE: u32 = 2;
 const SCION_SIZE: i32 = 4;
-/// The printed `*` of a power or toughness that an ability of the card sets.
-const STAR: i32 = 0;
 const KAVU_ATTACK: &str = "Whenever this creature attacks, choose one.";
 const KAVU_LOOT: &str = "Discard a card. If you do, draw a card.";
 const KAVU_EXILE: &str = "Exile up to one target card from a graveyard.";

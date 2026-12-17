@@ -11,8 +11,9 @@ const GUILDPACT: &str = "Leyline of the Guildpact";
 const EVERY_BASIC_TYPE: u32 = 5;
 const ALL_COLORS: usize = 5;
 const GUILDPACT_MANA: u32 = 4;
-/// CR 305.6: the abilities of the basic land types follow their order in
-/// `BASIC_LAND_TYPES`, so a Plains with every type adds blue with its second.
+/// CR 305.6: a land has one mana ability for each of its basic land types,
+/// in the order of its subtypes. A Plains keeps its printed type first and
+/// gains Island next, so its second ability adds blue.
 const ISLAND_ABILITY: usize = 1;
 
 fn before_first_turn(state: &mut GameState) {

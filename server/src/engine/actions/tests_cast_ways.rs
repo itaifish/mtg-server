@@ -273,7 +273,7 @@ fn an_illegal_cast_changes_nothing() {
         INVALID_COST_OBJECTS,
     );
 
-    // CR 730.1
+    // CR 732.1
     assert_eq!(mana(&state, ALICE), 4);
     assert_eq!(graveyard(&state, ALICE).len(), 3);
     assert!(state.stack.is_empty() && state.exile.is_empty());

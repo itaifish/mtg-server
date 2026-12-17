@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::super::builders::{card_type, cost, enters, on_battlefield, subtypes, G, M4};
+use super::super::builders::{card_type, cost, enters, on_battlefield, subtypes, G, M4, STAR};
 use super::texts::*;
 use crate::game::ability::{
     Abilities, AbilityCost, ActivatedAbility, StaticAbility, TriggeredAbility,
@@ -18,8 +18,6 @@ const GRAZER_POWER: i32 = 0;
 const GRAZER_TOUGHNESS: i32 = 3;
 const TITAN_SIZE: i32 = 6;
 const SCOUT_SIZE: i32 = 1;
-/// CR 208.2a: a "*" power or toughness is 0 outside the battlefield.
-const STAR: i32 = 0;
 const TITAN_LANDS: u32 = 2;
 const GRAZER_TRIGGER: &str =
     "When this creature enters, you may put a land card from your hand onto the battlefield tapped.";

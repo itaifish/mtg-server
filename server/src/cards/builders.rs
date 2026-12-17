@@ -30,6 +30,9 @@ pub(super) const X: ManaSymbol = ManaSymbol::X;
 pub(super) const C: ManaSymbol = ManaSymbol::Colorless;
 
 pub(super) const FIRST_TARGET: usize = 0;
+/// CR 208.2: the printed `*` of a power or toughness that an ability of the
+/// card sets.
+pub(super) const STAR: i32 = 0;
 
 const CHARGE: &str = "charge";
 
