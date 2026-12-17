@@ -1,5 +1,6 @@
 use crate::cards::tokens::by_name as named_token;
 use crate::game::card::{CardDefinition, CardInstance, ObjectId};
+use crate::game::effect::living_end::LivingEndEffect;
 use crate::game::effect::{Effect, PlayerSpec, TokenDefinition, TokenSource, Value};
 use crate::game::state::{Continuation, GameState, ResolutionCompletion, ResolutionContext};
 
@@ -20,14 +21,30 @@ pub(super) fn create_tokens(
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
     let count = eval_value(state, count, context)?;
+    // CR 603.6a: the tokens enter at the same time. A token that waits on a
+    // choice as it enters keeps the group open until the work after it.
+    let opens_group = state.begin_simultaneous_entry();
+    let mut after = work.to_vec();
+    if opens_group {
+        after.push(LivingEndEffect::FinishReturn.into());
+    }
     for player_id in referenced_players(state, player, context) {
         for _ in 0..count {
-            let resume = Continuation::effects(context.clone(), work.to_vec(), completion.clone());
-            if create_token(state, &player_id, token, context, Some(resume))? == Entry::AwaitsChoice
-            {
-                return Ok(());
+            let resume = Continuation::effects(context.clone(), after.clone(), completion.clone());
+            match create_token(state, &player_id, token, context, Some(resume)) {
+                Ok(Entry::Entered) => {}
+                Ok(Entry::AwaitsChoice) => return Ok(()),
+                Err(error) => {
+                    if opens_group {
+                        state.finish_simultaneous_entry();
+                    }
+                    return Err(error);
+                }
             }
         }
+    }
+    if opens_group {
+        state.finish_simultaneous_entry();
     }
     Ok(())
 }

@@ -608,6 +608,8 @@ pub enum ExtendedAnswer {
     FreeCastTarget {
         card_id: ObjectId,
         targets: Vec<SpellTarget>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mana_value_below: Option<u32>,
     },
     /// The chosen targets of a divided damage effect.
     DividedDamage {

@@ -238,7 +238,7 @@ impl GameState {
                         && player == player_id
                         && self.is_same_stay(object)
                 }
-                RuleEffectKind::MayCastFree { object, player } => {
+                RuleEffectKind::MayCastFree { object, player, .. } => {
                     object.object_id == object_id
                         && player == player_id
                         && self.is_same_stay(object)
@@ -279,12 +279,41 @@ impl GameState {
                 || self.rule_effects().any(|kind| {
                     matches!(
                         kind,
-                        RuleEffectKind::MayCastFree { object, player }
+                        RuleEffectKind::MayCastFree { object, player, .. }
                             if object.object_id == object_id
                                 && player == player_id
                                 && self.is_same_stay(object)
                     )
                 }))
+    }
+
+    /// CR 702.85a: the mana value that a spell cast from exile without
+    /// paying its mana cost must be less than. `None` when a permission
+    /// that allows the cast has no such limit, since that one can be used.
+    pub fn free_cast_mana_value_below(&self, player_id: &str, object_id: ObjectId) -> Option<u32> {
+        if !self.exile.contains(&object_id) {
+            return None;
+        }
+        let limits: Vec<Option<u32>> = self
+            .rule_effects()
+            .filter_map(|kind| match kind {
+                RuleEffectKind::MayCastFree {
+                    object,
+                    player,
+                    mana_value_below,
+                } if object.object_id == object_id
+                    && player == player_id
+                    && self.is_same_stay(object) =>
+                {
+                    Some(*mana_value_below)
+                }
+                _ => None,
+            })
+            .collect();
+        if limits.contains(&None) || self.may_cast_plotted(player_id, object_id) {
+            return None;
+        }
+        limits.into_iter().flatten().max()
     }
 
     /// CR 702.170d: the card is plotted and `player_id` may cast it now.

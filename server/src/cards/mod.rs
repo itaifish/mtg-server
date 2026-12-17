@@ -80,6 +80,8 @@ mod tests_builders;
 #[cfg(test)]
 mod tests_card_json;
 #[cfg(test)]
+mod tests_cascade_mana_value;
+#[cfg(test)]
 mod tests_completeness;
 #[cfg(test)]
 mod tests_control_interactions;
@@ -247,6 +249,8 @@ mod tests_storm_review10;
 mod tests_sundering_titan_choices;
 #[cfg(test)]
 mod tests_support;
+#[cfg(test)]
+mod tests_tokens_enter_together;
 #[cfg(test)]
 mod tests_wistfulness_order;
 

@@ -324,6 +324,7 @@ fn cast_imprinted_copy(
             RuleEffectKind::MayCastFree {
                 object,
                 player: controller.clone(),
+                mana_value_below: None,
             },
             Duration::UntilEndOfTurn,
         );

@@ -155,6 +155,7 @@ fn ephemerate_goes_to_the_graveyard_when_it_was_not_cast_from_hand() {
         crate::game::continuous::RuleEffectKind::MayCastFree {
             object: epoch,
             player: ALICE.into(),
+            mana_value_below: None,
         },
         crate::game::continuous::Duration::UntilEndOfTurn,
     );

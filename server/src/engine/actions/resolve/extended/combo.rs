@@ -110,6 +110,7 @@ pub(super) fn resolve(
                         RuleEffectKind::MayCastFree {
                             object,
                             player: controller.clone(),
+                            mana_value_below: None,
                         },
                         Duration::UntilEndOfTurn,
                     );

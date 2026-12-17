@@ -113,6 +113,14 @@ impl Continuation {
     ) -> Self {
         Self::new(context, remaining, completion, AnswerContinuation::Continue)
     }
+
+    /// Takes the work of `resolution`, which goes on once this answer is
+    /// handled. The answer is kept.
+    pub fn carry(&mut self, resolution: Continuation) {
+        self.context = resolution.context;
+        self.remaining = resolution.remaining;
+        self.completion = resolution.completion;
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

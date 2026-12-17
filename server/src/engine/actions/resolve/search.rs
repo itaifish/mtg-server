@@ -236,6 +236,7 @@ fn place_one(
                         RuleEffectKind::MayCastFree {
                             object,
                             player: player_id.clone(),
+                            mana_value_below: None,
                         },
                         Duration::UntilEndOfTurn,
                     );

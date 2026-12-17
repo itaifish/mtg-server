@@ -6,6 +6,9 @@ use crate::game::zone::ZoneType;
 
 use super::GameState;
 
+const OPEN_GROUP: &str =
+    "a player receives priority while permanents entering together are still held";
+
 /// CR 603.6a: permanents that one effect puts onto the battlefield at the
 /// same time. The events of their entry wait until every one of them is
 /// there, so each enters ability sees the others.
@@ -32,9 +35,12 @@ impl SimultaneousEntry {
 
 impl GameState {
     /// Starts a group of permanents that enter the battlefield together. A
-    /// group that is already open stays open.
-    pub fn begin_simultaneous_entry(&mut self) {
+    /// group that is already open stays open. Returns whether this call
+    /// opened the group, so the caller knows to finish it.
+    pub fn begin_simultaneous_entry(&mut self) -> bool {
+        let opens_group = self.simultaneous_entry.is_none();
         self.simultaneous_entry.get_or_insert_with(Default::default);
+        opens_group
     }
 
     /// Ends the group, then emits the entry events it held in the order
@@ -51,13 +57,23 @@ impl GameState {
     /// CR 603.6a: runs `enter`, whose permanents enter the battlefield at
     /// the same time. Inside a group that is already open, they join it.
     pub fn enter_together<T>(&mut self, enter: impl FnOnce(&mut Self) -> T) -> T {
-        let opens_group = self.simultaneous_entry.is_none();
-        self.begin_simultaneous_entry();
+        let opens_group = self.begin_simultaneous_entry();
         let entered = enter(self);
         if opens_group {
             self.finish_simultaneous_entry();
         }
         entered
+    }
+
+    /// CR 603.6a, 117.5: every group is finished before a player receives
+    /// priority. A group that stays open holds back the events of the
+    /// permanents in it, so their enter abilities never trigger.
+    pub fn debug_assert_entry_closed(&self) {
+        debug_assert!(
+            self.simultaneous_entry.is_none(),
+            "{OPEN_GROUP}: {:?}",
+            self.simultaneous_entry
+        );
     }
 
     /// CR 707.2: an entering permanent that copies a permanent cannot copy
@@ -84,3 +100,7 @@ impl GameState {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "tests_simultaneous_entry.rs"]
+mod tests;

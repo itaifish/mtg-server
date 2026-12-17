@@ -117,8 +117,17 @@ pub(super) fn resolve(
             }
         }
         BlinkEffect::ReboundCast { card } => offer_rebound(state, card, context, work, completion),
-        BlinkEffect::CastExiledFree { card_id, targets } => {
-            cast_exiled_free(state, *card_id, targets, context, work, completion)?;
+        BlinkEffect::CastExiledFree {
+            card_id,
+            targets,
+            mana_value_below,
+        } => {
+            let cast = FreeCast {
+                card_id: *card_id,
+                targets,
+                mana_value_below: *mana_value_below,
+            };
+            cast_exiled_free(state, &cast, context, work, completion)?;
         }
         BlinkEffect::MayReturnFromGraveyard { any_of } => {
             may_return_from_graveyard(state, any_of, context, work, completion);
@@ -222,6 +231,7 @@ fn offer_rebound(
     let cast = BlinkEffect::CastExiledFree {
         card_id: card.object_id,
         targets: vec![],
+        mana_value_below: None,
     };
     let answer = AnswerContinuation::YesNo {
         yes: vec![cast.into()],
@@ -235,17 +245,28 @@ fn offer_rebound(
     });
 }
 
+/// The exiled card cast without paying its mana cost.
+struct FreeCast<'a> {
+    card_id: ObjectId,
+    targets: &'a [SpellTarget],
+    mana_value_below: Option<u32>,
+}
+
 /// CR 601.2c: a spell with no modes gets its targets here, one decision
 /// for each. CR 608.2g: the card is cast while the ability resolves. A
 /// card that can't be cast stays in exile.
 fn cast_exiled_free(
     state: &mut GameState,
-    card_id: ObjectId,
-    targets: &[SpellTarget],
+    cast: &FreeCast,
     context: &ResolutionContext,
     work: &[Effect],
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
+    let &FreeCast {
+        card_id,
+        targets,
+        mana_value_below,
+    } = cast;
     if !state.exile.contains(&card_id) {
         return Ok(());
     }
@@ -277,6 +298,7 @@ fn cast_exiled_free(
         let answer = AnswerContinuation::Extended(ExtendedAnswer::FreeCastTarget {
             card_id,
             targets: targets.to_vec(),
+            mana_value_below,
         });
         state.pending_decision = Some(PendingDecision {
             player_id: controller,
@@ -300,6 +322,7 @@ fn cast_exiled_free(
         RuleEffectKind::MayCastFree {
             object,
             player: controller.clone(),
+            mana_value_below,
         },
         Duration::UntilEndOfTurn,
     );
@@ -311,7 +334,16 @@ fn cast_exiled_free(
         ..Default::default()
     };
     match advance_cast(state, &controller, request) {
-        Ok(CastProgress::Cast | CastProgress::AwaitsChoice) => Ok(()),
+        Ok(CastProgress::Cast) => Ok(()),
+        // The rest of the resolution waits for the choices of the cast.
+        Ok(CastProgress::AwaitsChoice) => {
+            let resolution =
+                Continuation::effects(context.clone(), work.to_vec(), completion.clone());
+            if let Some(decision) = state.pending_decision.as_mut() {
+                decision.continuation.carry(resolution);
+            }
+            Ok(())
+        }
         Err(ActionError::Illegal(reason)) => {
             tracing::info!(player_id = controller, reason, "the card was not cast");
             state.revoke_free_cast(card_id);
