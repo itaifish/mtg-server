@@ -1,6 +1,7 @@
 //! A seeded bot plays games of the frozen Modern decks through the real
 //! action functions and checks the game state after every action.
 
+mod allosaurus;
 mod bot;
 mod bot_locks;
 mod combat;
@@ -23,6 +24,7 @@ mod summary;
 mod sweepers;
 mod trace;
 
+mod tests_allosaurus_plan_bot;
 mod tests_bot;
 mod tests_bot_aimless;
 mod tests_bot_fewest_targets;
@@ -43,6 +45,7 @@ mod tests_sideboarding;
 mod tests_soak;
 mod tests_soak_allosaurus;
 mod tests_soak_allosaurus_legal_sets;
+mod tests_soak_allosaurus_plan;
 mod tests_soak_amulet;
 mod tests_soak_blink;
 mod tests_soak_control;
