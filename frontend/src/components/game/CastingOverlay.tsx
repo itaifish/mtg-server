@@ -5,7 +5,7 @@ import type { PendingCast } from '@/stores/uiStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useGameActions } from '@/hooks/useGameActions';
-import { CastWay, LegalActionType } from '@/types/enums';
+import { CastWay, LegalActionType, ManaType } from '@/types/enums';
 import { ManaPoolDisplay, EMPTY_POOL } from './ManaPoolDisplay';
 import { ManaCost } from './ManaCost';
 import { Button, WithShortcut } from '@/components/shared';
@@ -15,26 +15,29 @@ import {
   buildManaPayment,
   canPayManaCost,
   lifeCost,
-  maxX,
   nextManaAbilityToTap,
+  nextManaAbilityToTapForConvoke,
   phyrexianSymbolCount,
   PHYREXIAN_LIFE,
-  poolWithSources,
   xSymbolCount,
+  canPayWithConvokeMana,
+  maxXWithConvokeMana,
 } from '@/utils/manaPayment';
 import type { CastChoices } from '@/utils/manaPayment';
 import { withoutManaOfSource } from '@/utils/abilityManaSources';
 import { CastChoicesPanel } from './CastChoicesPanel';
 import { abilityPurposeFor, hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
+import { useCardOracles } from './useCardOracles';
 import { aboveGameControls } from '@/hooks/useHeightVariable';
 import { alternativeCostOf } from './alternativeCost';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
 import { legalTargetLists } from '@/utils/targetLegality';
+import { convokeCreatures, hasConvoke } from '@/utils/convoke';
 import type { SpellTarget } from '@/types/actions';
-import type { PendingDecisionInfo } from '@/types/api';
+import type { CardColor, PendingDecisionInfo } from '@/types/api';
 import type { LegalAction } from '@/types/models';
 
 const CONTROLS_FALLBACK_PX = 52;
@@ -51,9 +54,23 @@ const NO_BESTOW_TARGET_HINT = 'No creature can be the target.';
 export const BESTOW_PAY_HINT =
   'The bestow cost is paid from your mana pool. Tap lands for it under Mana Abilities, then confirm.';
 const NO_MANA_SENT: string[] = [];
+const MANA_TYPE_BY_CARD_COLOR = {
+  WHITE: ManaType.WHITE,
+  BLUE: ManaType.BLUE,
+  BLACK: ManaType.BLACK,
+  RED: ManaType.RED,
+  GREEN: ManaType.GREEN,
+} as const satisfies Record<CardColor, ManaType>;
+const CONVOKE_PAY_HINT =
+  'Tap lands to add mana, then confirm. The game then asks which creatures to tap for convoke.';
 
-function payHint(bestowCostUnknown: boolean, manaCost: readonly string[]): string {
+function payHint(
+  bestowCostUnknown: boolean,
+  manaCost: readonly string[],
+  convokePays: boolean,
+): string {
   if (bestowCostUnknown) return BESTOW_PAY_HINT;
+  if (convokePays) return CONVOKE_PAY_HINT;
   return manaCost.length > 0 ? 'Tap lands to add mana, then confirm.' : 'No mana is needed. Confirm to go ahead.';
 }
 
@@ -190,7 +207,10 @@ export function CastingOverlay() {
     ?? (isAbility ? gameState?.battlefield?.find(isCostObject) : undefined);
   const restrictedManaInPlay = hasRestrictedMana(pool)
     || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
-  const needsOracle = restrictedManaInPlay && card?.oracleId !== undefined;
+  // Convoke is not on the legal action, so the card text says whether the
+  // client must let the caster tap creatures for the cost.
+  const mayUseConvoke = !isAbility && xSymbolCount(pendingCast?.manaCost ?? []) > 0;
+  const needsOracle = (restrictedManaInPlay || mayUseConvoke) && card?.oracleId !== undefined;
   // The Actions list starts a cast with its button label as the card name when
   // the card is not in the zones it reads, so the hand card names the lookup.
   const { data: oracle } = useCardOracle(needsOracle ? card?.name ?? pendingCast?.cardName : undefined);
@@ -220,6 +240,21 @@ export function CastingOverlay() {
 
   const current = pendingCast && announced?.cast === pendingCast ? announced : null;
   const xCount = xSymbolCount(manaCost);
+  const convoke = !isAbility && hasConvoke(oracle?.oracleText);
+  const convokePermanents = useMemo(
+    () => (convoke ? convokeCreatures(gameState?.battlefield, playerId) : []),
+    [convoke, gameState?.battlefield, playerId],
+  );
+  const convokeNames = useMemo(
+    () => [...new Set(convokePermanents.map((permanent) => permanent.name))].sort(),
+    [convokePermanents],
+  );
+  const convokeOracles = useCardOracles(convokeNames);
+  const convokeMana = useMemo(
+    () => convokePermanents.map((permanent) =>
+      (convokeOracles.get(permanent.name)?.colors ?? []).map((color) => MANA_TYPE_BY_CARD_COLOR[color])),
+    [convokePermanents, convokeOracles],
+  );
   const phyrexianCount = phyrexianSymbolCount(manaCost);
   const needsChoices = xCount > 0 || phyrexianCount > 0;
   const choicesMade = !needsChoices || (current?.confirmed ?? false);
@@ -231,6 +266,12 @@ export function CastingOverlay() {
     lifeTotal,
   }), [current, purpose, lifeTotal]);
   const canPay = canPayManaCost(manaCost, pool, choices);
+  const canPayWithConvoke = convoke
+    && canPayWithConvokeMana(manaCost, pool, convokeMana, choices);
+  const canCast = canPay || canPayWithConvoke;
+  // The server takes the creatures for convoke after the cast is sent, so it
+  // pays the pool itself instead of receiving the client's partial payment.
+  const paysWithConvoke = !canPay && canPayWithConvoke;
 
   const updateAnnounced = useCallback((change: Partial<Omit<AnnouncedChoices, 'cast'>>) => {
     if (!pendingCast) return;
@@ -244,7 +285,9 @@ export function CastingOverlay() {
 
   const doSubmit = useCallback(async (targets?: SpellTarget[]) => {
     if (!pendingCast) return;
-    const payment = pendingCast.manaCost && !bestowed ? buildManaPayment(manaCost, pool, choices) : [];
+    const payment = pendingCast.manaCost && !bestowed && !paysWithConvoke
+      ? buildManaPayment(manaCost, pool, choices)
+      : [];
     const x = xSymbolCount(manaCost) > 0 ? choices.x : undefined;
     const { setAnnouncedX } = useUiStore.getState();
     setSubmitting(true);
@@ -264,7 +307,7 @@ export function CastingOverlay() {
     if (!asksForNumber(useGameStore.getState().gameState?.pendingDecision, playerId)) setAnnouncedX(null);
     exitTargetingMode();
     cancelCasting();
-  }, [pendingCast, bestowed, manaCost, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId, wayChosen]);
+  }, [pendingCast, bestowed, manaCost, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId, wayChosen, paysWithConvoke]);
 
   const chooseTargets = useCallback(() => {
     enterTargetingMode({
@@ -309,7 +352,7 @@ export function CastingOverlay() {
   useEffect(() => {
     if (!pendingCast || awaitingWay || bestowCostUnknown || !autoTapLands || targetingMode || awaitingTargets || !choicesMade || isLoading || submitting) return;
 
-    if (canPay) {
+    if (canPay || canPayWithConvoke) {
       proceedAfterMana();
       return;
     }
@@ -318,7 +361,9 @@ export function CastingOverlay() {
     if (actionCount === undefined || lastTapActionCount.current === actionCount) return;
     const attempted = attemptedFor(pendingCast);
     const remaining = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
-    const next = nextManaAbilityToTap(manaCost, pool, remaining, choices);
+    const next = convoke
+      ? nextManaAbilityToTapForConvoke(manaCost, pool, remaining, convokeMana, choices)
+      : nextManaAbilityToTap(manaCost, pool, remaining, choices);
     if (next?.objectId != null) {
       attempted.add(abilityKey(next));
       void tap(next.objectId, next.abilityIndex ?? 0, actionCount);
@@ -334,11 +379,14 @@ export function CastingOverlay() {
     isLoading,
     submitting,
     canPay,
+    canPayWithConvoke,
     actionCount,
     manaCost,
     pool,
     choices,
     manaAbilities,
+    convoke,
+    convokeMana,
     tap,
     proceedAfterMana,
     attemptedFor,
@@ -399,7 +447,6 @@ export function CastingOverlay() {
   }
 
   if (!choicesMade) {
-    const reachable = poolWithSources(pool, manaAbilities, purpose);
     const lifeSymbols = choices.phyrexianLife;
     const affordableLifeSymbols = lifeTotal === undefined
       ? phyrexianCount
@@ -409,7 +456,10 @@ export function CastingOverlay() {
       <CastChoicesPanel
         cardName={pendingCast.cardName}
         manaCost={pendingCast.manaCost}
-        x={xCount > 0 ? { value: choices.x, max: maxX(manaCost, reachable, choices) } : undefined}
+        x={xCount > 0
+          ? { value: choices.x, max: maxXWithConvokeMana(manaCost, pool, manaAbilities, convokeMana, choices) }
+          : undefined}
+        convoke={convoke}
         phyrexianLife={phyrexianCount > 0
           ? { value: lifeSymbols, max: affordableLifeSymbols, total: phyrexianCount }
           : undefined}
@@ -429,9 +479,12 @@ export function CastingOverlay() {
 
   const attempted = attemptedFor(pendingCast);
   const untried = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
-  const autoPayFound = nextManaAbilityToTap(manaCost, pool, untried, choices) !== undefined;
+  const autoPayFound = convoke
+    ? nextManaAbilityToTapForConvoke(manaCost, pool, untried, convokeMana, choices) !== undefined
+    : nextManaAbilityToTap(manaCost, pool, untried, choices) !== undefined;
   const choosingTargets = targetingMode !== null || awaitingTargets;
-  const showAutoTap = autoTapLands && !bestowCostUnknown && !choosingTargets && (isLoading || submitting || canPay || autoPayFound);
+  const showAutoTap = autoTapLands && !bestowCostUnknown && !choosingTargets
+    && (isLoading || submitting || canPay || canPayWithConvoke || autoPayFound);
 
   if (showAutoTap) {
     return (
@@ -559,13 +612,13 @@ export function CastingOverlay() {
         {announcement && (
           <div style={{ fontSize: '0.8rem' }}>{announcement}</div>
         )}
-        {autoTapLands && !canPay && (
+        {autoTapLands && !canCast && (
           <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-danger)' }}>
             {AUTO_TAP_BLOCKED_MESSAGE}
           </div>
         )}
         <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-          {payHint(bestowCostUnknown, manaCost)} Press Esc to cancel.
+          {payHint(bestowCostUnknown, manaCost, paysWithConvoke)} Press Esc to cancel.
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Pool:</span>
@@ -588,10 +641,10 @@ export function CastingOverlay() {
           )}
           <Button
             variant="primary"
-            disabled={!canPay}
-            title={canPay ? undefined : 'Tap lands until the pool covers the mana cost.'}
+            disabled={!canCast}
+            title={canCast ? undefined : 'Tap lands until the pool and convoke cover the mana cost.'}
             onClick={proceedAfterMana}
-            {...(canPay ? AUTOFOCUS : {})}
+            {...(canCast ? AUTOFOCUS : {})}
             style={{ fontSize: '0.8rem', padding: '6px 12px' }}
           >
             {needsTargets && !costTargets ? 'Choose Targets' : verb}

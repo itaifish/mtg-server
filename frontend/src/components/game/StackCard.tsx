@@ -1,4 +1,5 @@
 import { useCardImage } from '@/hooks/useCardImage';
+import { abilityLabel } from '@/utils/abilityLabel';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameStore } from '@/stores/gameStore';
 import { targetLabel } from './targeting';
@@ -17,6 +18,7 @@ export function StackCard({ entry, index, total }: StackCardProps) {
 
   const controller = gameState?.players.find((player) => player.playerId === entry.controller);
   const kind = entry.abilityText ? 'Ability' : 'Spell';
+  const abilityText = entry.abilityText ? abilityLabel(entry.abilityText) : undefined;
   const targetNames = (entry.targets ?? []).map((target) => targetLabel(target, gameState));
 
   return (
@@ -41,9 +43,9 @@ export function StackCard({ entry, index, total }: StackCardProps) {
         <div style={{ color: 'var(--color-text-muted)', marginTop: '2px' }}>
           {kind} · {controller?.name ?? 'Unknown player'}
         </div>
-        {entry.abilityText && (
+        {abilityText && (
           <div style={{ color: 'var(--color-text)', marginTop: '3px', fontStyle: 'italic' }}>
-            {entry.abilityText}
+            {abilityText}
           </div>
         )}
         {targetNames.length > 0 && (
