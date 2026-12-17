@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { useGameStore } from '@/stores/gameStore';
+import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { selectGameLog, useGameStore } from '@/stores/gameStore';
 import { useUiStore } from '@/stores/uiStore';
 import type { GameLogEntry } from '@/types/api';
 import { groupGameLog } from '@/utils/gameLogGroups';
@@ -10,19 +10,14 @@ interface GameLogPanelProps {
   events?: GameLogEntry[];
 }
 
-/** The latest game events from the server, oldest first, in a panel beside the board. */
+/** The game events this client has seen, oldest first, in a panel beside the board. */
 export function GameLogPanel({ events }: GameLogPanelProps) {
-  const storeEvents = useGameStore((state) => state.gameState?.recentEvents);
+  const storeEvents = useGameStore(selectGameLog);
   const visible = useUiStore((state) => state.showGameLog);
   const toggle = useUiStore((state) => state.toggleGameLog);
-  const listRef = useRef<HTMLDivElement>(null);
-  const shown = events ?? storeEvents ?? [];
+  const shown = events ?? storeEvents;
   const lastSequence = shown.length > 0 ? shown[shown.length - 1].sequence : null;
-
-  useEffect(() => {
-    const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [lastSequence, visible]);
+  const { ref: listRef, onScroll } = useStickToBottom<HTMLDivElement>(`${lastSequence}-${visible}`);
 
   return (
     <section
@@ -66,6 +61,7 @@ export function GameLogPanel({ events }: GameLogPanelProps) {
       {/* The region stays mounted while collapsed, so a screen reader hears only the lines added after it reopens. */}
       <div
         ref={listRef}
+        onScroll={onScroll}
         role="log"
         aria-live="polite"
         aria-relevant="additions"

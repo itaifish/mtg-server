@@ -71,11 +71,12 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
         {imageUrl ? (
           <img
             src={imageUrl}
-            alt={card.name}
+            // The caption under the image names the card, so the image adds no words to the button.
+            alt=""
             style={{ width: '100%', borderRadius: 'var(--radius)', display: 'block' }}
           />
         ) : (
-          <span style={{ display: 'block', padding: '20px 6px', fontSize: '0.8rem' }}>{card.name}</span>
+          <span aria-hidden="true" style={{ display: 'block', padding: '20px 6px', fontSize: '0.8rem' }}>{card.name}</span>
         )}
         <span style={{ display: 'block', padding: '4px 6px', fontSize: '0.72rem' }}>
           <span style={{ display: 'block', fontWeight: 600 }}>{card.name}</span>

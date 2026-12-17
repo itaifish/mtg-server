@@ -1,18 +1,23 @@
 import { Fragment, useId, useState } from 'react';
 import { useGameActions } from '@/hooks/useGameActions';
+import { aboveGameControls } from '@/hooks/useHeightVariable';
 import { hasModalDialog, useNumberShortcuts } from '@/hooks/useNumberShortcuts';
 import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import type { PendingDecisionInfo } from '@/types/api';
 import { ChooseModeView } from './ChooseModeView';
+import { ResolvingSourceLine } from './ResolvingSourceLine';
 import { ChooseNumberView } from './ChooseNumberView';
 import { ChooseObjectsView } from './ChooseObjectsView';
 import { DECISION_DIALOG_PADDING_PX } from './ConfirmBar';
-import { decisionNote } from './decisionNotes';
+import { decisionHelp } from './decisionNotes';
 import { OrderObjectsView } from './OrderObjectsView';
 import { tidyPrompt } from './promptText';
 import { YesNoView } from './YesNoView';
+
+const DIALOG_CONTROLS_FALLBACK_PX = 80;
+const DIALOG_GAP_PX = 8;
 
 interface DecisionDialogProps {
   pending?: PendingDecisionInfo;
@@ -24,6 +29,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
   const { answerDecision, error } = useGameActions();
   const players = useGameStore((state) => state.gameState?.players ?? []);
   const storePending = useGameStore((state) => state.gameState?.pendingDecision);
+  const source = useGameStore((state) => state.resolvingSource);
   const actionCount = useGameStore((state) => state.gameState?.actionCount);
   const storePlayerId = useLobbyStore((state) => state.playerId);
   const [submitting, setSubmitting] = useState(false);
@@ -52,7 +58,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
   };
 
   const decision = mine.decision;
-  const note = decisionNote(mine.prompt);
+  const help = decisionHelp(mine.prompt);
 
   return (
     <div
@@ -66,7 +72,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
       style={{
         position: 'absolute',
         left: '50%',
-        bottom: '88px',
+        bottom: aboveGameControls(DIALOG_CONTROLS_FALLBACK_PX, DIALOG_GAP_PX),
         transform: 'translateX(-50%)',
         zIndex: 70,
         width: 'min(620px, 80vw)',
@@ -79,9 +85,10 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
       }}
     >
+      {source && <ResolvingSourceLine source={source} />}
       <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{tidyPrompt(mine.prompt)}</p>
-      {note && (
-        <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>{note}</p>
+      {help.note && (
+        <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>{help.note}</p>
       )}
       {error && (
         <p role="alert" style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-danger)' }}>
@@ -89,7 +96,14 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         </p>
       )}
       <Fragment key={viewKey}>
-        {'yesNo' in decision && <YesNoView submitting={submitting} onAnswer={(value) => answer({ yesNo: { value } })} />}
+        {'yesNo' in decision && (
+          <YesNoView
+            submitting={submitting}
+            onAnswer={(value) => answer({ yesNo: { value } })}
+            yesLabel={help.yesLabel}
+            noLabel={help.noLabel}
+          />
+        )}
         {'chooseObjects' in decision && (
           <ChooseObjectsView
             decision={decision.chooseObjects}

@@ -16,6 +16,8 @@ interface PhaseIndicatorProps {
   activePlayerId?: string;
   priorityPlayerId?: string;
   turnNumber?: number;
+  /** Spells cast this turn by every player, as storm counts them. Hidden when unknown or zero. */
+  spellsCastThisTurn?: number;
 }
 
 const pregameLabels: Record<string, string> = {
@@ -59,6 +61,7 @@ export function PhaseIndicator({
   activePlayerId,
   priorityPlayerId,
   turnNumber,
+  spellsCastThisTurn,
 }: PhaseIndicatorProps) {
   if (currentStatus !== 'IN_PROGRESS') {
     const label = pregameLabels[currentStatus] ?? currentStatus;
@@ -153,6 +156,14 @@ export function PhaseIndicator({
         {landsPlayedThisTurn != null && (
           <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }} title="Lands played this turn">
             Lands played: {landsPlayedThisTurn} of 1
+          </span>
+        )}
+        {spellsCastThisTurn != null && spellsCastThisTurn > 0 && (
+          <span
+            style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}
+            title="Spells cast this turn by all players. Storm copies a spell once for each of them."
+          >
+            Spells this turn: {spellsCastThisTurn}
           </span>
         )}
       </div>

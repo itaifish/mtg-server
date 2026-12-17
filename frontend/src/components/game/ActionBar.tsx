@@ -15,6 +15,9 @@ export const PASS_TURN_BLOCKED = 'Something is on the stack. Pass priority to le
 const PASS_TURN_TITLE = 'Pass until something goes on the stack or the turn ends';
 
 const CONCEDE_CONFIRM_MESSAGE = 'You will leave this game and your opponent will win. This cannot be undone.';
+export const CONCEDE_MATCH_GAME_MESSAGE =
+  'You lose this game. The match goes on to its next game unless this game decides it. '
+  + 'To end the whole match, use Concede match instead. This cannot be undone.';
 
 interface ActionBarProps {
   legalActions: LegalAction[];
@@ -25,6 +28,8 @@ interface ActionBarProps {
   /** The next configured stop, or null when no phase is set as a stop. */
   nextStopPhase?: GamePhase | null;
   onPassToNextStop?: () => void;
+  /** True when the game is one game of a match, so conceding it does not end the match. */
+  inMatch?: boolean;
 }
 
 /** Actions handled by dedicated panels or drag-to-play */
@@ -75,6 +80,7 @@ export function ActionBar({
   gameStatus,
   nextStopPhase,
   onPassToNextStop,
+  inMatch = false,
 }: ActionBarProps) {
   const { passPriority, concede, setAutoPass, isLoading } = useGameActions();
   const autoPassMode = useUiStore((s) => s.autoPassMode);
@@ -234,7 +240,7 @@ export function ActionBar({
       {confirmConcede && (
         <ConfirmDialog
           title="Concede game?"
-          message={CONCEDE_CONFIRM_MESSAGE}
+          message={inMatch ? CONCEDE_MATCH_GAME_MESSAGE : CONCEDE_CONFIRM_MESSAGE}
           confirmLabel="Concede"
           returnFocusTo={menuBtnRef}
           onConfirm={() => {

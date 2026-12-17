@@ -2,13 +2,24 @@ import { create } from 'zustand';
 import { ApiError } from '../api/client';
 import type { MtgApiClient } from '../api/client';
 import type { ActionInput } from '../types/actions';
-import type { GetGameStateResponse } from '../types/api';
+import type { GameLogEntry, GetGameStateResponse, StackEntryInfo } from '../types/api';
 import { GameStatus } from '../types/enums';
 import type { GamePhase } from '../types/enums';
 import type { LegalAction, PlayerInfo } from '../types/models';
+import { mergeEventHistory } from '../utils/eventHistory';
+import type { EventHistory } from '../utils/eventHistory';
+import { nextResolvingSource } from '../utils/resolvingSource';
 import { useToastStore } from './toastStore';
 
 export const GAME_POLL_INTERVAL_MS = 2000;
+
+/**
+ * How soon the client polls again after a poll found the game moved on. The
+ * opponent of a player in the middle of a storm or cascade turn sees each
+ * step this quickly, and the poll returns to the normal interval once
+ * nothing changes.
+ */
+export const GAME_FOLLOW_UP_POLL_MS = 400;
 
 /** The server starts the message of a stale `expectedActionCount` rejection with this. */
 export const STALE_STATE_MESSAGE_PREFIX = 'stale state';
@@ -58,6 +69,10 @@ export interface GameState {
   isSubmitting: boolean;
   error: string | null;
   pollingInterval: number | null;
+  /** Every log entry this client has seen in the game, beyond the latest ones a state carries. */
+  eventHistory: EventHistory | null;
+  /** The spell or ability whose resolution asks the pending decision, when the client saw it leave the stack. */
+  resolvingSource: StackEntryInfo | null;
 }
 
 export interface GameActions {
@@ -120,6 +135,15 @@ export const selectHasPriority = (state: GameState, playerId: string): boolean =
 /** @deprecated The old name of `selectHasPriority`. It never meant "is the active player". */
 export const selectIsMyTurn = selectHasPriority;
 
+const NO_EVENTS: GameLogEntry[] = [];
+
+/** The log of the game on screen: every entry this client has seen, or the state's latest ones. */
+export const selectGameLog = (state: GameState): GameLogEntry[] => {
+  const { gameState, eventHistory } = state;
+  if (!gameState) return NO_EVENTS;
+  return eventHistory?.gameId === gameState.gameId ? eventHistory.entries : gameState.recentEvents ?? NO_EVENTS;
+};
+
 export const selectMyPlayer = (
   state: GameState,
   playerId: string,
@@ -142,6 +166,8 @@ const initialState: GameState = {
   isSubmitting: false,
   error: null,
   pollingInterval: null,
+  eventHistory: null,
+  resolvingSource: null,
 };
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -182,6 +208,12 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
   // asked for last may write.
   let latestStateSeat: Seat | null = null;
   let latestActionsSeat: Seat | null = null;
+  let followUpPoll: ReturnType<typeof setTimeout> | null = null;
+
+  const cancelFollowUpPoll = () => {
+    if (followUpPoll !== null) clearTimeout(followUpPoll);
+    followUpPoll = null;
+  };
 
   /** Clears the state and legal actions of any game or player other than `seat`, so nothing of them shows. */
   const clearOtherViews = (seat: Seat) => {
@@ -242,7 +274,13 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
           set({ gameState: withClock, isLoading: false });
           return;
         }
-        set({ gameState, gameStateSeat: seat, isLoading: false });
+        set({
+          gameState,
+          gameStateSeat: seat,
+          isLoading: false,
+          eventHistory: mergeEventHistory(get().eventHistory, gameId, gameState.recentEvents ?? []),
+          resolvingSource: nextResolvingSource(current, gameState, held.resolvingSource),
+        });
       } catch (e) {
         recordError(errorMessage(e, 'Failed to fetch game state'), { isLoading: false });
       }
@@ -306,15 +344,25 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
       // A slow response must not let requests pile up, so a tick is skipped
       // while the previous one is still waiting for the server.
       let inFlight = false;
-      const id = window.setInterval(async () => {
+      const poll = async () => {
         if (inFlight) return;
         inFlight = true;
+        const before = get().gameState?.actionCount;
         try {
           await refresh(client, gameId, playerId);
         } finally {
           inFlight = false;
         }
-      }, intervalMs);
+        const after = get().gameState?.actionCount;
+        if (before !== undefined && after !== before && get().pollingInterval === id) {
+          cancelFollowUpPoll();
+          followUpPoll = setTimeout(() => {
+            followUpPoll = null;
+            void poll();
+          }, GAME_FOLLOW_UP_POLL_MS);
+        }
+      };
+      const id = window.setInterval(() => void poll(), intervalMs);
       set({ pollingInterval: id });
     },
 
@@ -340,6 +388,7 @@ export const useGameStore = create<GameState & GameActions>()((set, get) => {
     },
 
     stopPolling: () => {
+      cancelFollowUpPoll();
       const { pollingInterval } = get();
       if (pollingInterval !== null) {
         window.clearInterval(pollingInterval);

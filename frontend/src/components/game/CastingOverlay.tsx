@@ -26,6 +26,7 @@ import type { CastChoices } from '@/utils/manaPayment';
 import { CastChoicesPanel } from './CastChoicesPanel';
 import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
+import { aboveGameControls } from '@/hooks/useHeightVariable';
 import { alternativeCostOf } from './alternativeCost';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
@@ -34,6 +35,10 @@ import { legalTargetLists } from '@/utils/targetLegality';
 import type { SpellTarget } from '@/types/actions';
 import type { PendingDecisionInfo } from '@/types/api';
 import type { LegalAction } from '@/types/models';
+
+const CONTROLS_FALLBACK_PX = 52;
+const OVERLAY_GAP_PX = 8;
+const OVERLAY_BOTTOM = aboveGameControls(CONTROLS_FALLBACK_PX, OVERLAY_GAP_PX);
 
 const AUTO_TAP_BLOCKED_MESSAGE =
   'Auto-tap cannot cover this cost. Tap lands yourself or cancel.';
@@ -179,7 +184,9 @@ export function CastingOverlay() {
   const restrictedManaInPlay = hasRestrictedMana(pool)
     || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
   const needsOracle = restrictedManaInPlay && card?.oracleId !== undefined;
-  const { data: oracle } = useCardOracle(needsOracle ? pendingCast?.cardName : undefined);
+  // The Actions list starts a cast with its button label as the card name when
+  // the card is not in the zones it reads, so the hand card names the lookup.
+  const { data: oracle } = useCardOracle(needsOracle ? card?.name ?? pendingCast?.cardName : undefined);
   const bestowCost = useMemo(
     () => alternativeCostOf(legalActions, pendingCast?.objectId, CastWay.BESTOW),
     [legalActions, pendingCast],
@@ -346,7 +353,7 @@ export function CastingOverlay() {
     return (
       <CastingFrame label={heading} stage={CastStage.WAY}>
         <div className="casting-panel" style={{
-          position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+          position: 'absolute', bottom: OVERLAY_BOTTOM, left: '50%', transform: 'translateX(-50%)',
           background: 'var(--color-surface)', border: '1px solid var(--color-border)',
           borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
           display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(280px, 90vw)',
@@ -422,7 +429,7 @@ export function CastingOverlay() {
     return (
       <CastingFrame label={heading} stage={CastStage.AUTO_TAP}>
         <div role="status" className="casting-panel" style={{
-          position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+          position: 'absolute', bottom: OVERLAY_BOTTOM, left: '50%', transform: 'translateX(-50%)',
           background: 'var(--color-surface)', border: '1px solid var(--color-border)',
           borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
           boxShadow: '0 4px 20px rgba(0,0,0,0.5)', fontSize: '0.85rem',
@@ -448,7 +455,7 @@ export function CastingOverlay() {
     return (
       <CastingFrame label={heading} stage={`${CastStage.TARGETS}-${selected.length}`}>
         <div className="casting-panel" style={{
-          position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+          position: 'absolute', bottom: OVERLAY_BOTTOM, left: '50%', transform: 'translateX(-50%)',
           background: 'var(--color-surface)', border: '1px solid var(--color-gold)',
           borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
           display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(280px, 90vw)',
@@ -531,7 +538,7 @@ export function CastingOverlay() {
   return (
     <CastingFrame label={heading} stage={CastStage.PAY}>
       <div className="casting-panel" style={{
-        position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
+        position: 'absolute', bottom: OVERLAY_BOTTOM, left: '50%', transform: 'translateX(-50%)',
         background: 'var(--color-surface)', border: '1px solid var(--color-border)',
         borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
         display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(260px, 90vw)',

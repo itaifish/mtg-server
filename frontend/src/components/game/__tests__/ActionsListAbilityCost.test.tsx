@@ -64,7 +64,7 @@ describe('ActionsList ability with no mana cost', () => {
   it('activates cycling without asking for the mana cost of the card', async () => {
     render(<><CastingOverlay /><ActionsList /></>);
 
-    await userEvent.click(screen.getByRole('button', { name: /^Use Street Wraith/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Cycle Street Wraith/ }));
     expect(useUiStore.getState().pendingCast?.manaCost).toEqual([]);
 
     const frame = screen.getByRole('group', { name: /^Activating Street Wraith/ });
