@@ -56,6 +56,14 @@ impl GameState {
         if cant_be_countered {
             return;
         }
+        let protected_spell = self.stack.contains(&entry_id)
+            && self
+                .stack
+                .entry(entry_id)
+                .is_some_and(|entry| self.spells_cant_be_countered(&entry.controller));
+        if protected_spell {
+            return;
+        }
         if self.stack.contains(&entry_id) {
             if destination == ZoneType::Graveyard {
                 self.send_to_graveyard(entry_id);

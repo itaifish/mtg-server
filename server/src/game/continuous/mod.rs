@@ -21,8 +21,8 @@ mod statics;
 pub use cast_record::CastRecord;
 pub use delayed::DelayedTrigger;
 pub use rules::{
-    chosen_number_counter, class_level_counter, CastWindow, ControlRule, RampRule, RuleAbility,
-    RuleEffect, RuleEffectKind, SpellFilter,
+    chosen_number_counter, class_level_counter, CastWindow, ControlRule, PonzaRule, RampRule,
+    RuleAbility, RuleEffect, RuleEffectKind, SpellFilter,
 };
 #[cfg(test)]
 pub use rules::{

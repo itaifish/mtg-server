@@ -54,7 +54,8 @@ fn check_cost(
         AbilityCost::ExileSelf => (state.find_zone(source_id).is_some(), OBJECT_NOT_FOUND),
         AbilityCost::Sacrifice { count, .. }
         | AbilityCost::ExileFromGraveyard { count, .. }
-        | AbilityCost::Discard(count) => (
+        | AbilityCost::Discard(count)
+        | AbilityCost::ExileFromHand(count) => (
             cost_choices(state, player_id, source_id, cost, &[]).len() >= *count as usize,
             NOT_ENOUGH_OBJECTS,
         ),
@@ -138,7 +139,7 @@ pub(crate) fn cost_choices(
     already: &[ObjectId],
 ) -> Vec<ObjectId> {
     let candidates: Vec<ObjectId> = match cost {
-        AbilityCost::Discard(_) => state
+        AbilityCost::Discard(_) | AbilityCost::ExileFromHand(_) => state
             .player_zones
             .get(player_id)
             .map(|zones| zones.hand.iter().copied().collect())
@@ -256,6 +257,13 @@ pub(crate) fn pay_costs(
                 for object_id in choices.next().into_iter().flatten() {
                     if state.is_in_hand(player_id, *object_id) {
                         state.move_object(*object_id, ZoneType::Graveyard);
+                    }
+                }
+            }
+            AbilityCost::ExileFromHand(_) => {
+                for object_id in choices.next().into_iter().flatten() {
+                    if state.is_in_hand(player_id, *object_id) {
+                        state.move_object(*object_id, ZoneType::Exile);
                     }
                 }
             }

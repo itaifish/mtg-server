@@ -24,6 +24,7 @@ mod living_end;
 mod mobilize;
 mod payment;
 mod players;
+mod ponza;
 mod ramp;
 mod reanimator;
 mod removal;
@@ -136,6 +137,7 @@ pub(super) fn resolve(
             toolbox::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::Esper(effect) => esper::resolve(state, effect, context, work, completion),
+        ExtendedEffect::Ponza(effect) => ponza::resolve(state, effect, context, work, completion),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,

@@ -18,9 +18,11 @@ mod casting;
 mod control;
 mod draws;
 mod mana;
+mod ponza;
 mod ramp;
 
 pub use control::{chosen_number_counter, ControlRule};
+pub use ponza::PonzaRule;
 pub use ramp::RampRule;
 
 pub const CANT_CAST_SPELLS: &str = "an effect says you can't cast spells now";
@@ -141,6 +143,7 @@ pub enum RuleAbility {
         amount: u32,
     },
     Ramp(RampRule),
+    Ponza(PonzaRule),
 }
 
 impl From<RuleAbility> for StaticAbility {

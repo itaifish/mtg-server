@@ -7,6 +7,7 @@ use super::domain::DomainEffect;
 use super::entry::EntryEffect;
 use super::esper::EsperEffect;
 use super::living_end::LivingEndEffect;
+use super::ponza::PonzaEffect;
 use super::ramp::RampEffect;
 use super::reanimator::ReanimatorEffect;
 use super::supplemental::SupplementalEffect;
@@ -320,6 +321,7 @@ pub enum ExtendedEffect {
     Domain(DomainEffect),
     Toolbox(ToolboxEffect),
     Esper(EsperEffect),
+    Ponza(PonzaEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -499,6 +501,11 @@ pub enum ExtendedCondition {
     DuringYourTurn,
     /// CR 305.1: the player played a land this turn.
     PlayedLandThisTurn,
+    /// CR 105.4, 614.12: the color chosen as the source entered.
+    SourceChoseColor(Color),
+    /// CR 602.5b, 400.7: it is the turn of the player, and the source is
+    /// the object that entered exile with this zone timestamp.
+    YourTurnWhileSourceExiledAt(u64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -595,6 +602,14 @@ pub enum ExtendedAnswer {
         tapped: bool,
         then: Option<Box<Continuation>>,
     },
+    /// CR 614.1c, 105.4: "As this permanent enters, choose a color." The
+    /// object enters with `tapped` once the color is chosen, then `then`
+    /// resumes the effect that put it onto the battlefield.
+    ColorAsEnters {
+        object_id: ObjectId,
+        tapped: bool,
+        then: Option<Box<Continuation>>,
+    },
     /// CR 707.2, 614.12: the land the entering permanent copies, one of
     /// `options`, or none. It enters tapped as a copy. As itself it enters
     /// tapped only when `tapped` is set, then `then` resumes.
@@ -623,6 +638,13 @@ pub enum ExtendedAnswer {
         targets: Vec<SpellTarget>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mana_value_below: Option<u32>,
+    },
+    /// CR 601.2c: the next target of the copy of `card` that is being
+    /// cast for its mana cost. `targets` holds the targets chosen before
+    /// it.
+    PaidCopyCastTarget {
+        card: ObjectEpoch,
+        targets: Vec<SpellTarget>,
     },
     /// The chosen targets of a divided damage effect.
     DividedDamage {
@@ -726,6 +748,7 @@ impl ExtendedEffect {
             Self::Domain(effect) => effect.name(),
             Self::Toolbox(effect) => effect.name(),
             Self::Esper(effect) => effect.name(),
+            Self::Ponza(effect) => effect.name(),
         }
     }
 }

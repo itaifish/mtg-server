@@ -54,6 +54,8 @@ mod tests_soak_legal_sets_amulet;
 mod tests_soak_living_end;
 mod tests_soak_living_end_legal_sets;
 mod tests_soak_matchup;
+mod tests_soak_ponza;
+mod tests_soak_ponza_legal_sets;
 mod tests_soak_prowess;
 mod tests_soak_reanimator;
 mod tests_soak_reanimator_legal_sets;
@@ -77,8 +79,8 @@ pub(crate) use bot::Bot;
 pub(crate) use matchup::Matchup;
 pub(crate) use matchup::{
     new_lobby, Lobby, AMULET_MATCHUPS, BLINK_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS,
-    DOMAIN_MATCHUPS, ESPER_MATCHUPS, LIVING_END_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS,
-    RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS, STORM_MATCHUPS, TOOLBOX_MATCHUPS,
+    DOMAIN_MATCHUPS, ESPER_MATCHUPS, LIVING_END_MATCHUPS, MATCHUPS, PONZA_MATCHUPS,
+    PROWESS_MATCHUPS, RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS, STORM_MATCHUPS, TOOLBOX_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
 

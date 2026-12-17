@@ -21,6 +21,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'domain-zoo': 'DOMAIN',
   'chord-toolbox': 'TOOLBOX',
   'esper-control': 'ESPER',
+  'boros-ponza': 'PONZA',
 };
 
 const RUST_LIST_END = '];';

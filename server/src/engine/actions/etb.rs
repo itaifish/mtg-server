@@ -1,4 +1,4 @@
-use crate::game::ability::AbilityCost;
+use crate::game::ability::{AbilityCost, COLORS};
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::AlternativeCostKind;
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
@@ -37,6 +37,10 @@ const COPY_AT_MOST: u32 = 1;
 /// No registered card has a mana value above this one, which a test
 /// checks, so a greater number would name no spell without {X}.
 pub(crate) const MAX_CHOSEN_NUMBER: u32 = 16;
+const COLOR_PROMPT: &str = "Choose a color";
+const ONE_COLOR: u32 = 1;
+const COLOR_AND_PAYMENT: &str =
+    "a permanent that chooses a color and offers a payment as it enters";
 const NUMBER_AND_PAYMENT: &str =
     "a permanent that chooses a number and offers a payment as it enters";
 const NAME_AND_PAYMENT: &str =
@@ -129,11 +133,13 @@ fn enter_battlefield_with_tapped(
     let mut payment: Option<Vec<AbilityCost>> = None;
     let mut chooses_name = false;
     let mut chooses_number = false;
+    let mut chooses_color = false;
     let mut copy = None;
     for modification in state.entry_modifications(object_id) {
         match modification {
             EventModification::ChooseCardName => chooses_name = true,
             EventModification::ChooseNumber => chooses_number = true,
+            EventModification::ChooseColor => chooses_color = true,
             EventModification::EntersTapped => tapped = true,
             EventModification::EntersTappedUnless(condition) => {
                 if !condition_holds(state, &condition, &controller)? {
@@ -216,6 +222,29 @@ fn enter_battlefield_with_tapped(
         return Ok(Entry::AwaitsChoice);
     }
 
+    if chooses_color {
+        if payment.is_some() {
+            return Err(ActionError::Unimplemented(COLOR_AND_PAYMENT.into()));
+        }
+        state.pending_decision = Some(PendingDecision {
+            player_id: controller,
+            kind: DecisionKind::ChooseMode {
+                min: ONE_COLOR,
+                max: ONE_COLOR,
+                options: COLORS.iter().map(|color| format!("{color:?}")).collect(),
+            },
+            prompt: COLOR_PROMPT.into(),
+            continuation: Continuation::after(AnswerContinuation::Extended(
+                ExtendedAnswer::ColorAsEnters {
+                    object_id,
+                    tapped,
+                    then: resume.map(Box::new),
+                },
+            )),
+        });
+        return Ok(Entry::AwaitsChoice);
+    }
+
     let Some(costs) = payment else {
         put_on_battlefield(state, object_id, tapped);
         return Ok(Entry::Entered);
@@ -256,6 +285,11 @@ pub(crate) fn put_on_battlefield(state: &mut GameState, object_id: ObjectId, tap
         if state.entry_from_zone_prohibited(object_id, from_zone) {
             return;
         }
+    }
+    // CR 614.1a: the object is exiled in place of entering.
+    if state.uncast_creature_is_exiled(object_id, from_zone == Some(ZoneType::Stack)) {
+        state.move_object(object_id, ZoneType::Exile);
+        return;
     }
     let counters = entering_counters(state, object_id);
     let Some(controller) = state

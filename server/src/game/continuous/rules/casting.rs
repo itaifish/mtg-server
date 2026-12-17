@@ -6,9 +6,9 @@ use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 use super::{
-    chosen_name, controller_matches, CastWindow, CostChanges, RuleAbility, RuleEffectKind,
-    SpellFilter, ACTIVATED_ABILITIES_CANT_BE_ACTIVATED, CANT_CAST_FROM_ZONE, CANT_CAST_SPELLS,
-    SPELL_LIMIT_REACHED,
+    chosen_name, controller_matches, CastWindow, CostChanges, PonzaRule, RuleAbility,
+    RuleEffectKind, SpellFilter, ACTIVATED_ABILITIES_CANT_BE_ACTIVATED, CANT_CAST_FROM_ZONE,
+    CANT_CAST_SPELLS, SPELL_LIMIT_REACHED,
 };
 
 impl GameState {
@@ -52,6 +52,11 @@ impl GameState {
                         return Some(CANT_CAST_FROM_ZONE);
                     }
                 }
+                RuleAbility::Ponza(PonzaRule::OpponentsCastOnlyFromHand) => {
+                    if player_id != source_controller && from_zone != ZoneType::Hand {
+                        return Some(CANT_CAST_FROM_ZONE);
+                    }
+                }
                 RuleAbility::SpellsCostMore { .. }
                 | RuleAbility::SpellsCostLess { .. }
                 | RuleAbility::SpellCostFloor { .. }
@@ -67,7 +72,8 @@ impl GameState {
                 | RuleAbility::AtClassLevel { .. }
                 | RuleAbility::NoncombatDamageBonus { .. }
                 | RuleAbility::DrawsExtraWithSmallHand { .. }
-                | RuleAbility::Ramp(_) => {}
+                | RuleAbility::Ramp(_)
+                | RuleAbility::Ponza(_) => {}
             }
         }
         None
@@ -147,7 +153,8 @@ impl GameState {
                 | RuleAbility::AtClassLevel { .. }
                 | RuleAbility::NoncombatDamageBonus { .. }
                 | RuleAbility::DrawsExtraWithSmallHand { .. }
-                | RuleAbility::Ramp(_) => {}
+                | RuleAbility::Ramp(_)
+                | RuleAbility::Ponza(_) => {}
             }
         }
         changes

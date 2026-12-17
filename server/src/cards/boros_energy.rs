@@ -9,6 +9,7 @@ use crate::game::mana::{ManaProduction, ManaRestriction, ManaType};
 use crate::game::zone::ZoneType;
 
 const SHOCK_LAND_LIFE: u32 = 2;
+const SACRED_FOUNDRY_TEXT: &str = "({T}: Add {R} or {W}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.";
 const EXERT_MANA: u32 = 2;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -33,6 +34,7 @@ fn sacred_foundry() -> CardDefinition {
         oracle_id: "45181cb8-2090-4471-ba90-e5a8f04d525f".into(),
         card_types: vec![CardType::Land],
         subtypes: subtypes(&[MOUNTAIN, PLAINS]),
+        rules_text: SACRED_FOUNDRY_TEXT.into(),
         abilities: Abilities {
             static_abilities,
             ..Default::default()

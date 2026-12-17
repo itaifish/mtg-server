@@ -140,6 +140,7 @@ fn decision_source(state: &GameState, decision: &PendingDecision) -> Option<Obje
         AnswerContinuation::EnterBattlefield { object_id, .. }
         | AnswerContinuation::Extended(
             ExtendedAnswer::NumberAsEnters { object_id, .. }
+            | ExtendedAnswer::ColorAsEnters { object_id, .. }
             | ExtendedAnswer::CopyAsEnters { object_id, .. }
             | ExtendedAnswer::NameChoice {
                 purpose: NameChoicePurpose::AsEnters { object_id, .. },

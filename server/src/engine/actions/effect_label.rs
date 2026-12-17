@@ -24,7 +24,7 @@ use sentence::{continuous_effects, Part, Writer, HAVE};
 
 /// What an effect does, for the effects whose sentence is always the
 /// same.
-const EFFECT_LABELS: [(&str, &str); 24] = [
+const EFFECT_LABELS: [(&str, &str); 25] = [
     (
         "DestroyNonlandWithManaValueOfSourceCounters",
         "Destroy each nonland permanent with mana value equal to the number of counters on this",
@@ -89,6 +89,10 @@ const EFFECT_LABELS: [(&str, &str); 24] = [
     (
         "LoseLifePerCreatureCardInGraveyard",
         "Each opponent loses life equal to the number of creature cards in your graveyard",
+    ),
+    (
+        "CopySourceMayCast",
+        "Create a copy of this card. You may cast the copy",
     ),
     ("RingTemptsYou", "The Ring tempts you"),
     ("Proliferate", "Proliferate"),
@@ -313,6 +317,14 @@ fn extended_part(writer: &mut Writer, extended: &ExtendedEffect) -> Option<Part>
                 type_names(card_types)
             )
         }
+        ExtendedEffect::Combo(ComboEffect::ImpulseDraw { count }) => format!(
+            "Exile the top {} of your library. Until the end of your next turn, you may play {}",
+            counted_cards(*count),
+            if *count == 1 { "that card" } else { "those cards" }
+        ),
+        ExtendedEffect::May { effect, .. } => {
+            format!("You may {}", uncapitalized(&writer.part(effect)?.text))
+        }
         ExtendedEffect::Combo(ComboEffect::ExileTopMayCastFree { count, card_types }) => format!(
             "Exile the top {} cards of your library. You may cast {} spells from among them this turn without paying their mana costs",
             number_word(*count),
@@ -329,6 +341,15 @@ fn extended_part(writer: &mut Writer, extended: &ExtendedEffect) -> Option<Part>
         other => lookup(&EFFECT_LABELS, &other.name())?.to_string(),
     };
     Some(Part::clause(text))
+}
+
+/// "card" for one, and "two cards" and so on for more.
+fn counted_cards(count: u32) -> String {
+    if count == 1 {
+        "card".into()
+    } else {
+        format!("{} cards", number_word(count))
+    }
 }
 
 fn type_names(card_types: &[CardType]) -> String {

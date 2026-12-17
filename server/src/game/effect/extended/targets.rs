@@ -2,6 +2,7 @@ use crate::game::card::ObjectId;
 
 use super::super::combo::ComboEffect;
 use super::super::control::ControlEffect;
+use super::super::ponza::PonzaEffect;
 use super::super::ramp::RampEffect;
 use super::super::supplemental::SupplementalSlot;
 use super::super::targets::for_each_target as for_each_effect_target;
@@ -173,6 +174,11 @@ pub(in crate::game::effect) fn for_each_target(
                 visit_target_spec(target, visit);
             }
         }
+        ExtendedEffect::Ponza(effect) => {
+            if let Some(target) = effect.target_slot() {
+                visit_target_spec(target, visit);
+            }
+        }
     }
 }
 
@@ -251,7 +257,10 @@ pub fn bind_event_subjects(effect: &mut Effect, object: Option<ObjectId>, player
             | ExtendedEffect::Ramp(RampEffect::UntapObject { object: reference })
             | ExtendedEffect::CounterUnlessPays {
                 entry: reference, ..
-            } => {
+            }
+            | ExtendedEffect::Ponza(PonzaEffect::CounterUnlessPaysLife {
+                entry: reference, ..
+            }) => {
                 if let (ObjectRef::EventObject, Some(object_id)) = (&*reference, object) {
                     *reference = ObjectRef::Bound(object_id);
                 }
@@ -495,6 +504,11 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             }
         }
         ExtendedEffect::Esper(effect) => {
+            if let Some(target) = effect.target_slot_mut() {
+                target_slot(target, visit);
+            }
+        }
+        ExtendedEffect::Ponza(effect) => {
             if let Some(target) = effect.target_slot_mut() {
                 target_slot(target, visit);
             }

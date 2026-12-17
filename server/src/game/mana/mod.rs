@@ -231,6 +231,9 @@ pub enum ManaRestriction {
     /// Delighted Halfling: "Spend this mana only to cast a legendary spell,
     /// and that spell can't be countered."
     LegendarySpell,
+    /// Sunken Citadel: "Spend this mana only to activate abilities of land
+    /// sources."
+    LandAbility,
 }
 
 /// CR 106.6: what mana is spent on.
@@ -245,6 +248,7 @@ pub enum SpendPurpose {
     },
     Ability {
         of_colorless_eldrazi: bool,
+        of_land: bool,
     },
 }
 
@@ -284,8 +288,10 @@ impl ManaRestriction {
                 }
                 | SpendPurpose::Ability {
                     of_colorless_eldrazi: is_eldrazi,
+                    ..
                 },
             ) => *is_eldrazi,
+            (Self::LandAbility, SpendPurpose::Ability { of_land, .. }) => *of_land,
             (Self::LegendarySpell, SpendPurpose::Spell { is_legendary, .. }) => *is_legendary,
             _ => false,
         }

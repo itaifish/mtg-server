@@ -42,8 +42,17 @@ pub fn chosen_name_counter(name: &str) -> CounterType {
     CounterType::Named(format!("{CARD_NAME_COUNTER_PREFIX}{name}"))
 }
 
+/// The named counter that records the color chosen for a permanent.
+pub const CHOSEN_COLOR_COUNTER_PREFIX: &str = "color:";
+
+/// CR 105.4: the named counter that records the color chosen as the
+/// permanent entered.
+pub fn chosen_color_counter(color: Color) -> CounterType {
+    CounterType::Named(format!("{CHOSEN_COLOR_COUNTER_PREFIX}{color:?}"))
+}
+
 /// CR 105.1
-const COLORS: [Color; 5] = [
+pub const COLORS: [Color; 5] = [
     Color::White,
     Color::Blue,
     Color::Black,
