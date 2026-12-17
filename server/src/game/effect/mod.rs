@@ -12,6 +12,7 @@ use super::state::AttackTarget;
 use super::zone::ZoneType;
 
 pub mod allosaurus;
+pub mod belcher;
 pub mod blink;
 pub mod combo;
 pub mod control;
@@ -393,6 +394,8 @@ pub struct LibraryFilter {
     /// The card must have none of these subtypes, such as "non-Avatar".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_subtypes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub or_keywords: Vec<Keyword>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -401,11 +404,15 @@ fn is_false(value: &bool) -> bool {
 
 impl LibraryFilter {
     pub fn matches(&self, card: &CardDefinition) -> bool {
-        let has_required_type = self.card_types.is_empty()
+        let has_required_type = (self.card_types.is_empty() && self.or_keywords.is_empty())
             || self
                 .card_types
                 .iter()
-                .any(|card_type| card.card_types.contains(card_type));
+                .any(|card_type| card.card_types.contains(card_type))
+            || self
+                .or_keywords
+                .iter()
+                .any(|keyword| card.keywords.contains_key(keyword));
         let has_excluded_type = self
             .not_card_types
             .iter()

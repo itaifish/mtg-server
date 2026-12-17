@@ -4,7 +4,7 @@ use crate::game::card::CardDefinition;
 
 mod creatures;
 pub(super) mod lands;
-mod spells;
+pub(super) mod spells;
 mod texts;
 
 pub(super) fn cards() -> Vec<CardDefinition> {

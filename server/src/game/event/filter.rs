@@ -137,6 +137,19 @@ pub(crate) fn check_filter(
         ),
         TriggerFilter::OncePerStep => true,
         TriggerFilter::OncePerBatch => true,
+        TriggerFilter::OncePerTurn => true,
+        TriggerFilter::LeftBattlefieldAsNoncreature => {
+            event_object_id(event).is_some_and(|object_id| {
+                state
+                    .turn_trackers
+                    .permanents_left_battlefield
+                    .contains(&object_id)
+                    && !state
+                        .turn_trackers
+                        .creatures_left_battlefield
+                        .contains(&object_id)
+            })
+        }
         TriggerFilter::SourceRevealedFromOpeningHand => {
             state.opening_hand_revealed.contains(&source_id)
         }

@@ -25,6 +25,9 @@ impl GameState {
         for key in collected.batch {
             self.batch_triggers.insert(key, self.action_count);
         }
+        self.turn_trackers
+            .once_per_turn_triggers
+            .extend(collected.once_per_turn);
         self.pending_triggers.extend(collected.triggers);
     }
 }

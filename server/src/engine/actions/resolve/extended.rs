@@ -14,6 +14,7 @@ use super::refs::{eval_value, referenced_objects};
 use super::search::search_step;
 
 mod allosaurus;
+mod belcher;
 mod blink;
 mod choices;
 mod combo;
@@ -141,6 +142,9 @@ pub(super) fn resolve(
         ExtendedEffect::Ponza(effect) => ponza::resolve(state, effect, context, work, completion),
         ExtendedEffect::Allosaurus(effect) => {
             allosaurus::resolve(state, effect, context, work, completion)
+        }
+        ExtendedEffect::Belcher(effect) => {
+            belcher::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {

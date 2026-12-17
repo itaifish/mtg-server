@@ -470,7 +470,11 @@ pub(crate) fn finish_discard_then_draw(
 
 /// CR 111.1: creates the token under `controller`'s control on the
 /// battlefield.
-fn create_token(state: &mut GameState, controller: &PlayerId, definition: CardDefinition) {
+pub(super) fn create_token(
+    state: &mut GameState,
+    controller: &PlayerId,
+    definition: CardDefinition,
+) {
     let token_id = state.new_object_id();
     let token = CardInstance::new(token_id, controller.clone(), definition);
     state.objects.insert(token_id, token);

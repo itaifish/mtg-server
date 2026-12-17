@@ -15,6 +15,7 @@ import {
 	ESPER_BLINK,
 	INSTANT_REANIMATOR,
 	IZZET_PROWESS,
+	LANDLESS_BELCHER,
 	LIVING_END,
 	PINNACLE_AFFINITY,
 	RAKDOS_DELIRIUM,
@@ -56,6 +57,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Esper Control', deck: ESPER_CONTROL },
 	{ name: 'Boros Ponza', deck: BOROS_PONZA },
 	{ name: 'Allosaurus Combo', deck: ALLOSAURUS_COMBO },
+	{ name: 'Landless Belcher', deck: LANDLESS_BELCHER },
 ];
 
 interface Pairing {

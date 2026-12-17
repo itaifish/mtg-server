@@ -13,10 +13,13 @@ const EXERT_SELF_TEXT: &str = "Exert this permanent";
 const DISCARD_SELF_TEXT: &str = "Discard this card";
 const RETURN_ATTACKER_TEXT: &str = "Return an unblocked attacker you control to hand";
 const TAP_ANOTHER_CREATURE_TEXT: &str = "Tap another creature you control";
+const RETURN_LAND_TEXT: &str = "Return a land you control to its owner's hand";
 const ENERGY_SYMBOL: &str = "{E}";
 const COST_SEPARATOR: &str = ", ";
 const ANY_PERMANENT: &str = "permanent";
 const ANOTHER: &str = "another";
+const NONTOKEN: &str = "nontoken";
+const WORD_SEPARATOR: &str = " ";
 const CARD: &str = "card";
 const CARDS: &str = "cards";
 const COUNTER: &str = "counter";
@@ -77,6 +80,8 @@ pub enum AbilityCost {
     /// CR 702.49a: return an unblocked attacking creature you control to
     /// its owner's hand, chosen as the cost is paid.
     ReturnUnblockedAttacker,
+    /// CR 602.2b
+    ReturnLandToHand,
 }
 
 impl AbilityCost {
@@ -111,6 +116,7 @@ impl AbilityCost {
             ),
             Self::DiscardSelf => DISCARD_SELF_TEXT.into(),
             Self::ReturnUnblockedAttacker => RETURN_ATTACKER_TEXT.into(),
+            Self::ReturnLandToHand => RETURN_LAND_TEXT.into(),
         }
     }
 
@@ -124,6 +130,7 @@ impl AbilityCost {
                 | Self::ExileFromHand(_)
                 | Self::TapAnotherCreature
                 | Self::ReturnUnblockedAttacker
+                | Self::ReturnLandToHand
         )
     }
 }
@@ -176,14 +183,45 @@ fn sacrifice_text(count: u32, filters: &[Filter]) -> String {
         [only, other] if *other == Filter::Extended(ExtendedFilter::OtherThanSource) => {
             type_noun(only).filter(|_| count == 1)
         }
-        _ => None,
+        _ => described_noun(filters),
     };
-    let another = filters.len() > 1;
+    let another = filters.contains(&Filter::Extended(ExtendedFilter::OtherThanSource));
     match noun {
         Some(noun) if another => format!("Sacrifice {ANOTHER} {noun}"),
         Some(noun) if count == 1 => format!("Sacrifice {}", with_article(&noun)),
         Some(noun) => format!("Sacrifice {count} {noun}s"),
         None => format!("Sacrifice {count} permanent(s): {}", filters_text(filters)),
+    }
+}
+
+fn described_noun(filters: &[Filter]) -> Option<String> {
+    let nouns: Vec<String> = filters.iter().filter_map(type_noun).collect();
+    let [noun] = nouns.as_slice() else {
+        return None;
+    };
+    let adjectives = filters
+        .iter()
+        .filter(|filter| type_noun(filter).is_none())
+        .map(adjective)
+        .collect::<Option<Vec<String>>>()?;
+    Some(
+        adjectives
+            .into_iter()
+            .chain([noun.clone()])
+            .collect::<Vec<_>>()
+            .join(WORD_SEPARATOR),
+    )
+}
+
+fn adjective(filter: &Filter) -> Option<String> {
+    match filter {
+        Filter::HasColor(color) => Some(format!("{color:?}").to_lowercase()),
+        Filter::Extended(ExtendedFilter::Not(inner))
+            if **inner == Filter::Extended(ExtendedFilter::Token) =>
+        {
+            Some(NONTOKEN.into())
+        }
+        _ => None,
     }
 }
 

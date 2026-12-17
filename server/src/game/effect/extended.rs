@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::allosaurus::{AllosaurusEffect, AllosaurusStep};
+use super::belcher::{BelcherEffect, BelcherStep};
 use super::blink::BlinkEffect;
 use super::combo::ComboEffect;
 use super::control::ControlEffect;
@@ -324,6 +325,7 @@ pub enum ExtendedEffect {
     Esper(EsperEffect),
     Ponza(PonzaEffect),
     Allosaurus(AllosaurusEffect),
+    Belcher(BelcherEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -670,6 +672,7 @@ pub enum ExtendedAnswer {
     Toolbox(#[serde(deserialize_with = "deserialize_toolbox_step")] ToolboxStep),
     /// The chosen objects go to the Allosaurus Combo effect that asked.
     Allosaurus(AllosaurusStep),
+    Belcher(BelcherStep),
     /// The card the opponent discards.
     DiscardPlayerCard {
         player: PlayerId,
@@ -766,6 +769,7 @@ impl ExtendedEffect {
             Self::Esper(effect) => effect.name(),
             Self::Ponza(effect) => effect.name(),
             Self::Allosaurus(effect) => effect.name(),
+            Self::Belcher(effect) => effect.name(),
         }
     }
 }

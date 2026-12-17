@@ -20,6 +20,7 @@ pub struct CollectedTriggers {
     pub once_per_step: Vec<(ObjectId, usize)>,
     /// The `OncePerBatch` abilities that triggered, by source and index.
     pub batch: Vec<(ObjectId, usize)>,
+    pub once_per_turn: Vec<(ObjectId, usize)>,
 }
 
 /// An object whose triggered abilities may trigger, with the player who
@@ -224,8 +225,8 @@ fn stack_sources(state: &GameState) -> Vec<TriggerSource> {
     sources
 }
 
-/// Records an ability limited to once each step or once each batch of
-/// events. Returns false when it already triggered in that step or batch.
+/// Records an ability limited to once each step, batch of events or turn.
+/// Returns false when it already triggered in that step, batch or turn.
 fn claim_limited_trigger(
     state: &GameState,
     collected: &mut CollectedTriggers,
@@ -256,6 +257,14 @@ fn claim_limited_trigger(
             return false;
         }
         collected.batch.push(key);
+    }
+    if ability.filters.contains(&TriggerFilter::OncePerTurn) {
+        let already = state.turn_trackers.once_per_turn_triggers.contains(&key)
+            || collected.once_per_turn.contains(&key);
+        if already {
+            return false;
+        }
+        collected.once_per_turn.push(key);
     }
     true
 }
