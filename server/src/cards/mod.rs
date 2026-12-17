@@ -9,6 +9,7 @@ mod deck_boros;
 mod deck_control;
 mod deck_dimir;
 mod deck_domain;
+mod deck_esper;
 mod deck_living_end;
 mod deck_prowess;
 mod deck_rakdos;
@@ -128,6 +129,8 @@ mod tests_decklist_dimir;
 #[cfg(test)]
 mod tests_decklist_domain;
 #[cfg(test)]
+mod tests_decklist_esper;
+#[cfg(test)]
 mod tests_decklist_living_end;
 #[cfg(test)]
 mod tests_decklist_prowess;
@@ -163,6 +166,16 @@ mod tests_domain_oracle;
 mod tests_domain_spells;
 #[cfg(test)]
 mod tests_domain_value;
+#[cfg(test)]
+mod tests_esper_counters;
+#[cfg(test)]
+mod tests_esper_ketramose;
+#[cfg(test)]
+mod tests_esper_lands;
+#[cfg(test)]
+mod tests_esper_oracle;
+#[cfg(test)]
+mod tests_esper_support;
 #[cfg(test)]
 mod tests_flute_as_enters;
 #[cfg(test)]

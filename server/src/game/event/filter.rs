@@ -223,6 +223,10 @@ pub(crate) fn check_filter(
             }),
             _ => false,
         },
+        TriggerFilter::FromZone(zone) => matches!(
+            event,
+            GameEvent::ZoneChange { from: Some(from), .. } if from == zone
+        ),
         TriggerFilter::AttacksYouOrYourPlaneswalker => {
             source_attacks(event, source_id, source_controller, state)
         }

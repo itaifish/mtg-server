@@ -2,6 +2,7 @@ use crate::engine::actions::legality::legal_targets_from;
 use crate::engine::actions::mana_payment::{can_pay_with_sources, pay_with_sources};
 use crate::engine::actions::ActionError;
 use crate::game::card::{CardInstance, ObjectId, PlayerId};
+use crate::game::effect::esper::EsperEffect;
 use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect, ObjectRef};
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::mana::ManaCost;
@@ -10,6 +11,7 @@ use crate::game::state::{
     AnswerContinuation, DecisionKind, GameState, PendingDecision, ResolutionCompletion,
     ResolutionContext,
 };
+use crate::game::zone::ZoneType;
 
 use super::super::refs::referenced_objects;
 use super::{continuation, unhandled};
@@ -47,7 +49,15 @@ pub(super) fn resolve(
                 ObjectRef::EventObject => vec![],
             };
             for entry_id in entries {
-                counter_unless_paid(state, entry_id, cost, context, work, completion);
+                counter_unless_paid(
+                    state,
+                    entry_id,
+                    cost,
+                    ZoneType::Graveyard,
+                    context,
+                    work,
+                    completion,
+                );
                 if state.pending_decision.is_some() {
                     break;
                 }
@@ -68,11 +78,13 @@ pub(super) fn resolve(
 }
 
 /// CR 118.12a: the controller of the spell or ability chooses whether to
-/// pay. A player who can't pay isn't asked.
-fn counter_unless_paid(
+/// pay. A player who can't pay isn't asked. CR 614.1a: a spell that is
+/// countered goes to `countered_to`.
+pub(super) fn counter_unless_paid(
     state: &mut GameState,
     entry_id: ObjectId,
     cost: &ManaCost,
+    countered_to: ZoneType,
     context: &ResolutionContext,
     work: &[Effect],
     completion: &ResolutionCompletion,
@@ -85,19 +97,10 @@ fn counter_unless_paid(
         return;
     };
     if !can_pay_with_sources(state, &payer, cost) {
-        state.counter_stack_entry(entry_id);
+        state.counter_stack_entry_to(entry_id, countered_to);
         return;
     }
-    let pay: Effect = ExtendedEffect::PayOrCounter {
-        player: payer.clone(),
-        cost: cost.clone(),
-        entry: entry_id,
-    }
-    .into();
-    let counter: Effect = ExtendedEffect::CounterSpell {
-        spell: ObjectRef::Bound(entry_id),
-    }
-    .into();
+    let (pay, counter) = payment_steps(&payer, cost, entry_id, countered_to);
     let answer = AnswerContinuation::YesNo {
         yes: vec![pay],
         no: vec![counter],
@@ -109,6 +112,34 @@ fn counter_unless_paid(
         prompt: format!("Pay {cost}, or {name} is countered?"),
         continuation: continuation(context, work, completion, answer),
     });
+}
+
+/// CR 118.12a: the effect that pays `cost` and the effect that counters
+/// `entry_id`.
+fn payment_steps(
+    payer: &PlayerId,
+    cost: &ManaCost,
+    entry_id: ObjectId,
+    countered_to: ZoneType,
+) -> (Effect, Effect) {
+    let spell = ObjectRef::Bound(entry_id);
+    if countered_to == ZoneType::Exile {
+        let pay = EsperEffect::PayOrExile {
+            player: payer.clone(),
+            cost: cost.clone(),
+            entry: entry_id,
+        };
+        let counter = ExtendedEffect::CounterSpellExiling { spell };
+        (pay.into(), counter.into())
+    } else {
+        let pay = ExtendedEffect::PayOrCounter {
+            player: payer.clone(),
+            cost: cost.clone(),
+            entry: entry_id,
+        };
+        let counter = ExtendedEffect::CounterSpell { spell };
+        (pay.into(), counter.into())
+    }
 }
 
 /// The spell a copy is made from, as it was cast.

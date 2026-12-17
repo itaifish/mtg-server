@@ -195,6 +195,8 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Rule-changing statics: "can't cast", "costs more", "costs less" (Orim's Chant, Voice of Victory, High Noon) | CR 601.2 | `game/continuous/rules.rs` |
 | Spells that can't be cast by mana value or by {X} in the mana cost (Gaddock Teeg) | CR 101.2 | `game/continuous/rules/control.rs` |
 | Mana that makes the spell it pays for uncounterable (Delighted Halfling) | CR 106.6 | `game/mana/mod.rs`, `game/state/targeting.rs` |
+| "Counter unless its controller pays", with a countered spell exiled (No More Lies) | CR 118.12a, 614.1a | `engine/actions/resolve/extended/stack_objects.rs`, `engine/actions/resolve/extended/esper.rs` |
+| A counterspell whose target's controller creates a token (Strix Serenade) | CR 701.6a | `engine/actions/resolve/extended/esper.rs` |
 
 ### Abilities
 
@@ -203,6 +205,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Activated abilities and their costs: tap, sacrifice, life, energy, counters, loyalty, exert | CR 602 | `engine/actions/activate.rs`, `engine/actions/ability_cost.rs`, `game/ability/cost.rs` |
 | Mana abilities. One that sacrifices another permanent takes the tapped ones first. An ability that a mana ability triggers waits for the player's next action that is not a mana ability | CR 605, 601.2g | `engine/actions/mana_ability.rs` |
 | Abilities that function in a graveyard (Cauldron Familiar) | CR 113.6 | `engine/actions/activate.rs`, `cards/deck_toolbox/creatures.rs` |
+| A mana ability that adds other mana when its controller played a land this turn (River of Tears) | CR 305.1, 305.4 | `cards/deck_esper/lands.rs`, `game/event/query.rs` |
 | Planeswalkers and loyalty | CR 306, 606 | `game/ability/`, `cards/deck_*/planeswalkers.rs` |
 | Ninjutsu | CR 702.49 | `game/state/ninjutsu.rs`, `game/ability/cost.rs` |
 | Cycling | CR 702.29 | `game/ability/cost.rs`, `cards/deck_rakdos/cycling.rs` |
@@ -215,6 +218,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Ward | CR 702.21 | `game/ability/keyword_triggers.rs` |
 | Undying | CR 702.93 | `game/ability/keyword_triggers.rs`, `game/event/bind_epoch.rs` |
 | "Becomes tapped" and "becomes blocked by a creature" triggers | CR 603.2e, 509.3c | `game/state/toolbox.rs`, `engine/actions/combat/mod.rs` |
+| "One or more cards are put into exile from graveyards and/or the battlefield" triggers (Ketramose) | CR 603.2c, 603.6 | `game/event/filter.rs`, `cards/deck_esper/creatures.rs` |
 | Proliferate | CR 701.34 | `engine/actions/resolve/extended/toolbox.rs` |
 | The Ring tempts you: the emblem, the Ring-bearer and the four abilities | CR 701.54 | `game/state/toolbox.rs`, `engine/actions/resolve/extended/toolbox.rs` |
 | Emblems | CR 114 | `game/state/emblems.rs` |
@@ -243,10 +247,11 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Exile until a permanent leaves the battlefield | CR 610.3 | `game/state/exile_until_leaves.rs`, `engine/state_based/exile_return.rs` |
 | Cards exiled with a permanent, for the ability that reads "the exiled card" (Skyclave Apparition) | CR 607.2a | `game/state/toolbox.rs` |
 | Static abilities that function off the battlefield (Grist is a creature card in a library, a hand, a graveyard, exile and on the stack) | CR 113.6 | `game/continuous/layers.rs` |
+| "Can't attack or block unless there are seven or more cards in exile" (Ketramose) | CR 508.1c, 509.1b | `game/continuous/statics.rs`, `engine/actions/combat/mod.rs` |
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
 
-The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more", "attacks each combat", undying and "can't block".
+The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more", "attacks each combat", undying, "can't block" and "can't attack".
 
 ### Combat and state-based actions
 
@@ -361,6 +366,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Instant Reanimator | Rvng, 1st at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924447 | 28 / 8 | `cards/deck_reanimator/` |
 | Domain Zoo | Pleyboy, 2nd at MTGO Challenge 32 on 07/12/26, mtgtop8 deck 921894 | 24 / 8 | `cards/deck_domain/` |
 | Chord Toolbox | Erleb666, 3-4 at Sunday Night - Aledark99 on 13/12/26, mtgtop8 deck 923567 | 25 / 13 | `cards/deck_toolbox/` |
+| Esper Control | sokos13, 3-4 at MTGO Challenge 32 on 10/12/26, mtgtop8 deck 922340 | 27 / 8 | `cards/deck_esper/` |
 
 Paths are under `server/src/`.
 
@@ -394,6 +400,8 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Dewdrop Cure cast without the gift still takes a third target and does nothing to it (CR 702.174m). Gift names no opponent, since a game has two players.
 - Grist is a creature card off the battlefield for searches, Birthing Ritual, counts of creature cards, and as a spell. Imprint, Karn's wish and the blink filters read the printed card types (`server/src/engine/actions/resolve/`).
 - Cauldron Familiar's graveyard ability returns the card even if it left the graveyard and came back after the ability was activated (CR 400.7).
+- Ketramose's last ability triggers once for the cards exiled during one player action. An effect that exiles a card, waits for a choice and exiles another card triggers it twice (CR 603.2c) (`server/src/game/event/collect.rs`).
+- River of Tears has two mana abilities, one for {U} and one for {B}, and only the one that matches the turn can be activated. The printed card has one ability (`server/src/cards/deck_esper/lands.rs`).
 - The frontend cannot name the permanent a mana ability sacrifices. Gilded Goose can spend the Food whose ability is being activated, and two Geese can count the same Food (`server/src/engine/actions/mana_ability.rs`, `frontend/src/utils/abilityManaSources.ts`).
 - The frontend has no `REVEAL_OPENING_HAND` action, so it cannot reveal Leyline of the Guildpact or Devourer of Destiny from the opening hand, and "Skip idle steps" passes through the first untap step (`server/src/engine/legal_actions/mod.rs`, `frontend/src/utils/idleAutoPass.ts`).
 - The frontend counts a creature with a mana ability twice for convoke, as a mana source and as a convoke payment, so Chord of Calling offers an X that the server cannot pay (`frontend/src/utils/manaPayment.ts`).

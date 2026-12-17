@@ -168,6 +168,11 @@ pub(in crate::game::effect) fn for_each_target(
                 visit_player_spec(player, visit);
             }
         }
+        ExtendedEffect::Esper(effect) => {
+            if let Some(target) = effect.target_slot() {
+                visit_target_spec(target, visit);
+            }
+        }
     }
 }
 
@@ -487,6 +492,11 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             }
             if let Some(player) = effect.player_slot_mut() {
                 player_slot(player, visit);
+            }
+        }
+        ExtendedEffect::Esper(effect) => {
+            if let Some(target) = effect.target_slot_mut() {
+                target_slot(target, visit);
             }
         }
     }

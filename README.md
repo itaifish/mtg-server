@@ -107,6 +107,7 @@ The tests run in layers, from the fastest to the slowest. Run each layer from th
 | `soak_reanimator_sample_plays_the_first_half_of_the_matchups_cleanly`, `soak_reanimator_sample_plays_the_second_half_of_the_matchups_cleanly` | One game of each Instant Reanimator matchup, split in two tests that run in parallel | `soak_reanimator_matchups_play_cleanly` |
 | `soak_domain_sample_plays_a_few_matchups_cleanly` | One game of the first two Domain Zoo matchups and of the mirror | `soak_domain_matchups_play_cleanly` |
 | `soak_toolbox_sample_plays_the_first_matchup_and_the_mirror_cleanly` | One game of the first Chord Toolbox matchup and of the mirror | `soak_toolbox_matchups_play_cleanly` |
+| `soak_esper_sample_plays_the_newest_matchup_and_the_mirror_cleanly` | Three games: Esper Control against Chord Toolbox in each seat, then the mirror | `soak_esper_matchups_play_cleanly` |
 | `sample_soak_games_replay_from_the_starting_state_and_log` | The first 400 steps of one game of each of the 36 matchups, in all three bot styles | `full_soak_games_replay_from_the_starting_state_and_log` |
 | `the_target_checks_find_no_disagreement_in_sample`, `the_attack_checks_cover_each_attack_target_and_attacker` | Nine games each, checking the legal sets on one step in seven | `soak_legal_sets_match_the_action_functions` |
 
@@ -136,13 +137,15 @@ cargo test --release -p mtg-server -- --ignored soak_full_plays_every_matchup_cl
 | `soak_reanimator_matchups_play_cleanly` | 3450: 150 seeds of the 23 matchups with Instant Reanimator |
 | `soak_domain_matchups_play_cleanly` | 3000: 120 seeds of the 25 matchups with Domain Zoo |
 | `soak_toolbox_matchups_play_cleanly` | 3240: 120 seeds of the 27 matchups with Chord Toolbox |
+| `soak_esper_matchups_play_cleanly` | 3480: 120 seeds of the 29 matchups with Esper Control |
 | `soak_capped_games_end_when_they_are_played_on` | 2700, and it replays the games that hit the turn cap |
 | `soak_one_matchup_plays_cleanly` | 250 games of the matchup the deck variables name |
-| `soak_legal_sets_match_the_action_functions` | 39200: 200 seeds of all 196 ordered deck pairs, the number of decks squared |
+| `soak_legal_sets_match_the_action_functions` | 45000: 200 seeds of all 225 ordered deck pairs, the number of decks squared |
 | `soak_legal_sets_living_end_pairs_match_the_action_functions` | 1050: 50 seeds of the 21 pairs with Living End |
 | `soak_legal_sets_reanimator_pairs_match_the_action_functions` | 1150: 50 seeds of the 23 pairs with Instant Reanimator |
 | `soak_legal_sets_domain_pairs_match_the_action_functions` | 1000: 40 seeds of the 25 pairs with Domain Zoo |
 | `soak_legal_sets_toolbox_pairs_match_the_action_functions` | 1080: 40 seeds of the 27 pairs with Chord Toolbox |
+| `soak_legal_sets_esper_pairs_match_the_action_functions` | 1160: 40 seeds of the 29 pairs with Esper Control |
 | `soak_trace_one_game` | One game, printed turn by turn |
 
 The legal-sets soak checks that the server accepts every target, attacker and blocker that the legal actions list, and refuses every one they leave out (`server/src/soak/legal_sets.rs`). Each newer deck has a soak against every deck before it; the matchup lists are in `server/src/soak/matchup.rs`.
@@ -160,6 +163,7 @@ The replay soaks play games, then replay each action log from the starting state
 | `the_reanimator_matchups_replay_from_the_starting_state_and_log` | 115 | `server/src/soak/tests_soak_reanimator.rs` |
 | `the_domain_matchups_replay_from_the_starting_state_and_log` | 125 | `server/src/soak/tests_soak_domain.rs` |
 | `the_toolbox_matchups_replay_from_the_starting_state_and_log` | 135 | `server/src/soak/tests_soak_toolbox.rs` |
+| `the_esper_matchups_replay_from_the_starting_state_and_log` | 145 | `server/src/soak/tests_soak_esper.rs` |
 
 The soaks read these variables (`server/src/soak/env.rs`):
 
@@ -168,7 +172,7 @@ The soaks read these variables (`server/src/soak/env.rs`):
 | `MTG_SOAK_SEEDS` | Seeds per matchup. Each test has a default. |
 | `MTG_SOAK_FIRST_SEED` | The first seed. The default is 1, and 11 for a traced game. |
 | `MTG_SOAK_STYLE` | `classic`, `extended` or `purposeful` plays every seed in that bot style. Without it the soak mixes styles. |
-| `MTG_SOAK_FIRST_DECK`, `MTG_SOAK_SECOND_DECK` | The decks of a one-matchup soak or a traced game: `boros`, `tron`, `affinity`, `rakdos`, `control`, `prowess`, `blink`, `dimir`, `storm`, `amulet`, `living-end`, `reanimator`, `domain` or `toolbox` (`server/src/soak/matchup.rs`). Both default to `control`. Any other name stops the test. |
+| `MTG_SOAK_FIRST_DECK`, `MTG_SOAK_SECOND_DECK` | The decks of a one-matchup soak or a traced game: `boros`, `tron`, `affinity`, `rakdos`, `control`, `prowess`, `blink`, `dimir`, `storm`, `amulet`, `living-end`, `reanimator`, `domain`, `toolbox` or `esper` (`server/src/soak/matchup.rs`). Both default to `control`. Any other name stops the test. |
 | `MTG_SOAK_TURN_CAP` | The turn a traced game stops after. |
 | `MTG_SOAK_LEGAL_SETS_PERIOD` | The legal-sets soak checks one step in this many. The default is 7. |
 

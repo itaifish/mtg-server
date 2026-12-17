@@ -60,6 +60,7 @@ pub(crate) const BLOCKER_PROTECTED: &str =
     "this creature can't block a creature with protection from its color";
 pub(crate) const ATTACKER_UNBLOCKABLE: &str = "that creature can't be blocked";
 pub(crate) const BLOCKER_CANT_BLOCK: &str = "this creature can't block";
+pub(crate) const ATTACKER_CANT_ATTACK: &str = "this creature can't attack";
 pub(crate) const RING_BEARER_EVADES: &str =
     "a Ring-bearer can't be blocked by creatures with greater power";
 pub(crate) const BLOCKER_ONLY_BLOCKS_FLYERS: &str =
@@ -225,6 +226,9 @@ fn validate_attacker(
         return Err(illegal(ATTACKER_HAS_DEFENDER));
     }
     // CR 508.1c
+    if effective.has_keyword(&Keyword::CantAttack) {
+        return Err(illegal(ATTACKER_CANT_ATTACK));
+    }
     if state.creatures_cant_attack() {
         return Err(illegal(CREATURES_CANT_ATTACK));
     }

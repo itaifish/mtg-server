@@ -477,6 +477,43 @@ Sideboard
 2 Thoughtseize
 1 Vexing Bauble`;
 
+const ESPER_CONTROL = `1 Teferi, Time Raveler
+1 Cling to Dust
+1 Spell Snare
+1 Strix Serenade
+2 Consign to Memory
+2 Ephemerate
+3 No More Lies
+4 Prismatic Ending
+4 Thoughtseize
+2 Ketramose, the New Dawn
+4 Solitude
+4 Quantum Riddler
+4 Psychic Frog
+4 Phelia, Exuberant Shepherd
+1 Godless Shrine
+1 Meticulous Archive
+1 River of Tears
+1 Watery Grave
+1 Undercity Sewers
+1 Swamp
+1 Plains
+1 Shadowy Backstreet
+1 Island
+2 Hallowed Fountain
+4 Flooded Strand
+4 Polluted Delta
+4 Marsh Flats
+Sideboard
+2 Force of Negation
+2 Mystical Dispute
+2 Wrath of the Skies
+1 Fatal Push
+3 Celestial Purge
+1 Nihil Spellbomb
+2 High Noon
+2 Consign to Memory`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -493,4 +530,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'instant-reanimator', name: 'Instant Reanimator', text: INSTANT_REANIMATOR },
   { id: 'domain-zoo', name: 'Domain Zoo', text: DOMAIN_ZOO },
   { id: 'chord-toolbox', name: 'Chord Toolbox', text: CHORD_TOOLBOX },
+  { id: 'esper-control', name: 'Esper Control', text: ESPER_CONTROL },
 ];

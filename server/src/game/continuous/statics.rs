@@ -39,6 +39,8 @@ pub enum StaticCondition {
     /// At least this many card types among cards in the graveyard of the
     /// source's controller, such as delirium's four (CR 207.2c).
     CardTypesInGraveyardAtLeast(u32),
+    /// CR 406.1: fewer than this many cards are in exile.
+    CardsInExileFewerThan(u32),
 }
 
 impl From<StaticContinuous> for StaticAbility {
@@ -127,5 +129,8 @@ fn condition_holds(
             .objects
             .get(&source_id)
             .is_some_and(|source| state.card_types_in_graveyard(source.controller()) >= *count),
+        Some(StaticCondition::CardsInExileFewerThan(count)) => {
+            state.exile.len() < usize::try_from(*count).unwrap_or(usize::MAX)
+        }
     }
 }

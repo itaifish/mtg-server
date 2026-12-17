@@ -58,4 +58,6 @@ pub enum Keyword {
     Undying,
     /// CR 509.1b: "can't block".
     CantBlock,
+    /// CR 508.1c: "can't attack".
+    CantAttack,
 }

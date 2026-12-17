@@ -231,6 +231,8 @@ pub enum TriggerFilter {
     /// CR 504.1: an opponent's draw outside the first card they draw in
     /// each of their draw steps.
     DrawExceptFirstInDrawStep,
+    /// CR 603.6: the object of the event moved out of this zone.
+    FromZone(ZoneType),
 }
 
 /// A player, relative to the controller of the ability's source.

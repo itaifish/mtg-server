@@ -9,6 +9,7 @@ import {
 	DIMIR_CONTROL,
 	DOMAIN_ZOO,
 	ELDRAZI_TRON,
+	ESPER_CONTROL,
 	ESPER_BLINK,
 	INSTANT_REANIMATOR,
 	IZZET_PROWESS,
@@ -50,6 +51,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Instant Reanimator', deck: INSTANT_REANIMATOR },
 	{ name: 'Domain Zoo', deck: DOMAIN_ZOO },
 	{ name: 'Chord Toolbox', deck: CHORD_TOOLBOX },
+	{ name: 'Esper Control', deck: ESPER_CONTROL },
 ];
 
 interface Pairing {
