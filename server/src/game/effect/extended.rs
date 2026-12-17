@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::blink::BlinkEffect;
 use super::combo::ComboEffect;
 use super::control::ControlEffect;
+use super::domain::DomainEffect;
 use super::living_end::LivingEndEffect;
 use super::ramp::RampEffect;
 use super::reanimator::ReanimatorEffect;
@@ -312,6 +313,7 @@ pub enum ExtendedEffect {
     Ramp(RampEffect),
     LivingEnd(LivingEndEffect),
     Reanimator(ReanimatorEffect),
+    Domain(DomainEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -419,6 +421,9 @@ pub enum ExtendedValue {
     },
     /// The number of cards in the controller's hand.
     CardsInHand,
+    /// CR 207.2c (domain): the number of basic land types among lands the
+    /// controller controls.
+    Domain,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -707,6 +712,7 @@ impl ExtendedEffect {
             Self::Ramp(effect) => effect.name(),
             Self::LivingEnd(effect) => effect.name(),
             Self::Reanimator(effect) => effect.name(),
+            Self::Domain(effect) => effect.name(),
         }
     }
 }

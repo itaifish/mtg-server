@@ -16,6 +16,7 @@ mod blink;
 mod choices;
 mod combo;
 mod control;
+mod domain;
 mod lasting;
 mod living_end;
 mod mobilize;
@@ -126,6 +127,7 @@ pub(super) fn resolve(
         ExtendedEffect::Reanimator(effect) => {
             reanimator::resolve(state, effect, context, work, completion)
         }
+        ExtendedEffect::Domain(effect) => domain::resolve(state, effect, context),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,
@@ -225,6 +227,7 @@ pub(super) fn eval(
             }
         }
         ExtendedValue::CardsInHand => count(state.hand_size(&context.controller)),
+        ExtendedValue::Domain => state.domain_count(&context.controller),
     })
 }
 

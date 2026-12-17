@@ -1,4 +1,4 @@
-use crate::game::ability::Abilities;
+use crate::game::ability::{Abilities, BASIC_LAND_TYPES};
 use crate::game::card::{CardInstance, CardType, ObjectId};
 use crate::game::effect::{ControllerFilter, Selector};
 use crate::game::event::effective_matches_filters;
@@ -205,6 +205,7 @@ impl GameState {
             Modification::ModifyPTPerCount { count, .. } | Modification::SetPTToCount(count) => {
                 count
             }
+            Modification::SetPTToDomain => return self.domain_of_source(effect, effects),
             _ => return 0,
         };
         let Some(source) = self.objects.get(&effect.source) else {
@@ -254,6 +255,44 @@ impl GameState {
         u32::try_from(matching).unwrap_or(u32::MAX)
     }
 
+    /// CR 207.2c, 613.4a: the basic land types among the lands of the
+    /// controller of the effect's source. Their types come from layers 1
+    /// to 6.
+    fn domain_of_source(&self, effect: &ContinuousEffect, effects: &[ContinuousEffect]) -> u32 {
+        let Some(source) = self.objects.get(&effect.source) else {
+            return 0;
+        };
+        let lands: Vec<EffectiveCard> = self
+            .battlefield
+            .iter()
+            .filter(|object_id| {
+                self.objects
+                    .get(object_id)
+                    .is_some_and(|card| card.controller() == source.controller())
+            })
+            .filter_map(|object_id| {
+                self.characteristics_through(*object_id, effects, false, TYPE_LAYERS_END)
+            })
+            .collect();
+        basic_land_types_among(lands.iter())
+    }
+
+    /// CR 207.2c: domain counts the basic land types among lands
+    /// `player_id` controls.
+    pub fn domain_count(&self, player_id: &str) -> u32 {
+        let lands: Vec<EffectiveCard> = self
+            .effective_permanents()
+            .into_iter()
+            .filter(|(object_id, _)| {
+                self.objects
+                    .get(object_id)
+                    .is_some_and(|card| card.controller() == player_id)
+            })
+            .map(|(_, effective)| effective)
+            .collect();
+        basic_land_types_among(lands.iter())
+    }
+
     fn effect_affects(
         &self,
         effect: &ContinuousEffect,
@@ -273,6 +312,27 @@ impl GameState {
                     return false;
                 };
                 filter.matches(card, effective, effect.source, source.controller())
+            }
+            AffectedSelector::Matching {
+                controller,
+                filters,
+            } => {
+                let Some(source) = self.objects.get(&effect.source) else {
+                    return false;
+                };
+                let controller_matches = match controller {
+                    ControllerFilter::You => card.controller() == source.controller(),
+                    ControllerFilter::Opponent => card.controller() != source.controller(),
+                    ControllerFilter::Any => true,
+                };
+                controller_matches
+                    && effective_matches_filters(
+                        self,
+                        card.id,
+                        effective,
+                        filters,
+                        Some(effect.source),
+                    )
             }
             AffectedSelector::AttachedTo => self
                 .objects
@@ -403,7 +463,7 @@ fn apply(
             effective.power = Some(mana_value);
             effective.toughness = Some(mana_value);
         }
-        (Layer::PowerToughnessA, Modification::SetPTToCount(_)) => {
+        (Layer::PowerToughnessA, Modification::SetPTToCount(_) | Modification::SetPTToDomain) => {
             let counted = i32::try_from(counted).unwrap_or(i32::MAX);
             effective.power = Some(counted);
             effective.toughness = Some(counted);
@@ -453,6 +513,23 @@ fn apply(
         }
         _ => {}
     }
+}
+
+/// CR 305.6: how many of the five basic land types the lands among
+/// `permanents` have.
+fn basic_land_types_among<'a>(permanents: impl Iterator<Item = &'a EffectiveCard>) -> u32 {
+    let lands: Vec<&EffectiveCard> = permanents
+        .filter(|permanent| permanent.card_types.contains(&CardType::Land))
+        .collect();
+    let types = BASIC_LAND_TYPES
+        .iter()
+        .filter(|land_type| {
+            lands
+                .iter()
+                .any(|land| land.subtypes.iter().any(|subtype| subtype == *land_type))
+        })
+        .count();
+    u32::try_from(types).unwrap_or(u32::MAX)
 }
 
 /// CR 305.7, 613.1f: the modifications that take abilities away.

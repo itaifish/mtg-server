@@ -7,6 +7,7 @@ use crate::game::state::{GameState, GameStatus};
 use crate::game::zone::ZoneType;
 
 mod cleanup;
+mod exile_return;
 mod legend;
 
 pub(crate) use cleanup::{answer_cleanup_discard, check_new_step};
@@ -64,7 +65,7 @@ fn check_once(state: &mut GameState) -> bool {
     }
     // CR 704.3: a legendary permanent that dies in this check is not offered
     // to the legend rule, so the rule waits until the other actions are done.
-    changed || legend_rule(state)
+    changed || legend_rule(state) || exile_return::return_ended_exiles(state)
 }
 
 /// The players and objects one check removes at the same time.

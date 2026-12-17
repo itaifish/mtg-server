@@ -51,6 +51,10 @@ pub fn process_pending_triggers(state: &mut GameState) {
                 // CR 603.3d: an ability with no legal target is removed.
                 state.pending_triggers.remove(index);
             }
+        } else if candidates.is_empty() {
+            // CR 603.3d, 601.2c: an ability requires targets only for the
+            // modes chosen for it, so one with no target asks nothing.
+            put_trigger_on_stack(state, index, vec![]);
         } else if !trigger.target_optional && candidates.iter().all(|options| options.len() == 1) {
             let targets = candidates.into_iter().flatten().collect();
             put_trigger_on_stack(state, index, targets);
@@ -149,5 +153,7 @@ mod tests_modes;
 mod tests_order;
 #[cfg(test)]
 mod tests_order_choice;
+#[cfg(test)]
+mod tests_targetless_mode;
 #[cfg(test)]
 mod tests_targets;

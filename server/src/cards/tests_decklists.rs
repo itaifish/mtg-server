@@ -472,3 +472,44 @@ pub(crate) const REANIMATOR_SIDEBOARD: [(&str, u32); 8] = [
     ("Spell Snare", 1),
     ("The Theorist, Jace Beleren", 1),
 ];
+
+/// Domain Zoo (4/5c Aggro), mtgtop8 deck 921894: Pleyboy, 2nd at MTGO
+/// Challenge 32 on 07/12/26
+/// (https://www.mtgtop8.com/event?e=95125&d=921894&f=MO).
+pub(crate) const DOMAIN_MAIN: [(&str, u32); 24] = [
+    ("Phelia, Exuberant Shepherd", 3),
+    ("Territorial Kavu", 4),
+    ("Scion of Draco", 4),
+    ("Lightning Bolt", 4),
+    ("Arena of Glory", 2),
+    ("Flooded Strand", 4),
+    ("Mountain", 1),
+    ("Plains", 1),
+    ("Temple Garden", 1),
+    ("Wooded Foothills", 4),
+    ("Steam Vents", 2),
+    ("Thundering Falls", 1),
+    ("Arid Mesa", 4),
+    ("Indatha Triome", 1),
+    ("Leyline Binding", 4),
+    ("Consign to Memory", 1),
+    ("Quantum Riddler", 4),
+    ("Blood Crypt", 1),
+    ("Leyline of the Guildpact", 4),
+    ("Lush Portico", 1),
+    ("Pest Control", 1),
+    ("Stubborn Denial", 3),
+    ("Ragavan, Nimble Pilferer", 4),
+    ("Teferi, Time Raveler", 1),
+];
+
+pub(crate) const DOMAIN_SIDEBOARD: [(&str, u32); 8] = [
+    ("Consign to Memory", 3),
+    ("Teferi, Time Raveler", 1),
+    ("Mystical Dispute", 3),
+    ("Wear // Tear", 2),
+    ("Obsidian Charmaw", 2),
+    ("Wrath of the Skies", 2),
+    ("Rest in Peace", 1),
+    ("Brotherhood's End", 1),
+];

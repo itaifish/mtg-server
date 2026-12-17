@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use super::registry::{all_cards, CARD_SETS};
 use super::{all_card_names, card_by_name, card_by_oracle_id};
 
-const REGISTERED_CARDS: [&str; 262] = [
+const REGISTERED_CARDS: [&str; 269] = [
     "Ajani's Pridemate",
     "Ajani, Nacatl Pariah",
     "All Is Dust",
@@ -107,6 +107,7 @@ const REGISTERED_CARDS: [&str; 262] = [
     "Hex Magic",
     "High Noon",
     "Hill Giant",
+    "Indatha Triome",
     "Inevitable Betrayal",
     "Into the Flood Maw",
     "Island",
@@ -117,12 +118,15 @@ const REGISTERED_CARDS: [&str; 262] = [
     "Kozilek's Command",
     "Krang, Master Mind",
     "Lava Dart",
+    "Leyline Binding",
+    "Leyline of the Guildpact",
     "Leyline of the Void",
     "Lightning Bolt",
     "Liliana of the Veil",
     "Liquimetal Coating",
     "Living End",
     "Llanowar Elves",
+    "Lush Portico",
     "Manamorphose",
     "March of Otherworldly Light",
     "Marsh Flats",
@@ -186,6 +190,7 @@ const REGISTERED_CARDS: [&str; 262] = [
     "Savannah Lions",
     "Scalding Tarn",
     "Scapeshift",
+    "Scion of Draco",
     "Seasoned Cryomancer",
     "Seasoned Pyromancer",
     "Shadowspear",
@@ -210,6 +215,7 @@ const REGISTERED_CARDS: [&str; 262] = [
     "Stomping Ground",
     "Street Wraith",
     "Striped Riverwinder",
+    "Stubborn Denial",
     "Subtlety",
     "Summoner's Pact",
     "Sundering Titan",
@@ -219,6 +225,7 @@ const REGISTERED_CARDS: [&str; 262] = [
     "Tamiyo, Inquisitive Student",
     "Teferi, Time Raveler",
     "Temple Garden",
+    "Territorial Kavu",
     "The Filigree Sylex",
     "The Stone Brain",
     "The Theorist, Jace Beleren",

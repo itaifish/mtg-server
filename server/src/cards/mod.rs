@@ -8,6 +8,7 @@ mod deck_blink;
 mod deck_boros;
 mod deck_control;
 mod deck_dimir;
+mod deck_domain;
 mod deck_living_end;
 mod deck_prowess;
 mod deck_rakdos;
@@ -124,6 +125,8 @@ mod tests_decklist_control;
 #[cfg(test)]
 mod tests_decklist_dimir;
 #[cfg(test)]
+mod tests_decklist_domain;
+#[cfg(test)]
 mod tests_decklist_living_end;
 #[cfg(test)]
 mod tests_decklist_prowess;
@@ -143,6 +146,20 @@ mod tests_dimir_lands;
 mod tests_dimir_oracle;
 #[cfg(test)]
 mod tests_dimir_spells;
+#[cfg(test)]
+mod tests_domain_binding;
+#[cfg(test)]
+mod tests_domain_creatures;
+#[cfg(test)]
+mod tests_domain_guildpact;
+#[cfg(test)]
+mod tests_domain_lands;
+#[cfg(test)]
+mod tests_domain_oracle;
+#[cfg(test)]
+mod tests_domain_spells;
+#[cfg(test)]
+mod tests_domain_value;
 #[cfg(test)]
 mod tests_flute_as_enters;
 #[cfg(test)]

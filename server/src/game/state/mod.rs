@@ -26,6 +26,7 @@ mod divided_damage;
 mod emblems;
 mod event_log;
 mod events;
+mod exile_until_leaves;
 mod graveyard;
 mod ninjutsu;
 mod player;
@@ -51,6 +52,7 @@ pub use combat::{AttackTarget, AttackerInfo, BlockerInfo, CombatState};
 #[cfg(test)]
 pub(crate) use damage_division::TRAMPLE_NEEDS_LETHAL_DAMAGE;
 pub use event_log::{EventLog, LogEntry};
+pub use exile_until_leaves::LinkedExile;
 pub use player::Player;
 pub use priority::AutoPassMode;
 #[cfg(test)]
@@ -148,6 +150,9 @@ pub struct GameState {
     /// replacement effect applies. The first one is asked next.
     #[serde(default)]
     pub pending_zone_changes: Vec<PendingZoneChange>,
+    /// CR 610.3: cards exiled "until [a permanent] leaves the battlefield".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exiled_until_leaves: Vec<LinkedExile>,
     /// The card registry that wrote this state, if it stores cards by
     /// name.
     #[serde(default, skip_serializing_if = "RegistryStamp::is_omitted")]
@@ -208,6 +213,7 @@ impl GameState {
             timing: Timing::default(),
             additional_combat_phases: 0,
             pending_zone_changes: vec![],
+            exiled_until_leaves: vec![],
             card_registry: RegistryStamp::default(),
         };
         for player in players {
@@ -270,6 +276,8 @@ mod tests_equipment_protection;
 mod tests_event_log;
 #[cfg(test)]
 mod tests_events;
+#[cfg(test)]
+mod tests_exile_until_leaves;
 #[cfg(test)]
 mod tests_player;
 #[cfg(test)]
