@@ -26,7 +26,8 @@ export interface PlayOption {
   label: string;
   /**
    * False when the mana pool and untapped sources look too small for the
-   * cost, and for every lower cost that some targets give. The check is a
+   * cost, for every lower cost that some targets give, and for every
+   * alternative cost the server lists. The check is a
    * guess, so the option stays clickable and only looks dimmed.
    */
   affordable: boolean;
@@ -102,7 +103,9 @@ export function playOptions(
         ? activatedAbilityLabel(name, action.description, (action.manaCost ?? []).length > 0)
         : `${verb} ${name}`;
       const cost = playCost(kind, action, card);
-      const affordable = possibleCosts(cost, action.targetCosts).some((possible) => isAffordable(possible, action));
+      const alternatives = (action.alternativeCosts ?? []).map((alternative) => alternative.manaCost);
+      const affordable = [...possibleCosts(cost, action.targetCosts), ...alternatives]
+        .some((possible) => isAffordable(possible, action));
       return { action, kind, card, label, affordable, copies: 1 };
     })
     .reduce<PlayOption[]>(mergeCopies(inHand), [])

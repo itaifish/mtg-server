@@ -16,6 +16,7 @@ import { mapGameStateToZones } from '@/types/game3d';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { showsSummoningSickness } from '@/utils/summoningSickness';
+import { isFaceDown, isToken } from '@/utils/faceDown';
 
 const BOARD_LABEL = 'Game table. Every play on it is also a button in the Actions list, and Table as text lists its cards.';
 
@@ -45,7 +46,8 @@ export function GameBoard({ label = BOARD_LABEL }: GameBoardProps = {}) {
       ...card,
       tapped: permanent.tapped,
       summoningSick: showsSummoningSickness(permanent),
-      isToken: (permanent.oracleId ?? '').trim() === '',
+      isToken: isToken(permanent),
+      isFaceDown: isFaceDown(permanent),
     };
   });
 

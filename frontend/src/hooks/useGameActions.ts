@@ -108,7 +108,12 @@ export function useGameActions(): UseGameActionsReturn {
   return {
     isLoading,
     error,
-    passPriority: useCallback(() => submit(createPassPriority), [submit]),
+    passPriority: useCallback(() => {
+      const ui = useUiStore.getState();
+      ui.exitTargetingMode();
+      ui.cancelCasting();
+      return submit(createPassPriority);
+    }, [submit]),
     playLand: useCallback((objectId: number) => submit(() => createPlayLand(objectId)), [submit]),
     castSpell: useCallback(
       (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[], x?: number, castWay?: CastWay) =>

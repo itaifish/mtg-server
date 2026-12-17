@@ -97,7 +97,7 @@ describe('CombatPanel', () => {
     rerender(<CombatPanel />);
 
     await user.click(screen.getByText('Confirm Attackers (0)'));
-    await user.click(screen.getByRole('button', { name: 'Declare Attackers' }));
+    expect(screen.queryByRole('dialog', { name: 'Declare attackers?' })).not.toBeInTheDocument();
     expect(mockDeclareAttackers).toHaveBeenCalledWith([]);
   });
 

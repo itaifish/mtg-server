@@ -7,6 +7,20 @@ import type { CardInfo } from '@/types/api';
 
 const CARD_WIDTH = 112;
 const HOVER_DELAY_MS = 200;
+const FOCUS_VISIBLE = ':focus-visible';
+
+/**
+ * True when the browser draws a focus ring on the element, which it does for
+ * focus from the keyboard. A dialog that moves focus to its first card after a
+ * click shows no ring, so the card text does not cover the other choices then.
+ */
+function showsFocusRing(element: Element): boolean {
+  try {
+    return element.matches(FOCUS_VISIBLE);
+  } catch {
+    return true;
+  }
+}
 
 interface DecisionCardProps {
   card: CardInfo;
@@ -27,7 +41,8 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
   const [hovered, setHovered] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const previewId = useId();
-  const shownOracle = showPreview && !loading ? oracle : null;
+  const loadedOracle = loading ? null : oracle;
+  const shownOracle = showPreview ? loadedOracle : null;
   const shortcut = shortcutPosition === undefined ? undefined : shortcutFor(shortcutPosition);
 
   useEffect(() => {
@@ -44,7 +59,7 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
       style={{ position: 'relative', display: 'inline-block' }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setHovered(true)}
+      onFocus={(event) => setHovered(showsFocusRing(event.target))}
       onBlur={() => setHovered(false)}
       onKeyDown={(event) => {
         // WCAG 1.4.13: Escape takes the card text away and keeps focus on the card.
@@ -61,7 +76,7 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
       <button
         type="button"
         aria-pressed={selected}
-        aria-describedby={shownOracle ? previewId : undefined}
+        aria-describedby={loadedOracle ? previewId : undefined}
         disabled={disabled}
         onClick={onSelect}
         {...(shortcutPosition === undefined ? {} : shortcutProps(shortcutPosition))}
@@ -96,14 +111,19 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
           )}
         </span>
       </button>
+      {loadedOracle && (
+        <span id={previewId} className="sr-only">
+          {[loadedOracle.typeLine, loadedOracle.oracleText].filter(Boolean).join('. ')}
+        </span>
+      )}
       {shownOracle && (
         <span
-          id={previewId}
           role="tooltip"
+          aria-hidden="true"
           style={{
             position: 'absolute',
             left: '100%',
-            bottom: 0,
+            top: 0,
             marginLeft: '8px',
             width: '240px',
             zIndex: 60,

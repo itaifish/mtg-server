@@ -5,6 +5,9 @@ import { useTheme } from '@/theme';
 import { useUiStore } from '@/stores/uiStore';
 import { PhaseStopSettings } from './PhaseStopSettings';
 
+// WCAG 2.5.8: the label is the larger part of the target, so it is at least 24 CSS pixels tall.
+const toggleLabelStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', minHeight: '24px', fontSize: '0.85rem', color: 'var(--color-text-muted)', cursor: 'pointer' };
+
 interface SettingsPanelProps {
   onClose: () => void;
 }
@@ -62,11 +65,11 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
         <Input label="Server URL" value={settings.serverUrl} onChange={(e) => setSettings((s) => ({ ...s, serverUrl: e.target.value }))} />
         <Input label="API Key" value={settings.apiKey} onChange={(e) => setSettings((s) => ({ ...s, apiKey: e.target.value }))} type="password" />
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <label htmlFor="camera-pref" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Top-Down Camera</label>
+          <label htmlFor="camera-pref" style={toggleLabelStyle}>Top-Down Camera</label>
           <input id="camera-pref" type="checkbox" checked={cameraPosition === 'topdown'} onChange={(e) => setCameraPosition(e.target.checked ? 'topdown' : 'default')} />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <label htmlFor="auto-tap" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Auto-tap lands</label>
+          <label htmlFor="auto-tap" style={toggleLabelStyle}>Auto-tap lands</label>
           <input id="auto-tap" type="checkbox" checked={autoTapLands} onChange={toggleAutoTapLands} />
         </div>
         <PhaseStopSettings />

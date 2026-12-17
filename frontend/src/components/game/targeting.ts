@@ -4,6 +4,9 @@ import type { TargetingMode } from '@/stores/uiStore';
 import type { TargetCost } from '@/types/models';
 import { canChooseTarget, isSameTarget } from '@/utils/targetLegality';
 
+const TAPPED_DETAIL = 'tapped';
+const UNTAPPED_DETAIL = 'untapped';
+
 export { isSameTarget };
 
 export function isTargetSelected(selected: SpellTarget[], target: SpellTarget): boolean {
@@ -63,7 +66,19 @@ export function targetLabel(target: SpellTarget, gameState: GetGameStateResponse
 
   const objectId = target.object.objectId;
   const permanent = gameState.battlefield?.find((candidate) => candidate.objectId === objectId);
-  if (permanent) return permanent.name;
+  if (permanent) {
+    const namesakes = (gameState.battlefield ?? []).filter((other) => other.name === permanent.name
+      && other.objectId !== permanent.objectId);
+    const details: string[] = [];
+    if (namesakes.some((other) => other.controller !== permanent.controller)) {
+      const controller = gameState.players.find((candidate) => candidate.playerId === permanent.controller);
+      if (controller) details.push(controller.name);
+    }
+    if (namesakes.some((other) => other.tapped !== permanent.tapped)) {
+      details.push(permanent.tapped ? TAPPED_DETAIL : UNTAPPED_DETAIL);
+    }
+    return details.length > 0 ? `${permanent.name} (${details.join(', ')})` : permanent.name;
+  }
 
   const handCard = gameState.hand?.find((candidate) => candidate.objectId === objectId);
   if (handCard) return handCard.name;

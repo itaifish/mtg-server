@@ -29,7 +29,7 @@ import { abilityPurposeFor, costCardOf, hasRestrictedMana, spendPurposeFor } fro
 import { useCardOracle } from './useCardOracle';
 import { useCardOracles } from './useCardOracles';
 import { aboveGameControls } from '@/hooks/useHeightVariable';
-import { alternativeCostOf } from './alternativeCost';
+import { ALTERNATIVE_COST_LABELS, alternativeCostOf, otherAlternativeCosts } from './alternativeCost';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
@@ -37,7 +37,7 @@ import { legalTargetLists } from '@/utils/targetLegality';
 import { convokeCreatures, hasConvoke } from '@/utils/convoke';
 import type { SpellTarget } from '@/types/actions';
 import type { CardColor, PendingDecisionInfo, PermanentInfo } from '@/types/api';
-import type { LegalAction } from '@/types/models';
+import type { AlternativeCost, LegalAction } from '@/types/models';
 
 const CONTROLS_FALLBACK_PX = 52;
 const OVERLAY_GAP_PX = 8;
@@ -135,6 +135,12 @@ interface BestowChoice {
   bestowed: boolean;
 }
 
+/** CR 118.9: the cost other than the mana cost and bestow that the caster chose for one pending cast. */
+interface AlternativeChoice {
+  cast: PendingCast;
+  cost: AlternativeCost;
+}
+
 /** The targets the caster settled on for one pending cast, before paying. */
 interface ConfirmedTargets {
   cast: PendingCast;
@@ -159,6 +165,7 @@ export function CastingOverlay() {
   const [announced, setAnnounced] = useState<AnnouncedChoices | null>(null);
   const [confirmedTargets, setConfirmedTargets] = useState<ConfirmedTargets | null>(null);
   const [bestowChoice, setBestowChoice] = useState<BestowChoice | null>(null);
+  const [alternativeChoice, setAlternativeChoice] = useState<AlternativeChoice | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const lastTapActionCount = useRef<number | null>(null);
   const actionCount = gameState?.actionCount;
@@ -227,12 +234,22 @@ export function CastingOverlay() {
   // evidence. When the legal action lists no bestow cost, the overlay
   // leaves the tapping to the player.
   const bestowCostUnknown = bestowed && bestowCost === undefined;
+  const otherCosts = useMemo(
+    () => (isAbility ? [] : otherAlternativeCosts(legalActions, pendingCast?.objectId)),
+    [isAbility, legalActions, pendingCast],
+  );
+  const alternative = pendingCast && alternativeChoice?.cast === pendingCast ? alternativeChoice.cost : null;
+  // CR 601.2b: a card in hand with a mana cost can always be cast for it, so
+  // the overlay names that way and the server does not ask again.
+  const inHand = gameState?.hand?.some((handCard) => handCard.objectId === pendingCast?.objectId) ?? false;
+  const manaCostWay = otherCosts.length > 0 && inHand && listedCost.length > 0 ? CastWay.NORMAL : undefined;
   const manaCost = useMemo(
     () => {
       if (bestowed) return bestowCost ?? NO_MANA_SENT;
+      if (alternative) return alternative.manaCost;
       return costTargets ? costForTargets(listedCost, targetCosts, costTargets) : listedCost;
     },
-    [bestowed, bestowCost, costTargets, listedCost, targetCosts],
+    [bestowed, bestowCost, alternative, costTargets, listedCost, targetCosts],
   );
   const purpose = useMemo(() => {
     // CR 106.6: cycling a creature card is an ability, not a creature spell.
@@ -307,7 +324,7 @@ export function CastingOverlay() {
         await activateAbility(pendingCast.objectId, pendingCast.abilityIndex, payment, targets);
       } else {
         setAnnouncedX(null);
-        const way = castWayOf(wayChosen);
+        const way = alternative?.castWay ?? castWayOf(wayChosen) ?? manaCostWay;
         await (way ? castSpell(pendingCast.objectId, payment, targets, x, way) : castSpell(pendingCast.objectId, payment, targets, x));
       }
     } finally {
@@ -316,7 +333,7 @@ export function CastingOverlay() {
     if (!asksForNumber(useGameStore.getState().gameState?.pendingDecision, playerId)) setAnnouncedX(null);
     exitTargetingMode();
     cancelCasting();
-  }, [pendingCast, bestowed, manaCost, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId, wayChosen, paysWithConvoke]);
+  }, [pendingCast, bestowed, manaCost, pool, choices, castSpell, activateAbility, exitTargetingMode, cancelCasting, playerId, wayChosen, alternative, manaCostWay, paysWithConvoke]);
 
   const chooseTargets = useCallback(() => {
     enterTargetingMode({
@@ -415,7 +432,7 @@ export function CastingOverlay() {
   const verb = isAbility ? 'Activate' : 'Cast';
   const heading = isAbility
     ? `Activating ${pendingCast.cardName}${pendingCast.abilityDescription ? `: ${pendingCast.abilityDescription}` : ''}`
-    : `Casting: ${pendingCast.cardName}`;
+    : `Casting: ${pendingCast.cardName}${alternative ? ` (${ALTERNATIVE_COST_LABELS[alternative.castWay]})` : ''}`;
 
   if (awaitingWay) {
     const hasBestowTarget = bestowTarget.legalTargets === undefined || bestowTarget.legalTargets.length > 0;
@@ -608,7 +625,7 @@ export function CastingOverlay() {
   }
 
   return (
-    <CastingFrame label={heading} stage={CastStage.PAY}>
+    <CastingFrame label={heading} stage={`${CastStage.PAY}-${alternative?.castWay ?? CastWay.NORMAL}`}>
       <div className="casting-panel" style={{
         position: 'absolute', bottom: OVERLAY_BOTTOM, left: '50%', transform: 'translateX(-50%)',
         background: 'var(--color-surface)', border: '1px solid var(--color-border)',
@@ -639,6 +656,18 @@ export function CastingOverlay() {
           <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
             Cancel
           </Button>
+          {!alternative && otherCosts.map((cost, index) => (
+            <Button
+              key={cost.castWay}
+              variant="secondary"
+              onClick={() => setAlternativeChoice({ cast: pendingCast, cost })}
+              {...(index === 0 && !canCast && !autoPayFound ? AUTOFOCUS : {})}
+              style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              {ALTERNATIVE_COST_LABELS[cost.castWay]}
+              {cost.manaCost.length > 0 && <ManaCost symbols={cost.manaCost} size={14} />}
+            </Button>
+          ))}
           {!canPay && !autoTapLands && autoPayFound && (
             <Button
               variant="secondary"
