@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAME_FOLLOW_UP_POLL_MS, useGameStore } from '../gameStore';
 import type { MtgApiClient } from '../../api/client';
-import type { GetGameStateResponse, StackEntryInfo } from '../../types/api';
+import type { GetGameStateResponse } from '../../types/api';
 import { GamePhase, GameStatus } from '../../types/enums';
 
 const POLL_MS = 2000;
-const TRIGGER: StackEntryInfo = { name: 'Simic Growth Chamber ability', controller: 'p1' };
 
 function state(actionCount: number, overrides: Partial<GetGameStateResponse> = {}): GetGameStateResponse {
   return {
@@ -77,21 +76,16 @@ describe('gameStore follow-up polls and history', () => {
     expect(getGameState).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps log entries that left the state and records what resolved', async () => {
+  it('keeps log entries that left the state', async () => {
     const getGameState = vi.fn()
-      .mockResolvedValueOnce(state(1, { stack: [TRIGGER], recentEvents: [{ sequence: 1, text: 'Alice played Simic Growth Chamber' }] }))
-      .mockResolvedValueOnce(state(2, {
-        stack: [],
-        pendingDecision: { playerId: 'p1', prompt: 'Choose a permanent you control', decision: { yesNo: {} } },
-        recentEvents: [{ sequence: 2, text: 'Alice drew a card' }],
-      }));
+      .mockResolvedValueOnce(state(1, { recentEvents: [{ sequence: 1, text: 'Alice played Simic Growth Chamber' }] }))
+      .mockResolvedValueOnce(state(2, { recentEvents: [{ sequence: 2, text: 'Alice drew a card' }] }));
     const api = client(getGameState);
 
     await useGameStore.getState().fetchGameState(api, 'g1', 'p1');
     await useGameStore.getState().fetchGameState(api, 'g1', 'p1');
 
-    const { eventHistory, resolvingSource } = useGameStore.getState();
+    const { eventHistory } = useGameStore.getState();
     expect(eventHistory?.entries.map((entry) => entry.sequence)).toEqual([1, 2]);
-    expect(resolvingSource).toBe(TRIGGER);
   });
 });

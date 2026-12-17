@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { AutoPassMode, LegalActionType } from '../types/enums';
 import type { GamePhase } from '../types/enums';
 import type { SpellTarget } from '../types/actions';
-import type { LegalAction, TargetCost, TargetRequirement } from '../types/models';
+import type { AbilityCostInfo, LegalAction, TargetCost, TargetRequirement } from '../types/models';
 import { PHASE_ORDER, loadPhaseStops, savePhaseStops } from '../utils/phaseStops';
 import { canChooseTarget, isSameTarget, legalPrefix } from '../utils/targetLegality';
 import { useGameStore } from './gameStore';
@@ -44,6 +44,8 @@ export interface PendingCast {
   abilityIndex?: number;
   /** What the ability does, shown in place of the card name while paying. */
   abilityDescription?: string;
+  /** The costs of the ability other than mana. */
+  abilityCosts?: AbilityCostInfo[];
 }
 
 export interface UiState {

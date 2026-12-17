@@ -1,6 +1,7 @@
 import { GamePhase, LegalActionType } from '@/types/enums';
 import type { LegalAction } from '@/types/models';
 import type { PermanentInfo } from '@/types/api';
+import type { AffordabilityCheck } from './affordability';
 import { possibleCosts } from './manaPayment';
 
 /**
@@ -37,12 +38,12 @@ const canPass = (actions: readonly LegalAction[]) =>
  */
 export function canOnlyPass(
   actions: readonly LegalAction[],
-  isAffordable?: (manaCost: readonly string[]) => boolean,
+  isAffordable?: AffordabilityCheck,
 ): boolean {
   return canPass(actions) && actions.every((action) =>
     ACTIONS_THAT_CHANGE_NOTHING.has(action.actionType)
     || (isAffordable !== undefined && PAID_PLAYS.has(action.actionType) && action.manaCost !== undefined
-      && !possibleCosts(action.manaCost, action.targetCosts).some(isAffordable)));
+      && !possibleCosts(action.manaCost, action.targetCosts).some((cost) => isAffordable(cost, action))));
 }
 
 const CREATURE_TYPE = 'Creature';
@@ -89,7 +90,7 @@ export interface SkipStepInput {
   phase: GamePhase | undefined;
   /** The steps the player marked as stops in the phase bar. */
   phaseStops: readonly GamePhase[];
-  isAffordable: (manaCost: readonly string[]) => boolean;
+  isAffordable: AffordabilityCheck;
   /** True after the player declared attackers this turn, when combat tricks matter. */
   creaturesAttacking: boolean;
 }

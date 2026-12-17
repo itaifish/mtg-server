@@ -97,7 +97,7 @@ export function playOptions(
         ? activatedAbilityLabel(name, action.description, (action.manaCost ?? []).length > 0)
         : `${verb} ${name}`;
       const cost = playCost(kind, action, card);
-      const affordable = possibleCosts(cost, action.targetCosts).some(isAffordable);
+      const affordable = possibleCosts(cost, action.targetCosts).some((possible) => isAffordable(possible, action));
       return { action, kind, card, label, affordable, copies: 1 };
     })
     .reduce<PlayOption[]>(mergeCopies(inHand), [])

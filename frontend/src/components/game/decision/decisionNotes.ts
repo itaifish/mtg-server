@@ -34,7 +34,7 @@ const PROMPT_RULES: readonly PromptRule[] = [
   {
     prompt: /^Put .+ on the bottom of your library\?$/,
     help: {
-      note: 'Scry: Yes puts the card on the bottom of your library. No keeps it on top, so you draw it next.',
+      note: 'Scry: Yes puts the card on the bottom of your library. No keeps it on top of your library.',
       yesLabel: 'Yes, bottom',
       noLabel: 'No, keep on top',
     },
@@ -42,7 +42,7 @@ const PROMPT_RULES: readonly PromptRule[] = [
   {
     prompt: /^Put .+ into your graveyard\?$/,
     help: {
-      note: 'Surveil: Yes puts the card into your graveyard. No keeps it on top of your library, so you draw it next.',
+      note: 'Surveil: Yes puts the card into your graveyard. No keeps it on top of your library.',
       yesLabel: 'Yes, graveyard',
       noLabel: 'No, keep on top',
     },
@@ -50,7 +50,7 @@ const PROMPT_RULES: readonly PromptRule[] = [
   {
     prompt: /^Pay \d+ life\?$/,
     help: {
-      note: 'Shock lands such as Godless Shrine ask this as they enter. Pay and the land enters untapped. Do not pay and it enters tapped.',
+      note: 'Shock lands such as Godless Shrine ask this as they enter. Pay and the land enters untapped, unless an effect puts it onto the battlefield tapped. Do not pay and it enters tapped.',
       yesLabel: 'Yes, pay',
       noLabel: 'No, enter tapped',
     },

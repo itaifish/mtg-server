@@ -168,6 +168,8 @@ export interface PendingDecisionInfo {
   playerId: string;
   prompt: string;
   decision: Decision;
+  /** The card whose spell or ability asks. Absent from a server older than the field. */
+  sourceName?: string;
 }
 
 export type Decision =
