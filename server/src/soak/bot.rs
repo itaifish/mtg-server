@@ -227,7 +227,10 @@ impl Bot {
             }
         }
         for player in state.living_turn_order.clone() {
-            if for_player(state, &player).contains(&LegalAction::DeclareBlockers) {
+            if for_player(state, &player)
+                .iter()
+                .any(|action| matches!(action, LegalAction::DeclareBlockers { .. }))
+            {
                 let (blockers, action) = block(&mut self.rng, state, &player)
                     .map_err(|error| rejected("declaring no blockers", &error))?;
                 self.log.push(LoggedAction::new(player.as_str(), action));

@@ -59,12 +59,13 @@ fn remove_player_removes_the_seat_the_zones_and_the_objects_of_that_player() {
 #[test]
 fn eliminate_player_keeps_the_player_in_the_starting_order() {
     let mut state = two_player_game();
+    state.add_player(Player::new(CAROL, "Carol"));
     let on_battlefield = add_creature(&mut state, BOB, 2, 2);
 
     state.eliminate_player(BOB);
 
     assert!(state.get_player(BOB).unwrap().has_lost);
-    assert_eq!(state.starting_turn_order, [ALICE, BOB]);
-    assert_eq!(state.living_turn_order, [ALICE]);
+    assert_eq!(state.starting_turn_order, [ALICE, BOB, CAROL]);
+    assert_eq!(state.living_turn_order, [ALICE, CAROL]);
     assert!(!state.objects.contains_key(&on_battlefield));
 }

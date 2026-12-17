@@ -113,9 +113,14 @@ pub struct CounterEntry {
     pub count: u32,
 }
 
+mod kind;
 mod label;
+
+pub use kind::CounterKind;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_kind;
 #[cfg(test)]
 mod tests_label;

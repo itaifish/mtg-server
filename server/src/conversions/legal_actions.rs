@@ -2,7 +2,7 @@ use mtg_server_sdk::model as api;
 
 use super::actions::ALTERNATIVE_WAYS;
 use crate::engine::legal_actions::{
-    AlternativeWayCost, LegalAction, TargetRequirement, TargetedCost,
+    AlternativeWayCost, BlockOption, LegalAction, TargetRequirement, TargetedCost,
 };
 use crate::game::ability::AbilityCost;
 use crate::game::card::ObjectId;
@@ -62,6 +62,7 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
         target_costs: None,
         attack_targets: None,
         attackers: None,
+        block_options: None,
         sacrifice_candidates: None,
     }
 }
@@ -194,6 +195,14 @@ fn target_cost_info(cost: &TargetedCost) -> api::TargetCost {
 /// When only some of the legal targets lower it, `target_costs` has the
 /// lower cost with those targets, and the description says the same in
 /// words.
+fn block_option_info(option: &BlockOption) -> api::BlockOption {
+    api::BlockOption {
+        attacker_id: option.attacker as i64,
+        blocker_ids: option.blockers.iter().map(|id| *id as i64).collect(),
+        minimum_blockers: option.minimum_blockers as i32,
+    }
+}
+
 pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAction {
     match action {
         LegalAction::PassPriority => base(api::LegalActionType::PassPriority),
@@ -274,7 +283,10 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             attackers: Some(attackers.into_iter().map(|id| id as i64).collect()),
             ..base(api::LegalActionType::DeclareAttackers)
         },
-        LegalAction::DeclareBlockers => base(api::LegalActionType::DeclareBlockers),
+        LegalAction::DeclareBlockers { options } => api::LegalAction {
+            block_options: Some(options.iter().map(block_option_info).collect()),
+            ..base(api::LegalActionType::DeclareBlockers)
+        },
         LegalAction::MakeChoice => base(api::LegalActionType::MakeChoice),
         LegalAction::Concede => base(api::LegalActionType::Concede),
         LegalAction::RevealOpeningHand { object_id } => api::LegalAction {

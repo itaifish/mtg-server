@@ -93,8 +93,8 @@ impl Removals {
         let changed = !self.losers.is_empty()
             || !self.put_into_graveyard.is_empty()
             || !self.destroyed.is_empty();
-        for loser in &self.losers {
-            state.eliminate_player(loser);
+        if !self.losers.is_empty() {
+            state.eliminate_players(&self.losers);
         }
         // A player who left the game takes the objects they are the owner of
         // (CR 800.4a), so those are no longer here to move.

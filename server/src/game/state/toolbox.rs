@@ -71,6 +71,7 @@ impl AnswerContinuation {
             Self::Extended(ExtendedAnswer::Toolbox(
                 ToolboxStep::RitualSacrifice { looked } | ToolboxStep::RitualPut { looked },
             )) => looked,
+            Self::Extended(ExtendedAnswer::MoveChosenFromRevealed { revealed, .. }) => revealed,
             _ => &[],
         }
     }

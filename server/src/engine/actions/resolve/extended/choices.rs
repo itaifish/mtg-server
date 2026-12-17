@@ -200,21 +200,31 @@ fn choose_from_hand(
     context: &ResolutionContext,
     resume: impl FnOnce(AnswerContinuation) -> Continuation,
 ) {
-    let revealing = referenced_players(state, player, context)
+    let Some(revealing) = referenced_players(state, player, context)
         .into_iter()
-        .next();
-    let legal: Vec<SpellTarget> = revealing
-        .and_then(|player_id| state.player_zones.get(&player_id))
-        .map(|zones| zones.hand.iter().copied())
-        .into_iter()
-        .flatten()
+        .next()
+    else {
+        return;
+    };
+    let revealed: Vec<ObjectId> = state
+        .player_zones
+        .get(&revealing)
+        .map(|zones| zones.hand.iter().copied().collect())
+        .unwrap_or_default();
+    state.log_revealed(&revealing, &revealed);
+    let legal: Vec<SpellTarget> = revealed
+        .iter()
+        .copied()
         .filter(|card| object_matches_filters(state, *card, filters))
         .map(SpellTarget::Object)
         .collect();
     if legal.is_empty() {
         return;
     }
-    let answer = ExtendedAnswer::MoveChosen { destination };
+    let answer = ExtendedAnswer::MoveChosenFromRevealed {
+        destination,
+        revealed,
+    };
     state.pending_decision = Some(PendingDecision {
         player_id: context.controller.clone(),
         kind: pick_objects(ONE_CARD, ONE_CARD, legal, true),

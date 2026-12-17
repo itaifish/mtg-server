@@ -21,7 +21,7 @@ fn evoke_by_exiling_costs_no_mana_and_one_card_from_the_hand() {
 fn evoke_by_exiling_names_the_card_it_exiles() {
     let cost = AlternativeCost::evoke_by_exiling(vec![Color::White]);
 
-    assert_eq!(cost.text(), "Evoke Exile a white card from your hand");
+    assert_eq!(cost.text(), "Evoke: Exile a white card from your hand");
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn a_hand_exile_cost_names_each_color_it_accepts() {
 
     assert_eq!(
         cost.text(),
-        "Evoke Exile a blue or black card from your hand"
+        "Evoke: Exile a blue or black card from your hand"
     );
 }
 

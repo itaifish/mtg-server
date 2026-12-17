@@ -2,11 +2,13 @@ use super::check;
 use crate::engine::actions::tests_support::{creature, on_battlefield, ALICE};
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::state::tests_helper::two_player_game;
+use crate::game::state::Player;
 
 const LEGEND_NAME: &str = "Ragavan, Nimble Pilferer";
 const LEGEND_TOUGHNESS: i32 = 1;
 const LETHAL_DAMAGE: u32 = 1;
 const ZERO_TOUGHNESS: i32 = 0;
+const CAROL: &str = "carol";
 
 fn legend() -> CardDefinition {
     CardDefinition {
@@ -46,11 +48,13 @@ fn the_legend_rule_still_asks_when_no_copy_dies() {
     assert!(state.pending_decision.is_some());
 }
 
-// CR 704.3, 800.4a: the player who loses takes their objects with them, so
-// the creature that would die in the same check is not moved.
+// CR 704.3, 800.4a: in a game that goes on, the player who loses takes
+// their objects with them, so the creature that would die in the same check
+// is not moved.
 #[test]
 fn a_losing_players_dying_creature_leaves_with_them() {
     let mut state = two_player_game();
+    state.add_player(Player::new(CAROL, "Carol"));
     let creature = on_battlefield(&mut state, ALICE, creature(1, ZERO_TOUGHNESS));
     state.get_player_mut(ALICE).unwrap().life_total = 0;
 

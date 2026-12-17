@@ -66,6 +66,10 @@ pub(crate) enum Mismatch {
     LegalBlockRefused,
     /// The engine accepted a block that the blocking rules forbid.
     IllegalBlockAccepted,
+    /// CR 509.1a: the engine listed the blocker of an attacker and refused
+    /// a block by it with enough other listed blockers.
+    ListedBlockerRefused,
+    UnlistedBlockerAccepted,
     /// CR 601.2c: the engine refused the action with the fewest targets it
     /// listed.
     FewestTargetsRefused,
@@ -184,7 +188,7 @@ fn has_a_list(state: &GameState, action: &LegalAction) -> bool {
             target_requirements,
             ..
         } => !target_requirements.is_empty(),
-        LegalAction::DeclareAttackers { .. } | LegalAction::DeclareBlockers => true,
+        LegalAction::DeclareAttackers { .. } | LegalAction::DeclareBlockers { .. } => true,
         _ => false,
     }
 }
@@ -311,9 +315,9 @@ pub(crate) fn check_actions(
                     tally,
                 ));
             }
-            LegalAction::DeclareBlockers => {
+            LegalAction::DeclareBlockers { options } => {
                 tally.block_declarations += 1;
-                found.extend(blockers::check(state, player, tally));
+                found.extend(blockers::check(state, player, options, tally));
             }
             _ => {}
         }

@@ -538,6 +538,12 @@ pub enum ExtendedAnswer {
     MoveChosen {
         destination: ZoneType,
     },
+    /// CR 701.20a: moves the chosen card of a revealed hand. Every card of
+    /// `revealed` shows with the decision, the ones it cannot choose too.
+    MoveChosenFromRevealed {
+        destination: ZoneType,
+        revealed: Vec<ObjectId>,
+    },
     /// CR 701.22a: puts the chosen cards on the bottom of their library.
     PutOnBottom,
     /// CR 601.2: one choice of a spell that is being cast.

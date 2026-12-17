@@ -355,3 +355,9 @@ mod tests_wistfulness_order;
 
 pub use registry::{all_card_names, card_by_name, card_by_oracle_id};
 pub(crate) use registry::{registry_cards, RetiredName, Retirement, RETIRED};
+#[cfg(test)]
+mod tests_event_log_playtest;
+#[cfg(test)]
+mod tests_player_loss_zones;
+#[cfg(test)]
+mod tests_rakdos_thoughtseize_reveal;

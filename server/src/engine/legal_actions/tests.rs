@@ -71,7 +71,9 @@ fn declare_blockers_offered_only_before_blockers_declared() {
     // Bob is the defending player and hasn't declared blockers yet.
     let actions = for_player(&state, "bob");
     assert!(
-        actions.contains(&LegalAction::DeclareBlockers),
+        actions
+            .iter()
+            .any(|action| matches!(action, LegalAction::DeclareBlockers { .. })),
         "DeclareBlockers should be offered before blockers are declared"
     );
 
@@ -81,7 +83,9 @@ fn declare_blockers_offered_only_before_blockers_declared() {
     combat.blockers_declared_by.insert("bob".into());
     let actions = for_player(&state, "bob");
     assert!(
-        !actions.contains(&LegalAction::DeclareBlockers),
+        !actions
+            .iter()
+            .any(|action| matches!(action, LegalAction::DeclareBlockers { .. })),
         "DeclareBlockers should NOT be offered after blockers are declared"
     );
 }

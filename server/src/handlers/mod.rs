@@ -58,6 +58,8 @@ mod tests_decision_version;
 #[cfg(test)]
 mod tests_expected_action_count;
 #[cfg(test)]
+mod tests_face_down_view;
+#[cfg(test)]
 mod tests_gameplay;
 #[cfg(test)]
 mod tests_list_games_search;

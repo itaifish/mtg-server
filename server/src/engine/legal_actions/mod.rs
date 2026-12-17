@@ -11,7 +11,7 @@ use super::actions::activate::{
     ability_at, ability_controller, ability_description, check_activation, mana_produced,
     target_kinds,
 };
-use super::actions::combat::{legal_attackers, must_declare_attackers};
+use super::actions::combat::{block_options, legal_attackers, must_declare_attackers};
 use super::actions::concede::check_concede;
 use super::actions::legality::{
     bestow_target_kinds, castable_ways, check_declare_attackers, check_declare_blockers,
@@ -24,6 +24,7 @@ use super::actions::pregame::revealable_opening_hand_cards;
 mod ability_costs;
 mod costs;
 
+pub use super::actions::combat::BlockOption;
 use ability_costs::can_pay_besides_mana;
 use costs::{alternative_costs, listed_cost};
 pub use costs::{AlternativeWayCost, TargetedCost};
@@ -118,7 +119,11 @@ pub enum LegalAction {
         /// has the creatures that must attack (CR 508.1d).
         attackers: Vec<ObjectId>,
     },
-    DeclareBlockers,
+    DeclareBlockers {
+        /// CR 509.1a, 509.1b: one entry for each creature that attacks the
+        /// player, with the creatures that may block it.
+        options: Vec<BlockOption>,
+    },
     MakeChoice,
     Concede,
     /// CR 103.6: a card of the opening hand that the player may reveal, or
@@ -153,7 +158,9 @@ pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     );
 
     if check_declare_blockers(state, player_id).is_ok() {
-        actions.push(LegalAction::DeclareBlockers);
+        actions.push(LegalAction::DeclareBlockers {
+            options: block_options(state, player_id),
+        });
     }
 
     if check_priority(state, player_id).is_err() {

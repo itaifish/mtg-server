@@ -1,6 +1,6 @@
 use super::blockers::may_block;
 use super::{check_actions, Tally};
-use crate::engine::actions::combat::declare_attackers;
+use crate::engine::actions::combat::{block_options, declare_attackers};
 use crate::engine::legal_actions::LegalAction;
 use crate::game::card::ObjectId;
 use crate::game::keyword::Keyword;
@@ -91,7 +91,13 @@ fn the_check_finds_the_engine_in_line_with_the_blocking_rules() {
     let Combat { state, menace, .. } = combat();
     let mut tally = Tally::default();
 
-    let found = check_actions(&state, BOB, &[LegalAction::DeclareBlockers], &mut tally);
+    let options = block_options(&state, BOB);
+    let found = check_actions(
+        &state,
+        BOB,
+        &[LegalAction::DeclareBlockers { options }],
+        &mut tally,
+    );
 
     assert_eq!(found, vec![]);
     assert_eq!(tally.block_declarations, 1);

@@ -4,6 +4,7 @@ use mtg_server_sdk::output::GetGameStateOutput;
 use crate::deck::format::Format;
 use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId};
 use crate::game::continuous::EffectiveCard;
+use crate::game::counter::{CounterEntry, CounterKind};
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
 use crate::game::keyword::Keyword;
 use crate::game::mana::{Color, ManaCost};
@@ -26,6 +27,38 @@ const CARD_COLORS: [(Color, api::CardColor); 5] = [
     (Color::Red, api::CardColor::Red),
     (Color::Green, api::CardColor::Green),
 ];
+
+const COUNTER_KINDS: [(CounterKind, api::CounterKind); 12] = [
+    (
+        CounterKind::PowerToughness,
+        api::CounterKind::PowerToughness,
+    ),
+    (CounterKind::Keyword, api::CounterKind::Keyword),
+    (CounterKind::Shield, api::CounterKind::Shield),
+    (CounterKind::Stun, api::CounterKind::Stun),
+    (CounterKind::Loyalty, api::CounterKind::Loyalty),
+    (CounterKind::Defense, api::CounterKind::Defense),
+    (CounterKind::Finality, api::CounterKind::Finality),
+    (CounterKind::Named, api::CounterKind::Named),
+    (CounterKind::ChosenColor, api::CounterKind::ChosenColor),
+    (CounterKind::ChosenName, api::CounterKind::ChosenName),
+    (CounterKind::ChosenNumber, api::CounterKind::ChosenNumber),
+    (CounterKind::LinkedCard, api::CounterKind::LinkedCard),
+];
+
+fn counter_kind(kind: CounterKind) -> api::CounterKind {
+    COUNTER_KINDS
+        .iter()
+        .find(|(engine, _)| *engine == kind)
+        .map_or(api::CounterKind::Named, |(_, api_kind)| api_kind.clone())
+}
+
+fn card_color(color: Color) -> Option<api::CardColor> {
+    CARD_COLORS
+        .iter()
+        .find(|(engine, _)| *engine == color)
+        .map(|(_, card_color)| card_color.clone())
+}
 
 /// Builds the view of the game for one caller.
 ///
@@ -347,6 +380,21 @@ fn printed_card_info(object_id: ObjectId, definition: &CardDefinition) -> api::C
     }
 }
 
+/// CR 122.1
+fn counter_info(counter: &CounterEntry) -> api::CounterInfo {
+    let counter_type = &counter.counter_type;
+    let modifier = counter_type.pt_modifier();
+    api::CounterInfo {
+        counter_type: format!("{counter_type:?}"),
+        count: counter.count as i32,
+        kind: counter_kind(counter_type.kind()),
+        label: counter_type.display_label(),
+        power_delta: modifier.map(|modifier| modifier.power),
+        toughness_delta: modifier.map(|modifier| modifier.toughness),
+        chosen_color: counter_type.chosen_color().and_then(card_color),
+    }
+}
+
 /// CR 708.5: the card a face-down permanent is, for the player who
 /// controls it and nobody else.
 fn face_down_card(card: &CardInstance, viewer: Option<&str>) -> Option<api::CardInfo> {
@@ -393,14 +441,7 @@ fn permanent_info(
         // CR 302.6, 702.10b
         summoning_sick: card.summoning_sick && !effective.has_keyword(&Keyword::Haste),
         damage_marked: card.damage_marked as i32,
-        counters: card
-            .counters
-            .iter()
-            .map(|counter| api::CounterInfo {
-                counter_type: format!("{:?}", counter.counter_type),
-                count: counter.count as i32,
-            })
-            .collect(),
+        counters: card.counters.iter().map(counter_info).collect(),
         // CR 306.5c
         loyalty: effective
             .card_types

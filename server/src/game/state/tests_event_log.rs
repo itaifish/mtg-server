@@ -150,7 +150,7 @@ fn attack_names_the_attackers() {
 
     assert_eq!(
         log_texts(&state),
-        ["Alice attacked with Test Creature, Test Creature"]
+        ["Alice attacked with Test Creature and Test Creature"]
     );
 }
 
