@@ -24,6 +24,8 @@ const CLICK_TIMEOUT_MS = 2_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
 const NOTHING_SELECTED = 'Selected 0.';
 const TURN_NUMBER = /^Turn (\d+)$/;
+const YES_BUTTON = /^Yes(,|$)/;
+const NO_BUTTON = /^No(,|$)/;
 const SEED_ENV_VARS = ['E2E_GAME_SEED', 'MTG_GAME_SEED'] as const;
 
 /**
@@ -264,7 +266,8 @@ export async function playLand(page: Page, land: string): Promise<void> {
 export async function answerYesNo(page: Page, prompt: string | RegExp, yes: boolean): Promise<void> {
   const dialog = decision(page);
   await expect(dialog).toContainText(prompt);
-  await dialog.getByRole('button', { name: yes ? 'Yes' : 'No', exact: true }).click();
+  // A button can add what the answer does, as in "Yes, pay".
+  await dialog.getByRole('button', { name: yes ? YES_BUTTON : NO_BUTTON }).click();
   await expect(dialog).toBeHidden();
 }
 

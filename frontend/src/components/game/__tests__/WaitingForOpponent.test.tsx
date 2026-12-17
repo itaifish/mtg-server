@@ -28,10 +28,12 @@ describe('WaitingForOpponent', () => {
     useLobbyStore.setState({ playerId: 'p1' });
   });
 
-  it('shows a prominent waiting state when the opponent has priority', () => {
+  it('announces the wait to screen readers without covering the phase strip', () => {
     useGameStore.setState({ gameState: state('p2') });
     render(<WaitingForOpponent />);
-    expect(screen.getByRole('status', { name: /waiting for bob/i })).toHaveTextContent('They have priority');
+    const status = screen.getByRole('status', { name: /waiting for bob/i });
+    expect(status).toHaveTextContent('They have priority');
+    expect(status).toHaveClass('sr-only');
   });
 
   it('hides while the player has priority', () => {

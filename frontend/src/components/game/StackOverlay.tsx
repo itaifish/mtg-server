@@ -41,6 +41,8 @@ export function StackOverlay() {
           marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.05em',
           cursor: 'pointer', display: 'flex', justifyContent: 'space-between',
           alignItems: 'center', gap: '16px', background: 'none', border: 'none', padding: 0,
+          // The themes cut and skew every button, which clips the first letter of this text-only header.
+          clipPath: 'none', transform: 'none',
         }}
       >
         <span>Stack ({stack.length})</span>

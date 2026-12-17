@@ -63,7 +63,7 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
       <div style={{ display: 'flex', gap: '12px', marginTop: '6px', fontSize: '0.8rem', color: 'var(--color-text-muted)', alignItems: 'center' }}>
         <span title="Cards in hand">Hand {player.handSize}</span>
         <span title="Cards in library">Library {player.librarySize}</span>
-        <span title="Energy counters" style={{ color: 'var(--color-gold)' }}>Energy {player.energy}</span>
+        {player.energy > 0 && <span title="Energy counters" style={{ color: 'var(--color-gold)' }}>Energy {player.energy}</span>}
         {onShowGraveyard && (
           <button
             type="button"

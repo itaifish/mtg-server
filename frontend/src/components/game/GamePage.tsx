@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApiClient } from '@/api/hooks';
-import { useGameStore, selectHasPriority, GAME_POLL_INTERVAL_MS } from '@/stores/gameStore';
+import { useGameStore, selectGameLog, selectHasPriority, GAME_POLL_INTERVAL_MS } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { GameStatus, LegalActionType } from '@/types/enums';
 import { LoadingSpinner } from '@/components/shared';
@@ -31,9 +31,11 @@ import { useIdleAutoPass } from './useIdleAutoPass';
 import { GameClock } from './clock';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
+import { GAME_CONTROLS_HEIGHT_VAR, useHeightVariable } from '@/hooks/useHeightVariable';
 import { watchPath } from '@/components/spectate/watchLink';
 import { MatchPanel } from '@/components/match';
 import { nextStopPhase } from '@/utils/phaseStops';
+import { spellsCastThisTurn } from '@/utils/spellsCastThisTurn';
 import type { ActionInput } from '@/types/actions';
 import type { MatchView } from '@/types/api';
 import type { GamePhase } from '@/types/enums';
@@ -60,6 +62,8 @@ export function GamePage() {
     startPolling,
     stopPolling,
   } = useGameStore();
+  const gameLog = useGameStore(selectGameLog);
+  const controlsRef = useHeightVariable<HTMLDivElement>(GAME_CONTROLS_HEIGHT_VAR);
   const hasPriority = useGameStore((s) => selectHasPriority(s, playerId ?? ''));
   const autoPassMode = useUiStore((s) => s.autoPassMode);
   const autoPassStopAtPhase = useUiStore((s) => s.autoPassStopAtPhase);
@@ -231,6 +235,7 @@ export function GamePage() {
             activePlayerId={gameState.activePlayerId}
             priorityPlayerId={gameState.priorityPlayerId}
             turnNumber={gameState.turnNumber}
+            spellsCastThisTurn={spellsCastThisTurn(gameLog, gameState.players.map((player) => player.name))}
           />
           {isInGame && <TurnGuide />}
         </div>
@@ -251,7 +256,7 @@ export function GamePage() {
           <GameLogPanel />
         </div>
 
-        <div className="game-controls" style={{ display: 'flex', gap: '6px', padding: '4px 8px', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+        <div ref={controlsRef} className="game-controls" style={{ display: 'flex', gap: '6px', padding: '4px 8px', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
           {gameState.players.filter((player) => player.playerId === playerId).map((player) => (
             <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} graveyardSize={graveyardSize(player.playerId)} onShowGraveyard={() => useUiStore.getState().setViewingGraveyard('mine')} />
           ))}
@@ -270,6 +275,7 @@ export function GamePage() {
               gameStatus={gameState.status}
               nextStopPhase={nextStop}
               onPassToNextStop={handlePassToNextStop}
+              inMatch={match !== null}
             />
           </div>
         </div>

@@ -3,7 +3,7 @@ import type { GetGameStateResponse } from '@/types/api';
 import type { LegalAction } from '@/types/models';
 import { mapGameStateToZones } from '@/types/game3d';
 import type { CardData } from '@/types/game3d';
-import { abilityLabel } from '@/utils/abilityLabel';
+import { activatedAbilityLabel } from '@/utils/keywordAbilityLabel';
 import { makeAffordabilityCheck } from '@/utils/affordability';
 import { possibleCosts } from '@/utils/manaPayment';
 import { EMPTY_POOL } from './ManaPoolDisplay';
@@ -46,22 +46,35 @@ function playCost(kind: PlayKind, action: LegalAction, card: CardData | undefine
 
 export const NOT_ENOUGH_MANA = 'You may not have enough untapped mana for this yet.';
 
-function cardsById(state: GetGameStateResponse): Map<number, CardData> {
+function cardsById(state: GetGameStateResponse): { cards: Map<number, CardData>; inHand: ReadonlySet<number> } {
   const zones = mapGameStateToZones(state);
   const all = [...zones.hand, ...zones.battlefield, ...zones.graveyard, ...zones.exile];
-  return new Map(all.map((card) => [card.objectId, card]));
+  return {
+    cards: new Map(all.map((card) => [card.objectId, card])),
+    inHand: new Set(zones.hand.map((card) => card.objectId)),
+  };
 }
 
-/** Two copies of a card in hand make the same play, so they share a button. */
-function mergeCopies(options: PlayOption[], option: PlayOption): PlayOption[] {
-  const same = options.find((existing) => existing.label === option.label
-    && existing.kind === option.kind
-    && existing.kind !== LegalActionType.ACTIVATE_ABILITY);
-  if (same) {
-    same.copies += 1;
-    return options;
-  }
-  return [...options, option];
+/**
+ * Two copies of a card in hand make the same play, so they share a button.
+ * That holds for an ability of a card in hand, such as cycling, too. The
+ * abilities of permanents keep a button each, because tapping one land is
+ * not the same as tapping the other.
+ */
+function mergeCopies(inHand: ReadonlySet<number>) {
+  const mergeable = (option: PlayOption) =>
+    option.kind !== LegalActionType.ACTIVATE_ABILITY || inHand.has(option.action.objectId!);
+  return (options: PlayOption[], option: PlayOption): PlayOption[] => {
+    const same = options.find((existing) => existing.label === option.label
+      && existing.kind === option.kind
+      && mergeable(existing)
+      && mergeable(option));
+    if (same) {
+      same.copies += 1;
+      return options;
+    }
+    return [...options, option];
+  };
 }
 
 /** The plays the player can start, one button each, with the affordable ones first. */
@@ -70,7 +83,7 @@ export function playOptions(
   legalActions: readonly LegalAction[],
   playerId: string,
 ): PlayOption[] {
-  const cards = cardsById(state);
+  const { cards, inHand } = cardsById(state);
   const me = state.players.find((player) => player.playerId === playerId);
   const isAffordable = makeAffordabilityCheck(me?.manaPool ?? EMPTY_POOL, legalActions, me?.lifeTotal);
   return legalActions
@@ -81,13 +94,13 @@ export function playOptions(
       const name = card?.name ?? `card ${action.objectId}`;
       const verb = VERBS[kind];
       const label = kind === LegalActionType.ACTIVATE_ABILITY && action.description
-        ? `${verb} ${name}: ${abilityLabel(action.description)}`
+        ? activatedAbilityLabel(name, action.description, (action.manaCost ?? []).length > 0)
         : `${verb} ${name}`;
       const cost = playCost(kind, action, card);
       const affordable = possibleCosts(cost, action.targetCosts).some(isAffordable);
       return { action, kind, card, label, affordable, copies: 1 };
     })
-    .reduce<PlayOption[]>(mergeCopies, [])
+    .reduce<PlayOption[]>(mergeCopies(inHand), [])
     .sort((a, b) => Number(b.affordable) - Number(a.affordable));
 }
 

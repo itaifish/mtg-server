@@ -8,7 +8,7 @@ const UNHELPFUL_EFFECT_NAMES: ReadonlySet<string> = new Set([
   'SearchStep', 'LookStep', 'ActivateStep', 'ActivateChosen', 'FinishLook',
 ]);
 
-const DESCRIPTION_SEPARATOR = ': ';
+export const ABILITY_DESCRIPTION_SEPARATOR = ': ';
 const WORD_BOUNDARY = /(?<=[a-z])(?=[A-Z])/g;
 
 function humanize(effectName: string): string {
@@ -19,10 +19,10 @@ function humanize(effectName: string): string {
 
 /** "{T}, Pay 1 life: SearchLibrary" becomes "{T}, Pay 1 life: Search library". */
 export function abilityLabel(description: string): string {
-  const split = description.lastIndexOf(DESCRIPTION_SEPARATOR);
+  const split = description.lastIndexOf(ABILITY_DESCRIPTION_SEPARATOR);
   if (split < 0) return description;
   const costs = description.slice(0, split);
-  const effect = description.slice(split + DESCRIPTION_SEPARATOR.length);
+  const effect = description.slice(split + ABILITY_DESCRIPTION_SEPARATOR.length);
   if (!/^[A-Z][A-Za-z]*$/.test(effect)) return description;
-  return UNHELPFUL_EFFECT_NAMES.has(effect) ? costs : `${costs}${DESCRIPTION_SEPARATOR}${humanize(effect)}`;
+  return UNHELPFUL_EFFECT_NAMES.has(effect) ? costs : `${costs}${ABILITY_DESCRIPTION_SEPARATOR}${humanize(effect)}`;
 }

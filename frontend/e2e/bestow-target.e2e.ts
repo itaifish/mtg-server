@@ -49,7 +49,7 @@ requireGameSeed(GAME_SEED);
 
 /** Cycles Street Wraith, which costs 2 life and no mana, and waits for it to reach the graveyard. */
 async function cycle(alice: Page, inGraveyard: number): Promise<void> {
-  await actions(alice).getByRole('button', { name: new RegExp(`^Use ${CYCLER}`) }).first().click();
+  await actions(alice).getByRole('button', { name: new RegExp(`^Cycle ${CYCLER}`) }).first().click();
   await castingFrame(alice, CYCLER).getByRole('button', { name: 'Activate', exact: true }).click();
   await expect(graveyard(alice, ALICE, inGraveyard)).toBeVisible();
 }

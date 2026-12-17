@@ -38,7 +38,7 @@ describe('playOptions for an activated ability', () => {
 
     expect(options).toHaveLength(1);
     expect(options[0].affordable).toBe(true);
-    expect(options[0].label).toBe('Use Street Wraith: Pay 2 life, Discard this card: Draw cards');
+    expect(options[0].label).toBe('Cycle Street Wraith: Pay 2 life');
   });
 
   it('keeps the card mana cost on a spell', () => {
