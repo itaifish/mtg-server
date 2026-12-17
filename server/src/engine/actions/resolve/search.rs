@@ -145,6 +145,9 @@ fn place_found(
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
     let player_id = search_player(state, &search.player, context);
+    if index == 0 && search.found.is_empty() {
+        state.log_search_found_nothing(&player_id);
+    }
     if search.shuffle {
         if let Some(zones) = state.player_zones.get_mut(&player_id) {
             zones.library.retain(|id| !search.found.contains(id));

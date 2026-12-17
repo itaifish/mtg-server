@@ -13,6 +13,7 @@ use super::GameState;
 pub const STARTING_LIFE_TOTAL: i32 = 20;
 /// CR 402.2
 pub const DEFAULT_MAXIMUM_HAND_SIZE: u32 = 7;
+const LAST_PLAYER_STANDING: usize = 1;
 
 fn default_maximum_hand_size() -> Option<u32> {
     Some(DEFAULT_MAXIMUM_HAND_SIZE)
@@ -127,22 +128,36 @@ impl GameState {
     /// CR 800.4a: when a player leaves the game, all objects owned by that
     /// player leave the game.
     pub fn eliminate_player(&mut self, player_id: &str) {
-        if let Some(player) = self.get_player_mut(player_id) {
-            player.has_lost = true;
+        self.eliminate_players(&[player_id.to_string()]);
+    }
+
+    /// CR 800.4a: the players leave the game together, and the objects
+    /// they are the owner of leave with them. CR 104.1, 104.2a: when at most
+    /// one player is left, the game ends at once instead, so the cards of
+    /// the players who lost stay where they are.
+    pub fn eliminate_players(&mut self, player_ids: &[PlayerId]) {
+        for player_id in player_ids {
+            if let Some(player) = self.get_player_mut(player_id) {
+                player.has_lost = true;
+            }
         }
 
-        self.living_turn_order.retain(|id| id != player_id);
+        self.living_turn_order.retain(|id| !player_ids.contains(id));
 
         if !self.living_turn_order.is_empty() {
             self.active_player_index %= self.living_turn_order.len();
             self.priority_index %= self.living_turn_order.len();
         }
 
-        self.remove_objects_owned_by(player_id);
+        if self.alive_count() <= LAST_PLAYER_STANDING {
+            return;
+        }
 
         // TODO: handle controlled-but-not-owned permanents via SBA
-
-        self.player_zones.remove(player_id);
+        for player_id in player_ids {
+            self.remove_objects_owned_by(player_id);
+            self.player_zones.remove(player_id);
+        }
     }
 
     pub fn alive_count(&self) -> usize {

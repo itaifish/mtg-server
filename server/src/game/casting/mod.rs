@@ -9,19 +9,18 @@ use crate::game::effect::{
 };
 use crate::game::mana::{Color, ManaCost, SymbolPayment};
 use crate::game::stack::SpellTarget;
+use crate::game::text::{number_word, with_article};
 use crate::game::zone::ZoneType;
 
-const TEXT_SEPARATOR: &str = " ";
-const SACRIFICE_PREFIX: &str = "Sacrifice ";
+const LABEL_SEPARATOR: &str = " ";
+const CLAUSE_SEPARATOR: &str = ", ";
+const NO_MANA_SEPARATOR: &str = ": ";
 const COLLECT_EVIDENCE: &str = "Collect evidence";
-const EXILE_FROM_HAND_PREFIX: &str = "Exile a ";
-const EXILE_FROM_HAND_SUFFIX: &str = " card from your hand";
 const COLOR_SEPARATOR: &str = " or ";
 const DISCARD_ONE: &str = "Discard a card";
 const EXILE_ANY_FROM_HAND: &str = "Exile any number of cards from your hand for a lower cost";
-const DISCARD_PREFIX: &str = "Discard ";
-const DISCARD_SUFFIX: &str = " cards";
-const ONE_CARD: u32 = 1;
+const PAY_LIFE_X: &str = "Pay X life";
+const ONE: u32 = 1;
 pub const WRONG_TARGET_COUNT: &str = "the targets do not fit the chosen modes";
 pub const AMBIGUOUS_TARGETS: &str =
     "two chosen modes take a variable number of targets, so the targets must be chosen per mode";
@@ -264,15 +263,28 @@ impl AlternativeCost {
         }
     }
 
-    /// The cost as a player reads it, for example "Dash {1}{R}" or
-    /// "Sacrifice 3 artifacts".
+    /// CR 118.9: the cost as the card's rules text states it, such as
+    /// "Escape {3}{B}{B}, Exile five other cards from your graveyard".
     pub fn text(&self) -> String {
-        let mut parts = vec![self.kind.label().to_string()];
+        let clauses = component_clauses(&self.components).join(CLAUSE_SEPARATOR);
+        let mut head: Vec<String> = self
+            .kind
+            .keyword()
+            .map(str::to_string)
+            .into_iter()
+            .collect();
         if !self.mana.symbols.is_empty() {
-            parts.push(self.mana.to_string());
+            head.push(self.mana.to_string());
         }
-        parts.extend(self.components.iter().filter_map(CostComponent::detail));
-        parts.join(TEXT_SEPARATOR)
+        let head = head.join(LABEL_SEPARATOR);
+        match (head.is_empty(), clauses.is_empty()) {
+            (true, _) => clauses,
+            (false, true) => head,
+            (false, false) if self.mana.symbols.is_empty() => {
+                format!("{head}{NO_MANA_SEPARATOR}{clauses}")
+            }
+            (false, false) => format!("{head}{CLAUSE_SEPARATOR}{clauses}"),
+        }
     }
 
     fn from_hand(kind: AlternativeCostKind, mana: ManaCost) -> Self {
@@ -313,6 +325,13 @@ pub enum AlternativeCostKind {
 }
 
 impl AlternativeCostKind {
+    pub fn keyword(self) -> Option<&'static str> {
+        match self {
+            Self::Sacrifice | Self::Pitch => None,
+            other => Some(other.label()),
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Dash => "Dash",
@@ -385,36 +404,41 @@ pub enum CostComponent {
 }
 
 impl CostComponent {
-    /// What a sacrifice cost takes, such as "3 artifacts". The other
-    /// components are named by the label of their alternative cost.
-    fn detail(&self) -> Option<String> {
+    fn clause(&self, count: u32) -> String {
         match self {
-            Self::Sacrifice { count, filters } => {
-                let text = AbilityCost::Sacrifice {
-                    count: *count,
-                    filters: filters.clone(),
-                }
-                .text();
-                text.strip_prefix(SACRIFICE_PREFIX).map(str::to_string)
+            Self::Sacrifice { count: each, filters } => AbilityCost::Sacrifice {
+                count: each * count,
+                filters: filters.clone(),
             }
-            Self::CollectEvidence(amount) => Some(format!("{COLLECT_EVIDENCE} {amount}")),
+            .text(),
+            Self::CollectEvidence(amount) => format!("{COLLECT_EVIDENCE} {amount}"),
             Self::ExileFromHand { colors } => {
                 let colors: Vec<String> = colors
                     .iter()
                     .map(|color| format!("{color:?}").to_lowercase())
                     .collect();
-                Some(format!(
-                    "{EXILE_FROM_HAND_PREFIX}{}{EXILE_FROM_HAND_SUFFIX}",
-                    colors.join(COLOR_SEPARATOR)
-                ))
+                let colors = colors.join(COLOR_SEPARATOR);
+                if count == ONE {
+                    format!("Exile {} card from your hand", with_article(&colors))
+                } else {
+                    format!("Exile {} {colors} cards from your hand", number_word(count))
+                }
             }
-            Self::Discard(ONE_CARD) => Some(DISCARD_ONE.into()),
-            Self::ExileAnyNumberFromHand { .. } => Some(EXILE_ANY_FROM_HAND.into()),
-            Self::Discard(count) => Some(format!("{DISCARD_PREFIX}{count}{DISCARD_SUFFIX}")),
-            Self::PayLife(_)
-            | Self::PayLifeX
-            | Self::ExileOtherCardsFromGraveyard(_)
-            | Self::ExileOtherCardsWithCardTypes(_) => None,
+            Self::Discard(each) => match each * count {
+                ONE => DISCARD_ONE.into(),
+                total => format!("Discard {} cards", number_word(total)),
+            },
+            Self::ExileAnyNumberFromHand { .. } => EXILE_ANY_FROM_HAND.into(),
+            Self::PayLife(life) => format!("Pay {} life", life * count),
+            Self::PayLifeX => PAY_LIFE_X.into(),
+            Self::ExileOtherCardsFromGraveyard(cards) => format!(
+                "Exile {} other cards from your graveyard",
+                number_word(cards * count)
+            ),
+            Self::ExileOtherCardsWithCardTypes(types) => format!(
+                "Exile any number of other cards from your graveyard with {} or more card types among them",
+                number_word(*types)
+            ),
         }
     }
 
@@ -433,6 +457,19 @@ impl CostComponent {
             | Self::Discard(_) => None,
         }
     }
+}
+
+fn component_clauses(components: &[CostComponent]) -> Vec<String> {
+    let mut runs: Vec<(&CostComponent, u32)> = vec![];
+    for component in components {
+        match runs.last_mut() {
+            Some((last, count)) if *last == component => *count += 1,
+            _ => runs.push((component, ONE)),
+        }
+    }
+    runs.into_iter()
+        .map(|(component, count)| component.clause(count))
+        .collect()
 }
 
 /// What the cards exiled from a graveyard to pay a cost must add up to.
@@ -722,3 +759,5 @@ mod tests;
 mod tests_hand_exile;
 #[cfg(test)]
 mod tests_text;
+#[cfg(test)]
+mod tests_text_registry;

@@ -3,9 +3,12 @@ use std::collections::VecDeque;
 use serde::{Deserialize, Serialize};
 
 use crate::game::card::{CardInstance, CardType, ObjectId};
+use crate::game::casting::AlternativeCostKind;
+use crate::game::counter::CounterType;
 use crate::game::event::{DamageTarget, GameEvent};
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::{SpellTarget, StackEntryKind};
+use crate::game::text::with_article;
 use crate::game::zone::ZoneType;
 
 use super::GameState;
@@ -14,6 +17,9 @@ pub const EVENT_LOG_CAPACITY: usize = 50;
 
 const UNKNOWN_OBJECT: &str = "an unknown object";
 const NAME_SEPARATOR: &str = ", ";
+const NAME_WITH_COMMA_SEPARATOR: &str = "; ";
+const LAST_NAME_SEPARATOR: &str = " and ";
+const ONE_COUNTER: u32 = 1;
 const CARD_PLACEHOLDER: &str = "{card}";
 const OWNER_PLACEHOLDER: &str = "{owner}";
 const CONTROLLER_PLACEHOLDER: &str = "{controller}";
@@ -65,7 +71,7 @@ enum Subject {
 /// logged: a move between a library and a hand would name a hidden card, and
 /// a spell that leaves the stack was logged when it was cast. A land play
 /// is `LAND_PLAYED` instead.
-const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 13] = [
+const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 17] = [
     (
         Some(ZoneType::Hand),
         ZoneType::Battlefield,
@@ -89,6 +95,18 @@ const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 13] = [
         ZoneType::Battlefield,
         Subject::Any,
         "{card} returned to the battlefield",
+    ),
+    (
+        Some(ZoneType::Exile),
+        ZoneType::Battlefield,
+        Subject::Any,
+        "{card} returned to the battlefield from exile",
+    ),
+    (
+        Some(ZoneType::Stack),
+        ZoneType::Battlefield,
+        Subject::Any,
+        "{card} entered the battlefield",
     ),
     (
         Some(ZoneType::Library),
@@ -144,6 +162,32 @@ const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 13] = [
         Subject::Any,
         "{card} was exiled from {owner}'s graveyard",
     ),
+    (
+        Some(ZoneType::Hand),
+        ZoneType::Exile,
+        Subject::Any,
+        "{owner} exiled {card} from their hand",
+    ),
+    (
+        Some(ZoneType::Library),
+        ZoneType::Exile,
+        Subject::Any,
+        "{card} was exiled from {owner}'s library",
+    ),
+];
+
+/// CR 118.9: how the cast line names the alternative cost that was paid.
+const ALTERNATIVE_COST_TEXT: [(AlternativeCostKind, &str); 10] = [
+    (AlternativeCostKind::Dash, "for its dash cost"),
+    (AlternativeCostKind::Escape, "with escape"),
+    (AlternativeCostKind::Evoke, "for its evoke cost"),
+    (AlternativeCostKind::Warp, "for its warp cost"),
+    (AlternativeCostKind::Sacrifice, "for its alternative cost"),
+    (AlternativeCostKind::Bestow, "for its bestow cost"),
+    (AlternativeCostKind::Flashback, "with flashback"),
+    (AlternativeCostKind::Impending, "for its impending cost"),
+    (AlternativeCostKind::Delve, "with delve"),
+    (AlternativeCostKind::Pitch, "for its alternative cost"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +229,87 @@ impl EventLog {
 }
 
 impl GameState {
+    /// CR 701.20a: a revealed card is shown to every player, so the log
+    /// names each card of the revealed hand.
+    pub(crate) fn log_revealed(&mut self, player_id: &str, cards: &[ObjectId]) {
+        let player = self.player_name(player_id);
+        let text = if cards.is_empty() {
+            format!("{player} revealed a hand with no cards")
+        } else {
+            format!("{player} revealed {}", self.object_names(cards))
+        };
+        self.event_log.record(text);
+    }
+
+    /// CR 608.2, 608.3: the spell resolved.
+    pub(crate) fn log_resolved(&mut self, object_id: ObjectId) {
+        let text = format!("{} resolved", self.object_name(object_id));
+        self.event_log.record(text);
+    }
+
+    /// CR 608.2b: every target of the spell is illegal, so it does not
+    /// resolve.
+    pub(crate) fn log_did_not_resolve(&mut self, object_id: ObjectId) {
+        let text = format!(
+            "{} did not resolve because all its targets are illegal",
+            self.object_name(object_id)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 701.23b: the search found no card.
+    pub(crate) fn log_search_found_nothing(&mut self, player_id: &str) {
+        let text = format!(
+            "{} searched their library and found nothing",
+            self.player_name(player_id)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 107.14
+    pub(crate) fn log_energy_gained(&mut self, player_id: &str, amount: u32) {
+        let text = format!("{} got {amount} energy", self.player_name(player_id));
+        self.event_log.record(text);
+    }
+
+    /// CR 107.14
+    pub(crate) fn log_energy_paid(&mut self, player_id: &str, amount: u32) {
+        let text = format!("{} paid {amount} energy", self.player_name(player_id));
+        self.event_log.record(text);
+    }
+
+    /// CR 122.6: counters were put on a permanent. A counter that only
+    /// records a choice or a link is left out.
+    pub(crate) fn log_counters_put(
+        &mut self,
+        object_id: ObjectId,
+        counter: &CounterType,
+        count: u32,
+    ) {
+        if counter.is_record() {
+            return;
+        }
+        let label = counter.display_label();
+        let counters = if count == ONE_COUNTER {
+            format!("{} counter", with_article(&label))
+        } else {
+            format!("{count} {label} counters")
+        };
+        let text = format!("{} got {counters}", self.object_name(object_id));
+        self.event_log.record(text);
+    }
+
+    /// CR 702.185a: the warped permanent was exiled, and its owner may cast
+    /// it on a later turn.
+    pub(crate) fn log_warp_exiled(&mut self, object_id: ObjectId, owner: &str) {
+        let text = format!(
+            "{} may cast {} from exile on a later turn (warp)",
+            self.player_name(owner),
+            self.object_name(object_id)
+        );
+        self.event_log.record(text);
+    }
+
     pub(super) fn log_event(&mut self, event: &GameEvent) {
         let Some(text) = self.describe_event(event) else {
             return;
@@ -270,11 +395,12 @@ impl GameState {
             } => Some(format!(
                 "{} attacked with {}",
                 self.player_name(player_id),
-                attackers
-                    .iter()
-                    .map(|(object_id, _)| self.object_name(*object_id))
-                    .collect::<Vec<_>>()
-                    .join(NAME_SEPARATOR)
+                self.object_names(
+                    &attackers
+                        .iter()
+                        .map(|(object_id, _)| *object_id)
+                        .collect::<Vec<_>>()
+                )
             )),
         }
     }
@@ -308,11 +434,22 @@ impl GameState {
     }
 
     fn describe_spell_cast(&self, object_id: ObjectId, controller: &str) -> String {
-        let cast = format!(
+        let mut cast = format!(
             "{} cast {}",
             self.player_name(controller),
             self.object_name(object_id)
         );
+        let paid = self
+            .cast_record(object_id)
+            .and_then(|record| record.alternative)
+            .and_then(|kind| {
+                ALTERNATIVE_COST_TEXT
+                    .iter()
+                    .find(|(listed, _)| *listed == kind)
+            });
+        if let Some((_, text)) = paid {
+            cast = format!("{cast} {text}");
+        }
         let targets: Vec<String> = self
             .stack
             .entries()
@@ -335,7 +472,7 @@ impl GameState {
         if targets.is_empty() {
             cast
         } else {
-            format!("{cast} targeting {}", targets.join(NAME_SEPARATOR))
+            format!("{cast} targeting {}", name_list(&targets))
         }
     }
 
@@ -346,11 +483,32 @@ impl GameState {
             .to_string()
     }
 
+    fn object_names(&self, object_ids: &[ObjectId]) -> String {
+        let names: Vec<String> = object_ids
+            .iter()
+            .map(|object_id| self.object_name(*object_id))
+            .collect();
+        name_list(&names)
+    }
+
     fn object_name(&self, object_id: ObjectId) -> String {
         self.objects
             .get(&object_id)
             .map_or(UNKNOWN_OBJECT, |card| card.definition.name.as_str())
             .to_string()
+    }
+}
+
+fn name_list(names: &[String]) -> String {
+    let separator = if names.iter().any(|name| name.contains(',')) {
+        NAME_WITH_COMMA_SEPARATOR
+    } else {
+        NAME_SEPARATOR
+    };
+    match names {
+        [] => String::new(),
+        [only] => only.clone(),
+        [rest @ .., last] => format!("{}{LAST_NAME_SEPARATOR}{last}", rest.join(separator)),
     }
 }
 

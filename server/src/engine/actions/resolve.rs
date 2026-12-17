@@ -67,11 +67,15 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
                 .get(object_id)
                 .ok_or_else(|| illegal(OBJECT_NOT_FOUND))?;
             let is_permanent = card.definition.card_types.iter().any(|t| t.is_permanent());
+            let printed_effect = card.definition.spell_effect.clone();
             let cast_record = state.cast_record(*object_id).cloned();
             let is_bestow = cast_record.as_ref().is_some_and(|record| {
                 record.way != CastWay::Normal
                     && record.alternative == Some(AlternativeCostKind::Bestow)
             });
+            if is_bestow || is_permanent {
+                state.log_resolved(*object_id);
+            }
             if is_bestow {
                 let target = entry.targets.first().cloned();
                 let epoch = entry.target_epochs.first().copied().flatten();
@@ -112,7 +116,7 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
             let spell_effect = state
                 .cast_record(*object_id)
                 .and_then(|record| record.effect.clone())
-                .or_else(|| card.definition.spell_effect.clone());
+                .or(printed_effect);
 
             // CR 608.3
             if is_permanent {
@@ -135,14 +139,17 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
             // CR 608.2b: a spell whose targets are all illegal does not
             // resolve, so rebound does not exile it.
             let mut completion = ResolutionCompletion::SendToGraveyard(*object_id);
-            if let Some(effect) = spell_effect {
-                if let Some(targets) = resolution_targets(state, &entry, &effect) {
+            match spell_effect.map(|effect| (resolution_targets(state, &entry, &effect), effect)) {
+                Some((Some(targets), effect)) => {
+                    state.log_resolved(*object_id);
                     context.targets = targets;
                     work.push(effect);
                     if state.rebounds(*object_id) {
                         completion = ResolutionCompletion::Rebound(*object_id);
                     }
                 }
+                Some((None, _)) => state.log_did_not_resolve(*object_id),
+                None => state.log_resolved(*object_id),
             }
             run_work(state, &context, &mut work, &completion)
         }

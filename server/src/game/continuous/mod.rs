@@ -20,6 +20,7 @@ mod statics;
 
 pub use cast_record::CastRecord;
 pub use delayed::DelayedTrigger;
+pub(crate) use rules::CHOSEN_NUMBER_COUNTER_PREFIX;
 pub use rules::{
     chosen_number_counter, class_level_counter, CastWindow, ControlRule, PonzaRule, RampRule,
     RuleAbility, RuleEffect, RuleEffectKind, SpellFilter,

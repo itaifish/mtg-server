@@ -1,6 +1,6 @@
 use std::iter;
 
-use crate::engine::actions::combat::declare_blockers;
+use crate::engine::actions::combat::{declare_blockers, BlockOption};
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::keyword::Keyword;
 use crate::game::state::{AttackTarget, AttackerInfo, BlockerInfo, GameState};
@@ -122,7 +122,12 @@ impl Blocks<'_> {
 /// CR 509.1: the declaration of no blockers is accepted, each block that
 /// the blocking rules allow is accepted, and every other object is refused
 /// as a blocker of each attacker.
-pub(super) fn check(state: &GameState, player: &str, tally: &mut Tally) -> Vec<Disagreement> {
+pub(super) fn check(
+    state: &GameState,
+    player: &str,
+    options: &[BlockOption],
+    tally: &mut Tally,
+) -> Vec<Disagreement> {
     let Some(combat) = &state.combat else {
         return vec![];
     };
@@ -159,9 +164,18 @@ pub(super) fn check(state: &GameState, player: &str, tally: &mut Tally) -> Vec<D
                     removed: false,
                 }]
             });
+            let listed = listed_blockers(options, attacker.object_id).contains(&blocker);
             match declare_blockers(scratch.game(), player, declared) {
                 Ok(()) => {
                     scratch.throw_away();
+                    if !listed {
+                        found.push(blocks.disagreement(
+                            Mismatch::UnlistedBlockerAccepted,
+                            blocker,
+                            attacker,
+                            ACCEPTED,
+                        ));
+                    }
                     if !expected {
                         found.push(blocks.disagreement(
                             Mismatch::IllegalBlockAccepted,
@@ -178,6 +192,61 @@ pub(super) fn check(state: &GameState, player: &str, tally: &mut Tally) -> Vec<D
                     &error.to_string(),
                 )),
                 Err(_) => {}
+            }
+        }
+    }
+    found.extend(check_listed(&mut scratch, &blocks, options));
+    found
+}
+
+fn listed_blockers(options: &[BlockOption], attacker: ObjectId) -> &[ObjectId] {
+    options
+        .iter()
+        .find(|option| option.attacker == attacker)
+        .map_or(&[], |option| option.blockers.as_slice())
+}
+
+/// CR 509.1b, 702.111b: each listed blocker blocks with as many other
+/// listed blockers as the attacker needs, and the engine accepts it.
+fn check_listed(
+    scratch: &mut Scratch,
+    blocks: &Blocks,
+    options: &[BlockOption],
+) -> Vec<Disagreement> {
+    let mut found = vec![];
+    for option in options {
+        let Some(attacker) = blocks
+            .attackers
+            .iter()
+            .find(|attacker| attacker.object_id == option.attacker)
+        else {
+            continue;
+        };
+        if option.blockers.len() < option.minimum_blockers {
+            continue;
+        }
+        for &blocker in &option.blockers {
+            let helpers = option
+                .blockers
+                .iter()
+                .copied()
+                .filter(|other| *other != blocker);
+            let declared: Vec<BlockerInfo> = iter::once(blocker)
+                .chain(helpers.take(option.minimum_blockers.saturating_sub(1)))
+                .map(|object_id| BlockerInfo {
+                    object_id,
+                    blocking: option.attacker,
+                    removed: false,
+                })
+                .collect();
+            match declare_blockers(scratch.game(), blocks.player, declared) {
+                Ok(()) => scratch.throw_away(),
+                Err(error) => found.push(blocks.disagreement(
+                    Mismatch::ListedBlockerRefused,
+                    blocker,
+                    attacker,
+                    &error.to_string(),
+                )),
             }
         }
     }

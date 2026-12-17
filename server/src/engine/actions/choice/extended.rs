@@ -50,7 +50,11 @@ pub(super) fn apply(
         (ExtendedAnswer::PayEnergy { then }, DecisionAnswer::Number(amount)) => {
             pay_energy(state, *then, amount, continuation, decision)
         }
-        (ExtendedAnswer::MoveChosen { destination }, DecisionAnswer::Objects(targets)) => {
+        (
+            ExtendedAnswer::MoveChosen { destination }
+            | ExtendedAnswer::MoveChosenFromRevealed { destination, .. },
+            DecisionAnswer::Objects(targets),
+        ) => {
             let act = |state: &mut GameState, objects| move_all(state, objects, destination);
             on_chosen(state, &targets, continuation, decision, act)
         }

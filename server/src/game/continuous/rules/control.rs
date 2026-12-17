@@ -7,7 +7,7 @@ use crate::game::state::GameState;
 use super::{RuleAbility, RuleEffectKind};
 
 /// The named counter that records the number chosen for a permanent.
-const CHOSEN_NUMBER_COUNTER_PREFIX: &str = "chosen-number:";
+pub(crate) const CHOSEN_NUMBER_COUNTER_PREFIX: &str = "chosen-number:";
 pub(crate) const SPELL_MANA_VALUE_FORBIDDEN: &str =
     "an effect says spells with that mana value can't be cast";
 pub(crate) const SPELL_WITH_X_FORBIDDEN: &str =

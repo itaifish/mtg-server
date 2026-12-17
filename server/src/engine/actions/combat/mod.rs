@@ -376,6 +376,55 @@ pub fn declare_blockers(
     process_auto_passes(state)
 }
 
+/// CR 509.1a, 509.1b: the creatures that may block one attacker, and the
+/// fewest that may block it together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockOption {
+    pub attacker: ObjectId,
+    pub blockers: Vec<ObjectId>,
+    pub minimum_blockers: usize,
+}
+
+/// `validate_blocker` decides both this list and `declare_blockers`, so the
+/// two cannot disagree about a blocker.
+pub(crate) fn block_options(state: &GameState, player_id: &str) -> Vec<BlockOption> {
+    let Some(combat) = &state.combat else {
+        return vec![];
+    };
+    let candidates: Vec<ObjectId> = state
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|object_id| {
+            state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.controller() == player_id)
+        })
+        .collect();
+    combat
+        .attackers
+        .iter()
+        .filter(|attacker| defender_of(state, &attacker.target).as_deref() == Some(player_id))
+        .map(|attacker| BlockOption {
+            attacker: attacker.object_id,
+            blockers: candidates
+                .iter()
+                .copied()
+                .filter(|&object_id| {
+                    let block = BlockerInfo {
+                        object_id,
+                        blocking: attacker.object_id,
+                        removed: false,
+                    };
+                    validate_blocker(state, combat, player_id, &block).is_ok()
+                })
+                .collect(),
+            minimum_blockers: state.minimum_blockers(attacker.object_id),
+        })
+        .collect()
+}
+
 /// CR 506.2: the player a creature attacks, the controller of the
 /// planeswalker it attacks, or the protector of the battle it attacks.
 fn defender_of(state: &GameState, target: &AttackTarget) -> Option<PlayerId> {
@@ -509,6 +558,8 @@ mod tests;
 mod tests_attackers;
 #[cfg(test)]
 mod tests_attackers_required;
+#[cfg(test)]
+mod tests_block_options;
 #[cfg(test)]
 mod tests_blockers;
 #[cfg(test)]

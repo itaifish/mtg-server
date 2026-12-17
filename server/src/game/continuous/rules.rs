@@ -22,6 +22,7 @@ mod mana;
 mod ponza;
 mod ramp;
 
+pub(crate) use control::CHOSEN_NUMBER_COUNTER_PREFIX;
 pub use control::{chosen_number_counter, ControlRule};
 pub use ponza::PonzaRule;
 pub use ramp::RampRule;
@@ -467,6 +468,7 @@ impl GameState {
         ) else {
             return;
         };
+        self.log_warp_exiled(object_id, &owner);
         self.add_rule_effect(
             RuleEffectKind::MayCastWarped {
                 object,

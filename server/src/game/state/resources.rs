@@ -101,21 +101,29 @@ impl GameState {
 
     /// CR 107.14
     pub fn gain_energy(&mut self, player_id: &str, amount: u32) {
-        if let Some(player) = self.get_player_mut(player_id) {
-            player.energy += amount;
+        let Some(player) = self.get_player_mut(player_id) else {
+            return;
+        };
+        player.energy += amount;
+        if amount > 0 {
+            self.log_energy_gained(player_id, amount);
         }
     }
 
     /// CR 107.14: returns false, and changes nothing, if the player has less
     /// energy than `amount`.
     pub fn pay_energy(&mut self, player_id: &str, amount: u32) -> bool {
-        if let Some(player) = self.get_player_mut(player_id) {
-            if player.energy >= amount {
-                player.energy -= amount;
-                return true;
-            }
+        let Some(player) = self.get_player_mut(player_id) else {
+            return false;
+        };
+        if player.energy < amount {
+            return false;
         }
-        false
+        player.energy -= amount;
+        if amount > 0 {
+            self.log_energy_paid(player_id, amount);
+        }
+        true
     }
 
     /// CR 106.4
@@ -220,6 +228,7 @@ impl GameState {
             return;
         };
         card.add_counters(counter.clone(), count);
+        self.log_counters_put(object_id, &counter, count);
         self.emit_event(&GameEvent::CountersPut { object_id, counter });
     }
 }

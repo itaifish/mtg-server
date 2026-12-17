@@ -350,11 +350,52 @@ list StringList {
 }
 
 structure CounterInfo {
+    /// The counter in the server's internal form. Prefer kind and label.
     @required
     counterType: String
 
     @required
     count: Integer
+
+    /// CR 122.1: what sort of counter this is.
+    @required
+    kind: CounterKind
+
+    /// The counter as a player reads it: "+1/+1", "flying", "charge", the
+    /// recorded choice itself for CHOSEN_COLOR, CHOSEN_NAME and
+    /// CHOSEN_NUMBER, such as "Red", or "exiled card" for LINKED_CARD.
+    @required
+    label: String
+
+    /// For POWER_TOUGHNESS: the change to power that one counter gives
+    /// (CR 122.1a).
+    powerDelta: Integer
+
+    /// For POWER_TOUGHNESS: the change to toughness that one counter gives
+    /// (CR 122.1a).
+    toughnessDelta: Integer
+
+    /// For CHOSEN_COLOR: the color chosen for the permanent (CR 105.4).
+    chosenColor: CardColor
+}
+
+/// CR 122.1: the sorts of counter. CHOSEN_COLOR, CHOSEN_NAME and
+/// CHOSEN_NUMBER record a choice made for the permanent, and LINKED_CARD
+/// links the permanent to a card it exiled. Those four are not counters a
+/// card names, and a client may leave LINKED_CARD out of what it shows.
+enum CounterKind {
+    POWER_TOUGHNESS
+    KEYWORD
+    SHIELD
+    STUN
+    LOYALTY
+    DEFENSE
+    FINALITY
+    NAMED
+    CHOSEN_COLOR
+    CHOSEN_NAME
+    CHOSEN_NUMBER
+    LINKED_CARD
 }
 
 list CounterList {
@@ -843,6 +884,12 @@ structure LegalAction {
     /// a client declares attackers from this list.
     attackers: ObjectIdList
 
+    /// For DECLARE_BLOCKERS: one entry for each attacking creature that
+    /// attacks this player, with every creature that may legally block it
+    /// (CR 509.1a, 509.1b). The server accepts a block only from this
+    /// list.
+    blockOptions: BlockOptionList
+
     /// For ACTIVATE_MANA_ABILITY: mana that will be produced.
     manaProduced: ManaPoolInfo
 
@@ -854,6 +901,27 @@ structure LegalAction {
 
     /// Human-readable description of the action.
     description: String
+}
+
+list BlockOptionList {
+    member: BlockOption
+}
+
+/// CR 509.1a, 509.1b: the creatures that may block one attacker.
+structure BlockOption {
+    @required
+    attackerId: Long
+
+    /// Each untapped creature of the player that can block the attacker.
+    /// Empty when none can.
+    @required
+    blockerIds: ObjectIdList
+
+    /// CR 702.111b, 509.1b: the fewest creatures that can block the
+    /// attacker together, such as 2 for menace. The attacker is blocked
+    /// by none of them or by at least this many.
+    @required
+    minimumBlockers: Integer
 }
 
 list TargetCostList {
