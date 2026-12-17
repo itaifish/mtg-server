@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Sixteen frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -357,7 +357,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each row of this table is one deck.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 16 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -388,7 +388,7 @@ Paths are under `server/src/`.
 
 [README.md](README.md#tests) has every test command. The layers:
 
-1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of every soak and replay.
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 136 pairings of the 16 decks.
 2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
@@ -404,7 +404,7 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Paying `{S}` (snow mana) returns `Unimplemented` (`server/src/engine/actions/cast/cost.rs`). So do some ability costs and "as enters" replacements (`server/src/engine/actions/ability_cost.rs`, `server/src/engine/actions/etb.rs`), and effects with no resolver.
 - Layers 1 to 3 have no continuous effects, and layer dependencies (CR 613.8) are not implemented. Effects in a layer apply in timestamp order.
 - A card exiled until a permanent leaves the battlefield returns with the next state-based check, before a player gets priority, and not in the middle of the effect that removed the permanent (CR 610.3).
-- A mana ability that sacrifices another permanent (Gilded Goose) takes a tapped permanent first and then the oldest. The player does not choose which one (`server/src/engine/actions/mana_ability.rs`).
+- A mana ability that sacrifices another permanent (Gilded Goose) takes the permanent the action names in `chosenPermanent`, and without one it takes a tapped permanent first and then the oldest (`server/src/engine/actions/mana_ability.rs`).
 - An ability that a mana ability triggers (City of Brass) goes on the stack with the player's next action that is not a mana ability. The engine takes mana abilities as separate actions before a cast, so it cannot tell a land tapped for a spell (CR 601.2g) from one tapped with nothing to cast (CR 603.3). A triggered mana ability, which CR 605.4a resolves at once, would wait too. No card in the pool has one.
 - Convoke pays a colored symbol of a creature's color before generic mana, and the player does not choose which mana each creature pays for. A choice of creatures that cannot all pay drops the cast (`server/src/engine/actions/cast/convoke.rs`).
 - Dewdrop Cure cast without the gift still takes a third target and does nothing to it (CR 702.174m). Gift names no opponent, since a game has two players.
@@ -418,9 +418,7 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Madcap Experiment and Q, Stacking the Deck show the other player no revealed card. The game has no reveal event for cards that stay in a library (`server/src/engine/actions/resolve/extended/ponza.rs`).
 - Field of Ruin and Demolition Field let the controller of the destroyed land search first, then the controller of the ability. The lands do not enter at the same time in turn order (CR 101.4) (`server/src/cards/deck_ponza/lands.rs`).
 - Containment Priest takes every card that enters from the stack as cast. No card in the pool puts a creature card on the stack another way (`server/src/engine/actions/etb.rs`).
-- The frontend cannot name the permanent a mana ability sacrifices. Gilded Goose can spend the Food whose ability is being activated, and two Geese can count the same Food (`server/src/engine/actions/mana_ability.rs`, `frontend/src/utils/abilityManaSources.ts`).
-- The frontend has no `REVEAL_OPENING_HAND` action, so it cannot reveal Leyline of the Guildpact or Devourer of Destiny from the opening hand, and "Skip idle steps" passes through the first untap step (`server/src/engine/legal_actions/mod.rs`, `frontend/src/utils/idleAutoPass.ts`).
-- The frontend counts a creature with a mana ability twice for convoke, as a mana source and as a convoke payment, so Chord of Calling offers an X that the server cannot pay (`frontend/src/utils/manaPayment.ts`).
+- The frontend names the permanent a mana ability sacrifices only when it pays a cast. A Mana Abilities button outside a cast sends no `chosenPermanent`, so the server picks the permanent, and the button shows the mana the ability makes but not its cost (`frontend/src/components/game/ManaPanel.tsx`, `frontend/src/hooks/useGameActions.ts`, `frontend/src/utils/abilityManaSources.ts`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

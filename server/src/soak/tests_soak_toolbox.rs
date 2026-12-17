@@ -13,8 +13,6 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 3240 games in all.
 const SEEDS_PER_MATCHUP: u64 = 120;
 const FIRST_SEED: u64 = 1;
-/// The seed of the three sample games.
-const SAMPLE_SEED: u64 = 10;
 const REPLAY_SEEDS_PER_MATCHUP: u64 = 5;
 const MAX_STEPS: u32 = 100_000;
 const OTHER_DECKS: usize = 13;
@@ -33,21 +31,6 @@ fn soak_toolbox_matchups_play_cleanly() {
     print_capped_seeds(&reports);
     print_anomaly_seeds(&reports);
     assert_eq!(summary.failure_count(), 0, "{summary}");
-}
-
-fn play_sample(matchups: &[Matchup]) {
-    let (summary, reports) = soak_matchups(matchups, SAMPLE_SEED, 1, env::styles());
-    println!("{summary}");
-    print_capped_seeds(&reports);
-    print_anomaly_seeds(&reports);
-    assert_eq!(summary.failure_count(), 0, "{summary}");
-}
-
-/// Three games: Chord Toolbox against Domain Zoo in each seat, then the
-/// mirror.
-#[test]
-fn soak_toolbox_sample_plays_the_first_matchup_and_the_mirror_cleanly() {
-    play_sample(super::newest_deck_sample(&TOOLBOX_MATCHUPS));
 }
 
 /// The state as the store reads it back.

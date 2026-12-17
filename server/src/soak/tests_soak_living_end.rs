@@ -13,8 +13,6 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 3150 games in all.
 const SEEDS_PER_MATCHUP: u64 = 150;
 const FIRST_SEED: u64 = 1;
-/// The seed of the three sample games.
-const SAMPLE_SEED: u64 = 2;
 const REPLAY_SEEDS_PER_MATCHUP: u64 = 5;
 const MAX_STEPS: u32 = 100_000;
 const OTHER_DECKS: usize = 10;
@@ -29,17 +27,6 @@ fn soak_living_end_matchups_play_cleanly() {
     let seeds = env::number_or(env::SEEDS, SEEDS_PER_MATCHUP);
     let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
     let (summary, reports) = soak_matchups(&LIVING_END_MATCHUPS, first, seeds, env::styles());
-    println!("{summary}");
-    print_capped_seeds(&reports);
-    print_anomaly_seeds(&reports);
-    assert_eq!(summary.failure_count(), 0, "{summary}");
-}
-
-/// Three games: Living End against Amulet Titan in each seat, then the mirror.
-#[test]
-fn soak_living_end_sample_plays_every_matchup_cleanly() {
-    let sample = super::newest_deck_sample(&LIVING_END_MATCHUPS);
-    let (summary, reports) = soak_matchups(sample, SAMPLE_SEED, 1, env::styles());
     println!("{summary}");
     print_capped_seeds(&reports);
     print_anomaly_seeds(&reports);

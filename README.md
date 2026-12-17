@@ -2,7 +2,7 @@
 
 A Rust server that implements the rules of Magic: The Gathering. The API is defined in Smithy and the server SDK is generated with [smithy-rs](https://github.com/smithy-lang/smithy-rs). A React frontend plays games through the same API.
 
-Frozen Modern decks are playable card for card, sideboards included. The deck table in [PLANNING.md](PLANNING.md#target-decks) lists them with their sources. Any two of them play full games against each other, in unit tests, over HTTP and in the browser. [PLANNING.md](PLANNING.md) also has the design, every rules system in the engine, the API and the known gaps.
+Sixteen frozen Modern decks are playable card for card, sideboards included: Boros Energy, Eldrazi Tron, Pinnacle Affinity, Rakdos Delirium, Azorius Control, Izzet Prowess, Esper Blink, Dimir Control, Ruby Storm, Amulet Titan, Living End, Instant Reanimator, Domain Zoo, Chord Toolbox, Esper Control and Boros Ponza. The deck table in [PLANNING.md](PLANNING.md#target-decks) lists them with their sources. Any two of them play full games against each other, in unit tests, over HTTP and in the browser. [PLANNING.md](PLANNING.md) also has the design, every rules system in the engine, the API and the known gaps.
 
 ## Prerequisites
 
@@ -98,17 +98,12 @@ The tests run in layers, from the fastest to the slowest. Run each layer from th
 
 ### Server unit tests
 
-`cargo test -p mtg-server` runs everything that needs no database and no network. The ignored tests are the Postgres tests, the soaks, the replay soaks and the trace. The `test result:` line at the end of the run gives the number passed and the number ignored. The run takes about 50 seconds of wall time in a debug build on a 32-core cloud desktop. It includes a sample of every soak, so a rules bug that breaks a bot game fails here first. A debug build takes several seconds to play one bot game, so each sample plays a few games on fixed seeds:
+`cargo test -p mtg-server` runs everything that needs no database and no network. The ignored tests are the Postgres tests, the soaks, the replay soaks and the trace. The `test result:` line at the end of the run gives the number passed and the number ignored. The run takes about 42 seconds of wall time in a debug build on an idle 32-core cloud desktop. It plays at least one game of every pairing of two decks, mirrors included, so a rules bug that breaks a bot game fails here first. A debug build takes several seconds to play one bot game, so each sample plays a few games on fixed seeds:
 
 | Sample | What it plays | Full run |
 |---|---|---|
 | `soak_sample_plays_every_matchup_cleanly` | One game of each of the 36 matchups of the first six decks | `soak_full_plays_every_matchup_cleanly` |
-| `soak_living_end_sample_plays_every_matchup_cleanly`, `soak_amulet_sample_plays_every_matchup_cleanly`, `soak_storm_sample_plays_every_matchup_cleanly`, `soak_dimir_sample_plays_every_matchup_cleanly` | One game of each matchup in the deck's list | `soak_living_end_matchups_play_cleanly`, `soak_amulet_matchups_play_cleanly`, `soak_storm_matchups_play_cleanly`, `soak_dimir_matchups_play_cleanly` |
-| `soak_reanimator_sample_plays_the_first_half_of_the_matchups_cleanly`, `soak_reanimator_sample_plays_the_second_half_of_the_matchups_cleanly` | One game of each Instant Reanimator matchup, split in two tests that run in parallel | `soak_reanimator_matchups_play_cleanly` |
-| `soak_domain_sample_plays_a_few_matchups_cleanly` | One game of the first two Domain Zoo matchups and of the mirror | `soak_domain_matchups_play_cleanly` |
-| `soak_toolbox_sample_plays_the_first_matchup_and_the_mirror_cleanly` | One game of the first Chord Toolbox matchup and of the mirror | `soak_toolbox_matchups_play_cleanly` |
-| `soak_esper_sample_plays_the_newest_matchup_and_the_mirror_cleanly` | Three games: Esper Control against Chord Toolbox in each seat, then the mirror | `soak_esper_matchups_play_cleanly` |
-| `soak_ponza_sample_plays_the_newest_matchup_and_the_mirror_cleanly` | Three games: Boros Ponza against Esper Control in each seat, then the mirror | `soak_ponza_matchups_play_cleanly` |
+| `soak_sample_plays_every_deck_pairing_once_cleanly` | One game of each of the 136 pairings of the 16 decks, mirrors included, to turn 6. Each deck takes the first seat in 7 or 8 of its 15 games against other decks | The newer deck's soak, such as `soak_ponza_matchups_play_cleanly` |
 | `sample_soak_games_replay_from_the_starting_state_and_log` | The first 400 steps of one game of each of the 36 matchups, in all three bot styles | `full_soak_games_replay_from_the_starting_state_and_log` |
 | `the_target_checks_find_no_disagreement_in_sample`, `the_attack_checks_cover_each_attack_target_and_attacker` | Nine games each, checking the legal sets on one step in seven | `soak_legal_sets_match_the_action_functions` |
 

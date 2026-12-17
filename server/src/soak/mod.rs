@@ -54,6 +54,7 @@ mod tests_soak_legal_sets_amulet;
 mod tests_soak_living_end;
 mod tests_soak_living_end_legal_sets;
 mod tests_soak_matchup;
+mod tests_soak_pairings;
 mod tests_soak_ponza;
 mod tests_soak_ponza_legal_sets;
 mod tests_soak_prowess;
@@ -84,13 +85,6 @@ pub(crate) use matchup::{
 };
 pub(crate) use runner::TURN_CAP;
 
-/// The last three matchups of a newer deck's list: the deck against the
-/// deck before it in each seat, then the mirror. The ignored soak plays
-/// the whole list.
-pub(crate) fn newest_deck_sample(matchups: &[Matchup]) -> &[Matchup] {
-    const SAMPLE: usize = 3;
-    &matchups[matchups.len() - SAMPLE..]
-}
 use runner::{play_traced, GameReport, Limits};
 pub(crate) use style::Style;
 use style::Styles;
