@@ -85,8 +85,9 @@ pub enum ToolboxStep {
     },
 }
 
-/// The shape of a stored `ToolboxStep`. A build before Birthing Ritual
-/// showed the looked-at cards as it puts wrote `RitualPut` with no fields.
+/// The shape of a stored `ToolboxStep`. Older stored games hold
+/// `RitualPut` as a unit variant, which reads as `RitualPut` with no
+/// looked-at cards.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum StoredToolboxStep {

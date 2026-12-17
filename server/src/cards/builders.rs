@@ -17,6 +17,7 @@ pub(super) const U: ManaSymbol = ManaSymbol::Colored(Color::Blue);
 pub(super) const B: ManaSymbol = ManaSymbol::Colored(Color::Black);
 pub(super) const R: ManaSymbol = ManaSymbol::Colored(Color::Red);
 pub(super) const G: ManaSymbol = ManaSymbol::Colored(Color::Green);
+pub(super) const M0: ManaSymbol = ManaSymbol::Generic(0);
 pub(super) const M1: ManaSymbol = ManaSymbol::Generic(1);
 pub(super) const M2: ManaSymbol = ManaSymbol::Generic(2);
 pub(super) const M3: ManaSymbol = ManaSymbol::Generic(3);

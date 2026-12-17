@@ -158,7 +158,7 @@ const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 17] = [
         Some(ZoneType::Library),
         ZoneType::Graveyard,
         Subject::Any,
-        "{owner} milled {card}",
+        "{card} was put into {owner}'s graveyard from their library",
     ),
     (
         Some(ZoneType::Graveyard),
@@ -170,7 +170,7 @@ const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 17] = [
         Some(ZoneType::Hand),
         ZoneType::Exile,
         Subject::Any,
-        "{owner} exiled {card} from their hand",
+        "{card} was exiled from {owner}'s hand",
     ),
     (
         Some(ZoneType::Library),

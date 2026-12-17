@@ -147,8 +147,8 @@ fn the_cards_exiled_to_cast_allosaurus_rider_are_logged() {
     cast_way(&mut state, ALICE, rider, PITCH, vec![]);
     choose_objects(&mut state, ALICE, &[titan, elves]);
 
-    assert_logged(&state, &format!("Alice exiled {TITAN} from their hand"));
-    assert_logged(&state, &format!("Alice exiled {ELVES} from their hand"));
+    assert_logged(&state, &format!("{TITAN} was exiled from Alice's hand"));
+    assert_logged(&state, &format!("{ELVES} was exiled from Alice's hand"));
     assert_logged(
         &state,
         &format!("Alice cast {RIDER} for its alternative cost"),
