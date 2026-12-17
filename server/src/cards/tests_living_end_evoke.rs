@@ -1,6 +1,7 @@
 use super::tests_affinity_support::paid;
 use super::tests_support::{
-    add_mana, answer, game, graveyard, hand, in_graveyard, in_hand, object, resolve, ALICE, BOB,
+    add_mana, answer, game, graveyard, hand, in_graveyard, in_hand, in_library, object, resolve,
+    ALICE, BOB,
 };
 use crate::engine::actions::{cast_spell_with, check_state_and_triggers};
 use crate::game::casting::{CastRequest, CastWay};
@@ -9,6 +10,8 @@ use crate::game::state::{DecisionAnswer, GameState};
 
 /// The first alternative cost of each card, its evoke cost.
 const EVOKE: CastWay = CastWay::Alternative(0);
+/// "Draw two cards, then discard a card."
+const LOOT_GAIN: usize = 1;
 
 fn settle(state: &mut GameState) {
     check_state_and_triggers(state);
@@ -55,6 +58,7 @@ fn endurance_is_evoked_by_exiling_a_green_card_and_is_sacrificed() {
 #[test]
 fn wistfulness_is_evoked_for_two_hybrid_mana_and_is_sacrificed() {
     let mut state = game();
+    in_library(&mut state, ALICE, &["Island", "Island"]);
     let wistfulness = in_hand(&mut state, ALICE, "Wistfulness");
     add_mana(&mut state, ALICE, ManaType::Blue, 2);
     cast_spell_with(
@@ -69,6 +73,7 @@ fn wistfulness_is_evoked_for_two_hybrid_mana_and_is_sacrificed() {
         },
     )
     .unwrap();
+    let hand_before = hand(&state, ALICE).len();
     resolve(&mut state);
     while state.pending_decision.is_some() || !state.stack.is_empty() {
         if state.pending_decision.is_some() {
@@ -85,4 +90,9 @@ fn wistfulness_is_evoked_for_two_hybrid_mana_and_is_sacrificed() {
     }
 
     assert!(graveyard(&state, ALICE).contains(&wistfulness));
+    assert_eq!(
+        hand(&state, ALICE).len(),
+        hand_before + LOOT_GAIN,
+        "{{U}}{{U}} was spent, so it draws two and discards one"
+    );
 }

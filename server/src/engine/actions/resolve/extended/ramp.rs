@@ -6,7 +6,7 @@ use crate::engine::actions::ActionError;
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
-use crate::game::effect::extended::{ExtendedEffect, ObjectAction, ObjectRef};
+use crate::game::effect::extended::{ExtendedEffect, ObjectAction};
 use crate::game::effect::ramp::{LandDropFollowUp, RampEffect};
 use crate::game::effect::{Effect, LibraryFilter, PlayerSpec, Value};
 use crate::game::event::{DamageTarget, TriggerEvent, TriggerFilter};
@@ -20,6 +20,9 @@ use crate::game::zone::ZoneType;
 
 use super::super::refs::{referenced_objects, referenced_players};
 use super::continuation;
+
+#[cfg(test)]
+mod tests_untap_epoch;
 
 const LAND_FROM_HAND_PROMPT: &str = "You may put a land card from your hand onto the battlefield";
 const SACRIFICE_LANDS_PROMPT: &str = "Sacrifice any number of lands";
@@ -151,11 +154,11 @@ pub(super) fn resolve(
                 state.move_object(*object_id, ZoneType::Exile);
             }
         }
-        RampEffect::UntapObject { object } => {
-            if let ObjectRef::Bound(object_id) = object {
-                if state.battlefield.contains(object_id) {
-                    state.untap_permanent(*object_id);
-                }
+        // The trigger is bound to `UntapPermanent` as it triggers.
+        RampEffect::UntapObject { .. } => {}
+        RampEffect::UntapPermanent { object } => {
+            if state.is_at_epoch(object) {
+                state.untap_permanent(object.object_id);
             }
         }
         RampEffect::CopyTargetSpell { target } => {

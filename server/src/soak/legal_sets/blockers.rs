@@ -47,7 +47,8 @@ fn protected_from(state: &GameState, attacker: ObjectId, blocker: ObjectId) -> b
 }
 
 /// CR 509.1a, 509.1b: whether `blocker` can block `attacker` alone, by
-/// the rules of the cards in the pool.
+/// the rules of the cards in the pool. A "can't block" effect is not read
+/// here, so a creature under one shows as `Mismatch::LegalBlockRefused`.
 pub(super) fn may_block(
     state: &GameState,
     player: &str,

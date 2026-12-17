@@ -328,7 +328,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. There are ten decks, one per row of this table.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each row of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -342,6 +342,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Dimir Control | Daniele Fabiani, 3-4 at Winter Edition @ Gartèn San Severino Marche on 13/12/26, mtgtop8 deck 924234 | 27 / 6 | `cards/deck_dimir/` |
 | Ruby Storm | 5-8 at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924454 | 22 / 7 | `cards/deck_storm/` |
 | Amulet Titan | kanister, 2nd at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924449 | 25 / 9 | `cards/deck_amulet/` |
+| Living End | fradev1988, 2nd at MTGO Challenge 16 on 15/12/26, mtgtop8 deck 924330 | 27 / 6 | `cards/deck_living_end/` |
 
 Paths are under `server/src/`.
 

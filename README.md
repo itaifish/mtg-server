@@ -103,7 +103,7 @@ The tests run in layers, from the fastest to the slowest. Run each layer from th
 | Sample | What it plays | Full run |
 |---|---|---|
 | `soak_sample_plays_every_matchup_cleanly` | One game of each of the 36 matchups of the first six decks | `soak_full_plays_every_matchup_cleanly` |
-| `soak_amulet_sample_plays_every_matchup_cleanly`, `soak_storm_sample_plays_every_matchup_cleanly`, `soak_dimir_sample_plays_every_matchup_cleanly` | One game of each matchup in the deck's list | `soak_amulet_matchups_play_cleanly`, `soak_storm_matchups_play_cleanly`, `soak_dimir_matchups_play_cleanly` |
+| `soak_living_end_sample_plays_every_matchup_cleanly`, `soak_amulet_sample_plays_every_matchup_cleanly`, `soak_storm_sample_plays_every_matchup_cleanly`, `soak_dimir_sample_plays_every_matchup_cleanly` | One game of each matchup in the deck's list | `soak_living_end_matchups_play_cleanly`, `soak_amulet_matchups_play_cleanly`, `soak_storm_matchups_play_cleanly`, `soak_dimir_matchups_play_cleanly` |
 | `sample_soak_games_replay_from_the_starting_state_and_log` | The first 400 steps of one game of each of the 36 matchups, in all three bot styles | `full_soak_games_replay_from_the_starting_state_and_log` |
 | `the_target_checks_find_no_disagreement_in_sample`, `the_attack_checks_cover_each_attack_target_and_attacker` | Nine games each, checking the legal sets on one step in seven | `soak_legal_sets_match_the_action_functions` |
 
@@ -129,9 +129,11 @@ cargo test --release -p mtg-server -- --ignored soak_full_plays_every_matchup_cl
 | `soak_dimir_matchups_play_cleanly` | 3000 |
 | `soak_storm_matchups_play_cleanly` | 3400 |
 | `soak_amulet_matchups_play_cleanly` | 2850 |
+| `soak_living_end_matchups_play_cleanly` | 3150 |
 | `soak_capped_games_end_when_they_are_played_on` | 2700, and it replays the games that hit the turn cap |
 | `soak_one_matchup_plays_cleanly` | 250 games of the matchup the deck variables name |
-| `soak_legal_sets_match_the_action_functions` | 16200: 200 seeds of all 81 deck pairs |
+| `soak_legal_sets_match_the_action_functions` | 24200: 200 seeds of all 121 ordered deck pairs, the number of decks squared |
+| `soak_legal_sets_living_end_pairs_match_the_action_functions` | 1050: 50 seeds of the 21 pairs with Living End |
 | `soak_trace_one_game` | One game, printed turn by turn |
 
 The legal-sets soak checks that the server accepts every target, attacker and blocker that the legal actions list, and refuses every one they leave out (`server/src/soak/legal_sets.rs`). Each newer deck has a soak against every deck before it; the matchup lists are in `server/src/soak/matchup.rs`.
@@ -145,6 +147,7 @@ The replay soaks play games, then replay each action log from the starting state
 | `the_dimir_matchups_replay_from_the_starting_state_and_log` | 150 | `server/src/soak/tests_soak_dimir.rs` |
 | `the_storm_matchups_replay_from_the_starting_state_and_log` | 85 | `server/src/soak/tests_soak_storm.rs` |
 | `the_amulet_matchups_replay_from_the_starting_state_and_log` | 95 | `server/src/soak/tests_soak_amulet.rs` |
+| `the_living_end_matchups_replay_from_the_starting_state_and_log` | 105 | `server/src/soak/tests_soak_living_end.rs` |
 
 The soaks read these variables (`server/src/soak/env.rs`):
 
@@ -153,7 +156,7 @@ The soaks read these variables (`server/src/soak/env.rs`):
 | `MTG_SOAK_SEEDS` | Seeds per matchup. Each test has a default. |
 | `MTG_SOAK_FIRST_SEED` | The first seed. The default is 1, and 11 for a traced game. |
 | `MTG_SOAK_STYLE` | `classic`, `extended` or `purposeful` plays every seed in that bot style. Without it the soak mixes styles. |
-| `MTG_SOAK_FIRST_DECK`, `MTG_SOAK_SECOND_DECK` | The decks of a one-matchup soak or a traced game: `boros`, `tron`, `affinity`, `rakdos`, `control`, `prowess`, `blink`, `dimir` or `storm`. Both default to `control`. Any other name stops the test. |
+| `MTG_SOAK_FIRST_DECK`, `MTG_SOAK_SECOND_DECK` | The decks of a one-matchup soak or a traced game: `boros`, `tron`, `affinity`, `rakdos`, `control`, `prowess`, `blink`, `dimir`, `storm`, `amulet` or `living-end` (`server/src/soak/matchup.rs`). Both default to `control`. Any other name stops the test. |
 | `MTG_SOAK_TURN_CAP` | The turn a traced game stops after. |
 | `MTG_SOAK_LEGAL_SETS_PERIOD` | The legal-sets soak checks one step in this many. The default is 7. |
 

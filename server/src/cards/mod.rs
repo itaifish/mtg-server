@@ -159,6 +159,8 @@ mod tests_living_end_lands;
 #[cfg(test)]
 mod tests_living_end_oracle;
 #[cfg(test)]
+mod tests_living_end_simultaneous;
+#[cfg(test)]
 mod tests_living_end_support;
 #[cfg(test)]
 mod tests_living_end_suspend;
@@ -224,6 +226,8 @@ mod tests_storm_review10;
 mod tests_sundering_titan_choices;
 #[cfg(test)]
 mod tests_support;
+#[cfg(test)]
+mod tests_wistfulness_order;
 
 pub use registry::{all_card_names, card_by_name, card_by_oracle_id};
 pub(crate) use registry::{registry_cards, RetiredName, Retirement, RETIRED};

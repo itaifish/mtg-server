@@ -340,6 +340,8 @@ fn spell_target_requirements(definition: &CardDefinition) -> Vec<Vec<TargetKind>
 }
 
 /// CR 601.2c: the fewest of `slots` targets of a spell that is not modal.
+/// A modal spell gets `None`, so every target of its chosen modes is
+/// required.
 fn spell_fewest_targets(definition: &CardDefinition, slots: usize) -> Option<usize> {
     match &definition.casting.modes {
         Some(_) => None,
