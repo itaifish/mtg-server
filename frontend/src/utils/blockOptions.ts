@@ -18,7 +18,6 @@ function optionFor(attackerId: number, options: readonly BlockOption[]): BlockOp
   return options.find((option) => option.attackerId === attackerId);
 }
 
-/** Whether enough creatures may block the attacker to meet its minimum. */
 function canBeBlocked(option: BlockOption): boolean {
   return option.blockerIds.length >= option.minimumBlockers;
 }
