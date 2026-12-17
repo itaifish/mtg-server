@@ -14,6 +14,7 @@ use crate::game::mana::Color;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
+mod allosaurus;
 mod casting;
 mod control;
 mod draws;
@@ -319,6 +320,14 @@ pub enum RuleEffectKind {
     FromOutsideTheGame {
         object: ObjectEpoch,
         player: PlayerId,
+    },
+    /// CR 101.2: spells the player controls can't be countered.
+    SpellsCantBeCountered(PlayerId),
+    /// CR 702.11d: the player and the permanents they control have
+    /// hexproof from each of `colors`.
+    HexproofFromColors {
+        player: PlayerId,
+        colors: Vec<Color>,
     },
 }
 

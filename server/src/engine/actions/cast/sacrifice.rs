@@ -8,7 +8,7 @@ use crate::game::state::GameState;
 
 use super::super::legality::{hand_exile_candidates, illegal};
 use super::super::ActionError;
-use super::ask::{ask_hand_exile, ask_sacrifice, HAND_EXILE_COUNT};
+use super::ask::{ask_hand_exile, ask_sacrifice};
 use super::payment::ChosenCosts;
 use super::{Step, INVALID_HAND_EXILE, INVALID_SACRIFICE};
 
@@ -76,21 +76,23 @@ pub(super) fn choose_hand_exile(
     request: &CastRequest,
     costs: &ChosenCosts,
 ) -> Step<Vec<ObjectId>> {
-    let Some(colors) = costs.hand_exile() else {
+    let Some((colors, count)) = costs.hand_exile() else {
         return Ok(ControlFlow::Continue(vec![]));
     };
     let candidates = hand_exile_candidates(state, player_id, request.object_id, colors);
     Ok(match &request.cost_objects {
         Some(chosen) => {
-            let valid = chosen.len() == HAND_EXILE_COUNT as usize
-                && chosen.iter().all(|card| candidates.contains(card));
+            let valid = chosen.len() == count as usize
+                && chosen.iter().enumerate().all(|(position, card)| {
+                    candidates.contains(card) && !chosen[..position].contains(card)
+                });
             if !valid {
                 return Err(illegal(INVALID_HAND_EXILE));
             }
             ControlFlow::Continue(chosen.clone())
         }
         None => {
-            ask_hand_exile(state, player_id, request.clone(), &candidates);
+            ask_hand_exile(state, player_id, request.clone(), &candidates, count);
             ControlFlow::Break(())
         }
     })

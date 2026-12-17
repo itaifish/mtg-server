@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::game::card::{ObjectId, PlayerId};
+use crate::game::mana::Color;
 use crate::game::state::GameState;
 
 /// CR 500 and 514: facts about the current turn and step that cards check.
@@ -59,6 +60,10 @@ pub struct TurnTrackers {
     /// turn.
     #[serde(default)]
     pub storm_counts: Vec<u32>,
+    /// CR 105.2: the colors among the spells each player has cast this
+    /// turn.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spell_colors_cast: BTreeMap<PlayerId, Vec<Color>>,
 }
 
 impl TurnTrackers {
@@ -79,6 +84,7 @@ impl TurnTrackers {
         self.cards_drawn_this_turn.clear();
         self.instants_and_sorceries_cast.clear();
         self.storm_counts.clear();
+        self.spell_colors_cast.clear();
     }
 
     pub fn start_step(&mut self) {
@@ -87,6 +93,24 @@ impl TurnTrackers {
 
     fn increment(counter: &mut BTreeMap<PlayerId, u32>, player_id: &str) {
         *counter.entry(player_id.to_string()).or_insert(0) += 1;
+    }
+
+    pub fn record_spell_colors(&mut self, player_id: &str, colors: &[Color]) {
+        let recorded = self
+            .spell_colors_cast
+            .entry(player_id.to_string())
+            .or_default();
+        for color in colors {
+            if !recorded.contains(color) {
+                recorded.push(*color);
+            }
+        }
+    }
+
+    pub fn cast_spell_of_color(&self, player_id: &str, colors: &[Color]) -> bool {
+        self.spell_colors_cast
+            .get(player_id)
+            .is_some_and(|cast| cast.iter().any(|color| colors.contains(color)))
     }
 
     pub fn record_spell_cast(&mut self, player_id: &str, is_creature: bool) {

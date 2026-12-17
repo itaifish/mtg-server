@@ -19,7 +19,6 @@ const ONE_WAY: u32 = 1;
 /// CR 702.138a, 701.59a: a cost of "any number of cards" that add up to
 /// something takes at least one card.
 const ONE_CARD: u32 = 1;
-pub(super) const HAND_EXILE_COUNT: u32 = 1;
 const HAND_EXILE_PROMPT: &str = "Choose a card to exile from your hand for the cost";
 const MANA_COST_LABEL: &str = "Mana cost";
 const WAY_PROMPT: &str = "Choose how to cast the spell";
@@ -315,16 +314,17 @@ pub(super) fn ask_sacrifice(
     ask(state, player_id, request, choice, kind, prompt)
 }
 
-/// The caster chooses one of `candidates` to exile from their hand.
+/// The caster chooses `count` of `candidates` to exile from their hand.
 pub(super) fn ask_hand_exile(
     state: &mut GameState,
     player_id: &str,
     request: CastRequest,
     candidates: &[ObjectId],
+    count: u32,
 ) {
     let kind = DecisionKind::ChooseObjects {
-        min: HAND_EXILE_COUNT,
-        max: HAND_EXILE_COUNT,
+        min: count,
+        max: count,
         legal: candidates
             .iter()
             .copied()

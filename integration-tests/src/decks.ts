@@ -660,3 +660,47 @@ export const BOROS_PONZA: Deck = {
 		['Hexing Squelcher', 3],
 	]),
 };
+
+/// Allosaurus Combo (mtgtop8 deck 924328) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const ALLOSAURUS_COMBO: Deck = {
+	decklist: entries([
+		['Endurance', 1],
+		['Ghalta, Stampede Tyrant', 2],
+		['Hedge Maze', 3],
+		['Flooded Strand', 1],
+		["Summoner's Pact", 4],
+		['Planar Genesis', 4],
+		['Disciple of Freyalise', 2],
+		['Xenagos, God of Revels', 1],
+		['Allosaurus Rider', 4],
+		['Forest', 1],
+		['Island', 1],
+		['Griselbrand', 1],
+		['Generous Ent', 1],
+		['Eldritch Evolution', 4],
+		['Neoform', 4],
+		['Scalding Tarn', 1],
+		['Boseiju, Who Endures', 1],
+		['Breeding Pool', 2],
+		['Polluted Delta', 1],
+		['Wooded Foothills', 1],
+		['Ureni, the Song Unending', 1],
+		['Veil of Summer', 4],
+		['Atraxa, Grand Unifier', 1],
+		['Consign to Memory', 4],
+		['Pact of Negation', 3],
+		['Nourishing Shoal', 2],
+		['Misty Rainforest', 4],
+		['Hooting Mandrills', 1],
+	]),
+	sideboard: entries([
+		['Hooting Mandrills', 1],
+		['Elesh Norn, Grand Cenobite', 1],
+		['Mystical Dispute', 3],
+		['Abhorrent Oculus', 1],
+		['Gemstone Caverns', 2],
+		['Fanatic of Rhonas', 4],
+		['Test of Courage', 3],
+	]),
+};

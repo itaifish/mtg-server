@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::allosaurus::{AllosaurusEffect, AllosaurusStep};
 use super::blink::BlinkEffect;
 use super::combo::ComboEffect;
 use super::control::ControlEffect;
@@ -322,6 +323,7 @@ pub enum ExtendedEffect {
     Toolbox(ToolboxEffect),
     Esper(EsperEffect),
     Ponza(PonzaEffect),
+    Allosaurus(AllosaurusEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -432,6 +434,10 @@ pub enum ExtendedValue {
     /// CR 207.2c (domain): the number of basic land types among lands the
     /// controller controls.
     Domain,
+    /// CR 107.3: the total mana value of the cards exiled from the hand to
+    /// pay the source's alternative cost, such as a green card with mana
+    /// value X.
+    ManaValueOfExiledCostCards,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -506,6 +512,8 @@ pub enum ExtendedCondition {
     /// CR 602.5b, 400.7: it is the turn of the player, and the source is
     /// the object that entered exile with this zone timestamp.
     YourTurnWhileSourceExiledAt(u64),
+    /// CR 122.1: the source has at least one of these counters.
+    SourceHasCounter(CounterType),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -654,6 +662,8 @@ pub enum ExtendedAnswer {
     BottomFromHand,
     /// The chosen objects go to the toolbox effect that asked.
     Toolbox(ToolboxStep),
+    /// The chosen objects go to the Allosaurus Combo effect that asked.
+    Allosaurus(AllosaurusStep),
     /// The card the opponent discards.
     DiscardPlayerCard {
         player: PlayerId,
@@ -749,6 +759,7 @@ impl ExtendedEffect {
             Self::Toolbox(effect) => effect.name(),
             Self::Esper(effect) => effect.name(),
             Self::Ponza(effect) => effect.name(),
+            Self::Allosaurus(effect) => effect.name(),
         }
     }
 }

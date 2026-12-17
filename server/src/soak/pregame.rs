@@ -4,7 +4,8 @@ use rand::seq::{IteratorRandom, SliceRandom};
 use rand::Rng;
 
 use crate::engine::actions::pregame::{
-    begin_with_opening_hand_permanent, choose_first_player, keep_hand, mulligan, set_ready,
+    begin_with_opening_hand_permanent, choose_first_player, keep_hand, may_begin_with, mulligan,
+    set_ready,
 };
 use crate::engine::actions::ActionError;
 use crate::game::card::{CardType, ObjectId};
@@ -67,12 +68,11 @@ fn opening_hand_permanents(state: &mut GameState) -> Result<Option<String>, Fail
             .player_zones
             .get(player_id)
             .and_then(|zones| {
-                zones.hand.iter().copied().find(|object_id| {
-                    state
-                        .objects
-                        .get(object_id)
-                        .is_some_and(|card| card.definition.casting.opening_hand_battlefield)
-                })
+                zones
+                    .hand
+                    .iter()
+                    .copied()
+                    .find(|object_id| may_begin_with(state, player_id, *object_id))
             })
             .map(|object_id| (player_id.clone(), object_id))
     });

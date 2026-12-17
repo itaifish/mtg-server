@@ -22,6 +22,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'chord-toolbox': 'TOOLBOX',
   'esper-control': 'ESPER',
   'boros-ponza': 'PONZA',
+  'allosaurus-combo': 'ALLOSAURUS',
 };
 
 const RUST_LIST_END = '];';

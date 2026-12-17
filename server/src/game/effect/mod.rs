@@ -11,6 +11,7 @@ use super::map_as_pairs;
 use super::state::AttackTarget;
 use super::zone::ZoneType;
 
+pub mod allosaurus;
 pub mod blink;
 pub mod combo;
 pub mod control;
@@ -468,6 +469,10 @@ pub struct SearchState {
     /// its mana cost this turn.
     #[serde(default)]
     pub may_cast_free: bool,
+    /// CR 614.1c: a card put onto the battlefield enters with one counter
+    /// of this kind, such as Neoform's "+1/+1 counter".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enters_with: Option<CounterType>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

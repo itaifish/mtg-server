@@ -41,6 +41,8 @@ mod tests_legal_sets_bestow;
 mod tests_purposeful_bot;
 mod tests_sideboarding;
 mod tests_soak;
+mod tests_soak_allosaurus;
+mod tests_soak_allosaurus_legal_sets;
 mod tests_soak_amulet;
 mod tests_soak_blink;
 mod tests_soak_control;
@@ -79,8 +81,8 @@ use std::thread;
 pub(crate) use bot::Bot;
 pub(crate) use matchup::Matchup;
 pub(crate) use matchup::{
-    new_lobby, Lobby, AMULET_MATCHUPS, BLINK_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS,
-    DOMAIN_MATCHUPS, ESPER_MATCHUPS, LIVING_END_MATCHUPS, MATCHUPS, PONZA_MATCHUPS,
+    new_lobby, Lobby, ALLOSAURUS_MATCHUPS, AMULET_MATCHUPS, BLINK_MATCHUPS, CONTROL_MATCHUPS,
+    DIMIR_MATCHUPS, DOMAIN_MATCHUPS, ESPER_MATCHUPS, LIVING_END_MATCHUPS, MATCHUPS, PONZA_MATCHUPS,
     PROWESS_MATCHUPS, RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS, STORM_MATCHUPS, TOOLBOX_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;

@@ -140,6 +140,9 @@ impl GameState {
                 ExtendedCondition::SourceChoseColor(color) => source_id
                     .and_then(|source_id| self.objects.get(&source_id))
                     .is_some_and(|source| source.counter_count(&chosen_color_counter(*color)) > 0),
+                ExtendedCondition::SourceHasCounter(counter) => source_id
+                    .and_then(|source_id| self.objects.get(&source_id))
+                    .is_some_and(|source| source.counter_count(counter) > 0),
                 ExtendedCondition::YourTurnWhileSourceExiledAt(zone_timestamp) => {
                     self.active_player().id == you
                         && source_id.is_some_and(|object_id| {

@@ -67,15 +67,22 @@ impl<'a> ChosenCosts<'a> {
             })
     }
 
-    /// The colors a card exiled from the hand for the cost must have one
-    /// of.
-    pub(super) fn hand_exile(&self) -> Option<&'a [Color]> {
-        self.components
+    /// The colors each card exiled from the hand for the cost must have one
+    /// of, and how many cards are exiled: one for each such component.
+    pub(super) fn hand_exile(&self) -> Option<(&'a [Color], u32)> {
+        let colors = self
+            .components
             .iter()
             .find_map(|component| match component {
                 CostComponent::ExileFromHand { colors } => Some(colors.as_slice()),
                 _ => None,
-            })
+            })?;
+        let count = self
+            .components
+            .iter()
+            .filter(|component| matches!(component, CostComponent::ExileFromHand { .. }))
+            .count();
+        Some((colors, u32::try_from(count).unwrap_or(u32::MAX)))
     }
 
     /// The colors of the cards the caster may exile from the hand for a

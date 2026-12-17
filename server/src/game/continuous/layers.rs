@@ -267,9 +267,9 @@ impl GameState {
     /// effects never wait on each other.
     fn counted_for(&self, effect: &ContinuousEffect, effects: &[ContinuousEffect]) -> u32 {
         let count = match &effect.modification {
-            Modification::ModifyPTPerCount { count, .. } | Modification::SetPTToCount(count) => {
-                count
-            }
+            Modification::ModifyPTPerCount { count, .. }
+            | Modification::SetPTToCount(count)
+            | Modification::SetPTToCountPlus { count, .. } => count,
             Modification::SetPTToDomain => return self.domain_of_source(effect, effects),
             _ => return 0,
         };
@@ -560,6 +560,13 @@ fn apply(
         }
         (Layer::PowerToughnessA, Modification::SetPTToCount(_) | Modification::SetPTToDomain) => {
             let counted = i32::try_from(counted).unwrap_or(i32::MAX);
+            effective.power = Some(counted);
+            effective.toughness = Some(counted);
+        }
+        (Layer::PowerToughnessA, Modification::SetPTToCountPlus { bonus, .. }) => {
+            let counted = i32::try_from(counted)
+                .unwrap_or(i32::MAX)
+                .saturating_add(*bonus);
             effective.power = Some(counted);
             effective.toughness = Some(counted);
         }
