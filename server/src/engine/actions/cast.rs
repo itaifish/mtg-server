@@ -442,6 +442,9 @@ fn cast_steps(
         .casualty
         .map(|creature| check_casualty(state, player_id, creature))
         .transpose()?;
+    let sacrificed_mana_value = sacrificed
+        .first()
+        .map(|object_id| state.mana_value(*object_id));
     let mut sacrificed = sacrificed;
     sacrificed.extend(choices.casualty);
     exiled.extend(delved);
@@ -484,6 +487,7 @@ fn cast_steps(
         exiled_cost_cards,
         granted_flashback,
         spliced,
+        sacrificed_mana_value,
     };
     let cast = CastFacts {
         is_creature: spell_types.contains(&CardType::Creature),
@@ -882,6 +886,11 @@ fn finish_cast(
     // this turn", by any player.
     let spells_before = state.turn_trackers.spells_cast.values().sum::<u32>();
     state.record_spell_cast(player_id, cast.is_creature);
+    let colors = state
+        .effective_card(object_id)
+        .map(|spell| spell.colors)
+        .unwrap_or_default();
+    state.turn_trackers.record_spell_colors(player_id, &colors);
     if cast.is_instant_or_sorcery {
         state
             .turn_trackers

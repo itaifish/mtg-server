@@ -86,9 +86,12 @@ fn target_is_kind(
     match (kind, target) {
         (TargetKind::Player, SpellTarget::Player(player_id)) => {
             state.living_turn_order.contains(player_id)
+                && !state.has_hexproof_from_source(player_id, controller, source_id)
         }
         (TargetKind::Extended(ExtendedTargetKind::Opponent), SpellTarget::Player(player_id)) => {
-            state.living_turn_order.contains(player_id) && player_id != controller
+            state.living_turn_order.contains(player_id)
+                && player_id != controller
+                && !state.has_hexproof_from_source(player_id, controller, source_id)
         }
         (
             TargetKind::Extended(ExtendedTargetKind::Restricted {
@@ -212,7 +215,9 @@ fn is_targetable_permanent(
     };
     let hexproof_ok = card.controller() == controller
         || !state.has_effective_keyword(object_id, &Keyword::Hexproof);
-    hexproof_ok && !protected_from_source(state, source_id, object_id)
+    hexproof_ok
+        && !protected_from_source(state, source_id, object_id)
+        && !state.has_hexproof_from_source(card.controller(), controller, source_id)
 }
 
 fn protected_from_source(

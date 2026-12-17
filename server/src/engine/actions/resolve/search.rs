@@ -2,6 +2,7 @@ use rand::seq::SliceRandom;
 
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::continuous::{Duration, RuleEffectKind};
+use crate::game::effect::allosaurus::AllosaurusEffect;
 use crate::game::effect::{Effect, PlayerSpec, SearchState};
 use crate::game::state::{
     AnswerContinuation, Continuation, GameState, ResolutionCompletion, ResolutionContext,
@@ -45,6 +46,7 @@ pub(super) fn resolve(
                 shuffle: *shuffle,
                 found: vec![],
                 may_cast_free: false,
+                enters_with: None,
             };
             search_step(state, search, context, work, completion)
         }
@@ -215,18 +217,32 @@ fn place_one(
             // CR 110.5b: a card put onto the battlefield tapped enters
             // tapped, which abilities that trigger on a permanent entering
             // tapped see.
-            let resume_effects = vec![Effect::SearchPlace {
+            let counter = search.enters_with.clone().map(|counter| {
+                Effect::from(AllosaurusEffect::CounterOnEntered { object_id, counter })
+            });
+            // The work is a stack, so the counter goes on before the search
+            // places the next card.
+            let resume_effects = [Effect::SearchPlace {
                 search: next_search.clone(),
                 index: next,
-            }];
+            }]
+            .into_iter()
+            .chain(counter)
+            .collect();
             let resume = Continuation::effects(context.clone(), resume_effects, completion.clone());
-            return enter_battlefield_under_tapped(
+            let entry = enter_battlefield_under_tapped(
                 state,
                 object_id,
                 player_id,
                 Some(resume),
                 search.tapped,
-            );
+            )?;
+            if entry == Entry::Entered {
+                if let Some(counter) = search.enters_with.clone() {
+                    state.put_counters_on_entered(object_id, counter);
+                }
+            }
+            return Ok(entry);
         }
         ZoneType::Hand | ZoneType::Graveyard | ZoneType::Exile => {
             state.move_object(object_id, search.destination);

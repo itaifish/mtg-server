@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Sixteen frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Seventeen frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -200,6 +200,11 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | A copy of a card in exile, cast for its costs while an ability resolves (Q, Stacking the Deck) | CR 707.12, 608.2g | `engine/actions/resolve/extended/ponza.rs` |
 | "Spells you control can't be countered" and "can't cast spells from anywhere other than their hands" (Hexing Squelcher, Drannith Magistrate) | CR 101.2 | `game/continuous/rules/ponza.rs`, `game/state/targeting.rs`, `game/continuous/rules/casting.rs` |
 | Mana that pays only for abilities of lands (Sunken Citadel) | CR 106.6 | `game/mana/mod.rs`, `game/state/resources.rs` |
+| An alternative cost of several cards exiled from the hand on any turn (Allosaurus Rider, Nourishing Shoal), with X read from the exiled card | CR 118.9, 107.3 | `game/casting/mod.rs`, `engine/actions/cast/sacrifice.rs`, `engine/actions/legality.rs` |
+| A mandatory additional cost that must be payable before the spell can be cast, and the mana value of the permanent it sacrificed (Eldritch Evolution, Neoform, Abhorrent Oculus) | CR 118.8, 601.2b | `engine/actions/legality.rs`, `engine/actions/cast.rs`, `game/continuous/cast_record.rs` |
+| A spell that exiles itself as its last instruction (Eldritch Evolution) | CR 608.2n | `engine/actions/resolve/extended/allosaurus.rs` |
+| Spells that can't be countered this turn, and hexproof from colors for a player and their permanents (Veil of Summer) | CR 101.2, 702.11d | `game/continuous/rules/allosaurus.rs`, `engine/actions/legality/targets.rs`, `game/state/targeting.rs` |
+| A land that begins the game on the battlefield only for a player who is not the starting player, with a luck counter (Gemstone Caverns) | CR 103.6a | `engine/actions/pregame/mod.rs` |
 
 ### Abilities
 
@@ -256,6 +261,10 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | A life total that can't change: no life gain, no life loss, no life payment except 0 (Platinum Emperion) | CR 119.7, 119.8 | `game/state/resources.rs`, `game/continuous/rules/ponza.rs` |
 | A nontoken creature that enters without having been cast is exiled instead (Containment Priest) | CR 614.1a | `engine/actions/etb.rs`, `game/continuous/rules/ponza.rs` |
 | Destruction that can't be regenerated (Wrath of God) | CR 701.19c | `game/state/destroy.rs` |
+| Devotion to two colors, and a God that is a creature only at seven (Xenagos, God of Revels) | CR 700.5 | `game/continuous/rules/allosaurus.rs`, `game/continuous/statics.rs` |
+| Manifest dread: a face-down 2/2 that turns face up for its mana cost as a special action (Abhorrent Oculus) | CR 701.40, 701.62, 708 | `game/effect/allosaurus.rs`, `engine/actions/resolve/extended/allosaurus.rs` |
+| A power and toughness of a number plus a count (Allosaurus Rider) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
+| A card found by a search that enters with a counter (Neoform) | CR 614.1c | `engine/actions/resolve/search.rs` |
 | Reveal cards from the top of a library until an artifact card, which enters the battlefield (Madcap Experiment) | CR 701.20 | `engine/actions/resolve/extended/ponza.rs` |
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
@@ -357,7 +366,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 16 rows of this table is one deck.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 17 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -377,6 +386,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Chord Toolbox | Erleb666, 3-4 at Sunday Night - Aledark99 on 13/12/26, mtgtop8 deck 923567 | 25 / 13 | `cards/deck_toolbox/` |
 | Esper Control | sokos13, 3-4 at MTGO Challenge 32 on 10/12/26, mtgtop8 deck 922340 | 27 / 8 | `cards/deck_esper/` |
 | Boros Ponza | stefansson30952, 3-4 at MTGO Challenge 32 on 15/12/26, mtgtop8 deck 924640 | 19 / 8 | `cards/deck_ponza/` |
+| Allosaurus Combo | MynameisSylar, 5-8 at MTGO Challenge 16 on 15/12/26, mtgtop8 deck 924328 | 28 / 7 | `cards/deck_allosaurus/` |
 
 Paths are under `server/src/`.
 
@@ -388,7 +398,7 @@ Paths are under `server/src/`.
 
 [README.md](README.md#tests) has every test command. The layers:
 
-1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 136 pairings of the 16 decks.
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 153 pairings of the 17 decks.
 2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
@@ -419,6 +429,10 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Field of Ruin and Demolition Field let the controller of the destroyed land search first, then the controller of the ability. The lands do not enter at the same time in turn order (CR 101.4) (`server/src/cards/deck_ponza/lands.rs`).
 - Containment Priest takes every card that enters from the stack as cast. No card in the pool puts a creature card on the stack another way (`server/src/engine/actions/etb.rs`).
 - The frontend names the permanent a mana ability sacrifices only when it pays a cast. A Mana Abilities button outside a cast sends no `chosenPermanent`, so the server picks the permanent, and the button shows the mana the ability makes but not its cost (`frontend/src/components/game/ManaPanel.tsx`, `frontend/src/hooks/useGameActions.ts`, `frontend/src/utils/abilityManaSources.ts`).
+- A manifested permanent is the card with a face-down 2/2 definition, and the card returns when it leaves the battlefield. Its controller cannot look at it through the API, and the client shows only "Face-down creature" (CR 708.5). An effect that removes its abilities also removes the special action that turns it face up (`server/src/game/effect/allosaurus.rs`).
+- Ureni, the Song Unending offers four target slots for "any number of target creatures and/or planeswalkers", and like Ral's -2 it splits the damage evenly among the targets, the first ones getting the remainder, in place of letting its controller divide it (CR 601.2d) (`server/src/cards/deck_allosaurus/creatures.rs`).
+- Neoform puts the +1/+1 counter on the creature right after it enters, so a replacement or static ability that reads the creature as it enters does not see the counter (CR 614.1c) (`server/src/engine/actions/resolve/search.rs`).
+- Gemstone Caverns has six mana abilities, one for {C} without a luck counter and one for each color with one. The printed card has one (`server/src/cards/deck_allosaurus/sideboard.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

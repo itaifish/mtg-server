@@ -69,6 +69,12 @@ pub struct CastingRules {
     /// CR 103.6a: the card may begin the game on the battlefield.
     #[serde(default)]
     pub opening_hand_battlefield: bool,
+    /// CR 103.6a, Gemstone Caverns: only a player who is not the starting
+    /// player may begin the game with the card on the battlefield. It
+    /// enters with a luck counter, and the player exiles a card from their
+    /// hand.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub opening_hand_luck: bool,
     /// CR 702.56a: an additional cost the caster may pay any number of
     /// times. The spell is copied once for each payment.
     pub replicate: Option<ManaCost>,
@@ -137,6 +143,10 @@ pub struct AlternativeCost {
     /// The zone the card is cast from for this cost.
     pub from_zone: ZoneType,
     pub components: Vec<CostComponent>,
+    /// A pitch cost without "If it's not your turn", such as Allosaurus
+    /// Rider's.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub any_turn: bool,
 }
 
 impl AlternativeCost {
@@ -158,6 +168,7 @@ impl AlternativeCost {
             mana: ManaCost { symbols: vec![] },
             from_zone: ZoneType::Hand,
             components: vec![CostComponent::ExileFromHand { colors }],
+            any_turn: false,
         }
     }
 
@@ -169,6 +180,17 @@ impl AlternativeCost {
             mana: ManaCost { symbols: vec![] },
             from_zone: ZoneType::Hand,
             components: vec![CostComponent::ExileFromHand { colors }],
+            any_turn: false,
+        }
+    }
+
+    /// CR 118.9: "You may exile `count` [color] cards from your hand rather
+    /// than pay this spell's mana cost", on any turn.
+    pub fn pitch_any_turn(colors: Vec<Color>, count: usize) -> Self {
+        Self {
+            components: vec![CostComponent::ExileFromHand { colors }; count],
+            any_turn: true,
+            ..Self::pitch(vec![])
         }
     }
 
@@ -190,6 +212,7 @@ impl AlternativeCost {
             mana,
             from_zone: ZoneType::Graveyard,
             components: vec![CostComponent::ExileOtherCardsFromGraveyard(exiled_cards)],
+            any_turn: false,
         }
     }
 
@@ -201,6 +224,7 @@ impl AlternativeCost {
             mana,
             from_zone,
             components: vec![CostComponent::CollectEvidence(evidence)],
+            any_turn: false,
         }
     }
 
@@ -212,6 +236,7 @@ impl AlternativeCost {
             mana,
             from_zone: ZoneType::Graveyard,
             components: vec![CostComponent::ExileOtherCardsWithCardTypes(card_types)],
+            any_turn: false,
         }
     }
 
@@ -223,6 +248,7 @@ impl AlternativeCost {
             mana: ManaCost { symbols: vec![] },
             from_zone: ZoneType::Graveyard,
             components: vec![CostComponent::Sacrifice { count, filters }],
+            any_turn: false,
         }
     }
 
@@ -234,6 +260,7 @@ impl AlternativeCost {
             mana: ManaCost { symbols: vec![] },
             from_zone: ZoneType::Hand,
             components: vec![CostComponent::Sacrifice { count, filters }],
+            any_turn: false,
         }
     }
 
@@ -254,6 +281,7 @@ impl AlternativeCost {
             mana,
             from_zone: ZoneType::Hand,
             components: vec![],
+            any_turn: false,
         }
     }
 }

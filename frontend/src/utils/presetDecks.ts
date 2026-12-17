@@ -543,6 +543,43 @@ Sideboard
 2 Orim's Chant
 3 Hexing Squelcher`;
 
+const ALLOSAURUS_COMBO = `1 Endurance
+2 Ghalta, Stampede Tyrant
+3 Hedge Maze
+1 Flooded Strand
+4 Summoner's Pact
+4 Planar Genesis
+2 Disciple of Freyalise
+1 Xenagos, God of Revels
+4 Allosaurus Rider
+1 Forest
+1 Island
+1 Griselbrand
+1 Generous Ent
+4 Eldritch Evolution
+4 Neoform
+1 Scalding Tarn
+1 Boseiju, Who Endures
+2 Breeding Pool
+1 Polluted Delta
+1 Wooded Foothills
+1 Ureni, the Song Unending
+4 Veil of Summer
+1 Atraxa, Grand Unifier
+4 Consign to Memory
+3 Pact of Negation
+2 Nourishing Shoal
+4 Misty Rainforest
+1 Hooting Mandrills
+Sideboard
+1 Hooting Mandrills
+1 Elesh Norn, Grand Cenobite
+3 Mystical Dispute
+1 Abhorrent Oculus
+2 Gemstone Caverns
+4 Fanatic of Rhonas
+3 Test of Courage`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -561,4 +598,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'chord-toolbox', name: 'Chord Toolbox', text: CHORD_TOOLBOX },
   { id: 'esper-control', name: 'Esper Control', text: ESPER_CONTROL },
   { id: 'boros-ponza', name: 'Boros Ponza', text: BOROS_PONZA },
+  { id: 'allosaurus-combo', name: 'Allosaurus Combo', text: ALLOSAURUS_COMBO },
 ];

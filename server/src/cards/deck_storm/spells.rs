@@ -179,6 +179,7 @@ fn past_in_flames() -> CardDefinition {
                 mana: cost(&PAST_IN_FLAMES_FLASHBACK),
                 from_zone: ZoneType::Graveyard,
                 components: vec![],
+                any_turn: false,
             }],
             ..Default::default()
         },
@@ -202,6 +203,7 @@ fn twinned_vision() -> CardDefinition {
         mana: cost(&[M1, TWINNED_HYBRID, TWINNED_HYBRID]),
         from_zone: ZoneType::Graveyard,
         components: vec![CostComponent::Discard(TWINNED_DISCARD)],
+        any_turn: false,
     };
     CardDefinition {
         rules_text: TWINNED_TEXT.into(),

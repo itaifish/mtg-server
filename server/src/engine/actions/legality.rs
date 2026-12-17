@@ -1,7 +1,7 @@
 use crate::game::ability::ActivatedAbility;
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{
-    AlternativeCost, AlternativeCostKind, CastTiming, CastWay, CostComponent,
+    AlternativeCost, AlternativeCostKind, CastTiming, CastWay, CastingRules, CostComponent,
 };
 use crate::game::mana::{Color, ManaSymbol};
 use crate::game::phases_and_steps::{CombatStep, Phase};
@@ -44,6 +44,7 @@ pub(crate) const NOT_IN_HAND: &str = "card is not in your hand";
 pub(crate) const NOT_A_LAND: &str = "card is not a land";
 pub(crate) const OBJECT_NOT_FOUND: &str = "object not found";
 pub(crate) const NO_MANA_COST: &str = "card has no mana cost";
+pub(crate) const ADDITIONAL_COST_UNPAYABLE: &str = "an additional cost of the spell cannot be paid";
 pub(crate) const NOT_ON_BATTLEFIELD: &str = "object is not on the battlefield";
 pub(crate) const NOT_YOUR_PERMANENT: &str = "you don't control this permanent";
 pub(crate) const INVALID_ABILITY_INDEX: &str = "invalid ability index";
@@ -205,7 +206,34 @@ fn can_pay_components(
     object_id: ObjectId,
     cost: &AlternativeCost,
 ) -> bool {
-    cost.components.iter().all(|component| match component {
+    can_pay_all(state, player_id, object_id, &cost.components)
+}
+
+/// CR 601.2b, 601.2h: the additional costs the caster must pay can be
+/// paid, such as "As an additional cost to cast this spell, sacrifice a
+/// creature." The optional ones are not checked.
+fn can_pay_mandatory_additional_costs(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+    rules: &CastingRules,
+) -> bool {
+    let components: Vec<CostComponent> = rules
+        .additional_costs
+        .iter()
+        .filter(|cost| !cost.optional)
+        .flat_map(|cost| cost.components.iter().cloned())
+        .collect();
+    can_pay_all(state, player_id, object_id, &components)
+}
+
+fn can_pay_all(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+    components: &[CostComponent],
+) -> bool {
+    components.iter().all(|component| match component {
         CostComponent::PayLife(amount) => state.can_pay_life(player_id, *amount),
         CostComponent::PayLifeX => true,
         CostComponent::ExileOtherCardsFromGraveyard(_)
@@ -231,7 +259,11 @@ fn can_pay_components(
             sacrifice_candidates(state, player_id, filters).len() >= *count as usize
         }
         CostComponent::ExileFromHand { colors } => {
-            !hand_exile_candidates(state, player_id, object_id, colors).is_empty()
+            let exiled = components
+                .iter()
+                .filter(|component| matches!(component, CostComponent::ExileFromHand { .. }))
+                .count();
+            hand_exile_candidates(state, player_id, object_id, colors).len() >= exiled
         }
         CostComponent::Discard(count) => {
             discard_candidates(state, player_id, object_id).len() >= *count as usize
@@ -325,6 +357,7 @@ fn castable_ways_with_timing(
             .enumerate()
             .filter(|(_, cost)| {
                 let timing_allows = cost.kind != AlternativeCostKind::Pitch
+                    || cost.any_turn
                     || state.active_player().id != player_id;
                 // CR 601.2c: a bestowed spell needs a creature to target.
                 let has_targets = cost.kind != AlternativeCostKind::Bestow
@@ -343,6 +376,9 @@ fn castable_ways_with_timing(
             NOT_IN_HAND
         };
         return Err(illegal(reason));
+    }
+    if !can_pay_mandatory_additional_costs(state, player_id, object_id, &card.definition.casting) {
+        return Err(illegal(ADDITIONAL_COST_UNPAYABLE));
     }
 
     if check_type_timing {

@@ -62,6 +62,10 @@ pub struct CastRecord {
     /// spell.
     #[serde(default)]
     pub spliced: Vec<ObjectId>,
+    /// CR 118.8, 608.2h: the mana value of the permanent sacrificed to pay
+    /// an additional cost, as it last existed on the battlefield.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sacrificed_mana_value: Option<u32>,
 }
 
 fn is_false(value: &bool) -> bool {

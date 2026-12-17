@@ -12,6 +12,7 @@ use crate::engine::actions::ActionError;
 use crate::game::ability::{chosen_color_counter, chosen_name_counter, COLORS};
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::continuous::chosen_number_counter;
+use crate::game::effect::allosaurus::AllosaurusEffect;
 use crate::game::effect::blink::BlinkEffect;
 use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::ObjectEpoch;
@@ -355,6 +356,11 @@ pub(super) fn apply(
         (ExtendedAnswer::Toolbox(step), DecisionAnswer::Objects(chosen)) => {
             state.pending_decision = None;
             let answered = ToolboxEffect::Answered { step, chosen };
+            resume_with_effects(state, continuation, decision, vec![answered.into()])
+        }
+        (ExtendedAnswer::Allosaurus(step), DecisionAnswer::Objects(chosen)) => {
+            state.pending_decision = None;
+            let answered = AllosaurusEffect::Answered { step, chosen };
             resume_with_effects(state, continuation, decision, vec![answered.into()])
         }
         (ExtendedAnswer::Cast { request, choice }, answer) => {

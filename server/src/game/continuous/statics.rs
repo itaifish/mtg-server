@@ -4,6 +4,7 @@ use super::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::ability::{Abilities, StaticAbility};
 use crate::game::card::ObjectId;
 use crate::game::counter::CounterType;
+use crate::game::mana::Color;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -41,6 +42,12 @@ pub enum StaticCondition {
     CardTypesInGraveyardAtLeast(u32),
     /// CR 406.1: fewer than this many cards are in exile.
     CardsInExileFewerThan(u32),
+    /// CR 700.5: the devotion of the source's controller to `colors` is
+    /// less than `count`.
+    DevotionBelow {
+        colors: Vec<Color>,
+        count: u32,
+    },
 }
 
 impl From<StaticContinuous> for StaticAbility {
@@ -129,6 +136,10 @@ fn condition_holds(
             .objects
             .get(&source_id)
             .is_some_and(|source| state.card_types_in_graveyard(source.controller()) >= *count),
+        Some(StaticCondition::DevotionBelow { colors, count }) => state
+            .objects
+            .get(&source_id)
+            .is_some_and(|source| state.devotion(source.controller(), colors) < *count),
         Some(StaticCondition::CardsInExileFewerThan(count)) => {
             state.exile.len() < usize::try_from(*count).unwrap_or(usize::MAX)
         }

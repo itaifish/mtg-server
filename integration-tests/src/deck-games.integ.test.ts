@@ -4,6 +4,7 @@ import {
 	AMULET_TITAN,
 	AZORIUS_CONTROL,
 	BOROS_ENERGY,
+	ALLOSAURUS_COMBO,
 	BOROS_PONZA,
 	cardCount,
 	CHORD_TOOLBOX,
@@ -54,6 +55,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Chord Toolbox', deck: CHORD_TOOLBOX },
 	{ name: 'Esper Control', deck: ESPER_CONTROL },
 	{ name: 'Boros Ponza', deck: BOROS_PONZA },
+	{ name: 'Allosaurus Combo', deck: ALLOSAURUS_COMBO },
 ];
 
 interface Pairing {

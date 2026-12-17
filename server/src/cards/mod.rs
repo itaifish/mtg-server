@@ -3,6 +3,7 @@ mod boros_energy;
 mod builders;
 mod creatures;
 mod deck_affinity;
+mod deck_allosaurus;
 mod deck_amulet;
 mod deck_blink;
 mod deck_boros;
@@ -45,6 +46,16 @@ mod tests_affinity_salvage_titan;
 mod tests_affinity_spells;
 #[cfg(test)]
 mod tests_affinity_support;
+#[cfg(test)]
+mod tests_allosaurus_creatures;
+#[cfg(test)]
+mod tests_allosaurus_oracle;
+#[cfg(test)]
+mod tests_allosaurus_sideboard;
+#[cfg(test)]
+mod tests_allosaurus_spells;
+#[cfg(test)]
+mod tests_allosaurus_support;
 #[cfg(test)]
 mod tests_amulet_creatures;
 #[cfg(test)]
@@ -119,6 +130,8 @@ mod tests_deck_tron_hate;
 mod tests_deck_tron_rules;
 #[cfg(test)]
 mod tests_decklist_affinity;
+#[cfg(test)]
+mod tests_decklist_allosaurus;
 #[cfg(test)]
 mod tests_decklist_amulet;
 #[cfg(test)]

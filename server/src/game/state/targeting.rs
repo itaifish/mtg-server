@@ -57,10 +57,10 @@ impl GameState {
             return;
         }
         let protected_spell = self.stack.contains(&entry_id)
-            && self
-                .stack
-                .entry(entry_id)
-                .is_some_and(|entry| self.spells_cant_be_countered(&entry.controller));
+            && self.stack.entry(entry_id).is_some_and(|entry| {
+                self.spells_cant_be_countered(&entry.controller)
+                    || self.spells_cant_be_countered_this_turn(&entry.controller)
+            });
         if protected_spell {
             return;
         }

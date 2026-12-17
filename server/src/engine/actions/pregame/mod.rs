@@ -4,9 +4,15 @@ use std::mem;
 use rand::seq::SliceRandom;
 use rand::Rng;
 
+use crate::game::ability::LUCK_COUNTER;
 use crate::game::card::ObjectId;
+use crate::game::counter::CounterType;
+use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::event::TriggerFilter;
-use crate::game::state::{GameState, GameStatus};
+use crate::game::stack::SpellTarget;
+use crate::game::state::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, GameStatus, PendingDecision,
+};
 use crate::game::zone::ZoneType;
 
 use super::{validate_player, ActionError};
@@ -248,11 +254,7 @@ pub fn revealable_opening_hand_cards(state: &GameState, player_id: &str) -> Vec<
         .into_iter()
         .filter(|id| {
             state.is_in_hand(player_id, *id)
-                && (has_opening_hand_reveal(state, *id)
-                    || state
-                        .objects
-                        .get(id)
-                        .is_some_and(|card| card.definition.casting.opening_hand_battlefield))
+                && (has_opening_hand_reveal(state, *id) || may_begin_with(state, player_id, *id))
                 && !state.opening_hand_revealed.contains(id)
         })
         .collect()
@@ -278,7 +280,7 @@ pub fn reveal_opening_hand_card(
         .objects
         .get(&object_id)
         .is_some_and(|card| card.definition.casting.opening_hand_battlefield);
-    if begins_on_battlefield {
+    if begins_on_battlefield && may_begin_with(state, player_id, object_id) {
         return begin_with_opening_hand_permanent(state, player_id, object_id);
     }
     if !has_opening_hand_reveal(state, object_id) {
@@ -292,6 +294,9 @@ pub fn reveal_opening_hand_card(
 }
 
 const NOT_OPENING_HAND_PERMANENT: &str = "the card cannot begin the game on the battlefield";
+const LUCK_COUNTERS: u32 = 1;
+const EXILED_FROM_HAND: u32 = 1;
+const EXILE_FROM_HAND_PROMPT: &str = "Choose a card to exile from your hand";
 
 /// CR 103.6a: after mulligans, a player may put a card that says so from
 /// their opening hand onto the battlefield.
@@ -309,16 +314,77 @@ pub fn begin_with_opening_hand_permanent(
     if !in_opening_hand {
         return Err(ActionError::Illegal(NOT_IN_OPENING_HAND.into()));
     }
-    let can_begin = state
-        .objects
-        .get(&object_id)
-        .is_some_and(|card| card.definition.casting.opening_hand_battlefield);
-    if !can_begin {
+    if !may_begin_with(state, player_id, object_id) {
         return Err(ActionError::Illegal(NOT_OPENING_HAND_PERMANENT.into()));
     }
     super::etb::enter_battlefield_under(state, object_id, player_id, None)?;
+    let lucky = state
+        .objects
+        .get(&object_id)
+        .is_some_and(|card| card.definition.casting.opening_hand_luck);
+    if lucky && state.battlefield.contains(&object_id) {
+        state.put_counters(
+            object_id,
+            CounterType::Named(LUCK_COUNTER.into()),
+            LUCK_COUNTERS,
+        );
+        ask_exile_from_hand(state, player_id);
+    }
     state.record_action();
     Ok(())
+}
+
+/// CR 103.6a: the card may begin the game on the battlefield for this
+/// player. Gemstone Caverns may do so only for a player who is not the
+/// starting player.
+pub fn may_begin_with(state: &GameState, player_id: &str, object_id: ObjectId) -> bool {
+    let Some(casting) = state
+        .objects
+        .get(&object_id)
+        .map(|card| &card.definition.casting)
+    else {
+        return false;
+    };
+    let starting_player = state
+        .starting_turn_order
+        .first()
+        .is_some_and(|starting| starting == player_id);
+    casting.opening_hand_battlefield && !(casting.opening_hand_luck && starting_player)
+}
+
+/// Gemstone Caverns: "If you do, exile a card from your hand."
+fn ask_exile_from_hand(state: &mut GameState, player_id: &str) {
+    let hand: Vec<SpellTarget> = state
+        .player_zones
+        .get(player_id)
+        .map(|zones| {
+            zones
+                .hand
+                .iter()
+                .copied()
+                .map(SpellTarget::Object)
+                .collect()
+        })
+        .unwrap_or_default();
+    if hand.is_empty() {
+        return;
+    }
+    state.pending_decision = Some(PendingDecision {
+        player_id: player_id.to_string(),
+        kind: DecisionKind::ChooseObjects {
+            min: EXILED_FROM_HAND,
+            max: EXILED_FROM_HAND,
+            legal: hand,
+            reveal_hidden: true,
+            allow_repeats: false,
+        },
+        prompt: EXILE_FROM_HAND_PROMPT.into(),
+        continuation: Continuation::after(AnswerContinuation::Extended(
+            ExtendedAnswer::MoveChosen {
+                destination: ZoneType::Exile,
+            },
+        )),
+    });
 }
 
 #[cfg(test)]

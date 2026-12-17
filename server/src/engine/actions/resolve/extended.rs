@@ -13,6 +13,7 @@ use super::entry;
 use super::refs::{eval_value, referenced_objects};
 use super::search::search_step;
 
+mod allosaurus;
 mod blink;
 mod choices;
 mod combo;
@@ -138,6 +139,9 @@ pub(super) fn resolve(
         }
         ExtendedEffect::Esper(effect) => esper::resolve(state, effect, context, work, completion),
         ExtendedEffect::Ponza(effect) => ponza::resolve(state, effect, context, work, completion),
+        ExtendedEffect::Allosaurus(effect) => {
+            allosaurus::resolve(state, effect, context, work, completion)
+        }
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,
@@ -149,6 +153,7 @@ pub(super) fn resolve(
                 shuffle: true,
                 found: vec![],
                 may_cast_free: true,
+                enters_with: None,
             };
             search_step(state, search, context, work, completion)
         }
@@ -196,6 +201,15 @@ pub(super) fn eval(
         }
         ExtendedValue::IfCastFor { kind, amount } => {
             state.amount_if_cast_for(context.source_id, *kind, *amount)
+        }
+        ExtendedValue::ManaValueOfExiledCostCards => {
+            state.cast_record(context.source_id).map_or(0, |record| {
+                record
+                    .exiled_cost_cards
+                    .iter()
+                    .map(|card_id| state.mana_value(*card_id))
+                    .sum()
+            })
         }
         ExtendedValue::InstantsAndSorceriesExiledWithSource => {
             state.cast_record(context.source_id).map_or(0, |record| {

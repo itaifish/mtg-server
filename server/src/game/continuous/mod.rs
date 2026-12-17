@@ -226,6 +226,13 @@ pub enum Modification {
     /// toughness are each the number of permanents `count` matches, from
     /// the point of view of the object's controller.
     SetPTToCount(Selector),
+    /// CR 604.3, 613.4a: a characteristic-defining ability. Power and
+    /// toughness are each `bonus` plus the number of permanents `count`
+    /// matches, such as "1 plus the number of lands you control".
+    SetPTToCountPlus {
+        count: Selector,
+        bonus: i32,
+    },
     /// CR 613.4c: +`power`/+`toughness` for every `per` cards in the
     /// graveyard of the controller of the effect's source.
     ModifyPTPerCardsInGraveyard {

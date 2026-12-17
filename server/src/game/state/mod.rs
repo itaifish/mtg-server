@@ -24,6 +24,7 @@ mod damage_division;
 mod destroy;
 mod divided_damage;
 mod emblems;
+mod entered_counters;
 mod event_log;
 mod events;
 mod exile_until_leaves;
