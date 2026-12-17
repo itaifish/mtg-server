@@ -23,6 +23,7 @@ use crate::game::state::{
 };
 use crate::store::action::{GameAction, LoggedAction};
 
+use super::allosaurus::{holds_back, plan_answer};
 use super::bot_locks::attack_locks;
 use super::combat::{attack, block};
 use super::coverage::{Coverage, Line};
@@ -452,6 +453,7 @@ impl Bot {
         let wish = is_wish(&decision);
         let mut answers: Vec<DecisionAnswer> = vec![];
         if self.style.is_extended() {
+            answers.extend(plan_answer(state, &decision));
             if wish && self.rng.gen_bool(WISH_CHANCE) {
                 answers.extend(wish_answer(&mut self.rng, &decision));
             }
@@ -642,6 +644,9 @@ impl Bot {
         }
         let sources = survivable_sources(state, player, mana_sources(actions));
         for (object_id, (requirements, fewest), cost, targeted_cost) in spells {
+            if self.style.is_extended() && holds_back(state, player, object_id) {
+                continue;
+            }
             let card = card_name(state, object_id);
             let Some(targets) =
                 self.choose_targets(state, player, object_id, (&requirements, fewest))
