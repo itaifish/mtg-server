@@ -7,6 +7,7 @@ use crate::game::effect::extended::{ExtendedEffect, ObjectAction};
 use crate::game::effect::living_end::LivingEndEffect;
 use crate::game::effect::ramp::RampEffect;
 use crate::game::effect::supplemental::SupplementalEffect;
+use crate::game::effect::toolbox::ToolboxEffect;
 use crate::game::effect::{Effect, PlayerSpec, TargetSpec};
 use crate::game::keyword::Keyword;
 use crate::game::text::{
@@ -18,11 +19,12 @@ mod objects;
 mod sentence;
 
 use nouns::{card_type_name, color_name};
+use objects::token_noun;
 use sentence::{continuous_effects, Part, Writer, HAVE};
 
 /// What an effect does, for the effects whose sentence is always the
 /// same.
-const EFFECT_LABELS: [(&str, &str); 26] = [
+const EFFECT_LABELS: [(&str, &str); 24] = [
     (
         "DestroyNonlandWithManaValueOfSourceCounters",
         "Destroy each nonland permanent with mana value equal to the number of counters on this",
@@ -84,8 +86,6 @@ const EFFECT_LABELS: [(&str, &str); 26] = [
         "ReturnSourceFromGraveyard",
         "Return this card from your graveyard to the battlefield",
     ),
-    ("TokenThenMill", "Create a creature token, then mill a card"),
-    ("MaySacrificeCreature", "You may sacrifice a creature"),
     (
         "LoseLifePerCreatureCardInGraveyard",
         "Each opponent loses life equal to the number of creature cards in your graveyard",
@@ -190,6 +190,17 @@ pub(crate) fn effect_label(effect: &Effect) -> String {
     effect_sentence(effect).unwrap_or_else(|| capitalized(&lower_words(effect.name())))
 }
 
+/// The effect of an activated ability, with "up to one target" when the
+/// ability may be activated without its target.
+pub(crate) fn ability_effect_label(effect: &Effect) -> String {
+    Writer::default()
+        .with_optional_target(true)
+        .part(effect)
+        .map(|part| part.text)
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| capitalized(&lower_words(effect.name())))
+}
+
 /// The effect as a sentence with no full stop. `None` when the effect, or
 /// an effect inside it, has no sentence.
 pub(crate) fn effect_sentence(effect: &Effect) -> Option<String> {
@@ -260,6 +271,19 @@ fn extended_part(writer: &mut Writer, extended: &ExtendedEffect) -> Option<Part>
         ExtendedEffect::Reflexive { description, .. }
         | ExtendedEffect::DelayedTrigger { description, .. } => {
             return Some(Part::sentence(description));
+        }
+        ExtendedEffect::Toolbox(ToolboxEffect::MaySacrificeCreature { then, .. }) => {
+            let then = writer.part(then)?;
+            format!(
+                "You may sacrifice a creature. When you do, {}",
+                uncapitalized(&then.text)
+            )
+        }
+        ExtendedEffect::Toolbox(ToolboxEffect::TokenThenMill { token, .. }) => {
+            format!(
+                "Create {}, then mill a card",
+                with_article(&token_noun(token, false))
+            )
         }
         ExtendedEffect::DeclareTarget { index, kinds } => {
             writer.declare(*index, kinds);

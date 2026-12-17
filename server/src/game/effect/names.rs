@@ -45,6 +45,7 @@ impl Effect {
             Self::ImprintChosen { .. } => "ImprintChosen",
             Self::ReturnImprinted => "ReturnImprinted",
             Self::AmassChosen { .. } => "AmassChosen",
+            Self::Described { .. } => "Described",
             Self::Custom { .. } => "Custom",
             Self::Extended(effect) => effect.name(),
         }

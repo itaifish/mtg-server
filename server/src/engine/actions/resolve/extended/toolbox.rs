@@ -19,7 +19,6 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::super::decision::object_names;
 use super::super::refs::{referenced_objects, referenced_players, target_object};
 use super::super::tokens::create_tokens_for;
 use super::continuation;
@@ -27,20 +26,16 @@ use super::continuation;
 const PROLIFERATE_PROMPT: &str =
     "Proliferate: choose any number of permanents and players to give another counter of each kind";
 const RING_BEARER_PROMPT: &str = "The Ring tempts you: choose a creature as your Ring-bearer";
-const RITUAL_LOOKED_PREFIX: &str = "You looked at: ";
-const RITUAL_SACRIFICE_PROMPT: &str = ". You may sacrifice a creature";
 const RITUAL_PUT_PROMPT: &str = "You may put a creature card with mana value ";
 const RITUAL_PUT_SUFFIX: &str = " or less onto the battlefield";
 const MAY_SACRIFICE_PROMPT: &str = "You may sacrifice a creature";
 const SACRIFICE_AT_END_OF_COMBAT: &str = "Sacrifice the blocking creature at end of combat.";
-const NAME_SEPARATOR: &str = ", ";
 /// The mark of a named counter that records a choice or a link and is not
 /// a counter of CR 122.
 const MARKER_SEPARATOR: char = ':';
 const NO_OBJECT: u32 = 0;
 const ONE: u32 = 1;
 
-/// Effects of the Chord Toolbox deck.
 pub(super) fn resolve(
     state: &mut GameState,
     effect: &ToolboxEffect,
@@ -405,15 +400,11 @@ fn birthing_ritual(
         work.push(ControlEffect::BottomInRandomOrder { cards: looked }.into());
         return;
     }
-    let prompt = format!(
-        "{RITUAL_LOOKED_PREFIX}{}{RITUAL_SACRIFICE_PROMPT}",
-        object_names(state, &looked).join(NAME_SEPARATOR)
-    );
     ask(
         state,
         (NO_OBJECT, ONE),
         creatures,
-        prompt,
+        MAY_SACRIFICE_PROMPT.into(),
         ToolboxStep::RitualSacrifice { looked },
         (context, work, completion),
     );

@@ -155,6 +155,7 @@ fn adjective(filter: &Filter) -> Option<String> {
         Filter::HasColor(color) => Some(color_name(*color)),
         Filter::HasType(card_type) => Some(card_type.to_lowercase()),
         Filter::HasSubtype(subtype) => Some(subtype.clone()),
+        Filter::Extended(ExtendedFilter::Not(inner)) => negated_adjective(inner),
         Filter::Extended(ExtendedFilter::CardType(card_type)) => Some(card_type_name(*card_type)),
         Filter::Extended(ExtendedFilter::Supertype(supertype)) => {
             Some(lower_words(&format!("{supertype:?}")))
@@ -164,6 +165,24 @@ fn adjective(filter: &Filter) -> Option<String> {
             let words: Vec<String> = filters.iter().filter_map(adjective).collect();
             (words.len() == filters.len()).then(|| or_list(&words))
         }
+        _ => None,
+    }
+}
+
+/// "noncreature" or "nontoken" for a filter that excludes one kind.
+fn negated_adjective(filter: &Filter) -> Option<String> {
+    match filter {
+        Filter::HasColor(color) => Some(format!("non{}", color_name(*color))),
+        Filter::HasType(card_type) => Some(format!("non{}", card_type.to_lowercase())),
+        Filter::HasSubtype(subtype) => Some(format!("non-{subtype}")),
+        Filter::Extended(ExtendedFilter::CardType(card_type)) => {
+            Some(format!("non{}", card_type_name(*card_type)))
+        }
+        Filter::Extended(ExtendedFilter::Supertype(supertype)) => {
+            Some(format!("non{}", lower_words(&format!("{supertype:?}"))))
+        }
+        Filter::Extended(ExtendedFilter::Token) => Some("nontoken".into()),
+        Filter::Extended(ExtendedFilter::Colored) => Some("colorless".into()),
         _ => None,
     }
 }
@@ -291,6 +310,14 @@ pub(super) fn target_noun(kinds: &[TargetKind]) -> String {
         }
     };
     format!("target {text}")
+}
+
+/// "up to one target creature" when the player may choose no target.
+pub(super) fn up_to_one_target_noun(kinds: &[TargetKind]) -> String {
+    if kinds == ANY_TARGET {
+        return "up to one target".to_string();
+    }
+    format!("up to one {}", target_noun(kinds))
 }
 
 /// Whether every kind is a player, so the target is "that player" when an

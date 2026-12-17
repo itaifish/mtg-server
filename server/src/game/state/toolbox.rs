@@ -5,12 +5,13 @@ use serde::{Deserialize, Serialize};
 use crate::game::ability::{Abilities, StaticAbility, TriggeredAbility};
 use crate::game::card::{CardDefinition, CardInstance, ObjectId, PlayerId, Supertype};
 use crate::game::continuous::{AffectedSelector, Layer, Modification, StaticContinuous};
-use crate::game::effect::extended::ObjectRef;
-use crate::game::effect::toolbox::ToolboxEffect;
+use crate::game::effect::extended::{ExtendedAnswer, ObjectRef};
+use crate::game::effect::toolbox::{ToolboxEffect, ToolboxStep};
 use crate::game::effect::{Effect, LibraryFilter, PlayerSpec, Value};
 use crate::game::event::{GameEvent, TriggerEvent, TriggerFilter};
 use crate::game::zone::ZoneType;
 
+use super::choice::AnswerContinuation;
 use super::GameState;
 
 pub(crate) const RING_NAME: &str = "The Ring";
@@ -49,7 +50,6 @@ pub struct ExiledWith {
     pub released: bool,
 }
 
-/// The game state of the Chord Toolbox deck's rules.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolboxState {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -61,6 +61,18 @@ pub struct ToolboxState {
 impl ToolboxState {
     pub fn is_empty(&self) -> bool {
         self.rings.is_empty() && self.exiled_with.is_empty()
+    }
+}
+
+impl AnswerContinuation {
+    /// Hidden cards the decision shows in addition to its legal choices.
+    pub(crate) fn revealed_cards(&self) -> &[ObjectId] {
+        match self {
+            Self::Extended(ExtendedAnswer::Toolbox(ToolboxStep::RitualSacrifice { looked })) => {
+                looked
+            }
+            _ => &[],
+        }
     }
 }
 

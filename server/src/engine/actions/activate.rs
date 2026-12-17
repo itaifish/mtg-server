@@ -1,9 +1,10 @@
 use crate::game::ability::{
     costs_text, AbilityCost, AbilityEffect, ActivatedAbility, Activation, IMPRINT_COUNTER_PREFIX,
 };
-use crate::game::card::{ObjectId, PlayerId};
+use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::counter::CounterType;
-use crate::game::effect::{target_requirements, Condition, Effect, TargetKind, Value};
+use crate::game::effect::extended::ExtendedFilter;
+use crate::game::effect::{target_requirements, Condition, Effect, Filter, TargetKind, Value};
 use crate::game::mana::{ManaProduction, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
@@ -15,7 +16,7 @@ use crate::game::zone::ZoneType;
 use super::ability_cost::{
     can_pay_costs, check_mana_payment, cost_choices, pay_costs, NOT_ENOUGH_OBJECTS,
 };
-use super::effect_label::effect_label;
+use super::effect_label::{ability_effect_label, effect_label};
 use super::legality::{
     check_activation_condition, check_priority_action, check_sorcery_speed, check_target_count,
     fewest_ability_targets, illegal, validate_player, NOT_YOUR_PERMANENT,
@@ -31,6 +32,8 @@ const NO_SUCH_CHOICE: &str = "the chosen object cannot pay this cost";
 pub(crate) const LOYALTY_ALREADY_ACTIVATED: &str =
     "a loyalty ability of this permanent was already activated this turn";
 const ADD_MANA: &str = "Add mana";
+const SACRIFICE_CREATURE_PROMPT: &str = "Choose a creature to sacrifice";
+const CREATURE_TYPE: &str = "creature";
 #[cfg(test)]
 pub(crate) use super::legality::VARIABLE_TARGET_COUNT;
 
@@ -121,13 +124,27 @@ pub(crate) fn continue_activation(
                 max: 1,
                 options,
             },
-            prompt: format!("Choose an object to pay {}", cost.text()),
+            prompt: cost_choice_prompt(cost),
             continuation,
         });
         return Ok(());
     }
 
     finish_activation(state, &player_id, activation)
+}
+
+fn cost_choice_prompt(cost: &AbilityCost) -> String {
+    let is_creature = |filter: &Filter| match filter {
+        Filter::HasType(name) => name.eq_ignore_ascii_case(CREATURE_TYPE),
+        Filter::Extended(ExtendedFilter::CardType(CardType::Creature)) => true,
+        _ => false,
+    };
+    match cost {
+        AbilityCost::Sacrifice { filters, .. } if filters.iter().any(is_creature) => {
+            SACRIFICE_CREATURE_PROMPT.to_string()
+        }
+        _ => format!("Choose an object to pay {}", cost.text()),
+    }
 }
 
 /// The cost index, choice index and remaining count of the next cost that
@@ -392,6 +409,7 @@ pub(crate) fn ability_description(ability: &ActivatedAbility) -> String {
         AbilityEffect::AddMana(_)
         | AbilityEffect::AddManaConditional { .. }
         | AbilityEffect::AddManaWithEffect { .. } => ADD_MANA.to_string(),
+        AbilityEffect::Effect(effect) if ability.target_optional => ability_effect_label(effect),
         AbilityEffect::Effect(effect) => effect_label(effect),
     };
     format!("{}: {effect}", costs_text(&ability.costs))

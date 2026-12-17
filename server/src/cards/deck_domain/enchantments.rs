@@ -19,7 +19,6 @@ use crate::game::mana::{Color, ManaSymbol};
 
 const ONE: u32 = 1;
 const BINDING_TRIGGER: &str = "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.";
-/// {G/W}{G/U}{B/G}{R/G}
 const GUILDPACT_COST: [ManaSymbol; 4] = [
     ManaSymbol::Hybrid(Color::Green, Color::White),
     ManaSymbol::Hybrid(Color::Green, Color::Blue),

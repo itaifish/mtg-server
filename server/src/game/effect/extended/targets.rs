@@ -327,6 +327,7 @@ fn for_each_target_slot(effect: &mut Effect, visit: &mut impl FnMut(TargetSlot<'
         | Effect::ImprintChosen { .. }
         | Effect::ReturnImprinted
         | Effect::AmassChosen { .. }
+        | Effect::Described { .. }
         | Effect::Custom { .. } => {}
         Effect::Extended(extended) => extended_target_slots(extended, visit),
     }

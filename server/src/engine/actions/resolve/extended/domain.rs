@@ -5,7 +5,6 @@ use crate::game::zone::ZoneType;
 
 use super::super::refs::referenced_objects;
 
-/// Effects of the Domain Zoo deck.
 pub(super) fn resolve(
     state: &mut GameState,
     effect: &DomainEffect,
