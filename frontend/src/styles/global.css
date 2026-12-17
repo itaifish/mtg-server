@@ -1,3 +1,5 @@
+@import './accessibility.css';
+
 :root {
   --color-bg: #1a1a2e;
   --color-bg-secondary: #16213e;
@@ -44,12 +46,12 @@ body {
   line-height: 1.5;
 }
 
-h1, h2, h3 { color: var(--color-gold); font-weight: 600; font-family: var(--font-heading, var(--font-main)); }
+h1, h2, h3 { color: var(--color-gold-text, var(--color-gold)); font-weight: 600; font-family: var(--font-heading, var(--font-main)); }
 h1 { font-size: 1.8rem; }
 h2 { font-size: 1.4rem; }
 h3 { font-size: 1.1rem; }
 
-a { color: var(--color-gold); text-decoration: none; transition: color 0.2s ease; }
+a { color: var(--color-gold-text, var(--color-gold)); text-decoration: none; transition: color 0.2s ease; }
 a:hover { text-decoration: underline; }
 
 input, select, textarea, button { font-family: inherit; font-size: inherit; }

@@ -11,12 +11,13 @@ import { GameBoard } from '@/components/game3d';
 import { PlayerPanel } from '@/components/game/PlayerPanel';
 import { GameLogPanel } from '@/components/game/GameLogPanel';
 import { StackOverlay } from '@/components/game/StackOverlay';
+import { TableSummary } from '@/components/game/TableSummary';
 import { CardPreview, CardHoverPreview } from '@/components/game/CardPreview';
 import { SpectatorMatchScore } from '@/components/match';
 import { SpectatorGraveyards } from './SpectatorGraveyards';
 
 export const SPECTATING_LABEL = 'Spectating';
-export const SPECTATOR_BOARD_LABEL = 'Game table, shown from the seat of the first player.';
+export const SPECTATOR_BOARD_LABEL = 'Game table, shown from the seat of the first player. Table as text lists its cards.';
 
 const badgeStyle: React.CSSProperties = {
   padding: '2px 10px',
@@ -58,7 +59,7 @@ export function SpectatePage() {
   const finished = watched.status === GameStatus.FINISHED;
 
   return (
-    <div className="game-page spectate-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <main className="game-page spectate-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
       <header style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '6px 8px', flexWrap: 'wrap' }}>
         <span role="status" style={badgeStyle}>{SPECTATING_LABEL}</span>
         <span>{gameStatusLabel(watched.status)}</span>
@@ -78,6 +79,7 @@ export function SpectatePage() {
         <div className="game-board" style={{ flex: 1, minWidth: 0, position: 'relative' }}>
           <GameBoard label={SPECTATOR_BOARD_LABEL} />
           <StackOverlay />
+          <TableSummary />
         </div>
         <div style={{ width: '220px', flexShrink: 0, overflowY: 'auto', padding: '0 8px' }}>
           <SpectatorGraveyards players={watched.players} graveyards={watched.graveyards ?? []} />
@@ -86,6 +88,6 @@ export function SpectatePage() {
       </div>
       <CardPreview />
       <CardHoverPreview />
-    </div>
+    </main>
   );
 }

@@ -13,7 +13,7 @@ describe('PhaseIndicator', () => {
   it('renders pregame label when not in progress', () => {
     render(<PhaseIndicator currentStatus={GameStatus.MULLIGAN} />);
     expect(screen.getByText('Mulligan')).toBeInTheDocument();
-    expect(screen.getByRole('status', { name: /game status: mulligan/i })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /game status: mulligan/i })).toBeInTheDocument();
   });
 
   it('renders every phase and marks the current one', () => {

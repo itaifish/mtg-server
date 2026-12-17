@@ -11,6 +11,8 @@ const OBJECT_KEY_PREFIX = 'object:';
 const PLAYER_KEY_PREFIX = 'player:';
 const HIDDEN_CARD_LABEL = 'Face-down card';
 const AMOUNT_INPUT_WIDTH = '56px';
+// WCAG 2.5.8: the smallest target is 24 by 24 CSS pixels.
+const REMOVE_BUTTON_SIZE = '24px';
 
 export function decisionTargetKey(target: SpellTarget): string {
   return 'object' in target
@@ -111,7 +113,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
       <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
         Choose {countLabel}. Selected {selected.length}.
       </div>
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '260px', overflowY: 'auto' }}>
+      <div className="focus-inside" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '260px', overflowY: 'auto' }}>
         {decision.legalTargets.map((target, position) => {
           if ('player' in target) {
             const name = playerNames.get(target.player.playerId) ?? target.player.playerId;
@@ -169,7 +171,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                     top: '-6px',
                     right: '-6px',
                     background: 'var(--color-gold)',
-                    color: 'var(--color-bg)',
+                    color: 'var(--color-on-gold, var(--color-bg))',
                     borderRadius: '999px',
                     minWidth: '20px',
                     padding: '2px 5px',
@@ -190,16 +192,16 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                     position: 'absolute',
                     bottom: '-6px',
                     right: '-6px',
-                    background: 'var(--color-danger)',
+                    background: 'var(--color-danger-fill, var(--color-danger))',
                     color: 'var(--color-text)',
                     border: 'none',
                     borderRadius: '999px',
-                    width: '22px',
-                    height: '22px',
+                    width: REMOVE_BUTTON_SIZE,
+                    height: REMOVE_BUTTON_SIZE,
                     cursor: 'pointer',
                   }}
                 >
-                  −
+                  <span aria-hidden="true">−</span>
                 </button>
               )}
               {decision.allowRepeats && amountInput(target, card?.name ?? HIDDEN_CARD_LABEL)}

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ToastKind, useToastStore } from '@/stores/toastStore';
 import type { Toast } from '@/stores/toastStore';
 
@@ -18,7 +18,7 @@ const TOAST_LOOKS = {
     title: 'Action failed',
     role: 'alert',
     live: 'assertive',
-    background: 'var(--color-danger)',
+    background: 'var(--color-danger-fill, var(--color-danger))',
     dismissLabel: 'Dismiss error',
   },
   [ToastKind.NOTICE]: {
@@ -33,16 +33,23 @@ const TOAST_LOOKS = {
 function ToastItem({ id, message, kind }: Toast) {
   const dismiss = useToastStore((state) => state.dismiss);
   const look = TOAST_LOOKS[kind];
+  const [held, setHeld] = useState(false);
 
+  // WCAG 2.2.1: the toast stays while the pointer rests on it or focus is inside it.
   useEffect(() => {
+    if (held) return;
     const timer = window.setTimeout(() => dismiss(id), AUTO_DISMISS_MS);
     return () => window.clearTimeout(timer);
-  }, [id, dismiss]);
+  }, [id, dismiss, held]);
 
   return (
     <div
       role={look.role}
       aria-live={look.live}
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
       style={{
         display: 'flex',
         alignItems: 'flex-start',

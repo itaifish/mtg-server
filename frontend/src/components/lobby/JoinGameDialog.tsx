@@ -14,7 +14,7 @@ interface JoinGameDialogProps {
   onClose: () => void;
 }
 
-const errorStyle: React.CSSProperties = { color: 'var(--color-danger)', fontSize: '0.85rem' };
+const errorStyle: React.CSSProperties = { color: 'var(--color-danger-text, var(--color-danger))', fontSize: '0.85rem' };
 
 export function JoinGameDialog({ gameId, gameName, onClose }: JoinGameDialogProps) {
   const client = useApiClient();

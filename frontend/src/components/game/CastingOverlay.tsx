@@ -624,7 +624,7 @@ export function CastingOverlay() {
           <div style={{ fontSize: '0.8rem' }}>{announcement}</div>
         )}
         {autoTapLands && !canCast && (
-          <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-danger)' }}>
+          <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-danger-text, var(--color-danger))' }}>
             {AUTO_TAP_BLOCKED_MESSAGE}
           </div>
         )}

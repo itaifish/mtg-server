@@ -63,7 +63,7 @@ export function WaitingRoom() {
   };
 
   return (
-    <div className="panel page-container" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '24px', maxWidth: '500px', margin: '0 auto' }}>
+    <main className="panel page-container" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '24px', maxWidth: '500px', margin: '0 auto' }}>
       <h2>Waiting Room</h2>
       {error && <ErrorBanner message={error} onDismiss={clearError} />}
       <p role="status" aria-live="polite">{waitingRoomHint(gameState, playerId, unlisted)}</p>
@@ -86,6 +86,6 @@ export function WaitingRoom() {
         <Button onClick={handleReady} disabled={isReady}>{isReady ? 'Ready' : 'I am ready'}</Button>
         <Button variant="danger" onClick={handleLeave}>Leave Game</Button>
       </div>
-    </div>
+    </main>
   );
 }

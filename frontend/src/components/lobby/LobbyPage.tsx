@@ -95,7 +95,7 @@ export function LobbyPage() {
   };
 
   return (
-    <div className="page-container" style={{ maxWidth: '800px', margin: '0 auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <main className="page-container" style={{ maxWidth: '800px', margin: '0 auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <h1>{APP_NAME} Lobby</h1>
       {error && !joiningGameId && <ErrorBanner message={error} onDismiss={clearError} />}
       <ResumeGames />
@@ -120,7 +120,7 @@ export function LobbyPage() {
             </div>
           </div>
           {load.kind === 'failed' && (
-            <div role="alert" style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', color: 'var(--color-danger)' }}>
+            <div role="alert" style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', color: 'var(--color-danger-text, var(--color-danger))' }}>
               <span>{`Could not load the game list: ${load.message}. Trying again every ${GAME_LIST_POLL_MS / 1000} seconds.`}</span>
               <Button variant="secondary" onClick={retry}>Retry now</Button>
             </div>
@@ -140,6 +140,6 @@ export function LobbyPage() {
         </div>
       </div>
       {joiningGameId && <JoinGameDialog gameId={joiningGameId} gameName={joiningGameName} onClose={closeJoin} />}
-    </div>
+    </main>
   );
 }

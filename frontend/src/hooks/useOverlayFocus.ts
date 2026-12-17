@@ -46,10 +46,12 @@ export function keepTabInside(event: KeyboardEvent, panel: HTMLElement): void {
   const first = controls[0];
   const last = controls[controls.length - 1];
   const current = document.activeElement;
-  if (event.shiftKey && (current === first || current === panel)) {
+  // WCAG 2.1.2: focus can sit on the panel or on a heading inside it, which are not in the Tab order.
+  const onControl = controls.some((control) => control === current);
+  if (event.shiftKey && (current === first || !onControl)) {
     event.preventDefault();
     last.focus();
-  } else if (!event.shiftKey && current === last) {
+  } else if (!event.shiftKey && (current === last || !onControl)) {
     event.preventDefault();
     first.focus();
   }

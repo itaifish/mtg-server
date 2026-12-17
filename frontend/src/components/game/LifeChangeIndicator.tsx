@@ -42,7 +42,7 @@ export function LifeChangeIndicator({ life }: LifeChangeIndicatorProps) {
     transform: 'translateX(-50%)',
     fontWeight: 700,
     fontSize: '1.2rem',
-    color: amount > 0 ? 'var(--color-success)' : 'var(--color-danger)',
+    color: amount > 0 ? 'var(--color-success)' : 'var(--color-danger-text, var(--color-danger))',
     pointerEvents: 'none',
     animation: 'life-change-float 1.5s ease-out forwards',
   }), []);

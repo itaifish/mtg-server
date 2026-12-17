@@ -28,6 +28,8 @@ export interface PlayerClockProps {
   timedOut: boolean;
 }
 
+const RUNNING_MARK = '▶';
+
 export function PlayerClock({ name, remainingMillis, running, timedOut }: PlayerClockProps) {
   const low = isLowTime(remainingMillis);
   return (
@@ -46,11 +48,12 @@ export function PlayerClock({ name, remainingMillis, running, timedOut }: Player
         border: running
           ? '1px solid var(--color-gold)'
           : 'var(--border-width) var(--border-style) var(--color-border)',
-        color: low || timedOut ? 'var(--color-danger)' : 'var(--color-text)',
+        color: low || timedOut ? 'var(--color-danger-text, var(--color-danger))' : 'var(--color-text)',
         fontWeight: low || timedOut ? 700 : 400,
         fontVariantNumeric: 'tabular-nums',
       }}
     >
+      {running && <span aria-hidden="true">{RUNNING_MARK}</span>}
       <span>{name}</span>
       <span>{formatClock(remainingMillis)}</span>
       {timedOut && <span>out of time</span>}
@@ -81,7 +84,7 @@ export function GameClock({ clock, players }: GameClockProps) {
 
   const elapsed = Date.now() - receivedAt;
   return (
-    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }} aria-label="Game clocks">
+    <div role="group" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }} aria-label="Game clocks">
       {clock.players.map((entry) => {
         const running = entry.playerId === runningId;
         const remainingMillis = running

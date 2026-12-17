@@ -1,0 +1,111 @@
+/*
+ * WCAG 1.4.3 and 1.4.11: colors for one job each, so text reaches 4.5:1 and
+ * control borders reach 3:1 in every theme. The plain block is the Classic
+ * Dark theme, which sets no data-theme attribute.
+ */
+:root {
+  --color-focus: #ffd166;
+  --color-gold-text: var(--color-gold);
+  --color-on-gold: var(--color-bg);
+  --color-danger-text: #ff8f80;
+  --color-danger-fill: #b3261e;
+  --color-highlight-fill: #2468d8;
+  --color-on-highlight: #ffffff;
+  --color-control-border: var(--color-text-muted);
+}
+
+:root[data-theme="picasso"] {
+  --color-gold-text: #f0915c;
+  --color-on-gold: #170f0f;
+  --color-danger-text: #ff9c8f;
+  --color-danger-fill: #b3201a;
+}
+
+:root[data-theme="shattered"] {
+  --color-danger-text: #ff5c9a;
+  --color-danger-fill: #c4004e;
+}
+
+/* WCAG 2.4.7: the themes cut every button with clip-path, and clip-path cuts the focus outline off with it. */
+html[data-theme] button:focus-visible {
+  clip-path: none;
+}
+
+/* WCAG 2.4.7: a list that scrolls clips an outline drawn outside its controls, so the outline goes inside them. */
+.focus-inside :focus-visible {
+  outline-offset: -3px;
+}
+
+/* WCAG 2.4.7 asks for a ring on controls. The game page takes focus only as a fallback and is no control. */
+.game-page:focus {
+  outline: none;
+}
+
+/* WCAG 2.5.8: every pointer target is at least 24 by 24 CSS pixels. */
+button,
+select,
+[role="button"],
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.app-nav a,
+.card a,
+.spectate-page header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+/*
+ * WCAG 1.4.11: the edge of a text field or a list box is what shows where to type.
+ * WCAG 1.4.3: a field with no colors set kept the browser's black text, which a
+ * theme that darkens every field left at 1.2:1.
+ */
+input,
+select,
+textarea {
+  border-color: var(--color-control-border);
+  color: var(--color-text);
+  background-color: var(--color-bg-secondary);
+}
+
+input[type="range"] {
+  background-color: transparent;
+}
+
+.table-summary {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: min(340px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+}
+
+.table-summary-panel {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 8px 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  font-size: 0.8rem;
+}
+
+.table-summary-panel ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 640px) {
+  .table-summary { max-width: calc(100% - 16px); }
+}

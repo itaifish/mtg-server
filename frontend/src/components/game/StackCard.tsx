@@ -21,39 +21,45 @@ export function StackCard({ entry, index, total }: StackCardProps) {
   const abilityText = entry.abilityText ? abilityLabel(entry.abilityText) : undefined;
   const targetNames = (entry.targets ?? []).map((target) => targetLabel(target, gameState));
 
+  // WCAG 2.1.1 and 4.1.2: the entry is a button, so the keyboard opens the card too, and its name is
+  // the text on it (WCAG 2.5.3). Its inline clip-path and transform undo the cut the themes give every
+  // button, which would clip the card image.
   return (
-    <div
+    <button
+      type="button"
+      disabled={entry.objectId == null}
       onClick={() => entry.objectId != null && selectObject(entry.objectId)}
       style={{
-        display: 'flex', alignItems: 'flex-start', gap: '8px',
+        display: 'flex', alignItems: 'flex-start', gap: '8px', width: '100%',
         marginBottom: index < total - 1 ? '4px' : 0,
         borderRadius: '4px', padding: '6px',
         border: '1px solid var(--color-border)',
-        background: 'var(--color-bg-secondary)',
-        cursor: 'pointer',
+        background: 'var(--color-bg-secondary)', color: 'var(--color-text)',
+        cursor: 'pointer', textAlign: 'left', font: 'inherit',
+        clipPath: 'none', transform: 'none', textTransform: 'none', letterSpacing: 'normal',
       }}
     >
       {imageUrl ? (
-        <img src={imageUrl} alt={entry.name} style={{ width: '50px', borderRadius: '3px', flexShrink: 0 }} />
+        <img src={imageUrl} alt="" style={{ width: '50px', borderRadius: '3px', flexShrink: 0 }} />
       ) : (
-        <div style={{ width: '50px', height: '70px', borderRadius: '3px', background: 'var(--color-surface)', flexShrink: 0 }} />
+        <span style={{ display: 'block', width: '50px', height: '70px', borderRadius: '3px', background: 'var(--color-surface)', flexShrink: 0 }} />
       )}
-      <div style={{ fontSize: '0.72rem', lineHeight: 1.35, minWidth: 0 }}>
-        <div style={{ fontWeight: 700 }}>{entry.name}</div>
-        <div style={{ color: 'var(--color-text-muted)', marginTop: '2px' }}>
+      <span style={{ display: 'block', fontSize: '0.72rem', lineHeight: 1.35, minWidth: 0 }}>
+        <span style={{ display: 'block', fontWeight: 700 }}>{entry.name}</span>
+        <span style={{ display: 'block', color: 'var(--color-text-muted)', marginTop: '2px' }}>
           {kind} · {controller?.name ?? 'Unknown player'}
-        </div>
+        </span>
         {abilityText && (
-          <div style={{ color: 'var(--color-text)', marginTop: '3px', fontStyle: 'italic' }}>
+          <span style={{ display: 'block', color: 'var(--color-text)', marginTop: '3px', fontStyle: 'italic' }}>
             {abilityText}
-          </div>
+          </span>
         )}
         {targetNames.length > 0 && (
-          <div style={{ color: 'var(--color-gold)', marginTop: '3px' }}>
+          <span style={{ display: 'block', color: 'var(--color-gold-text, var(--color-gold))', marginTop: '3px' }}>
             Targets: {targetNames.join(', ')}
-          </div>
+          </span>
         )}
-      </div>
-    </div>
+      </span>
+    </button>
   );
 }

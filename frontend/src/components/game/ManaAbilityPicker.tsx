@@ -30,7 +30,15 @@ export function ManaAbilityPicker() {
   const permName = nameMap.get(picker.objectId) ?? `#${picker.objectId}`;
 
   return (
-    <div style={{
+    <div
+      role="group"
+      aria-label={`Mana abilities of ${permName}`}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        setManaAbilityPicker(null);
+      }}
+      style={{
       position: 'absolute', bottom: '60px', left: '50%', transform: 'translateX(-50%)',
       background: 'var(--color-surface)', border: '1px solid var(--color-gold)',
       borderRadius: 'var(--radius)', padding: '10px 14px', zIndex: 40,

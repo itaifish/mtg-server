@@ -5,6 +5,7 @@ import type { PlayerInfo } from '@/types/models';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useGameStore } from '@/stores/gameStore';
 import { Button } from '@/components/shared';
+import { AUTOFOCUS_ATTRIBUTE, keepTabInside, useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { RematchButton } from '@/components/lobby/RematchButton';
 import { matchAllowsRematch, matchOutcomeLine } from '@/components/match/matchOutcome';
 import { gameEndReason } from '@/utils/gameEndReason';
@@ -36,6 +37,9 @@ export function GameOverOverlay({ players, client, clock, match }: GameOverOverl
       ? 'The game is a draw.'
       : null;
   const reason = gameEndReason(players, clock);
+  // WCAG 2.4.3: the overlay covers the game, so focus moves into it and Tab stays inside it. Focus
+  // lands on the heading, so a Space meant for Pass Priority cannot press a button here.
+  const overlayRef = useOverlayFocus<HTMLDivElement>({ active: true });
 
   const handleBackToLobby = () => {
     resetLobby();
@@ -45,9 +49,14 @@ export function GameOverOverlay({ players, client, clock, match }: GameOverOverl
 
   return (
     <div
+      ref={overlayRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Game over"
+      onKeyDown={(event) => {
+        if (event.key === 'Tab' && overlayRef.current) keepTabInside(event, overlayRef.current);
+      }}
       style={{
         position: 'absolute',
         inset: 0,
@@ -62,7 +71,7 @@ export function GameOverOverlay({ players, client, clock, match }: GameOverOverl
         zIndex: 100,
       }}
     >
-      <h1>Game Over</h1>
+      <h1 tabIndex={-1} {...{ [AUTOFOCUS_ATTRIBUTE]: '' }}>Game Over</h1>
       {winner && <p style={{ fontSize: '1.2rem', margin: 0 }}>{winner.name} wins!</p>}
       {result && <p style={mutedLineStyle}>{result}</p>}
       {reason && <p style={mutedLineStyle}>{reason}</p>}

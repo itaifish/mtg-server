@@ -99,7 +99,7 @@ export function MatchPanel({ gameId, playerId, onMatch }: MatchPanelProps) {
             {CONCEDE_MATCH_LABEL}
           </Button>
         )}
-        {error && match.status !== MatchStatus.SIDEBOARDING && <span role="alert" style={{ color: 'var(--color-danger)' }}>{error}</span>}
+        {error && match.status !== MatchStatus.SIDEBOARDING && <span role="alert" style={{ color: 'var(--color-danger-text, var(--color-danger))' }}>{error}</span>}
       </div>
       {confirmingConcede && (
         <ConfirmDialog

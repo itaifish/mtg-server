@@ -117,9 +117,9 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
       aria-label={isAttacking ? 'Declare attackers' : 'Declare blockers'}
       style={{ padding: '16px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}
     >
-      <h3 style={{ margin: '0 0 12px', fontSize: '1rem' }}>
+      <h2 style={{ margin: '0 0 12px', fontSize: '1rem' }}>
         {isAttacking ? 'Declare Attackers' : 'Declare Blockers'}
-      </h3>
+      </h2>
 
       {isAttacking && (
         <>

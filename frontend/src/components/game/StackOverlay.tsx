@@ -21,6 +21,7 @@ export function StackOverlay() {
       data-stack-panel
       role="region"
       aria-label="Stack"
+      className="focus-inside"
       style={{
         position: 'absolute', right: STACK_PANEL_INSET, top: STACK_PANEL_INSET,
         background: 'var(--color-surface)', border: '1px solid var(--color-border)',
@@ -46,7 +47,7 @@ export function StackOverlay() {
         }}
       >
         <span>Stack ({stack.length})</span>
-        <span style={{ fontSize: '0.7rem' }}>{expanded ? '▾' : '▸'}</span>
+        <span aria-hidden="true" style={{ fontSize: '0.7rem' }}>{expanded ? '▾' : '▸'}</span>
       </button>
       {[...stack].reverse().map((entry, i) => (
         <div key={entry.objectId ?? i} data-stack-entry>

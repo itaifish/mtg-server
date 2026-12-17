@@ -9,6 +9,9 @@ import { mapGameStateToZones } from '@/types/game3d';
 
 const HOVER_DELAY_MS = 250;
 const PREVIEW_WIDTH = 280;
+const CLOSE_KEY = 'Escape';
+export const CARD_PREVIEW_LABEL = 'Card preview';
+export const CLOSE_PREVIEW_LABEL = 'Close card preview';
 
 function findCard(zones: ReturnType<typeof mapGameStateToZones>, objectId: number): CardData | undefined {
   const allCards = [...zones.hand, ...zones.battlefield, ...zones.graveyard, ...zones.stack, ...zones.exile];
@@ -38,9 +41,26 @@ function CardZoom({ card, onClose }: CardZoomProps) {
         border: '2px solid var(--color-border)',
         background: 'var(--color-surface)',
         cursor: onClose ? 'pointer' : 'default',
+        position: 'relative',
       }}
       onClick={onClose}
     >
+      {onClose && (
+        <button
+          type="button"
+          aria-label={CLOSE_PREVIEW_LABEL}
+          onClick={(event) => { event.stopPropagation(); onClose(); }}
+          style={{
+            position: 'absolute', top: '6px', right: '6px', zIndex: 1, width: '28px', height: '28px',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: 'var(--color-surface)', color: 'var(--color-text)',
+            border: '1px solid var(--color-control-border, var(--color-border))', borderRadius: '50%', cursor: 'pointer',
+            clipPath: 'none', transform: 'none',
+          }}
+        >
+          <span aria-hidden="true">✕</span>
+        </button>
+      )}
       {imageUrl ? (
         <img src={imageUrl} alt={card.name} style={{ width: '100%', display: 'block' }} />
       ) : (
@@ -70,7 +90,7 @@ function CardZoom({ card, onClose }: CardZoomProps) {
           <div style={{ fontWeight: 700, textAlign: 'right' }}>{power ?? '?'}/{toughness ?? '?'}</div>
         )}
         {card.counters && card.counters.length > 0 && (
-          <div style={{ color: 'var(--color-gold)', fontSize: '0.8rem', fontWeight: 600 }}>
+          <div style={{ color: 'var(--color-gold-text, var(--color-gold))', fontSize: '0.8rem', fontWeight: 600 }}>
             {card.counters.map((counter) =>
               counter.counterType.startsWith('PowerToughness')
                 ? `+${counter.count}/+${counter.count}`
@@ -83,7 +103,13 @@ function CardZoom({ card, onClose }: CardZoomProps) {
   );
 }
 
-/** Shows the card whose name was clicked, with a close action. */
+/**
+ * Shows the card whose name was clicked, with a close action.
+ *
+ * WCAG 4.1.3 and 1.1.1: the outer element stays in the page as a polite live
+ * region, so a screen reader reads the card's name, type and rules text when a
+ * card is chosen on the table, in a zone list or in the table as text.
+ */
 export function CardPreview() {
   const selectedObjectId = useUiStore((s) => s.selectedObjectId);
   const deselectObject = useUiStore((s) => s.deselectObject);
@@ -94,10 +120,9 @@ export function CardPreview() {
     return findCard(mapGameStateToZones(gameState), selectedObjectId);
   }, [selectedObjectId, gameState]);
 
-  if (!card) return null;
-
   return (
     <div
+      aria-live="polite"
       style={{
         position: 'absolute',
         left: '16px',
@@ -107,7 +132,11 @@ export function CardPreview() {
         pointerEvents: 'auto',
       }}
     >
-      <CardZoom card={card} onClose={deselectObject} />
+      {card && (
+        <section aria-label={CARD_PREVIEW_LABEL}>
+          <CardZoom card={card} onClose={deselectObject} />
+        </section>
+      )}
     </div>
   );
 }
@@ -127,6 +156,16 @@ export function CardHoverPreview() {
     const timer = window.setTimeout(() => setVisibleObjectId(hoveredObjectId), HOVER_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [hoveredObjectId, selectedObjectId]);
+
+  // WCAG 1.4.13: Escape takes the hover card away without moving the pointer.
+  useEffect(() => {
+    if (visibleObjectId == null) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === CLOSE_KEY) setVisibleObjectId(null);
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [visibleObjectId]);
 
   const card = useMemo(() => {
     if (visibleObjectId == null || !gameState) return undefined;

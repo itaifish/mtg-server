@@ -20,6 +20,12 @@ interface PhaseIndicatorProps {
   spellsCastThisTurn?: number;
 }
 
+const SAVED_STOP_MARK = '■';
+const PASS_TARGET_MARK = '»';
+const STOP_KEY = 's';
+const HIGHLIGHT_FILL = 'var(--color-highlight-fill, #2468d8)';
+const ON_HIGHLIGHT = 'var(--color-on-highlight, #fff)';
+
 const pregameLabels: Record<string, string> = {
   WAITING_FOR_PLAYERS: 'Waiting',
   CHOOSING_PLAY_ORDER: 'Play Order',
@@ -66,8 +72,8 @@ export function PhaseIndicator({
   if (currentStatus !== 'IN_PROGRESS') {
     const label = pregameLabels[currentStatus] ?? currentStatus;
     return (
-      <div style={{ display: 'flex', gap: '4px', padding: '8px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }} role="status" aria-label={`Game status: ${label}`}>
-        <span style={{ padding: '4px 10px', borderRadius: 'var(--radius)', fontSize: '0.8rem', fontWeight: 600, background: 'var(--color-gold)', color: 'var(--color-bg)' }}>
+      <div style={{ display: 'flex', gap: '4px', padding: '8px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }} role="group" aria-label={`Game status: ${label}`}>
+        <span style={{ padding: '4px 10px', borderRadius: 'var(--radius)', fontSize: '0.8rem', fontWeight: 600, background: 'var(--color-gold)', color: 'var(--color-on-gold, var(--color-bg))' }}>
           {label}
         </span>
       </div>
@@ -100,8 +106,8 @@ export function PhaseIndicator({
             <span style={{
               padding: '2px 8px',
               borderRadius: '999px',
-              background: priorityPlayerId === playerId ? 'var(--color-accent, #3388ff)' : 'var(--color-bg-secondary)',
-              color: priorityPlayerId === playerId ? '#fff' : 'var(--color-text-muted)',
+              background: priorityPlayerId === playerId ? HIGHLIGHT_FILL : 'var(--color-bg-secondary)',
+              color: priorityPlayerId === playerId ? ON_HIGHLIGHT : 'var(--color-text-muted)',
               border: '1px solid var(--color-border)',
               fontWeight: 600,
             }}>
@@ -113,8 +119,8 @@ export function PhaseIndicator({
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         <div
           style={{ display: 'flex', gap: '2px', padding: '4px', background: 'var(--color-surface)', borderRadius: 'var(--radius)', flexWrap: 'wrap' }}
-          role="status"
-          aria-label={`Current phase: ${currentPhase ?? 'unknown'}`}
+          role="group"
+          aria-label={`Phases. Current phase: ${phaseLabels.find((phase) => phase.key === currentPhase)?.label ?? 'unknown'}`}
         >
           {phaseLabels.map((phase) => {
             const active = phase.key === currentPhase;
@@ -124,9 +130,15 @@ export function PhaseIndicator({
               <button
                 key={phase.key}
                 type="button"
-                title={`Pass until ${phase.label}. Shift-click to ${isSavedStop ? 'remove' : 'add'} a stop.`}
+                title={`${isStop ? 'Passing' : 'Pass'} until ${phase.label}. Shift-click or press S to ${isSavedStop ? 'remove' : 'add'} a stop.`}
                 aria-current={active ? 'step' : undefined}
                 aria-pressed={isSavedStop}
+                aria-keyshortcuts={onTogglePhaseStop ? 'S' : undefined}
+                onKeyDown={(event) => {
+                  if (event.key.toLowerCase() !== STOP_KEY || event.altKey || event.ctrlKey || event.metaKey || !onTogglePhaseStop) return;
+                  event.preventDefault();
+                  onTogglePhaseStop(phase.key);
+                }}
                 onClick={(event) => {
                   if (event.shiftKey && onTogglePhaseStop) {
                     onTogglePhaseStop(phase.key);
@@ -140,14 +152,15 @@ export function PhaseIndicator({
                   fontSize: '0.7rem',
                   fontWeight: active ? 700 : 500,
                   background: active ? 'var(--color-gold)' : 'transparent',
-                  color: active ? 'var(--color-bg)' : 'var(--color-text-muted)',
-                  opacity: active ? 1 : 0.65,
+                  color: active ? 'var(--color-on-gold, var(--color-bg))' : 'var(--color-text-muted)',
                   cursor: onPassUntilPhase ? 'pointer' : 'default',
                   boxShadow: isStop ? '0 0 0 2px var(--color-danger)' : isSavedStop ? '0 0 0 2px var(--color-accent, #3388ff)' : undefined,
                   outlineOffset: '1px',
                   border: 'none',
                 }}
               >
+                {isStop && <span aria-hidden="true">{PASS_TARGET_MARK} </span>}
+                {isSavedStop && <span aria-hidden="true">{SAVED_STOP_MARK} </span>}
                 {phase.label}
               </button>
             );
