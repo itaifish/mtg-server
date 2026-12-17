@@ -1,6 +1,6 @@
 use rand::seq::SliceRandom;
 
-use crate::engine::actions::cast::answer_cast_choice;
+use crate::engine::actions::cast::{answer_cast_choice, CastProgress};
 use crate::engine::actions::etb::{apply_copy_exception, copiable_definition};
 use crate::engine::actions::legality::illegal;
 use crate::engine::actions::resolve::basic_lands::{ask_basic_land, destroy_chosen};
@@ -167,6 +167,7 @@ pub(super) fn apply(
             ExtendedAnswer::FreeCastTarget {
                 card_id,
                 targets: mut chosen,
+                mana_value_below,
             },
             DecisionAnswer::Objects(targets),
         ) => {
@@ -175,6 +176,7 @@ pub(super) fn apply(
             let cast = BlinkEffect::CastExiledFree {
                 card_id,
                 targets: chosen,
+                mana_value_below,
             };
             resume_with_effects(state, continuation, decision, vec![cast.into()])
         }
@@ -309,8 +311,14 @@ pub(super) fn apply(
         }
         (ExtendedAnswer::Cast { request, choice }, answer) => {
             state.pending_decision = None;
+            let in_resolution = request.in_resolution;
+            let card_id = request.object_id;
             let result = answer_cast_choice(state, &decision.player_id, *request, choice, answer);
-            finish_cast_answer(state, result, decision)
+            if in_resolution {
+                resume_after_cast(state, result, card_id, continuation, decision)
+            } else {
+                finish_cast_answer(state, result, decision)
+            }
         }
         (ExtendedAnswer::DiscardThenDraw { draw, token, .. }, DecisionAnswer::Objects(targets)) => {
             let discarded = object_targets(&targets)?;
@@ -493,6 +501,43 @@ fn finish_cast_answer<T>(
             tracing::info!(player_id = decision.player_id, reason, "cast abandoned");
             state.pending_decision = None;
             finish_decision(state)
+        }
+        Err(error) => {
+            state.pending_decision = Some(decision);
+            Err(error)
+        }
+    }
+}
+
+/// CR 608.2g: a card cast while a spell or ability resolves is cast, or
+/// abandoned, and then the rest of that resolution goes on.
+fn resume_after_cast(
+    state: &mut GameState,
+    result: Result<CastProgress, ActionError>,
+    card_id: ObjectId,
+    continuation: Continuation,
+    decision: PendingDecision,
+) -> Result<(), ActionError> {
+    let resolution = Continuation::effects(
+        continuation.context,
+        continuation.remaining,
+        continuation.completion,
+    );
+    match result {
+        Ok(CastProgress::AwaitsChoice) => {
+            if let Some(next) = state.pending_decision.as_mut() {
+                next.continuation.carry(resolution);
+            }
+            finish_decision(state)
+        }
+        Ok(CastProgress::Cast) => resume_continuation(state, resolution, decision),
+        // CR 730.1: a cast that turns out to be illegal is undone, and the
+        // card can't be cast this way later.
+        Err(ActionError::Illegal(reason)) => {
+            tracing::info!(player_id = decision.player_id, reason, "cast abandoned");
+            state.pending_decision = None;
+            state.revoke_free_cast(card_id);
+            resume_continuation(state, resolution, decision)
         }
         Err(error) => {
             state.pending_decision = Some(decision);

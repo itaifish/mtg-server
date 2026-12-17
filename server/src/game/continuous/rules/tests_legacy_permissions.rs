@@ -40,6 +40,7 @@ fn a_free_cast_permission_expires_when_the_card_leaves_exile() {
         RuleEffectKind::MayCastFree {
             object,
             player: "alice".into(),
+            mana_value_below: None,
         },
         Duration::UntilEndOfTurn,
     );

@@ -41,6 +41,10 @@ pub enum BlinkEffect {
     CastExiledFree {
         card_id: ObjectId,
         targets: Vec<SpellTarget>,
+        /// CR 702.85a: the resulting spell's mana value must be less than
+        /// this.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mana_value_below: Option<u32>,
     },
     /// "You may return a [filter] card from your graveyard to your hand."
     /// The card matches at least one of `any_of`.

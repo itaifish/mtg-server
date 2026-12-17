@@ -19,6 +19,7 @@ const WARRIOR_TOUGHNESS: i32 = 1;
 /// CR 508.4: a creature put onto the battlefield attacking was not
 /// declared as an attacker, so "whenever a creature attacks" does not
 /// trigger for it. It attacks what the source of the ability attacks.
+/// CR 603.6a: the tokens enter at the same time.
 pub(super) fn mobilize(state: &mut GameState, context: &ResolutionContext, count: u32) {
     let target = state.combat.as_ref().and_then(|combat| {
         combat
@@ -28,20 +29,23 @@ pub(super) fn mobilize(state: &mut GameState, context: &ResolutionContext, count
             .map(|info| info.target.clone())
     });
 
-    let mut tokens: Vec<ObjectEpoch> = vec![];
-    for _ in 0..count {
-        let token_id = state.new_object_id();
-        let token = CardInstance::new(token_id, context.controller.clone(), warrior().into());
-        state.objects.insert(token_id, token);
-        put_on_battlefield(state, token_id, true);
-        if let (Some(combat), Some(target)) = (state.combat.as_mut(), &target) {
-            combat.attackers.push(AttackerInfo {
-                object_id: token_id,
-                target: target.clone(),
-            });
+    let tokens: Vec<ObjectEpoch> = state.enter_together(|state| {
+        let mut tokens = vec![];
+        for _ in 0..count {
+            let token_id = state.new_object_id();
+            let token = CardInstance::new(token_id, context.controller.clone(), warrior().into());
+            state.objects.insert(token_id, token);
+            put_on_battlefield(state, token_id, true);
+            if let (Some(combat), Some(target)) = (state.combat.as_mut(), &target) {
+                combat.attackers.push(AttackerInfo {
+                    object_id: token_id,
+                    target: target.clone(),
+                });
+            }
+            tokens.extend(state.object_epoch(token_id));
         }
-        tokens.extend(state.object_epoch(token_id));
-    }
+        tokens
+    });
 
     state.continuous_effects.add_delayed_trigger(
         context.source_id,

@@ -40,8 +40,8 @@ pub enum LivingEndEffect {
     /// Internal: `card` returns from exile as part of the group that
     /// `LivingEnd` opened.
     ReturnTogether { card: ObjectEpoch },
-    /// Internal: the returned cards are all on the battlefield, so the
-    /// events of their entry are emitted.
+    /// Internal: the permanents of the open group that enter together are
+    /// all on the battlefield, so the events of their entry are emitted.
     FinishReturn,
     /// "`player` puts all the cards from their graveyard on the bottom of
     /// their library in a random order."

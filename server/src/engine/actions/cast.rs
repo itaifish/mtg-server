@@ -95,6 +95,8 @@ pub(crate) const INVALID_SACRIFICE: &str =
     "the cost sacrifices that many different permanents you control that it allows";
 /// CR 107.3: an optional cost has no {X} to announce.
 const NO_X: u32 = 0;
+pub(crate) const FREE_CAST_MANA_VALUE_TOO_HIGH: &str =
+    "the spell's mana value is not less than the free cast allows";
 pub(crate) const INVALID_HAND_EXILE: &str =
     "the cost exiles one other card of the right color from your hand";
 const CASUALTY_TRIGGER: &str =
@@ -338,6 +340,12 @@ fn cast_steps(
     let mana_value = spell_mana_value(&definition, modes, x);
     if let Some(reason) = state.spell_mana_value_prohibition(&definition.card_types, mana_value) {
         return Err(illegal(reason));
+    }
+    // CR 702.85a: cascade allows the cast only for a resulting spell with
+    // a lower mana value.
+    let free_cast_limit = state.free_cast_mana_value_below(player_id, object_id);
+    if free_cast_limit.is_some_and(|limit| mana_value >= limit) {
+        return Err(illegal(FREE_CAST_MANA_VALUE_TOO_HIGH));
     }
 
     let ControlFlow::Continue(improvised) =

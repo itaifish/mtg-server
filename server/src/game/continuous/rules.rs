@@ -250,6 +250,10 @@ pub enum RuleEffectKind {
         #[serde(alias = "object_id", deserialize_with = "deserialize_object_epoch")]
         object: ObjectEpoch,
         player: PlayerId,
+        /// CR 702.85a: the resulting spell's mana value must be less than
+        /// this, as for a card that cascade found.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mana_value_below: Option<u32>,
     },
     /// CR 614.1a: "If it would die, exile it instead."
     ExileInsteadOfDying(ObjectEpoch),
@@ -682,6 +686,8 @@ fn controller_matches(filter: &ControllerFilter, controller: &str, rule_controll
     }
 }
 
+#[cfg(test)]
+mod tests_free_cast_limit;
 #[cfg(test)]
 #[path = "rules/tests_legacy_permissions.rs"]
 mod tests_legacy_permissions;

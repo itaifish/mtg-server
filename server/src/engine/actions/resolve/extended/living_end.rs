@@ -61,7 +61,7 @@ pub(super) fn resolve(
         }
         LivingEndEffect::RemoveTimeCounter => remove_time_counter(state, context),
         LivingEndEffect::CastSuspended => {
-            offer_free_cast(state, context, work, completion, context.source_id);
+            offer_free_cast(state, context, work, completion, context.source_id, None);
         }
         LivingEndEffect::LivingEnd => living_end(state, context, work),
         LivingEndEffect::ReturnTogether { card } => {
@@ -173,12 +173,9 @@ fn put_on_bottom_in_random_order(state: &mut GameState, cards: &[ObjectId]) {
     }
 }
 
-/// CR 702.85a: the found card's mana value is less than `mana_value`.
-/// The rule also needs the mana value of the resulting spell to be less.
-/// For every card in the cascade decks the two numbers are the same, since
-/// a free cast has X of 0. A split card, an adventurer or a modal
-/// double-faced card can become a spell with another mana value, so a deck
-/// with one of those would need the check made on the spell on the stack.
+/// CR 702.85a: the found card's mana value is less than `mana_value`, and
+/// it may be cast only if the resulting spell's mana value is less too.
+/// A split card cast as one half can have another mana value.
 fn cascade(
     state: &mut GameState,
     context: &ResolutionContext,
@@ -201,7 +198,7 @@ fn cascade(
     }
     work.push(LivingEndEffect::BottomExiled { cards: exiled }.into());
     if let Some(card) = hit {
-        offer_free_cast(state, context, work, completion, card);
+        offer_free_cast(state, context, work, completion, card, Some(mana_value));
     }
 }
 
@@ -214,6 +211,7 @@ fn offer_free_cast(
     work: &[Effect],
     completion: &ResolutionCompletion,
     card_id: ObjectId,
+    mana_value_below: Option<u32>,
 ) {
     if !state.exile.contains(&card_id) || state.casts_only_as_sorcery(&context.controller) {
         return;
@@ -227,6 +225,7 @@ fn offer_free_cast(
         yes: vec![BlinkEffect::CastExiledFree {
             card_id,
             targets: vec![],
+            mana_value_below,
         }
         .into()],
         no: vec![],

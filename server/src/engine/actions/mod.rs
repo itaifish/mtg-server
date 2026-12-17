@@ -58,6 +58,9 @@ pub(crate) fn check_state_and_triggers(state: &mut GameState) {
         .stack
         .remove_abilities_of_other_players(&state.living_turn_order);
     process_pending_triggers(state);
+    if state.pending_decision.is_none() {
+        state.debug_assert_entry_closed();
+    }
 }
 
 #[cfg(test)]
