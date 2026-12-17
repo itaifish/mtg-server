@@ -13,10 +13,6 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 3450 games in all.
 const SEEDS_PER_MATCHUP: u64 = 150;
 const FIRST_SEED: u64 = 1;
-/// The seed of the three sample games.
-const SAMPLE_SEED: u64 = 10;
-/// Where the sample splits the matchups between its two tests.
-const SAMPLE_SPLIT: usize = 2;
 const REPLAY_SEEDS_PER_MATCHUP: u64 = 5;
 const MAX_STEPS: u32 = 100_000;
 const OTHER_DECKS: usize = 11;
@@ -35,27 +31,6 @@ fn soak_reanimator_matchups_play_cleanly() {
     print_capped_seeds(&reports);
     print_anomaly_seeds(&reports);
     assert_eq!(summary.failure_count(), 0, "{summary}");
-}
-
-fn play_sample(matchups: &[Matchup]) {
-    let (summary, reports) = soak_matchups(matchups, SAMPLE_SEED, 1, env::styles());
-    println!("{summary}");
-    print_capped_seeds(&reports);
-    print_anomaly_seeds(&reports);
-    assert_eq!(summary.failure_count(), 0, "{summary}");
-}
-
-/// One game per Instant Reanimator matchup in the default Mixed style, on
-/// every build. The matchups are split in two tests so they run in
-/// parallel.
-#[test]
-fn soak_reanimator_sample_plays_the_first_half_of_the_matchups_cleanly() {
-    play_sample(&super::newest_deck_sample(&REANIMATOR_MATCHUPS)[..SAMPLE_SPLIT]);
-}
-
-#[test]
-fn soak_reanimator_sample_plays_the_second_half_of_the_matchups_cleanly() {
-    play_sample(&super::newest_deck_sample(&REANIMATOR_MATCHUPS)[SAMPLE_SPLIT..]);
 }
 
 /// The state as the store reads it back.

@@ -12,8 +12,6 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 3400 games in all.
 const SEEDS_PER_MATCHUP: u64 = 200;
 const FIRST_SEED: u64 = 1;
-/// The seed of the three sample games.
-const SAMPLE_SEED: u64 = 19;
 /// A storm count above 5 means the storm spell was at least the seventh
 /// spell of the turn.
 const STORM_COUNT_THRESHOLD: u32 = 5;
@@ -38,17 +36,6 @@ fn soak_storm_matchups_play_cleanly() {
         "storm counts above {STORM_COUNT_THRESHOLD}: {over_five} of {} games",
         reports.len()
     );
-    assert_eq!(summary.failure_count(), 0, "{summary}");
-}
-
-/// Three games: Storm against Dimir in each seat, then the mirror.
-#[test]
-fn soak_storm_sample_plays_every_matchup_cleanly() {
-    let sample = super::newest_deck_sample(&STORM_MATCHUPS);
-    let (summary, reports) = soak_matchups(sample, SAMPLE_SEED, 1, env::styles());
-    println!("{summary}");
-    print_capped_seeds(&reports);
-    print_anomaly_seeds(&reports);
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }
 

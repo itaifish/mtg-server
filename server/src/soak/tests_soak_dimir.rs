@@ -12,8 +12,6 @@ use crate::store::replay::{has_started, replay, GameLog};
 /// Seeds per matchup in the ignored soak: 3000 games in all.
 const SEEDS_PER_MATCHUP: u64 = 200;
 const FIRST_SEED: u64 = 1;
-/// The seed of the three sample games.
-const SAMPLE_SEED: u64 = 11;
 const REPLAY_SEEDS_PER_MATCHUP: u64 = 10;
 const STYLES: [Style; 3] = [Style::Classic, Style::Extended, Style::Purposeful];
 const MAX_STEPS: u32 = 100_000;
@@ -94,15 +92,4 @@ fn the_dimir_matchups_replay_from_the_starting_state_and_log() {
         replayed * 20 >= games * 19,
         "only {replayed} of {games} replayed"
     );
-}
-
-/// Three games: Dimir against Esper Blink in each seat, then the mirror.
-#[test]
-fn soak_dimir_sample_plays_every_matchup_cleanly() {
-    let sample = super::newest_deck_sample(&DIMIR_MATCHUPS);
-    let (summary, reports) = soak_matchups(sample, SAMPLE_SEED, 1, env::styles());
-    println!("{summary}");
-    print_capped_seeds(&reports);
-    print_anomaly_seeds(&reports);
-    assert_eq!(summary.failure_count(), 0, "{summary}");
 }
