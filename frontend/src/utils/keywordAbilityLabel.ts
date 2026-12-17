@@ -51,7 +51,7 @@ function splitDescription(description: string): Description | undefined {
   const split = description.lastIndexOf(ABILITY_DESCRIPTION_SEPARATOR);
   if (split < 0) return undefined;
   return {
-    costs: description.slice(0, split).split(COST_SEPARATOR),
+    costs: description.slice(0, split).split(COST_SEPARATOR).map((cost) => cost.trim()).filter((cost) => cost.length > 0),
     effect: description.slice(split + ABILITY_DESCRIPTION_SEPARATOR.length),
   };
 }

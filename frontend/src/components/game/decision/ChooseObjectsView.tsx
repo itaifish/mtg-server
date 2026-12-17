@@ -162,7 +162,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
       <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
         Choose {countLabel}. Selected {selected.length}.
       </div>
-      <div className="focus-inside" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '260px', overflowY: 'auto' }}>
+      <div className="focus-inside" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         {decision.legalTargets.map((target, position) => {
           if ('player' in target) {
             const name = playerNames.get(target.player.playerId) ?? target.player.playerId;
@@ -263,7 +263,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
           <div id={seenHeadingId} style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
             {SEEN_CARDS_LABEL}
           </div>
-          <ul style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '260px', overflowY: 'auto', margin: 0, padding: 0, listStyle: 'none' }}>
+          <ul style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', margin: 0, padding: 0, listStyle: 'none' }}>
             {seenOnly.map((card) => <SeenCard key={card.objectId} card={card} />)}
           </ul>
         </section>

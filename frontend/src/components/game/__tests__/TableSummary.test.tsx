@@ -57,7 +57,7 @@ describe('TableSummary (WCAG 1.1.1)', () => {
     const mine = within(summary).getByRole('group', { name: 'Your battlefield' });
     expect(within(mine).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Forest tapped',
-      'Grizzly Bears 2/2, blocking Goblin Guide, 1 damage, +1/+1 counters',
+      'Grizzly Bears 2/2, blocking Goblin Guide, 1 damage, 1 +1/+1 counter',
       'Flooded Strand',
     ]);
 

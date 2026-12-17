@@ -39,8 +39,11 @@ export interface PlayOption {
  * The mana a play costs. A spell with no cost on its action costs what the
  * card says. An ability with no cost on its action costs no mana: Street
  * Wraith cycles for 2 life, and the {3}{B}{B} on the card is for casting it.
+ * CR 305.1: playing a land costs no mana, even when the card is a modal
+ * double-faced card whose front face is a spell with a mana cost.
  */
 function playCost(kind: PlayKind, action: LegalAction, card: CardData | undefined): string[] {
+  if (kind === LegalActionType.PLAY_LAND) return [];
   if (action.manaCost) return action.manaCost;
   return kind === LegalActionType.ACTIVATE_ABILITY ? [] : card?.manaCost ?? [];
 }

@@ -46,7 +46,13 @@ export function canOnlyPass(
   return canPass(actions) && actions.every((action) =>
     ACTIONS_THAT_CHANGE_NOTHING.has(action.actionType)
     || (isAffordable !== undefined && PAID_PLAYS.has(action.actionType) && action.manaCost !== undefined
-      && !possibleCosts(action.manaCost, action.targetCosts).some((cost) => isAffordable(cost, action))));
+      && !payableCosts(action).some((cost) => isAffordable(cost, action))));
+}
+
+/** CR 118.9: a spell may be cast for an alternative cost the server lists, such as warp or a pitch cost. */
+function payableCosts(action: LegalAction): string[][] {
+  const alternatives = (action.alternativeCosts ?? []).map((alternative) => alternative.manaCost);
+  return [...possibleCosts(action.manaCost ?? [], action.targetCosts), ...alternatives];
 }
 
 const CREATURE_TYPE = 'Creature';

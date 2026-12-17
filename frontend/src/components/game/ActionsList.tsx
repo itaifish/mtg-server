@@ -13,6 +13,8 @@ import { ManaCost } from './ManaCost';
 import { NOT_ENOUGH_MANA, optionCost, playOptions, targetCostNote } from './playOptions';
 import type { PlayKind, PlayOption } from './playOptions';
 import { usePlayPurposes } from './usePlayPurposes';
+import { useCardOracles } from './useCardOracles';
+import { landFaceName } from './landFace';
 
 const GROUPS: readonly { kind: PlayKind; title: string }[] = [
   { kind: LegalActionType.PLAY_LAND, title: 'Lands' },
@@ -24,6 +26,8 @@ const COMBAT_TITLE = 'Combat';
 const UNAFFORDABLE_OPACITY = 0.75;
 const DISABLED_OPACITY = 0.55;
 const NOTHING_TO_PLAY = 'No lands, spells or abilities to play right now.';
+const LAND_CARD_TYPE = 'land';
+const PLAY_VERB = 'Play';
 
 const COMBAT_ACTIONS: ReadonlySet<LegalActionType> = new Set([
   LegalActionType.DECLARE_ATTACKERS,
@@ -65,6 +69,13 @@ export function ActionsList() {
     return { groups: filled, optionCount: shown };
   }, [gameState, legalActions, playerId, purposeOf]);
   const hasCombat = legalActions.some((action) => COMBAT_ACTIONS.has(action.actionType));
+  const doubleFacedLandNames = useMemo(() => [...new Set(groups
+    .flatMap((group) => group.options)
+    .filter((option) => option.kind === LegalActionType.PLAY_LAND && option.card && option.card.cardType !== LAND_CARD_TYPE)
+    .map((option) => option.card!.name))].sort(), [groups]);
+  const oracles = useCardOracles(doubleFacedLandNames);
+  const landFaceOf = (option: PlayOption): string | undefined =>
+    option.kind === LegalActionType.PLAY_LAND && option.card ? landFaceName(option.card.name, oracles.get(option.card.name)?.faces) : undefined;
 
   const choose = (option: PlayOption) => {
     const { action, card } = option;
@@ -109,6 +120,7 @@ export function ActionsList() {
             const index = group.first + offset;
             const shortcut = shortcutFor(index);
             const cost = optionCost(option);
+            const landFace = landFaceOf(option);
             return (
               <WithShortcut key={`${option.kind}-${option.action.objectId}-${option.action.abilityIndex ?? 0}`} shortcut={shortcut}>
               <button
@@ -127,7 +139,8 @@ export function ActionsList() {
                   fontSize: '0.85rem',
                 }}
               >
-                <span>{option.label}{option.copies > 1 ? ` (x${option.copies})` : ''}</span>
+                <span>{landFace ? `${PLAY_VERB} ${landFace}` : option.label}{option.copies > 1 ? ` (x${option.copies})` : ''}</span>
+                {landFace && <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>(land side of {option.card!.name})</span>}
                 {cost.length > 0 && <ManaCost symbols={cost} size={14} />}
                 {!option.affordable && <span style={{ fontSize: '0.7rem' }}>(needs more mana)</span>}
               </button>

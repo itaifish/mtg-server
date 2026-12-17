@@ -27,11 +27,14 @@ function handRow(card: CardInfo): SummaryRow {
   return { objectId: card.objectId, name: card.name, details: card.manaCost?.length ? [card.manaCost.join('')] : [] };
 }
 
-const COUNTERS_SUFFIX = ' counters';
+const ONE_COUNTER = 1;
+const COUNTER_NOUN = { one: 'counter', many: 'counters' } as const;
 
+/** "1 +1/+1 counter" or "2 -1/-1 counters": the number of counters, then what one of them does. */
 function counterText(counter: PermanentInfo['counters'][number]): string | undefined {
-  const label = counterInfoLabel(counter);
-  return label && isPowerToughnessCounter(counter) ? `${label}${COUNTERS_SUFFIX}` : label;
+  if (!isPowerToughnessCounter(counter)) return counterInfoLabel(counter);
+  const each = counterInfoLabel({ ...counter, count: ONE_COUNTER });
+  return each && `${counter.count} ${each} ${counter.count === ONE_COUNTER ? COUNTER_NOUN.one : COUNTER_NOUN.many}`;
 }
 
 function faceDownDetail(permanent: PermanentInfo, viewerId: string | null): string {
