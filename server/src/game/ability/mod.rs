@@ -15,7 +15,9 @@ use super::event::{EventModification, TriggerEvent, TriggerFilter};
 use super::mana::{Color, ManaProduction, ManaType};
 use super::zone::ZoneType;
 
-pub use basic_land::{intrinsic_land_ability, FOREST, ISLAND, MOUNTAIN, PLAINS, SWAMP};
+pub use basic_land::{
+    intrinsic_land_ability, BASIC_LAND_TYPES, FOREST, ISLAND, MOUNTAIN, PLAINS, SWAMP,
+};
 pub use choice::Activation;
 pub use cost::{costs_text, only_payment, AbilityCost};
 pub use keyword_triggers::{

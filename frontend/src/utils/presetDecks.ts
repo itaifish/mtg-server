@@ -403,6 +403,40 @@ Sideboard
 1 Spell Snare
 1 The Theorist, Jace Beleren`;
 
+const DOMAIN_ZOO = `3 Phelia, Exuberant Shepherd
+4 Territorial Kavu
+4 Scion of Draco
+4 Lightning Bolt
+2 Arena of Glory
+4 Flooded Strand
+1 Mountain
+1 Plains
+1 Temple Garden
+4 Wooded Foothills
+2 Steam Vents
+1 Thundering Falls
+4 Arid Mesa
+1 Indatha Triome
+4 Leyline Binding
+1 Consign to Memory
+4 Quantum Riddler
+1 Blood Crypt
+4 Leyline of the Guildpact
+1 Lush Portico
+1 Pest Control
+3 Stubborn Denial
+4 Ragavan, Nimble Pilferer
+1 Teferi, Time Raveler
+Sideboard
+3 Consign to Memory
+1 Teferi, Time Raveler
+3 Mystical Dispute
+2 Wear // Tear
+2 Obsidian Charmaw
+2 Wrath of the Skies
+1 Rest in Peace
+1 Brotherhood's End`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -417,4 +451,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'amulet-titan', name: 'Amulet Titan', text: AMULET_TITAN },
   { id: 'living-end', name: 'Living End', text: LIVING_END },
   { id: 'instant-reanimator', name: 'Instant Reanimator', text: INSTANT_REANIMATOR },
+  { id: 'domain-zoo', name: 'Domain Zoo', text: DOMAIN_ZOO },
 ];

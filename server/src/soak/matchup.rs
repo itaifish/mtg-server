@@ -6,9 +6,9 @@ use rand_chacha::ChaCha8Rng;
 use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, AMULET_MAIN, AMULET_SIDEBOARD, BLINK_MAIN,
     BLINK_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
-    DIMIR_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD,
-    RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN, REANIMATOR_SIDEBOARD, STORM_MAIN,
-    STORM_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    DIMIR_SIDEBOARD, DOMAIN_MAIN, DOMAIN_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD,
+    PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN,
+    REANIMATOR_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -45,10 +45,11 @@ pub(crate) enum Deck {
     AmuletTitan,
     LivingEnd,
     InstantReanimator,
+    DomainZoo,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 12] = [
+const DECK_NAMES: [(&str, Deck); 13] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -61,6 +62,7 @@ const DECK_NAMES: [(&str, Deck); 12] = [
     ("amulet", Deck::AmuletTitan),
     ("living-end", Deck::LivingEnd),
     ("reanimator", Deck::InstantReanimator),
+    ("domain", Deck::DomainZoo),
 ];
 
 impl Deck {
@@ -102,6 +104,7 @@ impl Deck {
             Deck::AmuletTitan => (&AMULET_MAIN, &AMULET_SIDEBOARD),
             Deck::LivingEnd => (&LIVING_END_MAIN, &LIVING_END_SIDEBOARD),
             Deck::InstantReanimator => (&REANIMATOR_MAIN, &REANIMATOR_SIDEBOARD),
+            Deck::DomainZoo => (&DOMAIN_MAIN, &DOMAIN_SIDEBOARD),
         }
     }
 }
@@ -769,6 +772,111 @@ pub(crate) const REANIMATOR_MATCHUPS: [Matchup; 23] = [
     },
 ];
 
+/// The matchups the Domain Zoo deck adds: each other deck from both seats,
+/// and the mirror.
+pub(crate) const DOMAIN_MATCHUPS: [Matchup; 25] = [
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::DomainZoo,
+    },
+];
+
 /// The matchups the Living End deck adds: each other deck from both seats,
 /// and the mirror.
 pub(crate) const LIVING_END_MATCHUPS: [Matchup; 21] = [
@@ -886,6 +994,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &LIVING_END_SIDEBOARD[..],
         &REANIMATOR_MAIN[..],
         &REANIMATOR_SIDEBOARD[..],
+        &DOMAIN_MAIN[..],
+        &DOMAIN_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

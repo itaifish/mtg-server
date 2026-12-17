@@ -7,6 +7,9 @@ pub const SWAMP: &str = "Swamp";
 pub const MOUNTAIN: &str = "Mountain";
 pub const FOREST: &str = "Forest";
 
+/// CR 305.6: the basic land types.
+pub const BASIC_LAND_TYPES: [&str; 5] = [PLAINS, ISLAND, SWAMP, MOUNTAIN, FOREST];
+
 /// CR 305.6: each basic land type and the mana its intrinsic ability adds.
 pub(super) const BASIC_LAND_MANA: [(&str, ManaType); 5] = [
     (PLAINS, ManaType::White),

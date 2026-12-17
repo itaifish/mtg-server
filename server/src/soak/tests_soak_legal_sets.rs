@@ -5,9 +5,9 @@ use super::style::Styles;
 
 /// Seeds per matchup in the ignored soak, for each ordered pair of decks.
 const SEEDS_PER_MATCHUP: u64 = 200;
-/// The games the ignored soak plays: 144 ordered pairs of the twelve decks,
+/// The games the ignored soak plays: 169 ordered pairs of the thirteen decks,
 /// times the seeds. A test checks this against the deck list.
-const SOAK_GAMES: u64 = 28_800;
+const SOAK_GAMES: u64 = 33_800;
 const FIRST_SEED: u64 = 1;
 /// Check one step in this many before the seed moves them.
 const PERIOD: u32 = 7;
@@ -15,7 +15,7 @@ const PERIOD: u32 = 7;
 /// Run with `MTG_SOAK_SEEDS=200 cargo test --release -- --ignored
 /// soak_legal_sets --nocapture`.
 #[test]
-#[ignore = "plays 28800 games in release"]
+#[ignore = "plays 33800 games in release"]
 fn soak_legal_sets_match_the_action_functions() {
     let seeds = env::number_or(env::SEEDS, SEEDS_PER_MATCHUP);
     let first = env::number_or(env::FIRST_SEED, FIRST_SEED);
@@ -50,7 +50,12 @@ fn the_soak_pairs_every_deck_with_every_deck() {
             assert!(pairs.contains(&pair), "{pair:?}");
         }
     }
-    for deck in [Deck::AmuletTitan, Deck::LivingEnd, Deck::InstantReanimator] {
+    for deck in [
+        Deck::AmuletTitan,
+        Deck::LivingEnd,
+        Deck::InstantReanimator,
+        Deck::DomainZoo,
+    ] {
         assert!(decks.contains(&deck), "{deck:?}");
     }
     let games = SEEDS_PER_MATCHUP * u64::try_from(pairs.len()).unwrap();

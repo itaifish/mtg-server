@@ -6,6 +6,7 @@ import {
 	BOROS_ENERGY,
 	cardCount,
 	DIMIR_CONTROL,
+	DOMAIN_ZOO,
 	ELDRAZI_TRON,
 	ESPER_BLINK,
 	INSTANT_REANIMATOR,
@@ -46,6 +47,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Amulet Titan', deck: AMULET_TITAN },
 	{ name: 'Living End', deck: LIVING_END },
 	{ name: 'Instant Reanimator', deck: INSTANT_REANIMATOR },
+	{ name: 'Domain Zoo', deck: DOMAIN_ZOO },
 ];
 
 interface Pairing {

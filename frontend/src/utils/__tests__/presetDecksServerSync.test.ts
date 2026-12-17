@@ -18,6 +18,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'amulet-titan': 'AMULET',
   'living-end': 'LIVING_END',
   'instant-reanimator': 'REANIMATOR',
+  'domain-zoo': 'DOMAIN',
 };
 
 const RUST_LIST_END = '];';

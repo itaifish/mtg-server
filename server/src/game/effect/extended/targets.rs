@@ -158,6 +158,7 @@ pub(in crate::game::effect) fn for_each_target(
                 visit_target_spec(target, visit);
             }
         }
+        ExtendedEffect::Domain(effect) => visit_target_spec(effect.target_slot(), visit),
     }
 }
 
@@ -466,6 +467,7 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
                 target_slot(target, visit);
             }
         }
+        ExtendedEffect::Domain(effect) => target_slot(effect.target_slot_mut(), visit),
     }
 }
 

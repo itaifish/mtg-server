@@ -2,6 +2,7 @@ use crate::engine::actions::legality::illegal;
 use crate::engine::actions::ActionError;
 use crate::game::card::{CardDefinition, ObjectId};
 use crate::game::casting::CastWay;
+use crate::game::effect::extended::ExtendedValue;
 use crate::game::effect::Value;
 use crate::game::mana::{
     Color, ManaCost, ManaPool, ManaSymbol, ManaType, SpendPurpose, SymbolPayment,
@@ -157,6 +158,10 @@ fn cast_time_value(state: &GameState, caster: &str, value: &Value) -> u32 {
         Value::Count(selector) => state.select(selector, caster).map_or(0, |matched| {
             u32::try_from(matched.len()).unwrap_or(u32::MAX)
         }),
+        Value::Extended(ExtendedValue::Domain) => state.domain_count(caster),
+        Value::Extended(ExtendedValue::Times { factor, value }) => {
+            factor.saturating_mul(cast_time_value(state, caster, value))
+        }
         Value::X | Value::Extended(_) => 0,
     }
 }

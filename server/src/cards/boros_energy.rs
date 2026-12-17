@@ -73,6 +73,7 @@ fn arena_of_glory() -> CardDefinition {
         name: "Arena of Glory".into(),
         oracle_id: "63dfe794-5f56-41ec-9883-5523b41cc3e0".into(),
         card_types: vec![CardType::Land],
+        rules_text: "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn. (An exerted permanent won't untap during your next untap step.)".into(),
         abilities: Abilities {
             activated: on_battlefield(vec![
                 ActivatedAbility::tap_for(ManaType::Red),

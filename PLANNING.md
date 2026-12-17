@@ -180,6 +180,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Cast ways: dash, escape, evoke, warp, bestow, flashback, impending, sacrifice and pitch costs | CR 118.9, 702.109, 702.138, 702.74, 702.185, 702.103, 702.34, 702.176 | `game/casting/mod.rs`, `engine/actions/cast/ask.rs` |
 | Kicker | CR 702.33 | `game/casting/mod.rs` |
 | Affinity and improvise | CR 702.41, 702.126 | `game/casting/mod.rs`, `engine/actions/cast/improvise.rs` |
+| Domain: cost reductions and values that count basic land types | CR 207.2c, 601.2f | `game/continuous/layers.rs`, `engine/actions/cast/cost.rs` |
 | Delve | CR 702.66 | `engine/actions/cast/delve.rs` |
 | Splice onto Arcane | CR 702.47 | `engine/actions/cast/splice.rs` |
 | Discard and sacrifice as costs | CR 118 | `engine/actions/cast/discard.rs`, `engine/actions/cast/sacrifice.rs` |
@@ -230,6 +231,8 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Battles | CR 310 | `game/card/mod.rs`, `game/state/combat.rs` |
 | Regenerate | CR 701.19 | `game/state/destroy.rs`, `engine/state_based/mod.rs` |
 | Protection and hexproof | CR 702.16, 702.11 | `game/state/protection.rs`, `engine/actions/legality/targets.rs` |
+| Exile until a permanent leaves the battlefield | CR 610.3 | `game/state/exile_until_leaves.rs`, `engine/state_based/exile_return.rs` |
+| Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
 
 The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more" and "attacks each combat".
 
@@ -344,6 +347,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Amulet Titan | kanister, 2nd at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924449 | 25 / 9 | `cards/deck_amulet/` |
 | Living End | fradev1988, 2nd at MTGO Challenge 16 on 15/12/26, mtgtop8 deck 924330 | 27 / 6 | `cards/deck_living_end/` |
 | Instant Reanimator | Rvng, 1st at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924447 | 28 / 8 | `cards/deck_reanimator/` |
+| Domain Zoo | Pleyboy, 2nd at MTGO Challenge 32 on 07/12/26, mtgtop8 deck 921894 | 24 / 8 | `cards/deck_domain/` |
 
 Paths are under `server/src/`.
 
@@ -370,6 +374,8 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Only Modern has deck rules.
 - Paying `{S}` (snow mana) returns `Unimplemented` (`server/src/engine/actions/cast/cost.rs`). So do some ability costs and "as enters" replacements (`server/src/engine/actions/ability_cost.rs`, `server/src/engine/actions/etb.rs`), and effects with no resolver.
 - Layers 1 to 3 have no continuous effects, and layer dependencies (CR 613.8) are not implemented. Effects in a layer apply in timestamp order.
+- A characteristic-defining ability applies on the battlefield only (CR 604.3 says every zone), so Territorial Kavu and the delirium creatures have their printed power and toughness in a hand, a graveyard or on the stack.
+- A card exiled until a permanent leaves the battlefield returns with the next state-based check, before a player gets priority, and not in the middle of the effect that removed the permanent (CR 610.3).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

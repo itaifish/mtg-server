@@ -6,7 +6,7 @@ use crate::game::ability::{
     all_activated, Abilities, ActivatedAbility, StaticAbility, TriggeredAbility,
 };
 use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId, PlayerId, Supertype};
-use crate::game::effect::{ControllerFilter, Selector};
+use crate::game::effect::{ControllerFilter, Filter, Selector};
 use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
 use crate::game::map_as_pairs;
@@ -162,6 +162,13 @@ pub enum AffectedSelector {
     Filter(AffectedFilter),
     /// CR 301.5a, 301.5f: the permanent the source is attached to.
     AttachedTo,
+    /// CR 611.3a: the permanents that match `filters` with the
+    /// characteristics the earlier layers gave them, such as "each creature
+    /// you control that's white" (color is set in layer 5, CR 613.1e).
+    Matching {
+        controller: ControllerFilter,
+        filters: Vec<Filter>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,6 +233,10 @@ pub enum Modification {
         toughness: i32,
         per: u32,
     },
+    /// CR 604.3, 613.4a: a characteristic-defining ability. Power and
+    /// toughness are each the number of basic land types among lands the
+    /// object's controller controls (domain, CR 207.2c).
+    SetPTToDomain,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -278,6 +289,7 @@ impl ContinuousEffect {
             AffectedSelector::Objects(objects) => objects,
             AffectedSelector::Source
             | AffectedSelector::Filter(_)
+            | AffectedSelector::Matching { .. }
             | AffectedSelector::AttachedTo => &[],
         }
     }
@@ -433,6 +445,8 @@ impl ContinuousEffects {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_domain;
 #[cfg(test)]
 mod tests_keyword_counters;
 #[cfg(test)]
