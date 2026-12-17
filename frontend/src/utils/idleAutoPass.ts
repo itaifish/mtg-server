@@ -26,6 +26,8 @@ const ALWAYS_STOP_FOR: ReadonlySet<LegalActionType> = new Set([
   LegalActionType.DECLARE_ATTACKERS,
   LegalActionType.DECLARE_BLOCKERS,
   LegalActionType.MAKE_CHOICE,
+  // CR 103.6: the untap step of the first turn is the only chance to use it.
+  LegalActionType.REVEAL_OPENING_HAND,
 ]);
 
 const canPass = (actions: readonly LegalAction[]) =>

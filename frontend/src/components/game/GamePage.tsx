@@ -192,6 +192,9 @@ export function GamePage() {
 
   const isPregame = gameState.status === GameStatus.CHOOSING_PLAY_ORDER || gameState.status === GameStatus.MULLIGAN;
   const isInGame = gameState.status === GameStatus.IN_PROGRESS;
+  const hasOpeningHandAction = legalActions.some(
+    (action) => action.actionType === LegalActionType.REVEAL_OPENING_HAND,
+  );
   const graveyardSize = (ownerId: string) =>
     gameState.graveyards?.find((entry) => entry.playerId === ownerId)?.cards.length ?? 0;
 
@@ -242,7 +245,7 @@ export function GamePage() {
 
         <WaitingForOpponent />
 
-        {isPregame && (
+        {(isPregame || hasOpeningHandAction) && (
           <div style={{ padding: '0 8px 4px' }}>
             <PregamePanel />
           </div>

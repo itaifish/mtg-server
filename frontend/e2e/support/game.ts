@@ -15,6 +15,7 @@ export const PRESETS = {
   esperBlink: 'Preset: Esper Blink',
   dimirControl: 'Preset: Dimir Control',
   rubyStorm: 'Preset: Ruby Storm',
+  domainZoo: 'Preset: Domain Zoo',
 } as const satisfies Record<string, string>;
 
 export const MAIN_PHASE_HINT = /^Your turn: main phase\./;
@@ -182,6 +183,11 @@ export interface SeededGame {
   close: () => Promise<void>;
 }
 
+export interface StartSeededGameOptions {
+  /** Stops after both opening hands are kept, while opening-hand actions are offered. */
+  beforeFirstTurn?: boolean;
+}
+
 /** Checks each opening hand `hands` lists, on the page of that player. */
 export async function expectOpeningHands(alice: Page, bob: Page, hands: OpeningHands): Promise<void> {
   if (hands.alice) await expectOpeningHand(alice, ALICE, hands.seed, hands.alice);
@@ -199,6 +205,7 @@ export async function startSeededGame(
   alicePreset: string,
   bobPreset: string,
   hands: OpeningHands,
+  options: StartSeededGameOptions = {},
 ): Promise<SeededGame> {
   const contexts: BrowserContext[] = [await browser.newContext(), await browser.newContext()];
   const [alice, bob] = await Promise.all(contexts.map((context) => context.newPage()));
@@ -240,11 +247,23 @@ export async function startSeededGame(
 
   // The page refuses a keep made on the state before the other player's keep,
   // so the second keep is pressed again then.
-  await clickUntil(
-    mainPhaseHint(alice),
-    players.map((page) => page.getByRole('button', { name: 'Keep', exact: true })),
-    PREGAME_TIMEOUT_MS,
-  );
+  const keepButtons = players.map((page) => page.getByRole('button', { name: 'Keep', exact: true }));
+  if (options.beforeFirstTurn) {
+    await clickUntil(
+      alice.getByRole('region', { name: 'Opening hand' }),
+      keepButtons,
+      PREGAME_TIMEOUT_MS,
+    );
+    return {
+      alice,
+      bob,
+      players,
+      close: async () => {
+        await Promise.all(contexts.map((context) => context.close()));
+      },
+    };
+  }
+  await clickUntil(mainPhaseHint(alice), keepButtons, PREGAME_TIMEOUT_MS);
   await expect(gameLog(alice)).toContainText(mainPhaseLog(1, ALICE));
 
   return {

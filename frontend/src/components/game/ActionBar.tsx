@@ -37,6 +37,7 @@ const hiddenActions = new Set<string>([
   LegalActionType.CHOOSE_FIRST_PLAYER,
   LegalActionType.KEEP_HAND,
   LegalActionType.MULLIGAN,
+  LegalActionType.REVEAL_OPENING_HAND,
   LegalActionType.DECLARE_ATTACKERS,
   LegalActionType.DECLARE_BLOCKERS,
   LegalActionType.ACTIVATE_MANA_ABILITY,

@@ -248,6 +248,19 @@ export class MtgApiClient {
     });
   }
 
+  /** CR 103.6: reveals a card from the opening hand, or begins the game with it on the battlefield. */
+  async revealOpeningHand(
+    gameId: string,
+    playerId: string,
+    objectId: number,
+  ): Promise<SubmitActionResponse> {
+    return this.submitAction({
+      gameId,
+      playerId,
+      action: { revealOpeningHand: { objectId } },
+    });
+  }
+
   /** Answers the pending decision. The server rejects an answer for another player or kind. */
   async makeChoice(
     gameId: string,

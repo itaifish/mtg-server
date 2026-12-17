@@ -15,6 +15,7 @@ import {
   createChooseFirstPlayer,
   createKeepHand,
   createMulligan,
+  createRevealOpeningHand,
   createConcede,
   createSetAutoPass,
 } from '@/types/actions';
@@ -48,6 +49,7 @@ interface UseGameActionsReturn {
   chooseFirstPlayer: (playerId: string) => Promise<void>;
   keepHand: (cardsToBottom?: number[]) => Promise<void>;
   mulligan: () => Promise<void>;
+  revealOpeningHand: (objectId: number) => Promise<void>;
   concede: () => Promise<void>;
   /** Answers the pending decision. The game store rethrows a refused answer, so `error` is set. */
   answerDecision: (answer: MakeChoiceAction) => Promise<void>;
@@ -134,6 +136,10 @@ export function useGameActions(): UseGameActionsReturn {
       [submit],
     ),
     mulligan: useCallback(() => submit(createMulligan), [submit]),
+    revealOpeningHand: useCallback(
+      (objectId: number) => submit(() => createRevealOpeningHand(objectId)),
+      [submit],
+    ),
     concede: useCallback(() => submit(createConcede, AppliesTo.ANY_STATE), [submit]),
     answerDecision: answerWith,
     makeChoice: useCallback(

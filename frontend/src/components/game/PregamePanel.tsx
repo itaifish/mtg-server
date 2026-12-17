@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useGameActions } from '@/hooks/useGameActions';
-import { GameStatus } from '@/types/enums';
+import { GameStatus, LegalActionType } from '@/types/enums';
 import { Button } from '@/components/shared';
 import { MulliganHand } from './MulliganHand';
 
 export function PregamePanel() {
   const gameState = useGameStore((s) => s.gameState);
+  const legalActions = useGameStore((s) => s.legalActions);
   const playerId = useLobbyStore((s) => s.playerId);
-  const { chooseFirstPlayer, keepHand, mulligan, isLoading } = useGameActions();
+  const { chooseFirstPlayer, keepHand, mulligan, revealOpeningHand, isLoading } = useGameActions();
   const [selectedCards, setSelectedCards] = useState<number[]>([]);
 
   if (!gameState) return null;
@@ -120,6 +121,38 @@ export function PregamePanel() {
           <Button variant="secondary" disabled={isLoading} loading={isLoading} onClick={handleMulligan}>
             Mulligan
           </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const openingHandActions = legalActions.filter(
+    (action) => action.actionType === LegalActionType.REVEAL_OPENING_HAND && action.objectId !== undefined,
+  );
+
+  if (gameState.status === GameStatus.IN_PROGRESS && openingHandActions.length > 0) {
+    return (
+      <div
+        role="region"
+        aria-label="Opening hand"
+        style={{ padding: '16px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}
+      >
+        <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Opening Hand</h3>
+        <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+          Before the first turn, you may reveal a card from your opening hand or begin the game with it on the battlefield.
+        </p>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {openingHandActions.map((action) => (
+            <Button
+              key={action.objectId}
+              variant="primary"
+              disabled={isLoading}
+              loading={isLoading}
+              onClick={() => revealOpeningHand(action.objectId!)}
+            >
+              {action.description ?? 'Reveal a card from your opening hand'}
+            </Button>
+          ))}
         </div>
       </div>
     );

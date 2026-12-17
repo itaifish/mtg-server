@@ -57,6 +57,10 @@ export interface KeepHandAction {
 
 export type MulliganAction = EmptyAction;
 
+export interface RevealOpeningHandAction {
+  objectId: number;
+}
+
 export type ConcedeAction = EmptyAction;
 
 export interface SetAutoPassAction {
@@ -80,6 +84,7 @@ export type ActionInput =
   | { chooseFirstPlayer: ChooseFirstPlayerAction }
   | { keepHand: KeepHandAction }
   | { mulligan: MulliganAction }
+  | { revealOpeningHand: RevealOpeningHandAction }
   | { concede: ConcedeAction }
   | { setAutoPass: SetAutoPassAction }
   | { makeChoice: MakeChoiceAction };
@@ -167,6 +172,10 @@ export function createKeepHand(cardsToBottom?: number[]): ActionInput {
 
 export function createMulligan(): ActionInput {
   return { mulligan: {} };
+}
+
+export function createRevealOpeningHand(objectId: number): ActionInput {
+  return { revealOpeningHand: { objectId } };
 }
 
 export function createConcede(): ActionInput {

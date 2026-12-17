@@ -75,8 +75,7 @@ export interface GameState {
 export interface GameActions {
   /**
    * With `playerId`, the fetched state includes that player's hand. `force`
-   * skips the conditional request, which an action needs when it changes
-   * the state without changing the action count.
+   * skips the conditional request and fetches the state again.
    */
   fetchGameState: (
     client: MtgApiClient,
