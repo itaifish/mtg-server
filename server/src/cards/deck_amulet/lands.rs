@@ -229,7 +229,9 @@ fn hanweir_battlements() -> CardDefinition {
     );
     let meld = ActivatedAbility::on_stack(
         vec![AbilityCost::Mana(cost(&[M3, R, R])), AbilityCost::TapSelf],
-        Effect::Sequence(vec![]),
+        Effect::Described {
+            text: "If you control this land and a creature named Hanweir Garrison, exile them, then meld them into Hanweir, the Writhing Township".into(),
+        },
     );
     land(
         "Hanweir Battlements",

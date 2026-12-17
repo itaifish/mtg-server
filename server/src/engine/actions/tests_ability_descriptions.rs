@@ -141,7 +141,31 @@ fn the_check_for_names_from_the_code_finds_them() {
 fn yawgmoth_says_what_its_first_ability_does() {
     assert_eq!(
         description_of("Yawgmoth, Thran Physician", 0),
-        "Pay 1 life, Sacrifice another creature: Put a -1/-1 counter on target creature, then draw a card"
+        "Pay 1 life, Sacrifice another creature: Put a -1/-1 counter on up to one target creature, then draw a card"
+    );
+}
+
+#[test]
+fn toolbox_abilities_keep_their_restrictions_and_token() {
+    assert_eq!(
+        description_of("Haywire Mite", 0),
+        "{G}, Sacrifice this permanent: Exile target noncreature artifact or noncreature enchantment"
+    );
+    assert_eq!(
+        description_of("Grist, the Hunger Tide", 0),
+        "+1: Create a 1/1 black and green Insect creature token, then mill a card"
+    );
+    assert_eq!(
+        description_of("Grist, the Hunger Tide", 1),
+        "-2: You may sacrifice a creature. When you do, destroy target creature or planeswalker"
+    );
+}
+
+#[test]
+fn hanweir_battlements_describes_its_meld_ability() {
+    assert_eq!(
+        description_of("Hanweir Battlements", 2),
+        "{3}{R}{R}, {T}: If you control this land and a creature named Hanweir Garrison, exile them, then meld them into Hanweir, the Writhing Township"
     );
 }
 

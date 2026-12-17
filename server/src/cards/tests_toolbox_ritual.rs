@@ -4,6 +4,7 @@ use super::tests_rakdos_support::settle;
 use super::tests_support::{
     game, go_to_end_step, graveyard, in_library, permanent, resolve, ALICE, BOB,
 };
+use crate::conversions::pending_decision_info;
 use crate::game::card::ObjectId;
 use crate::game::state::GameState;
 
@@ -24,6 +25,29 @@ fn library_of_eight(state: &mut GameState) -> Vec<ObjectId> {
             "Forest", "Forest", "Forest", GRIST, "Forest", YAWGMOTH, SAMWISE, "Forest",
         ],
     )
+}
+
+#[test]
+fn the_sacrifice_decision_shows_the_cards_that_were_looked_at() {
+    let mut state = game();
+    permanent(&mut state, ALICE, RITUAL);
+    let wolf = permanent(&mut state, ALICE, WOLF);
+    let cards = library_of_eight(&mut state);
+
+    go_to_end_step(&mut state);
+    resolve(&mut state);
+
+    let pending = state.pending_decision.clone().unwrap();
+    let decision = pending_decision_info(&state, &pending);
+    let objects = decision.decision.as_choose_objects().unwrap();
+    let shown: Vec<i64> = objects.cards.iter().map(|card| card.object_id).collect();
+    assert_eq!(pending.prompt, "You may sacrifice a creature");
+    assert_eq!(objects.legal_targets.len(), 1);
+    assert!(shown.contains(&(wolf as i64)));
+    assert!(!shown.contains(&(cards[0] as i64)));
+    for card in &cards[1..] {
+        assert!(shown.contains(&(*card as i64)));
+    }
 }
 
 #[test]

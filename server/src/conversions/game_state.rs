@@ -102,7 +102,7 @@ pub fn pending_decision_info(
     api::PendingDecisionInfo {
         player_id: decision.player_id.clone(),
         prompt: decision.prompt.clone(),
-        decision: decision_info(state, &decision.kind),
+        decision: decision_info(state, decision),
         source_name: decision_source(state, decision)
             .and_then(|object_id| state.objects.get(&object_id))
             .map(|card| card.definition.name.clone()),
@@ -141,8 +141,8 @@ fn decision_source(state: &GameState, decision: &PendingDecision) -> Option<Obje
     }
 }
 
-fn decision_info(state: &GameState, kind: &DecisionKind) -> api::Decision {
-    match kind {
+fn decision_info(state: &GameState, decision: &PendingDecision) -> api::Decision {
+    match &decision.kind {
         DecisionKind::YesNo => api::Decision::YesNo(api::YesNoDecision {}),
         DecisionKind::ChooseObjects {
             min,
@@ -150,14 +150,23 @@ fn decision_info(state: &GameState, kind: &DecisionKind) -> api::Decision {
             legal,
             reveal_hidden,
             allow_repeats,
-        } => api::Decision::ChooseObjects(api::ChooseObjectsDecision {
-            min: *min as i32,
-            max: *max as i32,
-            legal_targets: legal.iter().map(Into::into).collect(),
-            cards: visible_decision_cards(state, legal, *reveal_hidden),
-            reveal_hidden: *reveal_hidden,
-            allow_repeats: *allow_repeats,
-        }),
+        } => {
+            let mut cards = visible_decision_cards(state, legal, *reveal_hidden);
+            if *reveal_hidden {
+                cards.extend(card_infos(
+                    state,
+                    decision.continuation.answer.revealed_cards(),
+                ));
+            }
+            api::Decision::ChooseObjects(api::ChooseObjectsDecision {
+                min: *min as i32,
+                max: *max as i32,
+                legal_targets: legal.iter().map(Into::into).collect(),
+                cards,
+                reveal_hidden: *reveal_hidden,
+                allow_repeats: *allow_repeats,
+            })
+        }
         DecisionKind::ChooseNumber { min, max } => {
             api::Decision::ChooseNumber(api::ChooseNumberDecision {
                 min: *min as i32,

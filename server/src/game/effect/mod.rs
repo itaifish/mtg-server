@@ -235,6 +235,11 @@ pub enum Effect {
         count: Value,
     },
 
+    /// Rules text for an effect that has no game action in this engine.
+    Described {
+        text: String,
+    },
+
     /// A card that the other nodes cannot describe.
     Custom {
         name: String,

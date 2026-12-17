@@ -84,6 +84,7 @@ pub(super) fn for_each_target(effect: &Effect, visit: &mut impl FnMut(usize, &[T
         | Effect::ImprintChosen { .. }
         | Effect::ReturnImprinted
         | Effect::AmassChosen { .. }
+        | Effect::Described { .. }
         | Effect::Custom { .. } => {}
         Effect::Extended(effect) => extended::for_each_target(effect, visit),
     }

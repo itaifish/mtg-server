@@ -9,6 +9,11 @@ const GOOSE: &str = "Gilded Goose";
 /// White, blue, black, red and green.
 const COLORS: usize = 5;
 
+// CR 605.4a: a triggered mana ability resolves at once. The engine holds
+// every trigger made during a mana ability until that player's next action
+// that is not a mana ability, so such a trigger would wait too. No card in
+// the pool has one.
+
 fn mana_ability_costs(state: &GameState, source: ObjectId) -> Vec<Vec<AbilityCost>> {
     for_player(state, ALICE)
         .into_iter()
@@ -21,8 +26,7 @@ fn mana_ability_costs(state: &GameState, source: ObjectId) -> Vec<Vec<AbilityCos
         .collect()
 }
 
-// CR 605.1a: a client reads the costs to tell that the source spends
-// another permanent.
+// A client reads the costs to tell that the source spends another permanent.
 #[test]
 fn a_listed_mana_ability_carries_its_costs() {
     let mut state = main_phase_game();

@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use super::extended::{ExtendedEffect, ObjectEpoch};
 use super::{Effect, TargetSpec};
 
-/// Effects of the Domain Zoo deck.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DomainEffect {
     /// CR 610.3: "Exile [target] until this permanent leaves the

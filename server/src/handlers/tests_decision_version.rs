@@ -17,8 +17,7 @@ const BOMBARDMENT: &str = "Goblin Bombardment";
 const YAWGMOTH: &str = "Yawgmoth, Thran Physician";
 const FIRST_ABILITY: i32 = 0;
 const NOW_MILLIS: u64 = 1_000;
-const SACRIFICE_A_CREATURE: &str = "Choose an object to pay Sacrifice a creature";
-const SACRIFICE_ANOTHER_CREATURE: &str = "Choose an object to pay Sacrifice another creature";
+const SACRIFICE_A_CREATURE: &str = "Choose a creature to sacrifice";
 
 fn main_phase_game() -> GameState {
     let mut state = two_player_game();
@@ -100,8 +99,8 @@ fn yawgmoth_asking_what_to_sacrifice_is_new_to_a_client_that_knew_the_count_befo
     assert_eq!(
         prompts_for_known_count(state, known),
         [
-            Some(SACRIFICE_ANOTHER_CREATURE.to_string()),
-            Some(SACRIFICE_ANOTHER_CREATURE.to_string())
+            Some(SACRIFICE_A_CREATURE.to_string()),
+            Some(SACRIFICE_A_CREATURE.to_string())
         ]
     );
 }

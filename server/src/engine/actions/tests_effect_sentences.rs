@@ -354,7 +354,10 @@ fn a_condition_follows_the_effect_it_decides() {
 
 #[test]
 fn a_sequence_with_no_effects_says_that_nothing_happens() {
-    assert_eq!(sentence(&Effect::Sequence(vec![])), "Nothing happens");
+    assert_eq!(
+        sentence(&Effect::Sequence(vec![])),
+        "This ability does nothing"
+    );
 }
 
 #[test]

@@ -6,7 +6,6 @@ use crate::game::card::ObjectId;
 use crate::game::counter::CounterType;
 use crate::game::stack::SpellTarget;
 
-/// Effects of the Chord Toolbox deck.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ToolboxEffect {
     /// "Return this card from your graveyard to the battlefield", with

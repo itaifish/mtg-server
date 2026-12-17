@@ -402,6 +402,7 @@ fn resolve_effect(
         | Effect::ActivateStep(_)
         | Effect::ActivateChosen { .. } => flow::resolve(state, effect, context, work, completion),
         Effect::Extended(effect) => extended::resolve(state, effect, context, work, completion),
+        Effect::Described { .. } => Ok(()),
         // ForEach has no way to name the object of each pass.
         Effect::ForEach { .. } | Effect::Custom { .. } => Err(unimplemented(effect)),
     }

@@ -7,11 +7,15 @@ use crate::game::effect::{
 use crate::game::mana::ManaType;
 use crate::game::text::{capitalized, number_word, uncapitalized, with_article};
 
-use super::nouns::{is_player_target, selector_noun, target_noun, your_permanent_noun, Quantity};
+use super::nouns::{
+    is_player_target, selector_noun, target_noun, up_to_one_target_noun, your_permanent_noun,
+    Quantity,
+};
 use super::objects::{library_card_noun, placement, token_noun};
 use super::{extended_part, merged_continuous, named_part};
 
-const NOTHING_HAPPENS: &str = "Nothing happens";
+/// Only an ability with no effect reaches this text.
+const NO_EFFECT: &str = "This ability does nothing";
 const THIS_PERMANENT: &str = "this permanent";
 const IT: &str = "it";
 const THAT_PLAYER: &str = "that player";
@@ -106,9 +110,16 @@ impl Part {
 pub(super) struct Writer {
     named_targets: BTreeSet<usize>,
     declared_kinds: BTreeMap<usize, Vec<TargetKind>>,
+    target_optional: bool,
 }
 
 impl Writer {
+    /// Marks the first target the effect names as "up to one target".
+    pub(super) fn with_optional_target(mut self, optional: bool) -> Self {
+        self.target_optional = optional;
+        self
+    }
+
     /// `None` when the effect, or an effect inside it, has no words here.
     pub(super) fn part(&mut self, effect: &Effect) -> Option<Part> {
         let text = match effect {
@@ -228,6 +239,7 @@ impl Writer {
                 "You may exile {} from your hand",
                 with_article(&library_card_noun(filter, false))
             ),
+            Effect::Described { text } => return Some(Part::sentence(text)),
             Effect::Sequence(effects) => return self.sequence(effects),
             Effect::Conditional {
                 condition,
@@ -256,7 +268,7 @@ impl Writer {
             .collect();
         let mut parts = parts.into_iter();
         let Some(first) = parts.next() else {
-            return Some(Part::clause(NOTHING_HAPPENS));
+            return Some(Part::clause(NO_EFFECT));
         };
         let mut text = first.text;
         for part in parts {
@@ -282,7 +294,11 @@ impl Writer {
         match target {
             TargetSpec::Chosen { index, valid_kinds } => {
                 if self.named_targets.insert(*index) {
-                    target_noun(valid_kinds)
+                    if self.target_optional {
+                        up_to_one_target_noun(valid_kinds)
+                    } else {
+                        target_noun(valid_kinds)
+                    }
                 } else if is_player_target(valid_kinds) {
                     THAT_PLAYER.to_string()
                 } else {
@@ -328,7 +344,7 @@ impl Writer {
     }
 
     /// CR 400.3: a card that leaves a graveyard goes to its owner's hand,
-    /// and a card in your graveyard is a card you own.
+    /// so a card in your graveyard goes to your hand.
     fn bounce(&mut self, target: &TargetSpec) -> String {
         let from_your_graveyard = matches!(
             target,
