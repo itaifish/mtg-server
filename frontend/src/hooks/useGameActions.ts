@@ -44,9 +44,9 @@ interface UseGameActionsReturn {
   playLand: (objectId: number) => Promise<void>;
   castSpell: (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[], x?: number, castWay?: CastWay) => Promise<void>;
   /**
-   * CR 605.3a, 601.2h: while a spell or ability is being paid for, the action
-   * names its object, and the mana ability sacrifices `chosenPermanent` or
-   * another permanent that is not that object.
+   * CR 605.3a, 601.2h: the mana ability sacrifices `chosenPermanent` when it
+   * is one of the ability's candidates. While a spell or ability is being
+   * paid for, the action names its object, and the sacrifice is never that object.
    */
   activateManaAbility: (objectId: number, abilityIndex: number, chosenPermanent?: number) => Promise<void>;
   activateAbility: (objectId: number, abilityIndex: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[]) => Promise<void>;

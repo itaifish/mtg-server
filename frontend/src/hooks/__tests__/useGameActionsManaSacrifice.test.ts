@@ -51,6 +51,15 @@ describe('useGameActions activateManaAbility', () => {
     expect(sentAction()).not.toHaveProperty('activateManaAbility.chosenPermanent');
   });
 
+  it('sends the Food the player chose when nothing is being paid for', async () => {
+    const { result } = renderHook(() => useGameActions());
+    await act(() => result.current.activateManaAbility(GOOSE_A, GOOSE_MANA_INDEX, FOOD_B));
+
+    expect(sentAction()).toEqual({
+      activateManaAbility: { objectId: GOOSE_A, abilityIndex: GOOSE_MANA_INDEX, chosenPermanent: FOOD_B },
+    });
+  });
+
   it('names the Food being activated and sacrifices the other Food', async () => {
     payFor(FOOD_A, FOOD_ABILITY_INDEX);
     const { result } = renderHook(() => useGameActions());

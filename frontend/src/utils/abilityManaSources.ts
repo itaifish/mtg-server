@@ -77,17 +77,74 @@ export interface ManaAbilityActivation {
 /**
  * CR 605.3a, 601.2h: what a mana ability activated to pay for `payingFor`
  * sends about its sacrifice. The chosen permanent is never the object being
- * paid for. With nothing being paid for, the server picks the permanent.
+ * paid for. With nothing being paid for, a valid `chosenPermanent` is sent
+ * and otherwise the server picks the permanent.
  */
 export function manaAbilitySacrifice(activation: ManaAbilityActivation): ManaAbilitySacrifice {
   const { legalActions, objectId, abilityIndex, payingFor, battlefield } = activation;
-  if (payingFor === undefined) return {};
   const ability = legalActions.find((action) =>
     action.actionType === LegalActionType.ACTIVATE_MANA_ABILITY
     && action.objectId === objectId
     && (action.abilityIndex ?? 0) === abilityIndex);
   const candidates = ability ? sacrificeCandidatesFor(ability, payingFor, battlefield) : [];
   const planned = activation.chosenPermanent;
-  const chosenPermanent = planned !== undefined && candidates.includes(planned) ? planned : candidates[0];
+  const valid = planned !== undefined && candidates.includes(planned) ? planned : undefined;
+  if (payingFor === undefined) return valid === undefined ? {} : { chosenPermanent: valid };
+  const chosenPermanent = valid ?? candidates[0];
   return chosenPermanent === undefined ? { payingFor } : { payingFor, chosenPermanent };
+}
+
+/** A permanent a mana ability may sacrifice, with the words that name it to the player. */
+export interface SacrificeCandidate {
+  objectId: number;
+  label: string;
+}
+
+const TAPPED_NOTE = ', tapped';
+
+/**
+ * The names of `candidates` as the player sees them. Permanents with the
+ * same name also show their object number, so two Foods read "Food #30" and
+ * "Food #31".
+ */
+export function sacrificeCandidateLabels(
+  candidates: readonly number[],
+  battlefield: readonly PermanentInfo[] = [],
+): SacrificeCandidate[] {
+  const byId = new Map(battlefield.map((permanent) => [permanent.objectId, permanent]));
+  const nameOf = (objectId: number) => byId.get(objectId)?.name ?? `#${objectId}`;
+  const nameCounts = new Map<string, number>();
+  candidates.forEach((objectId) => {
+    const name = nameOf(objectId);
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+  });
+  return candidates.map((objectId) => {
+    const name = nameOf(objectId);
+    const shared = (nameCounts.get(name) ?? 0) > 1 && byId.has(objectId);
+    const tapped = byId.get(objectId)?.tapped ? TAPPED_NOTE : '';
+    return { objectId, label: `${shared ? `${name} #${objectId}` : name}${tapped}` };
+  });
+}
+
+const SACRIFICE_WORD = 'Sacrifice';
+const COST_SEPARATOR = ', ';
+
+/** The words for sacrificing `candidate`, such as "Sacrifice Food #30". */
+export function sacrificeText(candidate: SacrificeCandidate): string {
+  return `${SACRIFICE_WORD} ${candidate.label}`;
+}
+
+/**
+ * CR 602.2b: the costs of a mana ability other than mana, as one line. When
+ * only one permanent can be sacrificed, the line names it.
+ */
+export function manaAbilityCostText(
+  ability: LegalAction,
+  candidates: readonly SacrificeCandidate[],
+): string {
+  return (ability.costs ?? [])
+    .map((cost) => (cost.kind === 'SACRIFICE' && candidates.length === 1
+      ? sacrificeText(candidates[0])
+      : cost.description))
+    .join(COST_SEPARATOR);
 }
