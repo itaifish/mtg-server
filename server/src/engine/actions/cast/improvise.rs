@@ -24,7 +24,7 @@ pub(super) fn choose_improvise(
         return Ok(ControlFlow::Continue(vec![]));
     }
     let candidates = improvise_candidates(state, player_id, request.object_id);
-    let generic = generic_mana(&total_cost(state, player_id, definition, base, x, 0), x);
+    let generic = generic_mana(&total_cost(state, player_id, definition, base, x, 0, 0), x);
     let most = generic.min(u32::try_from(candidates.len()).unwrap_or(u32::MAX));
     Ok(match &request.improvise {
         Some(chosen) => {

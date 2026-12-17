@@ -3,9 +3,7 @@ use crate::game::casting::{
     AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent, ExileRequirement,
 };
 use crate::game::effect::Filter;
-use crate::game::mana::{
-    Color, ManaCost, ManaPool, ManaSymbol, PaymentError, SpendPurpose, SymbolPayment,
-};
+use crate::game::mana::{Color, ManaCost, ManaPool, PaymentError, SpendPurpose, SymbolPayment};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -13,7 +11,7 @@ use super::super::legality::{illegal, NO_MANA_COST};
 use super::super::ActionError;
 use super::cost::{
     automatic_payment, life_paid_symbols, reduce_generic, total_cost, without_life_paid_symbols,
-    PHYREXIAN_LIFE,
+    x_as_generic, PHYREXIAN_LIFE,
 };
 
 const NO_LIFE_SYMBOLS: u32 = 0;
@@ -162,9 +160,20 @@ pub(super) struct Payment<'a> {
     /// the cost with and without that reduction, and a client can send a
     /// payment for either one.
     pub(super) reduced_for_targets: bool,
+    pub(super) generic_off: GenericOff,
+}
+
+/// The generic mana that choices made while casting take off the total
+/// cost.
+#[derive(Clone, Copy, Default)]
+pub(super) struct GenericOff {
+    /// CR 601.2f: a reduction such as "{2} less for each card exiled". It
+    /// applies before a cost floor such as Trinisphere's.
+    pub(super) reduction: u32,
     /// CR 702.126a, 702.66a: the generic mana that the artifacts tapped
-    /// for improvise and the cards exiled for delve pay for.
-    pub(super) paid_for_generic: u32,
+    /// for improvise and the cards exiled for delve pay for. They pay
+    /// after the cost floor, since they do not reduce the cost.
+    pub(super) paid: u32,
 }
 
 /// The objects that pay the parts of a cost that are not mana or life.
@@ -191,28 +200,29 @@ pub(super) fn add_replicate_costs(base: &mut ManaCost, rules: &CastingRules, tim
 }
 
 /// CR 601.2f: the total cost when `life_symbols` Phyrexian symbols are paid
-/// with life. CR 702.126a, 702.66a: each artifact tapped for improvise and
-/// each card exiled for delve pays for {1} of it.
+/// with life, less the generic mana in `off`.
 fn total_left_for_mana(
     state: &GameState,
     player_id: &str,
     definition: &CardDefinition,
     base: &ManaCost,
     x: u32,
-    paid_for_generic: u32,
+    off: GenericOff,
     life_symbols: u32,
 ) -> ManaCost {
-    let mut total = total_cost(state, player_id, definition, base, x, life_symbols);
-    if paid_for_generic > 0 {
-        // CR 107.3, 601.2f: the value of X is generic mana of the total
-        // cost, so a reduction takes it off X too.
-        for symbol in &mut total.symbols {
-            if *symbol == ManaSymbol::X {
-                *symbol = ManaSymbol::Generic(x);
-            }
-        }
+    let mut total = total_cost(
+        state,
+        player_id,
+        definition,
+        base,
+        x,
+        life_symbols,
+        off.reduction,
+    );
+    if off.paid > 0 {
+        x_as_generic(&mut total, x);
     }
-    reduce_generic(&mut total, paid_for_generic);
+    reduce_generic(&mut total, off.paid);
     total
 }
 
@@ -224,17 +234,9 @@ pub(super) fn total_from_pool(
     definition: &CardDefinition,
     base: &ManaCost,
     x: u32,
-    paid_for_generic: u32,
+    off: GenericOff,
 ) -> ManaCost {
-    total_left_for_mana(
-        state,
-        player_id,
-        definition,
-        base,
-        x,
-        paid_for_generic,
-        NO_LIFE_SYMBOLS,
-    )
+    total_left_for_mana(state, player_id, definition, base, x, off, NO_LIFE_SYMBOLS)
 }
 
 /// CR 601.2f, 601.2g: the total cost and the payment of each symbol.
@@ -252,7 +254,7 @@ pub(super) fn plan_payment(
         x,
         explicit,
         reduced_for_targets,
-        paid_for_generic,
+        generic_off,
     } = payment;
     let pool = state
         .get_player(player_id)
@@ -266,7 +268,7 @@ pub(super) fn plan_payment(
             definition,
             base,
             x,
-            paid_for_generic,
+            generic_off,
             life_symbols,
         )
     };
@@ -377,5 +379,5 @@ pub(crate) fn cost_to_cast(
             base.symbols.extend(mana.symbols.iter().copied());
         }
     }
-    Some(total_cost(state, player_id, definition, &base, 0, 0))
+    Some(total_cost(state, player_id, definition, &base, 0, 0, 0))
 }

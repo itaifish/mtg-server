@@ -12,7 +12,7 @@ use super::super::legality::illegal;
 use super::super::ActionError;
 use super::ask::ask_splice;
 use super::cost::automatic_payment;
-use super::payment::total_from_pool;
+use super::payment::{total_from_pool, GenericOff};
 use super::resolution_mana::can_pay_with_sources;
 use super::Step;
 
@@ -114,7 +114,14 @@ fn payable_splices(
     let payable = |subset: &[ObjectId]| {
         let mut cost = base.clone();
         add_splice_costs(state, &mut cost, subset);
-        let total = total_from_pool(state, player_id, definition, &cost, NO_X, 0);
+        let total = total_from_pool(
+            state,
+            player_id,
+            definition,
+            &cost,
+            NO_X,
+            GenericOff::default(),
+        );
         if request.in_resolution {
             return can_pay_with_sources(state, player_id, &total, NO_X, &purpose);
         }

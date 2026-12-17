@@ -7,26 +7,26 @@ use crate::game::phases_and_steps::Phase;
 use crate::game::state::tests_helper::{add_object, two_player_game};
 use crate::game::state::GameState;
 
-const ALICE: &str = "alice";
+pub(super) const ALICE: &str = "alice";
 const BEARS: &str = "Grizzly Bears";
 const CHEAP_DASH: u32 = 1;
 const DEAR_DASH: u32 = 4;
 /// CR 601.2f: Trinisphere raises a spell that costs less than three to three.
 const TRINISPHERE_FLOOR: u32 = 3;
 
-fn main_phase() -> GameState {
+pub(super) fn main_phase() -> GameState {
     let mut state = two_player_game();
     state.phase = Phase::PrecombatMain;
     state
 }
 
-fn generic(amount: u32) -> ManaCost {
+pub(super) fn generic(amount: u32) -> ManaCost {
     ManaCost {
         symbols: vec![ManaSymbol::Generic(amount)],
     }
 }
 
-fn bears_with(alternative_costs: Vec<AlternativeCost>) -> CardDefinition {
+pub(super) fn bears_with(alternative_costs: Vec<AlternativeCost>) -> CardDefinition {
     CardDefinition {
         casting: CastingRules {
             alternative_costs,
@@ -36,13 +36,16 @@ fn bears_with(alternative_costs: Vec<AlternativeCost>) -> CardDefinition {
     }
 }
 
-fn in_hand(state: &mut GameState, definition: CardDefinition) -> ObjectId {
+pub(super) fn in_hand(state: &mut GameState, definition: CardDefinition) -> ObjectId {
     let id = add_object(state, ALICE, definition);
     state.player_zones.get_mut(ALICE).unwrap().hand.insert(id);
     id
 }
 
-fn alternative_costs_of(state: &GameState, object_id: ObjectId) -> Option<Vec<AlternativeWayCost>> {
+pub(super) fn alternative_costs_of(
+    state: &GameState,
+    object_id: ObjectId,
+) -> Option<Vec<AlternativeWayCost>> {
     for_player(state, ALICE)
         .into_iter()
         .find_map(|action| match action {
@@ -85,9 +88,9 @@ fn a_card_with_no_alternative_cost_lists_none() {
     assert_eq!(alternative_costs_of(&state, bears), Some(vec![]));
 }
 
-// CR 601.2f: the listed cost is the total cost after the cost increases.
+// CR 601.2f: the listed cost is the total cost after the cost floor.
 #[test]
-fn an_alternative_cost_is_listed_after_a_cost_increase() {
+fn an_alternative_cost_is_raised_to_the_trinisphere_floor() {
     let mut state = main_phase();
     let trinisphere = add_object(
         &mut state,

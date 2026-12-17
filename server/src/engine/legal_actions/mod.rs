@@ -382,6 +382,8 @@ fn cast_candidates<'a>(
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_alternative_cost_changes;
+#[cfg(test)]
 mod tests_alternative_costs;
 #[cfg(test)]
 mod tests_attackers;

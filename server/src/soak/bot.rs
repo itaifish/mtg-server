@@ -932,9 +932,10 @@ impl Bot {
     /// A legal target for each requirement, different from the targets
     /// already chosen where possible, and on the opponent's side most of the
     /// time. A bot that plays to win aims at a permanent that stops its
-    /// creatures from attacking. `None` when a requirement has no legal target. An action with a
-    /// fewest stops at the first requirement with no different target once
-    /// it has that many, since CR 115.3 refuses a repeat.
+    /// creatures from attacking. `None` when a requirement has no legal
+    /// target. An action with a fewest stops at the first requirement with
+    /// no different target once it has that many, since CR 115.3 refuses a
+    /// repeat.
     pub(super) fn choose_targets(
         &mut self,
         state: &GameState,

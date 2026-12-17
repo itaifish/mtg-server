@@ -94,6 +94,10 @@ fn mana_on_x(cost: &ManaCost, payment: &[SymbolPayment]) -> Result<Option<u32>, 
 ///
 /// `life_symbols` is how many Phyrexian symbols are paid with life. The
 /// floor counts mana only, so life in place of mana raises what it adds.
+///
+/// `chosen_reduction` is a reduction that depends on a choice made as the
+/// spell is cast, such as March of Otherworldly Light's "{2} less for each
+/// white card exiled". It can take mana off {X}.
 pub(crate) fn total_cost(
     state: &GameState,
     caster: &str,
@@ -101,6 +105,7 @@ pub(crate) fn total_cost(
     base: &ManaCost,
     x: u32,
     life_symbols: u32,
+    chosen_reduction: u32,
 ) -> ManaCost {
     let changes = state.spell_cost_changes_for_card(caster, definition);
     let own_reduction = definition
@@ -111,7 +116,13 @@ pub(crate) fn total_cost(
 
     let mut cost = base.clone();
     add_generic(&mut cost, changes.increase);
-    reduce_generic(&mut cost, changes.reduction + own_reduction);
+    if chosen_reduction > 0 {
+        x_as_generic(&mut cost, x);
+    }
+    reduce_generic(
+        &mut cost,
+        changes.reduction + own_reduction + chosen_reduction,
+    );
 
     if let Some(floor) = changes.floor {
         let mana = mana_amount(&cost, x).saturating_sub(life_symbols);
@@ -136,7 +147,7 @@ impl GameState {
         let costs = ChosenCosts::new(&definition.casting, way, &[]);
         let mut base = base_cost(self, player_id, definition, object_id, &costs, &[]).ok()?;
         reduce_for_targets(self, definition, &mut base, targets);
-        Some(total_cost(self, player_id, definition, &base, 0, 0))
+        Some(total_cost(self, player_id, definition, &base, 0, 0, 0))
     }
 }
 
@@ -161,6 +172,16 @@ fn add_generic(cost: &mut ManaCost, amount: u32) {
     match first_generic {
         Some(generic) => *generic += amount,
         None => cost.symbols.push(ManaSymbol::Generic(amount)),
+    }
+}
+
+/// CR 107.3, 601.2f: the value of X is generic mana of the total cost, so a
+/// reduction or a payment of generic mana can take it off X too.
+pub(super) fn x_as_generic(cost: &mut ManaCost, x: u32) {
+    for symbol in &mut cost.symbols {
+        if *symbol == ManaSymbol::X {
+            *symbol = ManaSymbol::Generic(x);
+        }
     }
 }
 

@@ -206,13 +206,19 @@ mod tests_rakdos_spells;
 #[cfg(test)]
 mod tests_rakdos_support;
 #[cfg(test)]
+mod tests_reanimator_card_stats;
+#[cfg(test)]
 mod tests_reanimator_creatures;
+#[cfg(test)]
+mod tests_reanimator_goryos_timing;
 #[cfg(test)]
 mod tests_reanimator_lands;
 #[cfg(test)]
 mod tests_reanimator_oracle;
 #[cfg(test)]
 mod tests_reanimator_spells;
+#[cfg(test)]
+mod tests_reanimator_spider_copy;
 #[cfg(test)]
 mod tests_reanimator_theorist;
 #[cfg(test)]

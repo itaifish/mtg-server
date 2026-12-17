@@ -343,6 +343,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Ruby Storm | 5-8 at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924454 | 22 / 7 | `cards/deck_storm/` |
 | Amulet Titan | kanister, 2nd at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924449 | 25 / 9 | `cards/deck_amulet/` |
 | Living End | fradev1988, 2nd at MTGO Challenge 16 on 15/12/26, mtgtop8 deck 924330 | 27 / 6 | `cards/deck_living_end/` |
+| Instant Reanimator | Rvng, 1st at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924447 | 28 / 8 | `cards/deck_reanimator/` |
 
 Paths are under `server/src/`.
 

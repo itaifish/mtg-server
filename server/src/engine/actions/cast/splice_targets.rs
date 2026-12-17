@@ -10,16 +10,20 @@ use super::ask::ask;
 use super::Step;
 
 const SPLICE_TARGET_PROMPT: &str = "Choose a target for the spliced card";
+const SPELL_TARGET_PROMPT: &str = "Choose a target for the spell";
 const ONE_TARGET: u32 = 1;
 
 /// CR 601.2b, 601.2c: splicing is announced before the targets are chosen,
 /// so a spliced card that targets gets its targets after the splice choice.
-/// The targets that came with the cast belong to the spell, and each
-/// target the spliced cards add is asked for here, one at a time.
+/// The targets that came with the cast fill the requirements in order.
+/// Each requirement left is asked for here, one at a time: the first
+/// `spell_targets` of them belong to the spell, and the rest to the
+/// spliced cards.
 pub(super) fn ask_spliced_targets(
     state: &mut GameState,
     player_id: &str,
     request: &CastRequest,
+    spell_targets: usize,
     effect: Option<&Effect>,
     x: u32,
 ) -> Step<()> {
@@ -37,6 +41,11 @@ pub(super) fn ask_spliced_targets(
     if legal.is_empty() {
         return Err(illegal(ILLEGAL_TARGET));
     }
+    let prompt = if given < spell_targets {
+        SPELL_TARGET_PROMPT
+    } else {
+        SPLICE_TARGET_PROMPT
+    };
     let kind = DecisionKind::ChooseObjects {
         min: ONE_TARGET,
         max: ONE_TARGET,
@@ -50,7 +59,7 @@ pub(super) fn ask_spliced_targets(
         request.clone(),
         CastChoice::SpliceTargets,
         kind,
-        SPLICE_TARGET_PROMPT.into(),
+        prompt.into(),
     );
     Ok(ControlFlow::Break(()))
 }

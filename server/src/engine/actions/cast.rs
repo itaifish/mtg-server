@@ -38,6 +38,8 @@ mod tests_bestow_from_pool;
 #[cfg(test)]
 mod tests_discard_replacement;
 #[cfg(test)]
+mod tests_march_floor;
+#[cfg(test)]
 mod tests_resolution_mana;
 #[cfg(test)]
 mod tests_review9_delve;
@@ -75,7 +77,7 @@ use discard::choose_discard;
 use improvise::choose_improvise;
 use payment::{
     add_replicate_costs, base_cost, pay_cost, plan_payment, total_from_pool, ChosenCosts,
-    CostObjects, Payment,
+    CostObjects, GenericOff, Payment,
 };
 use reduction_exile::{choose_reduction_exile, reduction_for};
 use resolution_mana::{can_pay_with_sources, tap_sources_for};
@@ -347,9 +349,14 @@ fn cast_steps(
     };
 
     let improvised_count = u32::try_from(improvised.len()).unwrap_or(u32::MAX);
+    let reduction = reduction_for(&costs, &exiled);
+    let improvised_off = GenericOff {
+        reduction,
+        paid: improvised_count,
+    };
     // CR 702.66b: delve applies once the total cost is determined.
     let delve_generic = has_delve.then(|| {
-        let total = total_from_pool(state, player_id, &definition, &base, x, improvised_count);
+        let total = total_from_pool(state, player_id, &definition, &base, x, improvised_off);
         generic_mana(&total, x)
     });
     let ControlFlow::Continue(delved) = choose_delve(state, player_id, &request, delve_generic)?
@@ -357,15 +364,16 @@ fn cast_steps(
         return Ok(CastProgress::AwaitsChoice);
     };
     let delved_count = u32::try_from(delved.len()).unwrap_or(u32::MAX);
-    let paid_for_generic = improvised_count
-        .saturating_add(delved_count)
-        .saturating_add(reduction_for(&costs, &exiled));
+    let generic_off = GenericOff {
+        reduction,
+        paid: improvised_count.saturating_add(delved_count),
+    };
 
     let purpose = state.spell_purpose(object_id);
     if request.in_resolution {
         // CR 608.2g, 601.2g: the caster may activate mana abilities for
         // the total cost.
-        let total = total_from_pool(state, player_id, &definition, &base, x, paid_for_generic);
+        let total = total_from_pool(state, player_id, &definition, &base, x, generic_off);
         *before_mana_abilities = tap_sources_for(state, player_id, &total, x, &purpose)?;
     }
     let payment = Payment {
@@ -375,7 +383,7 @@ fn cast_steps(
         // from the pool.
         explicit: explicit.filter(|payments| !payments.is_empty()),
         reduced_for_targets,
-        paid_for_generic,
+        generic_off,
     };
     let (total, payments) = plan_payment(state, player_id, &definition, payment, &purpose)?;
     let life = costs.life_to_pay(&total, &payments, x);
@@ -554,7 +562,14 @@ fn payable_in_resolution(
     let Ok(base) = base_cost(state, player_id, &definition, object_id, &costs, modes) else {
         return false;
     };
-    let total = total_from_pool(state, player_id, &definition, &base, NO_X, 0);
+    let total = total_from_pool(
+        state,
+        player_id,
+        &definition,
+        &base,
+        NO_X,
+        GenericOff::default(),
+    );
     let purpose = state.spell_purpose(object_id);
     can_pay_with_sources(state, player_id, &total, NO_X, &purpose)
 }
@@ -669,9 +684,13 @@ fn spell_effect_and_targets(
             .as_ref()
             .filter(|_| spliced.is_empty())
             .and_then(|effect| fewest_effect_targets(effect, target_requirements(effect).len()));
+        let spell_targets = effect
+            .as_ref()
+            .map_or(0, |effect| target_requirements(effect).len());
         let effect = with_spliced_effects(state, effect, spliced);
         if !spliced.is_empty() {
-            let asked = ask_spliced_targets(state, player_id, request, effect.as_ref(), x)?;
+            let asked =
+                ask_spliced_targets(state, player_id, request, spell_targets, effect.as_ref(), x)?;
             if asked.is_break() {
                 return Ok(ControlFlow::Break(()));
             }
