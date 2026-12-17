@@ -374,7 +374,7 @@ fn put_from_hand(
     Ok(())
 }
 
-/// CR 611.2c: the creature gets haste and +X/+X until end of turn, where X
+/// CR 608.2h: the creature gets haste and +X/+X until end of turn, where X
 /// is its power as the ability resolves.
 fn haste_and_pump(state: &mut GameState, source_id: ObjectId, object_id: ObjectId) {
     let Some(power) = state.effective_card(object_id).and_then(|card| card.power) else {
@@ -465,16 +465,31 @@ fn veil_of_summer(state: &mut GameState, player_id: &str, colors: &[Color]) {
         RuleEffectKind::SpellsCantBeCountered(player_id.to_string()),
         Duration::UntilEndOfTurn,
     );
+    // CR 611.2c
+    let permanents = state
+        .battlefield
+        .iter()
+        .filter(|object_id| {
+            state
+                .objects
+                .get(object_id)
+                .is_some_and(|card| card.controller() == player_id)
+        })
+        .filter_map(|object_id| state.object_epoch(*object_id))
+        .collect();
     state.add_rule_effect(
         RuleEffectKind::HexproofFromColors {
             player: player_id.to_string(),
             colors: colors.to_vec(),
+            permanents,
         },
         Duration::UntilEndOfTurn,
     );
 }
 
 /// CR 701.40a: the card is turned face down, then put onto the battlefield.
+/// CR 400.7: it becomes a new object with a fresh id, so its library id
+/// tells no one which card it is.
 /// CR 701.40f: a card that does not get there is face up again.
 fn manifest(
     state: &mut GameState,
@@ -483,6 +498,9 @@ fn manifest(
     work: &[Effect],
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
+    let Some(card_id) = state.renew_hidden_object_id(card_id) else {
+        return Ok(());
+    };
     let Some(card) = state.objects.get_mut(&card_id) else {
         return Ok(());
     };

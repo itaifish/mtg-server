@@ -2,7 +2,7 @@ use mtg_server_sdk::model as api;
 use mtg_server_sdk::output::GetGameStateOutput;
 
 use crate::deck::format::Format;
-use crate::game::card::{CardInstance, CardType, ObjectId};
+use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId};
 use crate::game::continuous::EffectiveCard;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
 use crate::game::keyword::Keyword;
@@ -10,8 +10,8 @@ use crate::game::mana::{Color, ManaCost};
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
-    AnswerContinuation, AttackTarget, AttackerInfo, BlockerInfo, CombatState, DecisionKind,
-    GameState, GameStatus, LogEntry, PendingDecision, Player, ResolutionContext,
+    is_face_down, AnswerContinuation, AttackTarget, AttackerInfo, BlockerInfo, CombatState,
+    DecisionKind, GameState, GameStatus, LogEntry, PendingDecision, Player, ResolutionContext,
 };
 use crate::game::zone::ZoneType;
 
@@ -63,7 +63,7 @@ pub fn game_state_output_for_format(
             state
                 .battlefield
                 .iter()
-                .filter_map(|id| permanent_info(state, state.objects.get(id)?))
+                .filter_map(|id| permanent_info(state, state.objects.get(id)?, viewer))
                 .collect(),
         ),
         hand: viewer
@@ -311,14 +311,6 @@ fn stack_entry_info(state: &GameState, entry: &StackEntry) -> api::StackEntryInf
     }
 }
 
-fn card_type_names(card: &CardInstance) -> Vec<String> {
-    card.definition
-        .card_types
-        .iter()
-        .map(|card_type| format!("{card_type:?}"))
-        .collect()
-}
-
 /// CR 604.3: the card with the power and toughness it has in the zone it
 /// is in.
 fn card_info(card: &CardInstance, effective: &EffectiveCard) -> api::CardInfo {
@@ -333,24 +325,50 @@ fn card_info(card: &CardInstance, effective: &EffectiveCard) -> api::CardInfo {
 /// toughness, which depend on the game.
 impl From<&CardInstance> for api::CardInfo {
     fn from(card: &CardInstance) -> Self {
-        let mana_cost = card.definition.mana_cost.as_ref();
-        Self {
-            object_id: card.id as i64,
-            name: card.definition.name.clone(),
-            oracle_id: card.definition.oracle_id.clone(),
-            card_types: card_type_names(card),
-            mana_cost: mana_cost.map(ManaCost::symbol_strings),
-            mana_value: mana_cost.map_or(0, |cost| cost.mana_value() as i32),
-            effective_power: None,
-            effective_toughness: None,
-        }
+        printed_card_info(card.id, &card.definition)
     }
+}
+
+fn printed_card_info(object_id: ObjectId, definition: &CardDefinition) -> api::CardInfo {
+    let mana_cost = definition.mana_cost.as_ref();
+    api::CardInfo {
+        object_id: object_id as i64,
+        name: definition.name.clone(),
+        oracle_id: definition.oracle_id.clone(),
+        card_types: definition
+            .card_types
+            .iter()
+            .map(|card_type| format!("{card_type:?}"))
+            .collect(),
+        mana_cost: mana_cost.map(ManaCost::symbol_strings),
+        mana_value: mana_cost.map_or(0, |cost| cost.mana_value() as i32),
+        effective_power: None,
+        effective_toughness: None,
+    }
+}
+
+/// CR 708.5: the card a face-down permanent is, for the player who
+/// controls it and nobody else.
+fn face_down_card(card: &CardInstance, viewer: Option<&str>) -> Option<api::CardInfo> {
+    if !is_face_down(card) || viewer != Some(card.controller().as_str()) {
+        return None;
+    }
+    let hidden = card.copied_card.as_deref()?;
+    Some(api::CardInfo {
+        effective_power: hidden.power,
+        effective_toughness: hidden.toughness,
+        ..printed_card_info(card.id, hidden)
+    })
 }
 
 /// CR 613: a permanent as the players see it, after continuous effects.
 /// `power` and `toughness` are the printed values. `None` for an object
 /// that is not a permanent.
-fn permanent_info(state: &GameState, card: &CardInstance) -> Option<api::PermanentInfo> {
+fn permanent_info(
+    state: &GameState,
+    card: &CardInstance,
+    viewer: Option<&str>,
+) -> Option<api::PermanentInfo> {
     let effective = state.effective_card(card.id)?;
     if !effective.card_types.iter().any(|t| t.is_permanent()) {
         return None;
@@ -401,6 +419,7 @@ fn permanent_info(state: &GameState, card: &CardInstance) -> Option<api::Permane
                 .map(|(_, card_color)| card_color.clone())
                 .collect(),
         ),
+        face_down_card: face_down_card(card, viewer),
     })
 }
 

@@ -1,4 +1,5 @@
 use crate::game::card::{ObjectId, PlayerId};
+use crate::game::effect::extended::ObjectEpoch;
 use crate::game::mana::Color;
 use crate::game::state::GameState;
 
@@ -13,14 +14,47 @@ impl GameState {
         })
     }
 
-    /// CR 702.11d: "hexproof from [quality]". The player, or a permanent
-    /// `protected` controls, can't be the target of a spell or ability of
-    /// one of the listed colors that an opponent of `protected` controls.
+    /// CR 702.11d: "hexproof from [quality]". The player `protected` can't
+    /// be the target of a spell or ability of one of the listed colors that
+    /// an opponent controls.
     pub(crate) fn has_hexproof_from_source(
         &self,
         protected: &PlayerId,
         source_controller: &str,
         source_id: Option<ObjectId>,
+    ) -> bool {
+        self.hexproof_from_source(protected, source_controller, source_id, |player, _| {
+            player == protected
+        })
+    }
+
+    /// CR 702.11d, 611.2c: the permanent can't be the target of a spell or
+    /// ability of one of the listed colors that an opponent of its
+    /// controller controls, when it was among the permanents the effect
+    /// locked as it began.
+    pub(crate) fn permanent_has_hexproof_from_source(
+        &self,
+        object_id: ObjectId,
+        source_controller: &str,
+        source_id: Option<ObjectId>,
+    ) -> bool {
+        let Some(epoch) = self.object_epoch(object_id) else {
+            return false;
+        };
+        let Some(controller) = self.objects.get(&object_id).map(|card| card.controller()) else {
+            return false;
+        };
+        self.hexproof_from_source(controller, source_controller, source_id, |_, permanents| {
+            permanents.contains(&epoch)
+        })
+    }
+
+    fn hexproof_from_source(
+        &self,
+        protected: &PlayerId,
+        source_controller: &str,
+        source_id: Option<ObjectId>,
+        covers: impl Fn(&PlayerId, &[ObjectEpoch]) -> bool,
     ) -> bool {
         if protected == source_controller {
             return false;
@@ -32,8 +66,13 @@ impl GameState {
             return false;
         };
         self.rule_effects().any(|kind| match kind {
-            RuleEffectKind::HexproofFromColors { player, colors } => {
-                player == protected && colors.iter().any(|color| source_colors.contains(color))
+            RuleEffectKind::HexproofFromColors {
+                player,
+                colors,
+                permanents,
+            } => {
+                covers(player, permanents)
+                    && colors.iter().any(|color| source_colors.contains(color))
             }
             _ => false,
         })

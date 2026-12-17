@@ -325,9 +325,13 @@ pub enum RuleEffectKind {
     SpellsCantBeCountered(PlayerId),
     /// CR 702.11d: the player and the permanents they control have
     /// hexproof from each of `colors`.
+    /// CR 611.2c: `permanents` are the ones the player controlled as the
+    /// effect began.
     HexproofFromColors {
         player: PlayerId,
         colors: Vec<Color>,
+        #[serde(default)]
+        permanents: Vec<ObjectEpoch>,
     },
 }
 

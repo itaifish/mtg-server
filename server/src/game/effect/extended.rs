@@ -13,7 +13,7 @@ use super::ramp::RampEffect;
 use super::reanimator::ReanimatorEffect;
 use super::supplemental::SupplementalEffect;
 use super::tempo::TempoEffect;
-use super::toolbox::{ToolboxEffect, ToolboxStep};
+use super::toolbox::{deserialize_toolbox_step, ToolboxEffect, ToolboxStep};
 use super::{
     Condition, ControllerFilter, Effect, Filter, LibraryFilter, PlayerSpec, Selector, TargetKind,
     TargetSpec, TokenDefinition, Value,
@@ -661,7 +661,7 @@ pub enum ExtendedAnswer {
     /// The chosen cards go from the hand to the bottom of the library.
     BottomFromHand,
     /// The chosen objects go to the toolbox effect that asked.
-    Toolbox(ToolboxStep),
+    Toolbox(#[serde(deserialize_with = "deserialize_toolbox_step")] ToolboxStep),
     /// The chosen objects go to the Allosaurus Combo effect that asked.
     Allosaurus(AllosaurusStep),
     /// The card the opponent discards.

@@ -70,6 +70,15 @@ fn before_first_turn(state: &mut GameState) {
     }
 }
 
+fn manifested(state: &GameState) -> ObjectId {
+    state
+        .battlefield
+        .iter()
+        .copied()
+        .find(|object_id| state.objects[object_id].definition.name == FACE_DOWN_NAME)
+        .expect("a face-down permanent")
+}
+
 fn pool(state: &GameState, player_id: &str, mana_type: ManaType) -> u32 {
     state
         .get_player(player_id)
@@ -134,8 +143,8 @@ fn abhorrent_oculus_manifests_dread_in_each_opponents_upkeep() {
     assert_eq!(offered(&state), [looked[1], looked[0]]);
     choose_objects(&mut state, ALICE, &[looked[1]]);
 
-    let titan = looked[1];
-    assert!(is_on_battlefield(&state, titan));
+    let titan = manifested(&state);
+    assert_eq!(zone_of(&state, looked[1]), None);
     assert_eq!(state.objects[&titan].controller(), ALICE);
     assert_eq!(state.objects[&titan].definition.name, FACE_DOWN_NAME);
     assert_eq!(
@@ -154,6 +163,7 @@ fn a_manifested_creature_card_turns_face_up_for_its_mana_cost() {
     start_next_upkeep(&mut state);
     resolve(&mut state);
     choose_objects(&mut state, ALICE, &[titan]);
+    let titan = manifested(&state);
 
     state.priority_index = 0;
     add_mana(&mut state, ALICE, ManaType::Green, TITAN_MANA);
@@ -181,7 +191,7 @@ fn a_manifested_card_returns_face_up_when_it_leaves_the_battlefield() {
     resolve(&mut state);
     choose_objects(&mut state, ALICE, &[looked[0]]);
 
-    let bolt = looked[0];
+    let bolt = manifested(&state);
     assert!(state.objects[&bolt]
         .definition
         .abilities

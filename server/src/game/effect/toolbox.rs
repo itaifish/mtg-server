@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::extended::{ExtendedEffect, ObjectRef};
 use super::{Effect, PlayerSpec, TargetSpec, TokenDefinition};
@@ -59,6 +59,7 @@ pub enum ToolboxEffect {
     TokenForExiled { token: Box<TokenDefinition> },
     /// Internal: the answer to a decision of one of these effects.
     Answered {
+        #[serde(deserialize_with = "deserialize_toolbox_step")]
         step: ToolboxStep,
         chosen: Vec<SpellTarget>,
     },
@@ -82,6 +83,32 @@ pub enum ToolboxStep {
         then: Box<Effect>,
         description: String,
     },
+}
+
+/// The shape of a stored `ToolboxStep`. A build before Birthing Ritual
+/// showed the looked-at cards as it puts wrote `RitualPut` with no fields.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StoredToolboxStep {
+    Step(ToolboxStep),
+    Legacy(LegacyToolboxStep),
+}
+
+#[derive(Deserialize)]
+enum LegacyToolboxStep {
+    RitualPut,
+}
+
+pub(crate) fn deserialize_toolbox_step<'de, D>(deserializer: D) -> Result<ToolboxStep, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match StoredToolboxStep::deserialize(deserializer)? {
+        StoredToolboxStep::Step(step) => step,
+        StoredToolboxStep::Legacy(LegacyToolboxStep::RitualPut) => {
+            ToolboxStep::RitualPut { looked: vec![] }
+        }
+    })
 }
 
 impl ToolboxEffect {

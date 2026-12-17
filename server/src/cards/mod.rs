@@ -49,6 +49,8 @@ mod tests_affinity_support;
 #[cfg(test)]
 mod tests_allosaurus_creatures;
 #[cfg(test)]
+mod tests_allosaurus_face_down_view;
+#[cfg(test)]
 mod tests_allosaurus_oracle;
 #[cfg(test)]
 mod tests_allosaurus_sideboard;
@@ -56,6 +58,8 @@ mod tests_allosaurus_sideboard;
 mod tests_allosaurus_spells;
 #[cfg(test)]
 mod tests_allosaurus_support;
+#[cfg(test)]
+mod tests_allosaurus_veil;
 #[cfg(test)]
 mod tests_amulet_creatures;
 #[cfg(test)]
@@ -338,6 +342,8 @@ mod tests_toolbox_ring;
 mod tests_toolbox_ritual;
 #[cfg(test)]
 mod tests_toolbox_ritual_put;
+#[cfg(test)]
+mod tests_toolbox_ritual_stored_step;
 #[cfg(test)]
 mod tests_toolbox_sideboard;
 #[cfg(test)]

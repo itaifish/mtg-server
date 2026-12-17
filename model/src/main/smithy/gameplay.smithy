@@ -339,6 +339,10 @@ structure PermanentInfo {
     /// permanent. A token has its colors here and no card text to read
     /// them from.
     colors: CardColorList
+
+    /// CR 708.5: the card a face-down permanent is. Set only in the view
+    /// of the player who controls the permanent.
+    faceDownCard: CardInfo
 }
 
 list StringList {

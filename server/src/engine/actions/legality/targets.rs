@@ -217,7 +217,7 @@ fn is_targetable_permanent(
         || !state.has_effective_keyword(object_id, &Keyword::Hexproof);
     hexproof_ok
         && !protected_from_source(state, source_id, object_id)
-        && !state.has_hexproof_from_source(card.controller(), controller, source_id)
+        && !state.permanent_has_hexproof_from_source(object_id, controller, source_id)
 }
 
 fn protected_from_source(
