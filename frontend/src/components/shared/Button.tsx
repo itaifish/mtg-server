@@ -8,9 +8,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantStyles: Record<ButtonVariant, React.CSSProperties> = {
-  primary: { background: 'var(--color-gold)', color: 'var(--color-bg)' },
+  primary: { background: 'var(--color-gold)', color: 'var(--color-on-gold, var(--color-bg))' },
   secondary: { background: 'var(--color-surface)', color: 'var(--color-text)', border: 'var(--border-width) var(--border-style) var(--color-border)' },
-  danger: { background: 'var(--color-danger)', color: 'var(--color-text)' },
+  danger: { background: 'var(--color-danger-fill, var(--color-danger))', color: 'var(--color-text)' },
 };
 
 const baseStyle: React.CSSProperties = {
@@ -42,5 +42,5 @@ export function Button({ variant = 'primary', loading, disabled, style, children
 }
 
 function LoadingDots() {
-  return <span aria-label="Loading">…</span>;
+  return <span role="img" aria-label="Loading">…</span>;
 }

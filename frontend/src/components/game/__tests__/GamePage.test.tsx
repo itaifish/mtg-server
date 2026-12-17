@@ -98,7 +98,7 @@ describe('GamePage', () => {
     useGameStore.setState({ gameState: baseState, legalActions: [] });
     renderGamePage();
     expect(screen.getByRole('toolbar', { name: /game actions/i })).toBeInTheDocument();
-    expect(screen.getByRole('status', { name: /current phase/i })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /current phase/i })).toBeInTheDocument();
   });
 
   it('shows error banner when error exists', () => {

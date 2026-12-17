@@ -94,7 +94,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
         <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>{help.note}</p>
       )}
       {error && (
-        <p role="alert" style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-danger)' }}>
+        <p role="alert" style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-danger-text, var(--color-danger))' }}>
           <span aria-hidden="true">⚠ </span>{error}
         </p>
       )}

@@ -85,7 +85,7 @@ export function GraveyardOverlay() {
         {cards.length === 0 ? (
           <div style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', padding: '16px', textAlign: 'center' }}>Empty</div>
         ) : (
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', overflowY: 'auto', maxHeight: '55vh' }}>
+          <div className="focus-inside" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', overflowY: 'auto', maxHeight: '55vh' }}>
             {cards.map((card, i) => <GraveyardCard key={card.objectId ?? i} card={card} />)}
           </div>
         )}

@@ -31,7 +31,7 @@ function Stepper({ label, value, max, onChange }: StepperProps) {
       >
         −
       </Button>
-      <span aria-label={`${label} value`} style={{ minWidth: '2ch', textAlign: 'center' }}>{value}</span>
+      <span role="status" aria-label={`${label} value`} style={{ minWidth: '2ch', textAlign: 'center' }}>{value}</span>
       <Button
         variant="secondary"
         aria-label={`Increase ${label}`}
@@ -79,7 +79,8 @@ export function CastChoicesPanel({
     if (!x) return;
     const step = X_KEY_STEPS[event.key];
     if (step === undefined) {
-      if (event.key === 'Enter') onContinue();
+      // WCAG 3.2.2: Enter on a button presses that button and nothing else.
+      if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) onContinue();
       return;
     }
     event.preventDefault();

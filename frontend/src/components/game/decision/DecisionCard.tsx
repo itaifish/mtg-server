@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useCardImage } from '@/hooks/useCardImage';
 import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import { ManaCost } from '../ManaCost';
@@ -26,6 +26,8 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
   const { data: oracle, loading } = useCardOracle(card.oracleId ? card.name : undefined);
   const [hovered, setHovered] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const previewId = useId();
+  const shownOracle = showPreview && !loading ? oracle : null;
   const shortcut = shortcutPosition === undefined ? undefined : shortcutFor(shortcutPosition);
 
   useEffect(() => {
@@ -44,6 +46,12 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
+      onKeyDown={(event) => {
+        // WCAG 1.4.13: Escape takes the card text away and keeps focus on the card.
+        if (event.key !== 'Escape' || !showPreview) return;
+        event.stopPropagation();
+        setHovered(false);
+      }}
     >
       {shortcut && (
         <kbd aria-hidden="true" className="shortcut-key" style={{ position: 'absolute', top: '4px', left: '4px', zIndex: 1, background: 'var(--color-bg)' }}>
@@ -53,6 +61,7 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
       <button
         type="button"
         aria-pressed={selected}
+        aria-describedby={shownOracle ? previewId : undefined}
         disabled={disabled}
         onClick={onSelect}
         {...(shortcutPosition === undefined ? {} : shortcutProps(shortcutPosition))}
@@ -87,8 +96,9 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
           )}
         </span>
       </button>
-      {showPreview && !loading && oracle && (
+      {shownOracle && (
         <span
+          id={previewId}
           role="tooltip"
           style={{
             position: 'absolute',
@@ -106,12 +116,12 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
             pointerEvents: 'none',
           }}
         >
-          <span style={{ display: 'block', fontWeight: 700 }}>{oracle.name}</span>
+          <span style={{ display: 'block', fontWeight: 700 }}>{shownOracle.name}</span>
           <span style={{ display: 'block', color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>
-            {oracle.typeLine}
+            {shownOracle.typeLine}
           </span>
           <span style={{ display: 'block', whiteSpace: 'pre-line', fontSize: '0.75rem', marginTop: '4px' }}>
-            {oracle.oracleText}
+            {shownOracle.oracleText}
           </span>
         </span>
       )}

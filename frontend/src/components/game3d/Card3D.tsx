@@ -39,6 +39,8 @@ const DRAG_THRESHOLD_PX = 5;
 const TAP_ROTATION_LERP = 0.12;
 const ATTACK_SCOOT = 0.7;
 export const TARGETED_BADGE = 'Targeted';
+export const BLOCKING_BADGE = 'Blocking';
+const GOLD_TEXT = 'var(--color-gold-text, var(--color-gold))';
 const BADGE_BOTTOM_OFFSET = 0.28;
 
 function CardFaceTexture({ url }: { url: string }) {
@@ -145,6 +147,9 @@ export function Card3D({
     (s) => s.gameState?.combat?.attackers?.some((a) => a.objectId === card.objectId) ?? false,
   );
   const showAttackerGlow = isDeclaredAttacker || isCombatAttacker;
+  const isCombatBlocker = useGameStore(
+    (s) => s.gameState?.combat?.blockers?.some((blocker) => blocker.objectId === card.objectId) ?? false,
+  );
   const combatSelectionMode = useUiStore((s) => s.combatSelectionMode);
   const isEligibleAttacker = useUiStore((s) => s.eligibleAttackerIds.has(card.objectId));
   const myPlayerId = useLobbyStore((s) => s.playerId);
@@ -334,13 +339,14 @@ export function Card3D({
   if (card.isToken) badges.push({ label: 'Token', color: 'var(--color-text-muted)' });
   if (card.tapped) badges.push({ label: 'Tapped', color: '#f0c040' });
   if (card.summoningSick) badges.push({ label: 'Summoning sick', color: '#f09040' });
-  if (showAttackerGlow) badges.push({ label: 'Attacking', color: 'var(--color-danger)' });
-  if (isChosenTarget) badges.push({ label: TARGETED_BADGE, color: 'var(--color-gold)' });
+  if (showAttackerGlow) badges.push({ label: 'Attacking', color: 'var(--color-danger-text, var(--color-danger))' });
+  if (isCombatBlocker) badges.push({ label: BLOCKING_BADGE, color: 'var(--color-text)' });
+  if (isChosenTarget) badges.push({ label: TARGETED_BADGE, color: GOLD_TEXT });
   for (const counter of card.counters ?? []) {
     const label = counter.counterType.startsWith('PowerToughness')
       ? `+${counter.count}/+${counter.count}`
       : `${counter.counterType} x${counter.count}`;
-    badges.push({ label, color: 'var(--color-gold)' });
+    badges.push({ label, color: GOLD_TEXT });
   }
 
   return (

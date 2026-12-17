@@ -52,7 +52,7 @@ function OrderRow({
         onClick={() => onMove(index, index - 1)}
         style={{ padding: '2px 10px' }}
       >
-        ↑
+        <span aria-hidden="true">↑</span>
       </Button>
       <Button
         variant="secondary"
@@ -61,7 +61,7 @@ function OrderRow({
         onClick={() => onMove(index, index + 1)}
         style={{ padding: '2px 10px' }}
       >
-        ↓
+        <span aria-hidden="true">↓</span>
       </Button>
     </div>
   );
@@ -70,9 +70,12 @@ function OrderRow({
 /** The first row goes on the stack first and so resolves last. */
 export function OrderObjectsView({ decision, submitting, onAnswer }: OrderObjectsViewProps) {
   const [order, setOrder] = useState<number[]>(decision.objectIds);
+  const [moveNote, setMoveNote] = useState('');
   const cardsById = new Map(decision.cards.map((card) => [card.objectId, card]));
 
   const move = (from: number, to: number) => {
+    const name = cardsById.get(order[from])?.name;
+    if (name) setMoveNote(`${name} is now ${to + 1} of ${order.length}.`);
     setOrder((current) => {
       const next = [...current];
       const [moved] = next.splice(from, 1);
@@ -86,7 +89,9 @@ export function OrderObjectsView({ decision, submitting, onAnswer }: OrderObject
       <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
         Put them in order. The first one goes on the stack first, so it resolves last.
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '260px', overflowY: 'auto' }}>
+      {/* WCAG 4.1.3: a move changes the list without moving focus, so a status line says where the card went. */}
+      <div role="status" className="sr-only">{moveNote}</div>
+      <div className="focus-inside" style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '260px', overflowY: 'auto' }}>
         {order.map((objectId, index) => {
           const card = cardsById.get(objectId);
           if (!card) {

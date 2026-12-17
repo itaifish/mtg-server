@@ -188,7 +188,7 @@ export function ActionBar({
           <Button variant="secondary" onClick={() => {
           useUiStore.getState().cancelAutoPass();
           setAutoPass('NONE');
-        }} style={{ fontSize: '0.8rem', padding: '4px 10px', color: 'var(--color-danger)' }}>
+        }} style={{ fontSize: '0.8rem', padding: '4px 10px', color: 'var(--color-danger-text, var(--color-danger))' }}>
           Cancel Auto-Pass
         </Button>
         </>
@@ -225,7 +225,7 @@ export function ActionBar({
                 disabled={isLoading}
                 style={{
                   width: '100%', padding: '6px 12px', background: 'none', border: 'none',
-                  color: 'var(--color-danger)', cursor: 'pointer', fontSize: '0.8rem', textAlign: 'left',
+                  color: 'var(--color-danger-text, var(--color-danger))', cursor: 'pointer', fontSize: '0.8rem', textAlign: 'left',
                   borderRadius: '4px',
                 }}
                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--color-bg-secondary)'; }}

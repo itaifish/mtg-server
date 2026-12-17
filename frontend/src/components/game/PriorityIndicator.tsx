@@ -31,7 +31,7 @@ export function PriorityIndicator() {
   let fg = 'var(--color-text-muted)';
   let animate = false;
 
-  const activeBg = () => { bg = 'var(--color-accent, #3388ff)'; fg = '#fff'; animate = true; };
+  const activeBg = () => { bg = 'var(--color-highlight-fill, #2468d8)'; fg = 'var(--color-on-highlight, #fff)'; animate = true; };
   const waitingBg = () => { bg = 'var(--color-surface)'; fg = 'var(--color-text-muted)'; animate = false; };
 
   if (gameState.status === GameStatus.CHOOSING_PLAY_ORDER) {
@@ -56,7 +56,7 @@ export function PriorityIndicator() {
   } else if (isActiveTurn && hasPriority) {
     label = 'Your turn';
     bg = 'var(--color-gold)';
-    fg = 'var(--color-bg)';
+    fg = 'var(--color-on-gold, var(--color-bg))';
     animate = true;
   } else if (hasPriority) {
     label = 'You have priority';
@@ -74,6 +74,8 @@ export function PriorityIndicator() {
       <style>{pulseKeyframes}</style>
       <div
         role="status"
+        // WCAG 4.1.3: in a game the turn hint and the game log are the status messages, and this box would repeat them.
+        aria-live={gameState.status === GameStatus.IN_PROGRESS ? 'off' : 'polite'}
         aria-label={label}
         style={{
           padding: '8px 16px',
@@ -87,7 +89,7 @@ export function PriorityIndicator() {
         }}
       >
         {label}
-        <span style={{ display: 'block', fontSize: '0.7rem', marginTop: '2px', opacity: 0.8 }}>
+        <span style={{ display: 'block', fontSize: '0.7rem', marginTop: '2px' }}>
           {statusLabels[gameState.status] ?? gameState.status}
         </span>
       </div>

@@ -52,9 +52,10 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
           {player.name}
         </span>
         <span
+          role="img"
           aria-label={`Life total: ${player.lifeTotal}`}
           title="Life total"
-          style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--color-gold)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--color-gold-text, var(--color-gold))', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
         >
           <span aria-hidden="true" style={{ fontSize: '1rem' }}>♥</span>
           {player.lifeTotal}
@@ -63,7 +64,7 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
       <div style={{ display: 'flex', gap: '12px', marginTop: '6px', fontSize: '0.8rem', color: 'var(--color-text-muted)', alignItems: 'center' }}>
         <span title="Cards in hand">Hand {player.handSize}</span>
         <span title="Cards in library">Library {player.librarySize}</span>
-        {player.energy > 0 && <span title="Energy counters" style={{ color: 'var(--color-gold)' }}>Energy {player.energy}</span>}
+        {player.energy > 0 && <span title="Energy counters" style={{ color: 'var(--color-gold-text, var(--color-gold))' }}>Energy {player.energy}</span>}
         {onShowGraveyard && (
           <button
             type="button"
@@ -75,7 +76,7 @@ export function PlayerPanel({ player, isActive, graveyardSize, onShowGraveyard }
           </button>
         )}
         {player.poisonCounters > 0 && (
-          <span title="Poison counters" style={{ color: 'var(--color-danger)' }}><span aria-hidden="true">☠ </span>Poison {player.poisonCounters}</span>
+          <span title="Poison counters" style={{ color: 'var(--color-danger-text, var(--color-danger))' }}><span aria-hidden="true">☠ </span>Poison {player.poisonCounters}</span>
         )}
       </div>
     </div>

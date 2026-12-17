@@ -104,8 +104,8 @@ export function SideboardingScreen({ match, playerId, onSubmitDeck, onChoose, bu
           ))}
         </div>
       )}
-      {problem && <span role="alert" style={{ color: 'var(--color-danger)' }}>{problem}</span>}
-      {error && <span role="alert" style={{ color: 'var(--color-danger)' }}>{error}</span>}
+      {problem && <span role="alert" style={{ color: 'var(--color-danger-text, var(--color-danger))' }}>{problem}</span>}
+      {error && <span role="alert" style={{ color: 'var(--color-danger-text, var(--color-danger))' }}>{error}</span>}
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
         <Button disabled={!deck || problem !== null} loading={busy} onClick={() => deck && onSubmitDeck(deck)}>
           {me?.deckSubmitted ? 'Update deck' : 'Submit deck'}

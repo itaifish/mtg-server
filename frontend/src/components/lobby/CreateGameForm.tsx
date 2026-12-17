@@ -96,7 +96,7 @@ export function CreateGameForm() {
           style={{ padding: '8px 12px', borderRadius: 'var(--radius)', border: 'var(--border-width) var(--border-style) var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text)', resize: 'vertical' }}
         />
       </div>
-      {error && <span style={{ color: 'var(--color-danger)', fontSize: '0.85rem' }} role="alert">{error}</span>}
+      {error && <span style={{ color: 'var(--color-danger-text, var(--color-danger))', fontSize: '0.85rem' }} role="alert">{error}</span>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <label htmlFor="time-bank" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Time bank</label>
         <select

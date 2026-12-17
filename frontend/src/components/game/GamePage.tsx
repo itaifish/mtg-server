@@ -24,6 +24,7 @@ import { WaitingForOpponent } from './WaitingForOpponent';
 import { ErrorToasts } from './ErrorToasts';
 import { GameLogPanel } from './GameLogPanel';
 import { TurnGuide } from './TurnGuide';
+import { TableSummary } from './TableSummary';
 import { PendingDecisionDialog } from './decision/DecisionDialog';
 import { GameInteractionProvider } from './GameInteractionContext';
 import { useGameHotkeys } from './useGameHotkeys';
@@ -32,6 +33,7 @@ import { GameClock } from './clock';
 import { useUiStore } from '@/stores/uiStore';
 import { useGameActions } from '@/hooks/useGameActions';
 import { GAME_CONTROLS_HEIGHT_VAR, useHeightVariable } from '@/hooks/useHeightVariable';
+import { useFocusFallback } from '@/hooks/useFocusFallback';
 import { watchPath } from '@/components/spectate/watchLink';
 import { MatchPanel } from '@/components/match';
 import { nextStopPhase } from '@/utils/phaseStops';
@@ -41,6 +43,7 @@ import type { MatchView } from '@/types/api';
 import type { GamePhase } from '@/types/enums';
 
 export const REMATCH_STARTING_MESSAGE = 'Starting the rematch...';
+const GAME_PAGE_HEADING = 'Game';
 
 /** Whether this page saw a rematch start for the game in its route. */
 interface RematchSeen {
@@ -72,6 +75,8 @@ export function GamePage() {
   const gameActions = useGameActions();
   const [match, setMatch] = useState<MatchView | null>(null);
   const [rematchSeen, setRematchSeen] = useState<RematchSeen>({ gameId, started: false });
+  const [page, setPage] = useState<HTMLElement | null>(null);
+  useFocusFallback(page);
 
   // A reload empties the lobby store. The browser still holds the player
   // token, so the seat in the route's game is taken back from it.
@@ -200,7 +205,9 @@ export function GamePage() {
 
   return (
     <GameInteractionProvider tapMana={handleManaTap}>
-      <div className="game-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <main ref={setPage} tabIndex={-1} className="game-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
+        {/* WCAG 2.4.6: the page has a heading for a screen reader to land on. The table fills the screen, so it shows none. */}
+        <h1 className="sr-only">{GAME_PAGE_HEADING}</h1>
         <ErrorToasts />
         <MatchPanel gameId={gameId} playerId={playerId} onMatch={setMatch} />
 
@@ -255,6 +262,7 @@ export function GamePage() {
           <div className="game-board" style={{ flex: 1, minWidth: 0, position: 'relative' }}>
             <GameBoard />
             <StackOverlay />
+            <TableSummary />
           </div>
           <GameLogPanel />
         </div>
@@ -293,7 +301,7 @@ export function GamePage() {
         {gameState.status === GameStatus.FINISHED && (
           <GameOverOverlay players={gameState.players} client={client} clock={gameState.clock} match={match} />
         )}
-      </div>
+      </main>
     </GameInteractionProvider>
   );
 }

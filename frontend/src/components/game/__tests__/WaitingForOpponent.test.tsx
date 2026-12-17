@@ -31,14 +31,14 @@ describe('WaitingForOpponent', () => {
   it('announces the wait to screen readers without covering the phase strip', () => {
     useGameStore.setState({ gameState: state('p2') });
     render(<WaitingForOpponent />);
-    const status = screen.getByRole('status', { name: /waiting for bob/i });
-    expect(status).toHaveTextContent('They have priority');
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Waiting for Bob. They have priority.');
     expect(status).toHaveClass('sr-only');
   });
 
-  it('hides while the player has priority', () => {
+  it('keeps an empty status in the page while the player has priority', () => {
     useGameStore.setState({ gameState: state('p1') });
-    const { container } = render(<WaitingForOpponent />);
-    expect(container.innerHTML).toBe('');
+    render(<WaitingForOpponent />);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 });

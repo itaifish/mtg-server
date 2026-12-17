@@ -23,7 +23,7 @@ export function PregamePanel() {
         aria-label="Choose play order"
         style={{ padding: '16px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}
       >
-        <h3 style={{ margin: '0 0 12px', fontSize: '1rem' }}>Choose Who Goes First</h3>
+        <h2 style={{ margin: '0 0 12px', fontSize: '1rem' }}>Choose Who Goes First</h2>
         {isChooser ? (
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {gameState.players.map((p) => (
@@ -94,12 +94,12 @@ export function PregamePanel() {
         aria-label="Mulligan decision"
         style={{ padding: '16px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}
       >
-        <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Opening Hand</h3>
+        <h2 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Opening Hand</h2>
         <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
           {firstPlayerLine}Keep this hand, or mulligan to shuffle it away and draw seven new cards. For each mulligan you put one card on the bottom of your library when you keep.
         </p>
         {mulliganCount > 0 && (
-          <p style={{ color: 'var(--color-gold)', margin: '0 0 8px', fontSize: '0.85rem', fontWeight: 600 }}>
+          <p style={{ color: 'var(--color-gold-text, var(--color-gold))', margin: '0 0 8px', fontSize: '0.85rem', fontWeight: 600 }}>
             Mulliganed {mulliganCount} time{mulliganCount > 1 ? 's' : ''}: select {needToBottom} card{needToBottom > 1 ? 's' : ''} to put on bottom
           </p>
         )}
@@ -137,7 +137,7 @@ export function PregamePanel() {
         aria-label="Opening hand"
         style={{ padding: '16px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}
       >
-        <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Opening Hand</h3>
+        <h2 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Opening Hand</h2>
         <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
           Before the first turn, you may reveal a card from your opening hand or begin the game with it on the battlefield.
         </p>

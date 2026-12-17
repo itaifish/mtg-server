@@ -55,7 +55,7 @@ export function ChooseNumberView({ decision, submitting, onAnswer }: ChooseNumbe
             padding: '6px',
             background: 'var(--color-bg-secondary)',
             color: 'var(--color-text)',
-            border: '1px solid var(--color-border)',
+            border: '1px solid var(--color-control-border, var(--color-border))',
             borderRadius: 'var(--radius)',
           }}
         />

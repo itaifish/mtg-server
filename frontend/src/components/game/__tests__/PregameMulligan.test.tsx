@@ -59,7 +59,8 @@ describe('mulligan hand', () => {
     render(<PregamePanel />);
 
     for (const card of hand) {
-      expect(screen.getByRole('button', { name: card.name })).toBeInTheDocument();
+      const name = card.manaCost ? `${card.name} Mana cost: ${card.manaCost.join(' ')}` : card.name;
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
   });
 
@@ -79,7 +80,7 @@ describe('mulligan hand', () => {
     expect(keep).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: 'Mountain' }));
-    await user.click(screen.getByRole('button', { name: 'Lightning Bolt' }));
+    await user.click(screen.getByRole('button', { name: /^Lightning Bolt Mana cost: \{R\}/ }));
     expect(keep).toBeEnabled();
     await user.click(keep);
 

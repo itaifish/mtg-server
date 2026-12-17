@@ -20,6 +20,9 @@ const GROUPS: readonly { kind: PlayKind; title: string }[] = [
   { kind: LegalActionType.ACTIVATE_ABILITY, title: 'Abilities' },
 ];
 const COMBAT_TITLE = 'Combat';
+// WCAG 1.4.3: a play the player cannot pay for is still a button that works, so its text keeps 4.5:1.
+const UNAFFORDABLE_OPACITY = 0.75;
+const DISABLED_OPACITY = 0.55;
 const NOTHING_TO_PLAY = 'No lands, spells or abilities to play right now.';
 
 const COMBAT_ACTIONS: ReadonlySet<LegalActionType> = new Set([
@@ -116,7 +119,7 @@ export function ActionsList() {
                 {...shortcutProps(index)}
                 title={[shortcut ? `Shortcut: ${shortcut}` : '', option.affordable ? '' : NOT_ENOUGH_MANA, targetCostNote(option)].filter(Boolean).join('. ')}
                 style={{
-                  opacity: option.affordable && canChoose ? 1 : 0.55,
+                  opacity: canChoose ? (option.affordable ? 1 : UNAFFORDABLE_OPACITY) : DISABLED_OPACITY,
                   borderStyle: option.affordable ? 'solid' : 'dashed',
                   display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '36px',
                   padding: '6px 12px', borderRadius: 'var(--radius)', cursor: canChoose ? 'pointer' : 'not-allowed',
@@ -126,7 +129,7 @@ export function ActionsList() {
               >
                 <span>{option.label}{option.copies > 1 ? ` (x${option.copies})` : ''}</span>
                 {cost.length > 0 && <ManaCost symbols={cost} size={14} />}
-                {!option.affordable && <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>(needs more mana)</span>}
+                {!option.affordable && <span style={{ fontSize: '0.7rem' }}>(needs more mana)</span>}
               </button>
               </WithShortcut>
             );

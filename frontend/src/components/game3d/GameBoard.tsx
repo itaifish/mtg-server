@@ -17,7 +17,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { showsSummoningSickness } from '@/utils/summoningSickness';
 
-const BOARD_LABEL = 'Game table. Every play on it is also a button in the Actions list.';
+const BOARD_LABEL = 'Game table. Every play on it is also a button in the Actions list, and Table as text lists its cards.';
 
 interface GameBoardProps {
   /** The accessible name of the table. A viewer with no seat has no Actions list to point to. */
