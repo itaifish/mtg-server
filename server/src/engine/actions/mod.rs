@@ -9,6 +9,7 @@ pub(crate) mod cast;
 mod choice;
 pub mod combat;
 pub(crate) mod concede;
+mod effect_label;
 pub(crate) mod etb;
 mod land;
 pub(crate) mod legality;
@@ -87,6 +88,8 @@ mod tests_control_effects;
 #[cfg(test)]
 mod tests_control_rules;
 #[cfg(test)]
+mod tests_effect_label;
+#[cfg(test)]
 mod tests_effective;
 #[cfg(test)]
 mod tests_effects;
@@ -106,6 +109,8 @@ mod tests_imprint_prompt;
 mod tests_improvise;
 #[cfg(test)]
 mod tests_land_abilities;
+#[cfg(test)]
+mod tests_land_play_log;
 #[cfg(test)]
 mod tests_legality;
 #[cfg(test)]

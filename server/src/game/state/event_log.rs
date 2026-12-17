@@ -17,6 +17,9 @@ const NAME_SEPARATOR: &str = ", ";
 const CARD_PLACEHOLDER: &str = "{card}";
 const OWNER_PLACEHOLDER: &str = "{owner}";
 const CONTROLLER_PLACEHOLDER: &str = "{controller}";
+/// CR 305.1: only a land played as the special action is played.
+const LAND_PLAYED: &str = "{controller} played {card}";
+const PUT_ONTO_BATTLEFIELD: &str = "{card} was put onto the battlefield";
 
 const PHASE_NAMES: [(Phase, &str); 13] = [
     (Phase::Beginning(BeginningStep::Untap), "untap step"),
@@ -60,13 +63,14 @@ enum Subject {
 /// The text for a zone change, by the zone the object left and the zone it
 /// entered. The first row that matches wins. A change with no row is not
 /// logged: a move between a library and a hand would name a hidden card, and
-/// a spell that leaves the stack was logged when it was cast.
-const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 12] = [
+/// a spell that leaves the stack was logged when it was cast. A land play
+/// is `LAND_PLAYED` instead.
+const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 13] = [
     (
         Some(ZoneType::Hand),
         ZoneType::Battlefield,
         Subject::Land,
-        "{controller} played {card}",
+        PUT_ONTO_BATTLEFIELD,
     ),
     (
         Some(ZoneType::Hand),
@@ -85,6 +89,12 @@ const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 12] = [
         ZoneType::Battlefield,
         Subject::Any,
         "{card} returned to the battlefield",
+    ),
+    (
+        Some(ZoneType::Library),
+        ZoneType::Battlefield,
+        Subject::Any,
+        PUT_ONTO_BATTLEFIELD,
     ),
     (
         Some(ZoneType::Battlefield),
@@ -276,17 +286,23 @@ impl GameState {
         controller: &str,
     ) -> Option<String> {
         let card = self.objects.get(&object_id);
-        ZONE_CHANGE_TEXT
-            .iter()
-            .find(|(row_from, row_to, subject, _)| {
-                *row_from == from && *row_to == to && subject_matches(*subject, card)
-            })
-            .map(|(_, _, _, template)| {
-                template
-                    .replace(CARD_PLACEHOLDER, &self.object_name(object_id))
-                    .replace(OWNER_PLACEHOLDER, &self.player_name(owner))
-                    .replace(CONTROLLER_PLACEHOLDER, &self.player_name(controller))
-            })
+        let is_land_play = to == ZoneType::Battlefield && self.land_play == Some(object_id);
+        let template = if is_land_play {
+            Some(LAND_PLAYED)
+        } else {
+            ZONE_CHANGE_TEXT
+                .iter()
+                .find(|(row_from, row_to, subject, _)| {
+                    *row_from == from && *row_to == to && subject_matches(*subject, card)
+                })
+                .map(|(_, _, _, template)| *template)
+        };
+        template.map(|template| {
+            template
+                .replace(CARD_PLACEHOLDER, &self.object_name(object_id))
+                .replace(OWNER_PLACEHOLDER, &self.player_name(owner))
+                .replace(CONTROLLER_PLACEHOLDER, &self.player_name(controller))
+        })
     }
 
     fn describe_spell_cast(&self, object_id: ObjectId, controller: &str) -> String {

@@ -4,7 +4,7 @@ use crate::engine::triggers::{
     NOT_A_MODAL_TRIGGER,
 };
 use crate::game::ability::AbilityCost;
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::ObjectId;
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
@@ -298,18 +298,16 @@ pub(super) fn enter_after_choice(
     chosen: impl FnOnce(&mut GameState),
 ) -> Result<(), ActionError> {
     let object_id = entry.object_id;
-    // CR 305.2: a land that waited in its controller's hand for this
-    // decision is a land play. A permanent spell and a token wait in
-    // no zone.
-    let is_land_play = state.is_in_hand(&decision.player_id, object_id)
-        && state
-            .effective_card(object_id)
-            .is_some_and(|card| card.card_types.contains(&CardType::Land));
+    // CR 305.2: a land played as the special action counts once the
+    // decision is answered. A land that an effect puts onto the battlefield
+    // from the hand is not a land play.
+    let is_land_play = state.land_play == Some(object_id);
     put_on_battlefield(state, object_id, entry.tapped);
     if state.battlefield.contains(&object_id) {
         chosen(state);
     }
     if is_land_play {
+        state.land_play = None;
         state.lands_played_this_turn += 1;
     }
     match entry.then {

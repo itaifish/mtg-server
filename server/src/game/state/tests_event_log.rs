@@ -87,16 +87,6 @@ fn life_gain_is_logged() {
 }
 
 #[test]
-fn land_from_hand_is_logged_as_played() {
-    let mut state = two_player_game();
-    let mountain = add_to_hand(&mut state, "Mountain", ALICE);
-
-    state.move_object(mountain, ZoneType::Battlefield);
-
-    assert_eq!(log_texts(&state), ["Alice played Mountain"]);
-}
-
-#[test]
 fn creature_that_goes_to_the_graveyard_from_the_battlefield_died() {
     let mut state = two_player_game();
     let creature = add_creature(&mut state, BOB, 2, 2);

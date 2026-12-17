@@ -17,7 +17,12 @@ pub fn play_land(
 
     // CR 305.2: a land that waits in the hand for a choice is not played
     // yet. Answering the choice counts it.
-    match enter_battlefield(state, object_id)? {
+    state.land_play = Some(object_id);
+    let entry = enter_battlefield(state, object_id);
+    if !matches!(entry, Ok(Entry::AwaitsChoice)) {
+        state.land_play = None;
+    }
+    match entry? {
         Entry::Entered => state.lands_played_this_turn += 1,
         Entry::AwaitsChoice if plays_back_face => wait_with_front_face_up(state, object_id),
         Entry::AwaitsChoice => {}

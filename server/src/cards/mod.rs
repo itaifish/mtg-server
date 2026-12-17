@@ -24,6 +24,8 @@ pub(crate) mod tokens;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_ability_descriptions;
+#[cfg(test)]
 mod tests_affinity_artifacts;
 #[cfg(test)]
 mod tests_affinity_creatures;

@@ -15,6 +15,7 @@ use crate::game::zone::ZoneType;
 use super::ability_cost::{
     can_pay_costs, check_mana_payment, cost_choices, pay_costs, NOT_ENOUGH_OBJECTS,
 };
+use super::effect_label::effect_label;
 use super::legality::{
     check_activation_condition, check_priority_action, check_sorcery_speed, check_target_count,
     fewest_ability_targets, illegal, validate_player, NOT_YOUR_PERMANENT,
@@ -390,8 +391,8 @@ pub(crate) fn ability_description(ability: &ActivatedAbility) -> String {
     let effect = match &ability.effect {
         AbilityEffect::AddMana(_)
         | AbilityEffect::AddManaConditional { .. }
-        | AbilityEffect::AddManaWithEffect { .. } => ADD_MANA,
-        AbilityEffect::Effect(effect) => effect.name(),
+        | AbilityEffect::AddManaWithEffect { .. } => ADD_MANA.to_string(),
+        AbilityEffect::Effect(effect) => effect_label(effect),
     };
     format!("{}: {effect}", costs_text(&ability.costs))
 }

@@ -104,6 +104,11 @@ pub struct GameState {
     pub action_count: u64,
     /// CR 305.2
     pub lands_played_this_turn: u32,
+    /// CR 305.1: the land being played as the special action, from the
+    /// land action until the land is on the battlefield. A land that waits
+    /// in the hand for an entry choice keeps it until the choice is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub land_play: Option<ObjectId>,
     /// CR 613
     #[serde(default)]
     pub continuous_effects: ContinuousEffects,
@@ -189,6 +194,7 @@ impl GameState {
             rng: ChaCha8Rng::seed_from_u64(rng_seed),
             action_count: 0,
             lands_played_this_turn: 0,
+            land_play: None,
             continuous_effects: ContinuousEffects::default(),
             turn_trackers: TurnTrackers::default(),
             combat: None,

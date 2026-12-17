@@ -6,7 +6,7 @@ use crate::game::stack::SpellTarget;
 use crate::game::state::{AttackTarget, GameState};
 use crate::game::zone::ZoneType;
 
-use super::actions::ability_cost::{can_pay_costs, mana_costs};
+use super::actions::ability_cost::mana_costs;
 use super::actions::activate::{
     ability_at, ability_controller, ability_description, check_activation, mana_produced,
     target_kinds,
@@ -19,8 +19,10 @@ use super::actions::legality::{
     fewest_effect_targets, is_bestow, legal_targets_from,
 };
 
+mod ability_costs;
 mod costs;
 
+use ability_costs::can_pay_besides_mana;
 use costs::{alternative_costs, listed_cost};
 pub use costs::{AlternativeWayCost, TargetedCost};
 
@@ -183,8 +185,9 @@ fn mana_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
 }
 
 /// CR 602.2: every non-mana activated ability whose costs and targets can
-/// be paid. The index counts every activated ability of the object in its
-/// zone, including the ones that are not legal right now.
+/// be paid. A mana cost is paid as the ability is activated, from mana the
+/// player may make then. The index counts every activated ability of the
+/// object in its zone, including the ones that are not legal right now.
 fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     let mut actions = vec![];
     for &object_id in state.objects.keys() {
@@ -205,7 +208,7 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
             };
             let is_legal = !ability.is_mana_ability
                 && check_activation(state, player_id, object_id, &ability).is_ok()
-                && can_pay_costs(state, player_id, object_id, &ability.costs).is_ok();
+                && can_pay_besides_mana(state, player_id, object_id, &ability.costs);
             if !is_legal {
                 continue;
             }
@@ -381,6 +384,8 @@ fn cast_candidates<'a>(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ability_mana_costs;
 #[cfg(test)]
 mod tests_alternative_cost_changes;
 #[cfg(test)]
