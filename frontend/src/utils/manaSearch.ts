@@ -1,4 +1,5 @@
 import { ManaType } from '@/types/enums';
+import type { AbilityCostInfo, AbilityCostKind } from '@/types/models';
 
 /** Every mana type, in the order generic costs take them. */
 export const MANA_TYPES = Object.values(ManaType);
@@ -25,6 +26,19 @@ export interface SymbolRequirement {
 export interface SourceOption<T> {
   ability: T;
   produced: Available;
+}
+
+/** CR 605.1a: how much a mana ability gives up besides what it adds. */
+export type SourceCost = 'TAP_ONLY' | 'OTHER' | 'PERMANENT';
+
+const SOURCE_COST_RANK: Record<SourceCost, number> = { TAP_ONLY: 0, OTHER: 1, PERMANENT: 2 };
+const TAP_ABILITY_COSTS: ReadonlySet<AbilityCostKind> = new Set(['TAP']);
+const PERMANENT_LOSS_COSTS: ReadonlySet<AbilityCostKind> = new Set(['SACRIFICE', 'SACRIFICE_SELF', 'EXILE_SELF']);
+
+export function sourceCostRank(costs: readonly AbilityCostInfo[] | undefined): number {
+  if (!costs || costs.every((cost) => TAP_ABILITY_COSTS.has(cost.kind))) return SOURCE_COST_RANK.TAP_ONLY;
+  if (costs.some((cost) => PERMANENT_LOSS_COSTS.has(cost.kind))) return SOURCE_COST_RANK.PERMANENT;
+  return SOURCE_COST_RANK.OTHER;
 }
 
 /** A permanent that can be tapped for mana with one of its abilities. */
@@ -214,9 +228,33 @@ function tapRank(requirements: SymbolRequirement[], produced: Available): number
 /**
  * The fewest mana abilities, at most one per permanent, whose mana together
  * with `available` pays the cost. Returns them in the order to activate, or
- * undefined when no choice of abilities pays the cost.
+ * undefined when no choice of abilities pays the cost. CR 605.1a: with
+ * `costOf`, a plan that only taps comes before one with another cost, and a
+ * plan that gives up no permanent comes before one that does.
  */
 export function planSources<T>(
+  requirements: SymbolRequirement[],
+  available: Available,
+  sources: ManaSource<T>[],
+  costOf?: (ability: T) => number,
+): T[] | undefined {
+  if (costOf === undefined) return fewestTaps(requirements, available, sources);
+  const tiers = [...new Set(sources.flatMap((source) => source.options.map((option) => costOf(option.ability))))]
+    .sort((a, b) => a - b);
+  if (tiers.length === 0) return fewestTaps(requirements, available, sources);
+  for (const tier of tiers) {
+    const affordable = sources
+      .map((source) => ({
+        options: source.options.filter((option) => costOf(option.ability) <= tier),
+      }))
+      .filter((source) => source.options.length > 0);
+    const plan = fewestTaps(requirements, available, affordable);
+    if (plan) return plan;
+  }
+  return undefined;
+}
+
+function fewestTaps<T>(
   requirements: SymbolRequirement[],
   available: Available,
   sources: ManaSource<T>[],

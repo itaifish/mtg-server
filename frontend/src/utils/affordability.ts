@@ -1,29 +1,33 @@
 import { LegalActionType } from '@/types/enums';
 import type { LegalAction, ManaPoolInfo } from '@/types/models';
 import { withoutManaOfSource } from './abilityManaSources';
-import type { AbilitySource } from './abilityManaSources';
 import { canPayManaCost, nextManaAbilityToTap, phyrexianSymbolCount, UNNAMED_PURPOSE } from './manaPayment';
+import type { SpendPurpose } from './manaPayment';
 
-/** Whether `manaCost` looks payable. `ability` is the ability the cost belongs to, when it is one. */
-export type AffordabilityCheck = (manaCost: readonly string[], ability?: AbilitySource) => boolean;
+export type AffordabilityCheck = (manaCost: readonly string[], play?: LegalAction) => boolean;
+
+export type PurposeOf = (play: LegalAction) => SpendPurpose;
 
 /**
  * A quick guess at whether the mana pool plus the untapped mana sources
  * cover a cost. Each source is tried with every one of its abilities, so a
- * land that taps for red or white pays a white symbol. It ignores spending
- * restrictions (Eldrazi Temple mana, for example), so treat false as
- * "probably not" rather than "cannot".
+ * land that taps for red or white pays a white symbol. Mana with a spending
+ * restriction (CR 106.6) counts only for a play that `purposeOf` says it
+ * can pay for. Without `purposeOf` such mana pays for nothing, so treat
+ * false as "probably not" rather than "cannot".
  */
 export function makeAffordabilityCheck(
   pool: ManaPoolInfo,
   legalActions: readonly LegalAction[],
   lifeTotal?: number,
+  purposeOf?: PurposeOf,
 ): AffordabilityCheck {
   const manaAbilities = legalActions.filter((action) => action.actionType === LegalActionType.ACTIVATE_MANA_ABILITY);
-  return (manaCost, ability) => {
+  return (manaCost, play) => {
     const cost = [...manaCost];
-    const choices = { x: 0, phyrexianLife: phyrexianSymbolCount(cost), purpose: UNNAMED_PURPOSE, lifeTotal };
+    const purpose = play && purposeOf ? purposeOf(play) : UNNAMED_PURPOSE;
+    const choices = { x: 0, phyrexianLife: phyrexianSymbolCount(cost), purpose, lifeTotal };
     return canPayManaCost(cost, pool, choices)
-      || nextManaAbilityToTap(cost, pool, withoutManaOfSource(ability, manaAbilities), choices) !== undefined;
+      || nextManaAbilityToTap(cost, pool, withoutManaOfSource(play, manaAbilities), choices) !== undefined;
   };
 }

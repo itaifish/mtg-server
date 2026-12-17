@@ -9,6 +9,7 @@ import { makeAffordabilityCheck } from '@/utils/affordability';
 import { emptyCombatDeclaration, shouldSkipStep } from '@/utils/idleAutoPass';
 import type { EmptyCombatDeclaration } from '@/utils/idleAutoPass';
 import { EMPTY_POOL } from './ManaPoolDisplay';
+import { usePlayPurposes } from './usePlayPurposes';
 
 interface IdleAutoPassOptions {
   hasPriority: boolean;
@@ -38,6 +39,7 @@ export function useIdleAutoPass({ hasPriority }: IdleAutoPassOptions) {
   const isSubmitting = useGameStore((s) => s.isSubmitting);
   const isCasting = useUiStore((s) => s.pendingCast !== null || s.targetingMode !== null);
   const submitAction = useGameStore((s) => s.submitAction);
+  const { purposeOf, ready: purposesReady } = usePlayPurposes();
   const lastActedAt = useRef<number | null>(null);
 
   useEffect(() => {
@@ -45,6 +47,8 @@ export function useIdleAutoPass({ hasPriority }: IdleAutoPassOptions) {
     if (!gameId || !playerId) return;
     // CR 500.4: a pass between two mana taps would end the step and empty the pool.
     if (isCasting) return;
+    // CR 106.6: until the card text loads, a spell that only restricted mana pays for looks out of reach.
+    if (!purposesReady) return;
     const { actionCount } = gameState;
     if (actionsActionCount !== actionCount || lastActedAt.current === actionCount) return;
 
@@ -68,8 +72,8 @@ export function useIdleAutoPass({ hasPriority }: IdleAutoPassOptions) {
       phase: gameState.phase,
       phaseStops,
       creaturesAttacking: (gameState.combat?.attackers ?? []).length > 0,
-      isAffordable: makeAffordabilityCheck(me?.manaPool ?? EMPTY_POOL, legalActions, me?.lifeTotal),
+      isAffordable: makeAffordabilityCheck(me?.manaPool ?? EMPTY_POOL, legalActions, me?.lifeTotal, purposeOf),
     });
     if (skip) submit(createPassPriority());
-  }, [client, enabled, hasPriority, isSubmitting, isCasting, gameState, gameId, actionsActionCount, legalActions, phaseStops, playerId, submitAction]);
+  }, [client, enabled, hasPriority, isSubmitting, isCasting, gameState, gameId, actionsActionCount, legalActions, phaseStops, playerId, submitAction, purposeOf, purposesReady]);
 }

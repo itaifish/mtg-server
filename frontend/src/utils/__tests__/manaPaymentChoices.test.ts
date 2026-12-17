@@ -44,8 +44,8 @@ function templePool(): ManaPoolInfo {
   };
 }
 
-const ELDRAZI_SPELL: SpendPurpose = { isCreatureSpell: true, isColorlessEldrazi: true };
-const OTHER_CREATURE_SPELL: SpendPurpose = { isCreatureSpell: true, isColorlessEldrazi: false };
+const ELDRAZI_SPELL: SpendPurpose = { isCreatureSpell: true, isColorlessEldrazi: true, isLegendarySpell: false };
+const OTHER_CREATURE_SPELL: SpendPurpose = { isCreatureSpell: true, isColorlessEldrazi: false, isLegendarySpell: false };
 /** Thought-Knot Seer. */
 const THOUGHT_KNOT_SEER = ['{3}', '{C}'];
 /** Chalice of the Void. */

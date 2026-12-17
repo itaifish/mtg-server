@@ -90,6 +90,8 @@ function mapCardInfo(c: CardInfo): CardData {
     oracleId: c.oracleId,
     cardType: parseCardType(c.cardTypes),
     color: colorFromManaCost(c.manaCost),
+    power: c.effectivePower,
+    toughness: c.effectiveToughness,
     manaValue: c.manaValue,
     manaCost: c.manaCost,
   };
@@ -102,6 +104,8 @@ function mapStackEntry(s: StackEntryInfo): CardData {
     oracleId: s.oracleId,
     cardType: 'instant',
     color: 'colorless',
+    power: s.effectivePower,
+    toughness: s.effectiveToughness,
   };
 }
 

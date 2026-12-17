@@ -61,13 +61,13 @@ describe('convoke', () => {
 
   it('lets creatures pay X after the lands pay the colored symbols', () => {
     const threeGreen = pool(3);
-    expect(maxX(CHORD, threeGreen, { x: 0, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false } }, 4)).toBe(4);
-    expect(canPayManaCost(CHORD, threeGreen, { x: 4, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false } }, 4)).toBe(true);
-    expect(canPayManaCost(CHORD, threeGreen, { x: 4, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false } })).toBe(false);
+    expect(maxX(CHORD, threeGreen, { x: 0, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false } }, 4)).toBe(4);
+    expect(canPayManaCost(CHORD, threeGreen, { x: 4, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false } }, 4)).toBe(true);
+    expect(canPayManaCost(CHORD, threeGreen, { x: 4, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false } })).toBe(false);
   });
 
   it('does not let a generic-only creature pay a colored symbol', () => {
-    expect(canPayManaCost(['{G}'], pool(0), { x: 0, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false } }, 1)).toBe(false);
+    expect(canPayManaCost(['{G}'], pool(0), { x: 0, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false } }, 1)).toBe(false);
   });
 
   it('plans a land to tap for the part convoke cannot pay', () => {
@@ -79,13 +79,13 @@ describe('convoke', () => {
     };
     const lands = [forest, { ...forest, objectId: 11 }, { ...forest, objectId: 12 }];
     const creatures = [[ManaType.GREEN], [ManaType.BLACK]];
-    const choices = { x: 2, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false } };
+    const choices = { x: 2, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false } };
     expect(lands).toContain(nextManaAbilityToTapForConvoke(CHORD, pool(0), lands, creatures, choices));
     expect(nextManaAbilityToTapForConvoke(CHORD, pool(3), [], creatures, choices)).toBeUndefined();
   });
 
   it('lets a green creature pay a green symbol and a black creature pay generic', () => {
-    const choices = { x: 1, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false } };
+    const choices = { x: 1, phyrexianLife: 0, purpose: { isCreatureSpell: false, isColorlessEldrazi: false, isLegendarySpell: false } };
     const creatures = [[ManaType.GREEN], [ManaType.BLACK]];
     expect(canPayWithConvokeMana(['{G}'], pool(0), [[ManaType.GREEN]], choices)).toBe(true);
     expect(maxXWithConvokeMana(CHORD, pool(2), [], creatures, { ...choices, x: 0 })).toBe(1);

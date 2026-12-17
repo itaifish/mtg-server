@@ -18,6 +18,7 @@ describe('abilityPurposeFor', () => {
     expect(abilityPurposeFor(CREATURE, oracle(ELDRAZI_TYPE_LINE, '{5}{C}'))).toEqual({
       isCreatureSpell: false,
       isColorlessEldrazi: true,
+      isLegendarySpell: false,
     });
   });
 

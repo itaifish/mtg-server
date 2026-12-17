@@ -11,6 +11,7 @@ export const ManaRestriction = {
   CREATURE_SPELL: 'CreatureSpell',
   ELDRAZI_SPELL_OR_ABILITY: 'EldraziSpellOrAbility',
   HASTE_FOR_CREATURE_SPELL: 'HasteForCreatureSpell',
+  LEGENDARY_SPELL: 'LegendarySpell',
 } as const;
 export type ManaRestriction = (typeof ManaRestriction)[keyof typeof ManaRestriction];
 

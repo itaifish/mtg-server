@@ -5,6 +5,7 @@ import { mapGameStateToZones } from '@/types/game3d';
 import type { CardData } from '@/types/game3d';
 import { activatedAbilityLabel } from '@/utils/keywordAbilityLabel';
 import { makeAffordabilityCheck } from '@/utils/affordability';
+import type { PurposeOf } from '@/utils/affordability';
 import { possibleCosts } from '@/utils/manaPayment';
 import { EMPTY_POOL } from './ManaPoolDisplay';
 
@@ -25,9 +26,8 @@ export interface PlayOption {
   label: string;
   /**
    * False when the mana pool and untapped sources look too small for the
-   * cost, and for every lower cost that some targets give. The check ignores
-   * spending restrictions, so the option stays clickable and only looks
-   * dimmed.
+   * cost, and for every lower cost that some targets give. The check is a
+   * guess, so the option stays clickable and only looks dimmed.
    */
   affordable: boolean;
   /** How many identical cards this one button stands for. */
@@ -77,15 +77,20 @@ function mergeCopies(inHand: ReadonlySet<number>) {
   };
 }
 
-/** The plays the player can start, one button each, with the affordable ones first. */
+/**
+ * The plays the player can start, one button each, with the affordable ones
+ * first. CR 106.6: mana with a spending restriction counts toward a play
+ * only when `purposeOf` says it can pay for that play.
+ */
 export function playOptions(
   state: GetGameStateResponse,
   legalActions: readonly LegalAction[],
   playerId: string,
+  purposeOf?: PurposeOf,
 ): PlayOption[] {
   const { cards, inHand } = cardsById(state);
   const me = state.players.find((player) => player.playerId === playerId);
-  const isAffordable = makeAffordabilityCheck(me?.manaPool ?? EMPTY_POOL, legalActions, me?.lifeTotal);
+  const isAffordable = makeAffordabilityCheck(me?.manaPool ?? EMPTY_POOL, legalActions, me?.lifeTotal, purposeOf);
   return legalActions
     .filter((action) => PLAY_KINDS.has(action.actionType) && action.objectId != null)
     .map((action) => {

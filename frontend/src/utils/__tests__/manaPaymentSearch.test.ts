@@ -63,7 +63,7 @@ function autoTap(
 
 const SACRED_FOUNDRY_ID = 1;
 const MOUNTAIN = basic(2, { red: 1 });
-const ELDRAZI_SPELL: SpendPurpose = { isCreatureSpell: true, isColorlessEldrazi: true };
+const ELDRAZI_SPELL: SpendPurpose = { isCreatureSpell: true, isColorlessEldrazi: true, isLegendarySpell: false };
 
 describe('auto-pay searches for a complete payment', () => {
   it('taps Mountain for R and Sacred Foundry for W when Foundry is listed first', () => {

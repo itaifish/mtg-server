@@ -24,8 +24,9 @@ function CardZoom({ card, onClose }: CardZoomProps) {
   const imageUrl = useCardImage(card.oracleId || undefined);
   const { data: oracle, loading } = useCardOracle(card.oracleId ? card.name : undefined);
   const typeLine = oracle?.typeLine ?? card.cardType;
-  const power = oracle?.power ?? (card.power != null ? String(card.power) : undefined);
-  const toughness = oracle?.toughness ?? (card.toughness != null ? String(card.toughness) : undefined);
+  // CR 604.3: the server's value counts abilities that define power and toughness in every zone.
+  const power = card.power ?? oracle?.power;
+  const toughness = card.toughness ?? oracle?.toughness;
 
   return (
     <div

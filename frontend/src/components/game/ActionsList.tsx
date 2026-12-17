@@ -12,6 +12,7 @@ import { CombatPanel } from './CombatPanel';
 import { ManaCost } from './ManaCost';
 import { NOT_ENOUGH_MANA, optionCost, playOptions, targetCostNote } from './playOptions';
 import type { PlayKind, PlayOption } from './playOptions';
+import { usePlayPurposes } from './usePlayPurposes';
 
 const GROUPS: readonly { kind: PlayKind; title: string }[] = [
   { kind: LegalActionType.PLAY_LAND, title: 'Lands' },
@@ -44,10 +45,11 @@ export function ActionsList() {
   const pendingCast = useUiStore((s) => s.pendingCast);
   const startCasting = useUiStore((s) => s.startCasting);
   const { playLand } = useGameActions();
+  const { purposeOf } = usePlayPurposes();
   const sectionRef = useRef<HTMLElement>(null);
 
   const { groups, optionCount } = useMemo(() => {
-    const options = gameState && playerId ? playOptions(gameState, legalActions, playerId) : [];
+    const options = gameState && playerId ? playOptions(gameState, legalActions, playerId, purposeOf) : [];
     let shown = 0;
     const filled = GROUPS
       .map((group) => ({ ...group, options: options.filter((option) => option.kind === group.kind) }))
@@ -58,7 +60,7 @@ export function ActionsList() {
         return { ...group, first };
       });
     return { groups: filled, optionCount: shown };
-  }, [gameState, legalActions, playerId]);
+  }, [gameState, legalActions, playerId, purposeOf]);
   const hasCombat = legalActions.some((action) => COMBAT_ACTIONS.has(action.actionType));
 
   const choose = (option: PlayOption) => {

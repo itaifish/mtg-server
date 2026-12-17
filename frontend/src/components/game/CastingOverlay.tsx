@@ -26,7 +26,7 @@ import {
 import type { CastChoices } from '@/utils/manaPayment';
 import { withoutManaOfSource } from '@/utils/abilityManaSources';
 import { CastChoicesPanel } from './CastChoicesPanel';
-import { abilityPurposeFor, hasRestrictedMana, spendPurposeFor } from './castPurpose';
+import { abilityPurposeFor, costCardOf, hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
 import { useCardOracles } from './useCardOracles';
 import { aboveGameControls } from '@/hooks/useHeightVariable';
@@ -202,9 +202,7 @@ export function CastingOverlay() {
   const costTargets = pendingCast && confirmedTargets?.cast === pendingCast ? confirmedTargets.targets : null;
   const awaitingTargets = targetsSetCost && costTargets === null;
 
-  const isCostObject = (candidate: { objectId: number }) => candidate.objectId === pendingCast?.objectId;
-  const card = gameState?.hand?.find(isCostObject)
-    ?? (isAbility ? gameState?.battlefield?.find(isCostObject) : undefined);
+  const card = costCardOf(gameState, pendingCast?.objectId, isAbility);
   const restrictedManaInPlay = hasRestrictedMana(pool)
     || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
   // Convoke is not on the legal action, so the card text says whether the

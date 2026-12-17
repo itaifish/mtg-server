@@ -1,6 +1,6 @@
 import { ManaType } from '@/types/enums';
 import { ManaRestriction } from '@/types/models';
-import { assignMana, emptyAvailable, MANA_TYPES, planSources } from './manaSearch';
+import { assignMana, emptyAvailable, MANA_TYPES, planSources, sourceCostRank } from './manaSearch';
 import type { Available, ManaSource, SourceOption, SymbolRequirement } from './manaSearch';
 import type {
   LegalAction,
@@ -47,15 +47,22 @@ export interface SpendPurpose {
   isCreatureSpell: boolean;
   /** CR 105.2c, 205.3m: a colorless spell with the creature type Eldrazi. */
   isColorlessEldrazi: boolean;
+  /** CR 205.4d: a spell with the supertype legendary. */
+  isLegendarySpell: boolean;
 }
 
 /** A cost that no restriction names. Only unrestricted mana pays for it. */
-export const UNNAMED_PURPOSE: SpendPurpose = { isCreatureSpell: false, isColorlessEldrazi: false };
+export const UNNAMED_PURPOSE: SpendPurpose = {
+  isCreatureSpell: false,
+  isColorlessEldrazi: false,
+  isLegendarySpell: false,
+};
 
 const RESTRICTION_ALLOWS = {
   [ManaRestriction.CREATURE_SPELL]: (purpose: SpendPurpose) => purpose.isCreatureSpell,
   [ManaRestriction.ELDRAZI_SPELL_OR_ABILITY]: (purpose: SpendPurpose) => purpose.isColorlessEldrazi,
   [ManaRestriction.HASTE_FOR_CREATURE_SPELL]: () => true,
+  [ManaRestriction.LEGENDARY_SPELL]: (purpose: SpendPurpose) => purpose.isLegendarySpell,
 } as const satisfies Record<ManaRestriction, (purpose: SpendPurpose) => boolean>;
 
 function isKnownRestriction(restriction: string): restriction is ManaRestriction {
@@ -282,7 +289,12 @@ function canPayWithSources(
     ...sourcesFrom([...manaAbilities], choices.purpose),
     ...convokeSources(creatures),
   ];
-  return planSources(requirements, availableFrom(pool, choices.purpose), sources) !== undefined;
+  return planSources(
+    requirements,
+    availableFrom(pool, choices.purpose),
+    sources,
+    (ability: LegalAction | number) => (typeof ability === 'number' ? sourceCostRank(undefined) : sourceCostRank(ability.costs)),
+  ) !== undefined;
 }
 
 /**
@@ -433,7 +445,12 @@ export function nextManaAbilityToTapForConvoke(
     ...sourcesFrom(manaAbilities, resolved.purpose),
     ...convokeSources(creatures),
   ];
-  const plan = planSources(requirements, availableFrom(pool, resolved.purpose), sources);
+  const plan = planSources(
+    requirements,
+    availableFrom(pool, resolved.purpose),
+    sources,
+    (ability: LegalAction | number) => (typeof ability === 'number' ? sourceCostRank(undefined) : sourceCostRank(ability.costs)),
+  );
   return plan?.find((entry): entry is LegalAction => typeof entry !== 'number');
 }
 
@@ -442,9 +459,11 @@ export function nextManaAbilityToTapForConvoke(
  *
  * It searches for the fewest permanents, each tapped for one of its
  * abilities, that pay the whole cost together with the pool. A dual land
- * stays untapped when a basic land does the same job. Returns undefined when
- * the pool already pays the cost, or when no choice of abilities in
- * `manaAbilities` pays it.
+ * stays untapped when a basic land does the same job. CR 605.1a: a source
+ * whose cost is only tapping comes first, and a permanent is sacrificed
+ * only when no other payment exists. Returns undefined when the pool
+ * already pays the cost, or when no choice of abilities in `manaAbilities`
+ * pays it.
  */
 export function nextManaAbilityToTap(
   manaCost: string[],
@@ -459,6 +478,7 @@ export function nextManaAbilityToTap(
     requirements,
     availableFrom(pool, resolved.purpose),
     sourcesFrom(manaAbilities, resolved.purpose),
+    (ability: LegalAction) => sourceCostRank(ability.costs),
   );
   return plan?.[0];
 }

@@ -100,6 +100,10 @@ export interface CardInfo {
   /** One CR 107.4 symbol per entry, for example ["{1}", "{R}"]. */
   manaCost?: string[];
   manaValue: number;
+  /** CR 604.3: set for a card with a power. Absent from a server older than the field. */
+  effectivePower?: number;
+  /** CR 604.3: set for a card with a toughness. Absent from a server older than the field. */
+  effectiveToughness?: number;
 }
 
 export interface PlayerZoneEntry {
@@ -114,6 +118,10 @@ export interface StackEntryInfo {
   oracleId?: string;
   abilityText?: string;
   targets?: SpellTarget[];
+  /** CR 604.3: set for a spell with a power. Absent from a server older than the field. */
+  effectivePower?: number;
+  /** CR 604.3: set for a spell with a toughness. Absent from a server older than the field. */
+  effectiveToughness?: number;
 }
 
 export interface PlayerClockInfo {

@@ -16,7 +16,22 @@ describe('spendPurposeFor', () => {
     expect(spendPurposeFor(SEER, oracle(ELDRAZI_TYPE_LINE))).toEqual({
       isCreatureSpell: true,
       isColorlessEldrazi: true,
+      isLegendarySpell: false,
     });
+  });
+
+  it('marks a spell with the legendary supertype', () => {
+    const kaito = { cardTypes: ['Planeswalker'], manaCost: ['{2}', '{U}'] };
+
+    expect(spendPurposeFor(kaito, oracle('Legendary Planeswalker \u2014 Kaito'))).toEqual({
+      isCreatureSpell: false,
+      isColorlessEldrazi: false,
+      isLegendarySpell: true,
+    });
+  });
+
+  it('treats a spell as not legendary until its card text loads', () => {
+    expect(spendPurposeFor(SEER, null).isLegendarySpell).toBe(false);
   });
 
   it('does not mark a colored Eldrazi', () => {
@@ -37,6 +52,7 @@ describe('spendPurposeFor', () => {
     expect(spendPurposeFor(chalice, oracle('Artifact'))).toEqual({
       isCreatureSpell: false,
       isColorlessEldrazi: false,
+      isLegendarySpell: false,
     });
   });
 
