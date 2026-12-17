@@ -65,6 +65,7 @@ pub(crate) fn mana_sources(actions: &[LegalAction]) -> Vec<ManaSource> {
                 object_id,
                 ability_index,
                 mana_produced,
+                ..
             } if mana_produced
                 .iter()
                 .all(|production| production.restriction.is_none()) =>
@@ -93,8 +94,29 @@ pub(crate) fn survivable_sources(
 ) -> Vec<ManaSource> {
     sources
         .into_iter()
+        .filter(|source| !spends_another_permanent(state, source))
         .filter(|source| !can_hurt(state, source) || survives_tapping(state, player, source))
         .collect()
+}
+
+/// A mana ability that sacrifices another permanent, such as Gilded
+/// Goose's "{T}, Sacrifice a Food", can take the permanent that another
+/// listed source needs. The bot leaves these alone, so tapping one source
+/// never makes another one illegal.
+fn spends_another_permanent(state: &GameState, source: &ManaSource) -> bool {
+    state
+        .effective_card(source.object_id)
+        .and_then(|card| {
+            card.activated_abilities(ZoneType::Battlefield)
+                .into_iter()
+                .nth(source.ability_index)
+        })
+        .is_some_and(|ability| {
+            ability
+                .costs
+                .iter()
+                .any(|cost| matches!(cost, AbilityCost::Sacrifice { .. }))
+        })
 }
 
 fn can_hurt(state: &GameState, source: &ManaSource) -> bool {

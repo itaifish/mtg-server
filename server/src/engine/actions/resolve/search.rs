@@ -118,7 +118,7 @@ fn search_options(
         let Some(card) = state.objects.get(&object_id) else {
             continue;
         };
-        if !search.filter.matches(&card.definition) {
+        if !state.card_matches_search(object_id, &search.filter) {
             continue;
         }
         let mut next = search.clone();

@@ -72,6 +72,12 @@ pub(super) fn event_triggers(
             GameEvent::CountersPut { object_id, counter },
         ) => *object_id == source_id && wanted == counter,
         (TriggerEvent::EntersTapped, GameEvent::EnteredTapped { .. }) => true,
+        (TriggerEvent::BecomesTapped, GameEvent::BecameTapped { object_id, .. }) => {
+            *object_id == source_id
+        }
+        (TriggerEvent::BecomesBlocked, GameEvent::BecameBlocked { attacker, .. }) => {
+            *attacker == source_id
+        }
         _ => false,
     };
 
@@ -297,6 +303,8 @@ pub(super) fn event_object_id(event: &GameEvent) -> Option<ObjectId> {
         GameEvent::Sacrificed { object_id, .. } => Some(*object_id),
         GameEvent::CountersPut { object_id, .. } => Some(*object_id),
         GameEvent::EnteredTapped { object_id, .. } => Some(*object_id),
+        GameEvent::BecameTapped { object_id, .. } => Some(*object_id),
+        GameEvent::BecameBlocked { blocker, .. } => Some(*blocker),
         _ => None,
     }
 }
@@ -307,7 +315,9 @@ fn event_controller(event: &GameEvent) -> Option<&str> {
         | GameEvent::SpellCast { controller, .. }
         | GameEvent::BecameTarget { controller, .. }
         | GameEvent::Sacrificed { controller, .. }
-        | GameEvent::EnteredTapped { controller, .. } => Some(controller),
+        | GameEvent::EnteredTapped { controller, .. }
+        | GameEvent::BecameTapped { controller, .. }
+        | GameEvent::BecameBlocked { controller, .. } => Some(controller),
         _ => None,
     }
 }

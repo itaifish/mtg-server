@@ -3,6 +3,7 @@ use super::*;
 const CREATURE_SPELL: SpendPurpose = SpendPurpose::Spell {
     is_creature: true,
     is_colorless_eldrazi: false,
+    is_legendary: false,
 };
 
 fn one_red() -> (ManaCost, Vec<SymbolPayment>) {

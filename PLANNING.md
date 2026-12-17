@@ -180,6 +180,8 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Cast ways: dash, escape, evoke, warp, bestow, flashback, impending, sacrifice and pitch costs | CR 118.9, 702.109, 702.138, 702.74, 702.185, 702.103, 702.34, 702.176 | `game/casting/mod.rs`, `engine/actions/cast/ask.rs` |
 | Kicker | CR 702.33 | `game/casting/mod.rs` |
 | Affinity and improvise | CR 702.41, 702.126 | `game/casting/mod.rs`, `engine/actions/cast/improvise.rs` |
+| Convoke: creatures tapped for generic mana or mana of their color, after the total cost is known | CR 702.51 | `engine/actions/cast/convoke.rs`, `engine/actions/cast/payment.rs` |
+| Gift, as an optional additional cost with nothing to pay | CR 702.174 | `cards/deck_toolbox/spells.rs` |
 | Domain: cost reductions and values that count basic land types | CR 207.2c, 601.2f | `game/continuous/layers.rs`, `engine/actions/cast/cost.rs` |
 | Delve | CR 702.66 | `engine/actions/cast/delve.rs` |
 | Splice onto Arcane | CR 702.47 | `engine/actions/cast/splice.rs` |
@@ -191,13 +193,16 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Plot | CR 702.170 | `engine/actions/activate.rs`, `game/continuous/rules.rs` |
 | Casting from exile or a graveyard by permission, with object epochs | CR 400.7 | `game/continuous/cast_record.rs` |
 | Rule-changing statics: "can't cast", "costs more", "costs less" (Orim's Chant, Voice of Victory, High Noon) | CR 601.2 | `game/continuous/rules.rs` |
+| Spells that can't be cast by mana value or by {X} in the mana cost (Gaddock Teeg) | CR 101.2 | `game/continuous/rules/control.rs` |
+| Mana that makes the spell it pays for uncounterable (Delighted Halfling) | CR 106.6 | `game/mana/mod.rs`, `game/state/targeting.rs` |
 
 ### Abilities
 
 | System | Rules | Where |
 |---|---|---|
 | Activated abilities and their costs: tap, sacrifice, life, energy, counters, loyalty, exert | CR 602 | `engine/actions/activate.rs`, `engine/actions/ability_cost.rs`, `game/ability/cost.rs` |
-| Mana abilities | CR 605 | `engine/actions/mana_ability.rs` |
+| Mana abilities. One that sacrifices another permanent takes the tapped ones first. An ability that a mana ability triggers waits for the player's next action that is not a mana ability | CR 605, 601.2g | `engine/actions/mana_ability.rs` |
+| Abilities that function in a graveyard (Cauldron Familiar) | CR 113.6 | `engine/actions/activate.rs`, `cards/deck_toolbox/creatures.rs` |
 | Planeswalkers and loyalty | CR 306, 606 | `game/ability/`, `cards/deck_*/planeswalkers.rs` |
 | Ninjutsu | CR 702.49 | `game/state/ninjutsu.rs`, `game/ability/cost.rs` |
 | Cycling | CR 702.29 | `game/ability/cost.rs`, `cards/deck_rakdos/cycling.rs` |
@@ -208,6 +213,10 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Delayed triggers (dash return, mobilize sacrifice, blink returns, rebound) | CR 603.7 | `game/continuous/delayed.rs` |
 | Reflexive triggers ("when you do") | CR 603.12 | `engine/actions/resolve/extended/payment.rs` |
 | Ward | CR 702.21 | `game/ability/keyword_triggers.rs` |
+| Undying | CR 702.93 | `game/ability/keyword_triggers.rs`, `game/event/bind_epoch.rs` |
+| "Becomes tapped" and "becomes blocked by a creature" triggers | CR 603.2e, 509.3c | `game/state/toolbox.rs`, `engine/actions/combat/mod.rs` |
+| Proliferate | CR 701.34 | `engine/actions/resolve/extended/toolbox.rs` |
+| The Ring tempts you: the emblem, the Ring-bearer and the four abilities | CR 701.54 | `game/state/toolbox.rs`, `engine/actions/resolve/extended/toolbox.rs` |
 | Emblems | CR 114 | `game/state/emblems.rs` |
 
 ### Continuous effects and replacement effects
@@ -230,11 +239,13 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Counters, energy and poison | CR 122, 104.3d | `game/counter/`, `game/state/resources.rs` |
 | Battles | CR 310 | `game/card/mod.rs`, `game/state/combat.rs` |
 | Regenerate | CR 701.19 | `game/state/destroy.rs`, `engine/state_based/mod.rs` |
-| Protection and hexproof | CR 702.16, 702.11 | `game/state/protection.rs`, `engine/actions/legality/targets.rs` |
+| Protection from a color or a creature type, and hexproof | CR 702.16, 702.11 | `game/state/protection.rs`, `engine/actions/legality/targets.rs` |
 | Exile until a permanent leaves the battlefield | CR 610.3 | `game/state/exile_until_leaves.rs`, `engine/state_based/exile_return.rs` |
+| Cards exiled with a permanent, for the ability that reads "the exiled card" (Skyclave Apparition) | CR 607.2a | `game/state/toolbox.rs` |
+| Static abilities that function off the battlefield (Grist is a creature card in a library, a hand, a graveyard, exile and on the stack) | CR 113.6 | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
 
-The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more" and "attacks each combat".
+The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more", "attacks each combat", undying and "can't block".
 
 ### Combat and state-based actions
 
@@ -348,6 +359,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Living End | fradev1988, 2nd at MTGO Challenge 16 on 15/12/26, mtgtop8 deck 924330 | 27 / 6 | `cards/deck_living_end/` |
 | Instant Reanimator | Rvng, 1st at MTGO Challenge 32 on 14/12/26, mtgtop8 deck 924447 | 28 / 8 | `cards/deck_reanimator/` |
 | Domain Zoo | Pleyboy, 2nd at MTGO Challenge 32 on 07/12/26, mtgtop8 deck 921894 | 24 / 8 | `cards/deck_domain/` |
+| Chord Toolbox | Erleb666, 3-4 at Sunday Night - Aledark99 on 13/12/26, mtgtop8 deck 923567 | 25 / 13 | `cards/deck_toolbox/` |
 
 Paths are under `server/src/`.
 
@@ -376,6 +388,13 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Layers 1 to 3 have no continuous effects, and layer dependencies (CR 613.8) are not implemented. Effects in a layer apply in timestamp order.
 - A characteristic-defining ability applies on the battlefield only (CR 604.3 says every zone), so Territorial Kavu and the delirium creatures have their printed power and toughness in a hand, a graveyard or on the stack.
 - A card exiled until a permanent leaves the battlefield returns with the next state-based check, before a player gets priority, and not in the middle of the effect that removed the permanent (CR 610.3).
+- A mana ability that sacrifices another permanent (Gilded Goose) takes a tapped permanent first and then the oldest. The player does not choose which one (`server/src/engine/actions/mana_ability.rs`).
+- An ability that a mana ability triggers (City of Brass) goes on the stack with the player's next action that is not a mana ability. The engine takes mana abilities as separate actions before a cast, so it cannot tell a land tapped for a spell (CR 601.2g) from one tapped with nothing to cast (CR 603.3).
+- Convoke pays a colored symbol of a creature's color before generic mana, and the player does not choose which mana each creature pays for. A choice of creatures that cannot all pay drops the cast (`server/src/engine/actions/cast/convoke.rs`).
+- Dewdrop Cure cast without the gift still takes a third target and does nothing to it (CR 702.174m). Gift names no opponent, since a game has two players.
+- Grist is a creature card off the battlefield for searches, Birthing Ritual, counts of creature cards, and as a spell. Imprint, Karn's wish and the blink filters read the printed card types (`server/src/engine/actions/resolve/`).
+- Cauldron Familiar's graveyard ability returns the card even if it left the graveyard and came back after the ability was activated (CR 400.7).
+- The frontend does not know the `LegendarySpell` mana restriction, so it leaves Delighted Halfling's colored mana out of what a spell can afford, and the server pays with it. The frontend auto-tap does not read the costs of a mana ability, so it can tap Gilded Goose and spend a Food.
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

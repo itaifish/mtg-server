@@ -3,7 +3,9 @@ use crate::game::casting::{
     AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent, ExileRequirement,
 };
 use crate::game::effect::Filter;
-use crate::game::mana::{Color, ManaCost, ManaPool, PaymentError, SpendPurpose, SymbolPayment};
+use crate::game::mana::{
+    Color, ManaCost, ManaPool, ManaSymbol, PaymentError, SpendPurpose, SymbolPayment,
+};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -163,8 +165,20 @@ pub(super) struct Payment<'a> {
     pub(super) generic_off: GenericOff,
 }
 
-/// The generic mana that choices made while casting take off the total
-/// cost.
+/// CR 105.1: the order of the colors in `ColoredOff`.
+pub(super) const COLOR_ORDER: [Color; 5] = [
+    Color::White,
+    Color::Blue,
+    Color::Black,
+    Color::Red,
+    Color::Green,
+];
+
+/// How many colored mana symbols of each color, in `COLOR_ORDER`, are paid
+/// without mana.
+pub(super) type ColoredOff = [u32; COLOR_ORDER.len()];
+
+/// The mana that choices made while casting take off the total cost.
 #[derive(Clone, Copy, Default)]
 pub(super) struct GenericOff {
     /// CR 601.2f: a reduction such as "{2} less for each card exiled". It
@@ -174,6 +188,9 @@ pub(super) struct GenericOff {
     /// for improvise and the cards exiled for delve pay for. They pay
     /// after the cost floor, since they do not reduce the cost.
     pub(super) paid: u32,
+    /// CR 702.51a: the colored mana that creatures tapped for convoke pay
+    /// for.
+    pub(super) colored: ColoredOff,
 }
 
 /// The objects that pay the parts of a cost that are not mana or life.
@@ -223,7 +240,21 @@ fn total_left_for_mana(
         x_as_generic(&mut total, x);
     }
     reduce_generic(&mut total, off.paid);
+    remove_colored(&mut total, off.colored);
     total
+}
+
+/// CR 702.51a: takes the colored symbols that convoke paid for off the
+/// cost.
+fn remove_colored(cost: &mut ManaCost, colored: ColoredOff) {
+    for (color, count) in COLOR_ORDER.iter().zip(colored) {
+        for _ in 0..count {
+            let symbol = ManaSymbol::Colored(*color);
+            if let Some(position) = cost.symbols.iter().position(|listed| *listed == symbol) {
+                cost.symbols.remove(position);
+            }
+        }
+    }
 }
 
 /// CR 601.2f: the total cost that the pool pays when no payment is sent
@@ -309,8 +340,15 @@ fn fits(
     )
 }
 
+/// CR 106.6: what the mana spent on a spell does to the spell.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct ManaRiders {
+    pub(super) gains_haste: bool,
+    pub(super) cant_be_countered: bool,
+}
+
 /// CR 601.2h: pays the mana, the life and the cards of the cost. Returns
-/// whether the mana spent gives the spell haste.
+/// what the mana spent does to the spell.
 pub(super) fn pay_cost(
     state: &mut GameState,
     player_id: &str,
@@ -319,7 +357,7 @@ pub(super) fn pay_cost(
     purpose: &SpendPurpose,
     life: u32,
     objects: CostObjects,
-) -> Result<bool, ActionError> {
+) -> Result<ManaRiders, ActionError> {
     let (mana_cost, mana_payments) = without_life_paid_symbols(total, payments);
     let spent_restrictions = state
         .get_player_mut(player_id)
@@ -331,10 +369,8 @@ pub(super) fn pay_cost(
     for card in objects.exiled {
         state.move_object(card, ZoneType::Exile);
     }
-    for artifact in objects.tapped {
-        if let Some(card) = state.objects.get_mut(&artifact) {
-            card.tapped = true;
-        }
+    for permanent in objects.tapped {
+        state.tap_permanent(permanent);
     }
     for permanent in objects.sacrificed {
         state.sacrifice(player_id, permanent);
@@ -347,9 +383,14 @@ pub(super) fn pay_cost(
             state.send_to_graveyard(card);
         }
     }
-    Ok(spent_restrictions
-        .iter()
-        .any(|restriction| restriction.grants_haste(purpose)))
+    Ok(ManaRiders {
+        gains_haste: spent_restrictions
+            .iter()
+            .any(|restriction| restriction.grants_haste(purpose)),
+        cant_be_countered: spent_restrictions
+            .iter()
+            .any(|restriction| restriction.makes_uncounterable(purpose)),
+    })
 }
 
 /// The total cost to cast the card that way with X as zero, for a list of

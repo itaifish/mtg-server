@@ -225,10 +225,12 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             object_id,
             ability_index,
             mana_produced,
+            costs,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             ability_index: Some(ability_index as i32),
             mana_produced: Some((&ManaPool::from(mana_produced.as_slice())).into()),
+            costs: Some(costs.iter().filter_map(ability_cost_info).collect()),
             ..base(api::LegalActionType::ActivateManaAbility)
         },
         LegalAction::ActivateAbility {

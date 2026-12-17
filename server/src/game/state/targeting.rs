@@ -49,7 +49,10 @@ impl GameState {
         let cant_be_countered = self
             .objects
             .get(&entry_id)
-            .is_some_and(|card| card.definition.casting.cant_be_countered);
+            .is_some_and(|card| card.definition.casting.cant_be_countered)
+            || self
+                .cast_record(entry_id)
+                .is_some_and(|record| record.cant_be_countered);
         if cant_be_countered {
             return;
         }

@@ -8,7 +8,8 @@ use crate::cards::tests_decklists::{
     BLINK_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
     DIMIR_SIDEBOARD, DOMAIN_MAIN, DOMAIN_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD,
     PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN,
-    REANIMATOR_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    REANIMATOR_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TOOLBOX_MAIN, TOOLBOX_SIDEBOARD, TRON_MAIN,
+    TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -46,10 +47,11 @@ pub(crate) enum Deck {
     LivingEnd,
     InstantReanimator,
     DomainZoo,
+    ChordToolbox,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 13] = [
+const DECK_NAMES: [(&str, Deck); 14] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -63,6 +65,7 @@ const DECK_NAMES: [(&str, Deck); 13] = [
     ("living-end", Deck::LivingEnd),
     ("reanimator", Deck::InstantReanimator),
     ("domain", Deck::DomainZoo),
+    ("toolbox", Deck::ChordToolbox),
 ];
 
 impl Deck {
@@ -105,6 +108,7 @@ impl Deck {
             Deck::LivingEnd => (&LIVING_END_MAIN, &LIVING_END_SIDEBOARD),
             Deck::InstantReanimator => (&REANIMATOR_MAIN, &REANIMATOR_SIDEBOARD),
             Deck::DomainZoo => (&DOMAIN_MAIN, &DOMAIN_SIDEBOARD),
+            Deck::ChordToolbox => (&TOOLBOX_MAIN, &TOOLBOX_SIDEBOARD),
         }
     }
 }
@@ -877,6 +881,119 @@ pub(crate) const DOMAIN_MATCHUPS: [Matchup; 25] = [
     },
 ];
 
+/// The matchups the Chord Toolbox deck adds: each other deck from both
+/// seats, and the mirror.
+pub(crate) const TOOLBOX_MATCHUPS: [Matchup; 27] = [
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::ChordToolbox,
+    },
+];
+
 /// The matchups the Living End deck adds: each other deck from both seats,
 /// and the mirror.
 pub(crate) const LIVING_END_MATCHUPS: [Matchup; 21] = [
@@ -996,6 +1113,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &REANIMATOR_SIDEBOARD[..],
         &DOMAIN_MAIN[..],
         &DOMAIN_SIDEBOARD[..],
+        &TOOLBOX_MAIN[..],
+        &TOOLBOX_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

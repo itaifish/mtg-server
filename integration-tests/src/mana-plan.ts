@@ -39,6 +39,9 @@ const MANA_TYPES = Object.keys(POOL_SLOTS) as ManaTypeEnum[];
 const GENERIC_ORDER: ManaTypeEnum[] = ['COLORLESS', 'WHITE', 'BLUE', 'BLACK', 'RED', 'GREEN'];
 const GENERIC_SYMBOL = /^\{(\d+)\}$/;
 const MANA_ABILITY = 'ACTIVATE_MANA_ABILITY';
+/// The cost kind of "Sacrifice a Food": the ability spends another
+/// permanent, which a second source may need, so a plan leaves it out.
+const SACRIFICE_ANOTHER = 'SACRIFICE';
 
 type CostSymbol = { kind: 'typed'; type: ManaTypeEnum } | { kind: 'generic'; amount: number };
 
@@ -58,10 +61,11 @@ export function unrestrictedCounts(pool: ManaPoolInfo | undefined): ManaCounts {
 }
 
 /// The mana abilities among a player's legal actions that make only
-/// unrestricted mana.
+/// unrestricted mana and sacrifice no other permanent.
 export function manaSourcesIn(actions: LegalAction[]): ManaSource[] {
 	return actions
 		.filter((action) => action.actionType === MANA_ABILITY)
+		.filter((action) => !(action.costs ?? []).some((cost) => cost.kind === SACRIFICE_ANOTHER))
 		.filter((action) =>
 			Object.values(action.manaProduced ?? {}).every(
 				(slot) => (slot?.restricted ?? []).length === 0,

@@ -6,7 +6,7 @@ use crate::game::stack::StackEntryKind;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
-use super::bind_epoch::bind_untap_epoch;
+use super::bind_epoch::{bind_source_epoch, bind_untap_epoch};
 use super::filter::{event_object_id, event_subject, event_triggers, trigger_matches};
 use super::spent_mana::bind_spent_mana;
 use super::{GameEvent, PendingTrigger, TriggerFilter};
@@ -45,6 +45,7 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
     sources.extend(hand_and_graveyard_sources(state));
     sources.extend(exile_sources(state));
     sources.extend(stack_sources(state));
+    sources.extend(state.ring_triggers());
 
     for (source_id, controller, abilities) in sources {
         for (index, ability) in abilities.iter().enumerate() {
@@ -68,6 +69,7 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
                     )
                 };
                 bind_untap_epoch(state, &mut trigger.effect);
+                bind_source_epoch(state, source_id, &mut trigger.effect);
                 collected.triggers.push(trigger);
             }
         }
@@ -117,6 +119,13 @@ fn battlefield_sources(state: &GameState) -> Vec<TriggerSource> {
 fn keyword_sources(state: &GameState, event: &GameEvent) -> Vec<TriggerSource> {
     let candidates: Vec<ObjectId> = match event {
         GameEvent::BecameTarget { object_id, .. } => vec![*object_id],
+        // CR 603.10a: undying looks back to the permanent that died.
+        GameEvent::ZoneChange {
+            object_id,
+            from: Some(ZoneType::Battlefield),
+            to: ZoneType::Graveyard,
+            ..
+        } => vec![*object_id],
         GameEvent::SpellCast { .. } => state.battlefield.iter().copied().collect(),
         _ => vec![],
     };

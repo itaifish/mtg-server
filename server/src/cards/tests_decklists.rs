@@ -513,3 +513,50 @@ pub(crate) const DOMAIN_SIDEBOARD: [(&str, u32); 8] = [
     ("Rest in Peace", 1),
     ("Brotherhood's End", 1),
 ];
+
+/// Chord Toolbox (Creatures Toolbox), mtgtop8 deck 923567: Erleb666, 3-4 at
+/// Sunday Night - Aledark99 on 13/12/26
+/// (https://www.mtgtop8.com/event?e=95372&d=923567&f=MO).
+pub(crate) const TOOLBOX_MAIN: [(&str, u32); 25] = [
+    ("Ajani, Nacatl Pariah", 4),
+    ("Carrion Feeder", 3),
+    ("Cauldron Familiar", 4),
+    ("Delighted Halfling", 2),
+    ("Endurance", 1),
+    ("Gilded Goose", 4),
+    ("Haywire Mite", 1),
+    ("Samwise Gamgee", 4),
+    ("Yawgmoth, Thran Physician", 1),
+    ("Young Wolf", 3),
+    ("Chord of Calling", 4),
+    ("Birthing Ritual", 4),
+    ("Goblin Bombardment", 3),
+    ("Boseiju, Who Endures", 2),
+    ("City of Brass", 3),
+    ("Dryad Arbor", 1),
+    ("Forest", 1),
+    ("Godless Shrine", 1),
+    ("Lush Portico", 1),
+    ("Overgrown Tomb", 2),
+    ("Stomping Ground", 1),
+    ("Temple Garden", 1),
+    ("Verdant Catacombs", 4),
+    ("Windswept Heath", 4),
+    ("Wooded Foothills", 1),
+];
+
+pub(crate) const TOOLBOX_SIDEBOARD: [(&str, u32); 13] = [
+    ("Endurance", 1),
+    ("Abrupt Decay", 1),
+    ("Boromir, Warden of the Tower", 1),
+    ("Dewdrop Cure", 1),
+    ("Fatal Push", 1),
+    ("Force of Vigor", 2),
+    ("Gaddock Teeg", 1),
+    ("Grist, the Hunger Tide", 1),
+    ("Prismatic Ending", 1),
+    ("Sanctifier en-Vec", 1),
+    ("Skyclave Apparition", 1),
+    ("Thoughtseize", 2),
+    ("Vexing Bauble", 1),
+];

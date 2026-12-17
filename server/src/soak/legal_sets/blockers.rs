@@ -29,21 +29,10 @@ fn defender(state: &GameState, target: &AttackTarget) -> Option<PlayerId> {
     }
 }
 
-/// CR 702.16d: protection from a color.
+/// CR 702.16f: an attacker with protection can't be blocked by a creature
+/// that has the stated quality.
 fn protected_from(state: &GameState, attacker: ObjectId, blocker: ObjectId) -> bool {
-    let (Some(attacker), Some(blocker)) = (
-        state.effective_card(attacker),
-        state.effective_card(blocker),
-    ) else {
-        return false;
-    };
-    attacker.keywords.keys().any(|keyword| match keyword {
-        Keyword::Protection(quality) => blocker
-            .colors
-            .iter()
-            .any(|color| color.name() == quality.as_str()),
-        _ => false,
-    })
+    state.is_protected_from(attacker, blocker)
 }
 
 /// CR 509.1a, 509.1b: whether `blocker` can block `attacker` alone, by
@@ -75,6 +64,9 @@ pub(super) fn may_block(
     let evaded = (flies && !reaches)
         || state.has_effective_keyword(attacking, &Keyword::Unblockable)
         || (effective.has_keyword(&Keyword::CanBlockOnlyFlyers) && !flies)
+        || effective.has_keyword(&Keyword::CantBlock)
+        // CR 701.54c
+        || state.ring_stops_block(attacking, blocker)
         // CR 702.14c
         || state.landwalk_evades(attacking, player);
     !evaded && !protected_from(state, attacking, blocker)

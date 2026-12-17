@@ -187,6 +187,7 @@ impl GameState {
 
     fn record_leaving_battlefield(&mut self, object_id: ObjectId) {
         self.remove_from_combat(object_id);
+        self.toolbox_left_battlefield(object_id);
         if let Some(controller) = self.objects.get(&object_id).map(|card| card.controller()) {
             let controller = controller.clone();
             self.turn_trackers.record_permanent_left(&controller);

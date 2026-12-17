@@ -347,6 +347,7 @@ fn mana_sources(actions: &[LegalAction]) -> Vec<ManaSource> {
                 object_id,
                 ability_index,
                 mana_produced,
+                ..
             } if mana_produced
                 .iter()
                 .all(|production| production.restriction.is_none()) =>

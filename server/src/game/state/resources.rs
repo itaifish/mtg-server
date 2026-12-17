@@ -1,4 +1,4 @@
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::{CardType, ObjectId, Supertype};
 use crate::game::counter::CounterType;
 use crate::game::event::GameEvent;
 use crate::game::mana::{ManaRestriction, ManaType, SpendPurpose};
@@ -10,12 +10,17 @@ const ELDRAZI: &str = "Eldrazi";
 impl GameState {
     /// CR 106.6: what the mana that pays to cast the card is spent on.
     pub fn spell_purpose(&self, object_id: ObjectId) -> SpendPurpose {
-        let is_creature = self
-            .effective_card(object_id)
+        let card = self.effective_card(object_id);
+        let is_creature = card
+            .as_ref()
             .is_some_and(|card| card.card_types.contains(&CardType::Creature));
+        let is_legendary = card
+            .as_ref()
+            .is_some_and(|card| card.supertypes.contains(&Supertype::Legendary));
         SpendPurpose::Spell {
             is_creature,
             is_colorless_eldrazi: self.is_colorless_eldrazi(object_id),
+            is_legendary,
         }
     }
 

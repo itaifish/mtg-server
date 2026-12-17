@@ -10,6 +10,8 @@ use super::{RuleAbility, RuleEffectKind};
 const CHOSEN_NUMBER_COUNTER_PREFIX: &str = "chosen-number:";
 pub(crate) const SPELL_MANA_VALUE_FORBIDDEN: &str =
     "an effect says spells with that mana value can't be cast";
+pub(crate) const SPELL_WITH_X_FORBIDDEN: &str =
+    "an effect says noncreature spells with {X} in their mana costs can't be cast";
 
 /// The named counter that records the number chosen for a permanent.
 pub fn chosen_number_counter(number: u32) -> CounterType {
@@ -28,6 +30,12 @@ pub enum ControlRule {
     /// CR 101.2: "Noncreature spells with mana value equal to the chosen
     /// number can't be cast."
     NoncreatureSpellsWithChosenManaValueCantBeCast,
+    /// CR 101.2: "Noncreature spells with mana value N or greater can't
+    /// be cast."
+    NoncreatureSpellsWithManaValueAtLeastCantBeCast(u32),
+    /// CR 101.2: "Noncreature spells with {X} in their mana costs can't be
+    /// cast."
+    NoncreatureSpellsWithXCantBeCast,
 }
 
 impl From<ControlRule> for RuleAbility {
@@ -94,10 +102,26 @@ impl GameState {
             return None;
         }
         self.control_rules()
-            .any(|(source, rule)| {
-                rule == ControlRule::NoncreatureSpellsWithChosenManaValueCantBeCast
-                    && chosen_number(source) == Some(mana_value)
+            .any(|(source, rule)| match rule {
+                ControlRule::NoncreatureSpellsWithChosenManaValueCantBeCast => {
+                    chosen_number(source) == Some(mana_value)
+                }
+                ControlRule::NoncreatureSpellsWithManaValueAtLeastCantBeCast(least) => {
+                    mana_value >= least
+                }
+                _ => false,
             })
             .then_some(SPELL_MANA_VALUE_FORBIDDEN)
+    }
+
+    /// CR 101.2, 601.2e: why a spell with these card types and {X} in its
+    /// mana cost can't be cast, or `None`.
+    pub fn spell_with_x_prohibition(&self, card_types: &[CardType]) -> Option<&'static str> {
+        if card_types.contains(&CardType::Creature) {
+            return None;
+        }
+        self.control_rules()
+            .any(|(_, rule)| rule == ControlRule::NoncreatureSpellsWithXCantBeCast)
+            .then_some(SPELL_WITH_X_FORBIDDEN)
     }
 }

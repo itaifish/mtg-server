@@ -8,6 +8,7 @@ use crate::engine::actions::legality::INVALID_ABILITY_INDEX;
 use crate::engine::actions::tests_support::assert_illegal;
 use crate::engine::actions::{activate_ability, activate_mana_ability};
 use crate::engine::legal_actions::{for_player, LegalAction};
+use crate::game::ability::AbilityCost;
 use crate::game::card::ObjectId;
 use crate::game::keyword::Keyword;
 use crate::game::mana::{ManaProduction, ManaType};
@@ -159,6 +160,7 @@ fn blood_moon_takes_the_search_ability_from_a_fetch_land() {
         object_id: mesa,
         ability_index: TAP_FOR_MANA,
         mana_produced: vec![ManaProduction::new(ManaType::Red, 1)],
+        costs: vec![AbilityCost::TapSelf],
     }));
     assert!(!actions
         .iter()

@@ -228,6 +228,9 @@ pub enum ManaRestriction {
     /// Arena of Glory: "If that mana is spent on a creature spell, it gains
     /// haste until end of turn." The mana can pay for anything.
     HasteForCreatureSpell,
+    /// Delighted Halfling: "Spend this mana only to cast a legendary spell,
+    /// and that spell can't be countered."
+    LegendarySpell,
 }
 
 /// CR 106.6: what mana is spent on.
@@ -238,6 +241,7 @@ pub enum SpendPurpose {
     Spell {
         is_creature: bool,
         is_colorless_eldrazi: bool,
+        is_legendary: bool,
     },
     Ability {
         of_colorless_eldrazi: bool,
@@ -258,6 +262,12 @@ impl ManaRestriction {
         *self == Self::HasteForCreatureSpell && self.is_meant_for(purpose)
     }
 
+    /// CR 106.6: whether the mana stops what it pays for from being
+    /// countered.
+    pub fn makes_uncounterable(&self, purpose: &SpendPurpose) -> bool {
+        *self == Self::LegendarySpell && self.is_meant_for(purpose)
+    }
+
     /// Whether `purpose` is what the restriction names. Such mana is spent
     /// before unrestricted mana, which can pay for more.
     fn is_meant_for(&self, purpose: &SpendPurpose) -> bool {
@@ -276,6 +286,7 @@ impl ManaRestriction {
                     of_colorless_eldrazi: is_eldrazi,
                 },
             ) => *is_eldrazi,
+            (Self::LegendarySpell, SpendPurpose::Spell { is_legendary, .. }) => *is_legendary,
             _ => false,
         }
     }
@@ -287,6 +298,8 @@ mod tests;
 mod tests_cost_colors;
 #[cfg(test)]
 mod tests_display;
+#[cfg(test)]
+mod tests_legendary;
 #[cfg(test)]
 mod tests_pool_empty;
 #[cfg(test)]

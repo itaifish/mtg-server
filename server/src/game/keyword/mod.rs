@@ -54,4 +54,8 @@ pub enum Keyword {
     /// CR 702, and the engine keeps it with the keywords so a static
     /// ability can grant it.
     AttacksEachCombat,
+    /// CR 702.93
+    Undying,
+    /// CR 509.1b: "can't block".
+    CantBlock,
 }

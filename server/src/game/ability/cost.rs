@@ -15,6 +15,7 @@ const TAP_ANOTHER_CREATURE_TEXT: &str = "Tap another creature you control";
 const ENERGY_SYMBOL: &str = "{E}";
 const COST_SEPARATOR: &str = ", ";
 const ANY_PERMANENT: &str = "permanent";
+const ANOTHER: &str = "another";
 const VOWELS: &str = "aeiou";
 const CARD: &str = "card";
 const CARDS: &str = "cards";
@@ -123,10 +124,12 @@ pub fn costs_text(costs: &[AbilityCost]) -> String {
         .join(COST_SEPARATOR)
 }
 
-/// The noun a single card type filter stands for, such as "creature".
+/// The noun a single card type or subtype filter stands for, such as
+/// "creature" or "Food".
 fn type_noun(filter: &Filter) -> Option<String> {
     match filter {
         Filter::HasType(card_type) => Some(card_type.to_lowercase()),
+        Filter::HasSubtype(subtype) => Some(subtype.clone()),
         Filter::Extended(ExtendedFilter::CardType(card_type)) => {
             Some(format!("{card_type:?}").to_lowercase())
         }
@@ -140,11 +143,19 @@ fn sacrifice_text(count: u32, filters: &[Filter]) -> String {
     let noun = match filters {
         [] => Some(ANY_PERMANENT.to_string()),
         [only] => type_noun(only),
+        [only, other] if *other == Filter::Extended(ExtendedFilter::OtherThanSource) => {
+            type_noun(only).filter(|_| count == 1)
+        }
         _ => None,
     };
+    let another = filters.len() > 1;
     match noun {
+        Some(noun) if another => format!("Sacrifice {ANOTHER} {noun}"),
         Some(noun) if count == 1 => {
-            let starts_with_vowel = noun.chars().next().is_some_and(|c| VOWELS.contains(c));
+            let starts_with_vowel = noun
+                .chars()
+                .next()
+                .is_some_and(|c| VOWELS.contains(c.to_ascii_lowercase()));
             let article = if starts_with_vowel { "an" } else { "a" };
             format!("Sacrifice {article} {noun}")
         }

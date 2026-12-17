@@ -9,12 +9,14 @@ use crate::game::mana::{
 const CREATURE_SPELL: &str = "CreatureSpell";
 const ELDRAZI_SPELL_OR_ABILITY: &str = "EldraziSpellOrAbility";
 const HASTE_FOR_CREATURE_SPELL: &str = "HasteForCreatureSpell";
+const LEGENDARY_SPELL: &str = "LegendarySpell";
 
 fn restriction_name(restriction: &ManaRestriction) -> &'static str {
     match restriction {
         ManaRestriction::CreatureSpell => CREATURE_SPELL,
         ManaRestriction::EldraziSpellOrAbility => ELDRAZI_SPELL_OR_ABILITY,
         ManaRestriction::HasteForCreatureSpell => HASTE_FOR_CREATURE_SPELL,
+        ManaRestriction::LegendarySpell => LEGENDARY_SPELL,
     }
 }
 

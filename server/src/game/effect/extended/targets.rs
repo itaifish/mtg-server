@@ -5,6 +5,7 @@ use super::super::control::ControlEffect;
 use super::super::ramp::RampEffect;
 use super::super::supplemental::SupplementalSlot;
 use super::super::targets::for_each_target as for_each_effect_target;
+use super::super::toolbox::ToolboxEffect;
 use super::super::{
     visit_player_spec, visit_target_spec, Effect, Filter, PlayerSpec, TargetKind, TargetSpec,
     TokenSource,
@@ -159,6 +160,14 @@ pub(in crate::game::effect) fn for_each_target(
             }
         }
         ExtendedEffect::Domain(effect) => visit_target_spec(effect.target_slot(), visit),
+        ExtendedEffect::Toolbox(effect) => {
+            for target in effect.target_slots() {
+                visit_target_spec(target, visit);
+            }
+            if let Some(player) = effect.player_slot() {
+                visit_player_spec(player, visit);
+            }
+        }
     }
 }
 
@@ -231,6 +240,9 @@ pub fn bind_event_subjects(effect: &mut Effect, object: Option<ObjectId>, player
         }
         Effect::Extended(extended) => match extended.as_mut() {
             ExtendedEffect::CounterSpell { spell: reference }
+            | ExtendedEffect::Toolbox(ToolboxEffect::SacrificeAtEndOfCombat {
+                creature: reference,
+            })
             | ExtendedEffect::Ramp(RampEffect::UntapObject { object: reference })
             | ExtendedEffect::CounterUnlessPays {
                 entry: reference, ..
@@ -468,6 +480,14 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             }
         }
         ExtendedEffect::Domain(effect) => target_slot(effect.target_slot_mut(), visit),
+        ExtendedEffect::Toolbox(effect) => {
+            for target in effect.target_slots_mut() {
+                target_slot(target, visit);
+            }
+            if let Some(player) = effect.player_slot_mut() {
+                player_slot(player, visit);
+            }
+        }
     }
 }
 

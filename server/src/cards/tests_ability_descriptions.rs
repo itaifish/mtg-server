@@ -29,7 +29,7 @@ const PLACEHOLDER_PATTERNS: [&str; 16] = [
 
 /// Effect names that read as plain English once split into words. The
 /// client leaves "Sequence" out and shows only the costs.
-const READABLE_NAMES: [&str; 16] = [
+const READABLE_NAMES: [&str; 17] = [
     "AddCounters",
     "AddMana",
     "Adapt",
@@ -42,6 +42,7 @@ const READABLE_NAMES: [&str; 16] = [
     "Earthbend",
     "GainLife",
     "Ninjutsu",
+    "Proliferate",
     "Regenerate",
     "SearchLibrary",
     "Sequence",

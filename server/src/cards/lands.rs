@@ -20,6 +20,7 @@ const BLOODSTAINED_MIRE_ORACLE_ID: &str = "fc0707c7-d504-4ccf-a0d2-3eb6e26e7a57"
 const POLLUTED_DELTA_ORACLE_ID: &str = "ef86989d-ce80-4e55-aece-7d11710eeffa";
 const WOODED_FOOTHILLS_ORACLE_ID: &str = "6587a463-a108-4854-b6d1-944e89b8c8a4";
 const SCALDING_TARN_ORACLE_ID: &str = "cb027150-848c-4a66-88ad-e20222304dd8";
+const VERDANT_CATACOMBS_ORACLE_ID: &str = "67d60b24-d429-4ded-90d9-06e49f28c396";
 const WASTES_ORACLE_ID: &str = "05d24b0c-904a-46b6-b42a-96a4d91a0dd4";
 const ELEGANT_PARLOR_ORACLE_ID: &str = "9ea747cf-5d04-4aa7-bdc3-8145860cd1ba";
 const ELDRAZI_TEMPLE_ORACLE_ID: &str = "7fab8d65-af51-47d3-8f10-2676bf6e8ba3";
@@ -84,6 +85,11 @@ fn fetch_lands() -> Vec<CardDefinition> {
             "Wooded Foothills",
             WOODED_FOOTHILLS_ORACLE_ID,
             [MOUNTAIN, FOREST],
+        ),
+        (
+            "Verdant Catacombs",
+            VERDANT_CATACOMBS_ORACLE_ID,
+            [SWAMP, FOREST],
         ),
     ]
     .into_iter()

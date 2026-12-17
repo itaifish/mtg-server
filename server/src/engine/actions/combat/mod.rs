@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::event::GameEvent;
 use crate::game::keyword::Keyword;
-use crate::game::mana::Color;
 use crate::game::phases_and_steps::{CombatStep, Phase};
 use crate::game::state::{
     AttackTarget, AttackerInfo, BlockerInfo, CombatState, GameState, MENACE_MINIMUM_BLOCKERS,
@@ -60,6 +59,9 @@ pub(crate) const BLOCKER_CANNOT_BLOCK_FLYING: &str =
 pub(crate) const BLOCKER_PROTECTED: &str =
     "this creature can't block a creature with protection from its color";
 pub(crate) const ATTACKER_UNBLOCKABLE: &str = "that creature can't be blocked";
+pub(crate) const BLOCKER_CANT_BLOCK: &str = "this creature can't block";
+pub(crate) const RING_BEARER_EVADES: &str =
+    "a Ring-bearer can't be blocked by creatures with greater power";
 pub(crate) const BLOCKER_ONLY_BLOCKS_FLYERS: &str =
     "this creature can block only creatures with flying";
 pub(crate) const MENACE_NEEDS_TWO_BLOCKERS: &str =
@@ -338,6 +340,10 @@ pub fn declare_blockers(
     validate_blocker_counts(state, combat, &blockers)?;
 
     let defending = defending_players(state, combat);
+    let blocks: Vec<(ObjectId, ObjectId)> = blockers
+        .iter()
+        .map(|blocker| (blocker.blocking, blocker.object_id))
+        .collect();
     let combat = state.combat.as_mut().ok_or_else(|| illegal(NO_COMBAT))?;
     combat.blockers.extend(blockers);
     combat.blockers_declared_by.insert(player_id.to_string());
@@ -345,6 +351,13 @@ pub fn declare_blockers(
         .iter()
         .all(|defender| combat.blockers_declared_by.contains(defender));
     let all_declared = combat.blockers_declared;
+    for (attacker, blocker) in blocks {
+        state.emit_event(&GameEvent::BecameBlocked {
+            attacker,
+            blocker,
+            controller: player_id.to_string(),
+        });
+    }
 
     state.record_action();
     if !all_declared {
@@ -433,7 +446,8 @@ fn validate_blocker(
     if attacker_has_flying && !can_block_flying {
         return Err(illegal(BLOCKER_CANNOT_BLOCK_FLYING));
     }
-    if attacker_has_protection_from_any_color_of(state, blocker.blocking, &effective.colors) {
+    // CR 702.16f
+    if state.is_protected_from(blocker.blocking, blocker.object_id) {
         return Err(illegal(BLOCKER_PROTECTED));
     }
     // CR 509.1b
@@ -443,28 +457,17 @@ fn validate_blocker(
     if effective.has_keyword(&Keyword::CanBlockOnlyFlyers) && !attacker_has_flying {
         return Err(illegal(BLOCKER_ONLY_BLOCKS_FLYERS));
     }
+    if effective.has_keyword(&Keyword::CantBlock) {
+        return Err(illegal(BLOCKER_CANT_BLOCK));
+    }
+    // CR 701.54c
+    if state.ring_stops_block(blocker.blocking, blocker.object_id) {
+        return Err(illegal(RING_BEARER_EVADES));
+    }
     if state.landwalk_evades(blocker.blocking, player_id) {
         return Err(illegal(ATTACKER_HAS_LANDWALK));
     }
     Ok(())
-}
-
-/// CR 702.16d: a creature with protection from a color can't be blocked by
-/// creatures of that color.
-fn attacker_has_protection_from_any_color_of(
-    state: &GameState,
-    attacker_id: ObjectId,
-    colors: &[Color],
-) -> bool {
-    let Some(attacker) = state.effective_card(attacker_id) else {
-        return false;
-    };
-    attacker.keywords.keys().any(|keyword| {
-        let Keyword::Protection(quality) = keyword else {
-            return false;
-        };
-        colors.iter().any(|color| color.name() == quality.as_str())
-    })
 }
 
 /// CR 702.111b, 509.1b: an attacker that needs a minimum number of

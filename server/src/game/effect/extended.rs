@@ -10,6 +10,7 @@ use super::ramp::RampEffect;
 use super::reanimator::ReanimatorEffect;
 use super::supplemental::SupplementalEffect;
 use super::tempo::TempoEffect;
+use super::toolbox::{ToolboxEffect, ToolboxStep};
 use super::{
     Condition, ControllerFilter, Effect, Filter, LibraryFilter, PlayerSpec, Selector, TargetKind,
     TargetSpec, TokenDefinition, Value,
@@ -316,6 +317,7 @@ pub enum ExtendedEffect {
     Entry(EntryEffect),
     Reanimator(ReanimatorEffect),
     Domain(DomainEffect),
+    Toolbox(ToolboxEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -624,6 +626,8 @@ pub enum ExtendedAnswer {
     },
     /// The chosen cards go from the hand to the bottom of the library.
     BottomFromHand,
+    /// The chosen objects go to the toolbox effect that asked.
+    Toolbox(ToolboxStep),
     /// The card the opponent discards.
     DiscardPlayerCard {
         player: PlayerId,
@@ -716,6 +720,7 @@ impl ExtendedEffect {
             Self::Entry(effect) => effect.name(),
             Self::Reanimator(effect) => effect.name(),
             Self::Domain(effect) => effect.name(),
+            Self::Toolbox(effect) => effect.name(),
         }
     }
 }

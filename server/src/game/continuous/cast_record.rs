@@ -34,6 +34,9 @@ pub struct CastRecord {
     /// CR 106.6: mana spent on the spell gave it haste until end of turn.
     #[serde(default)]
     pub gains_haste: bool,
+    /// CR 106.6: mana spent on the spell says the spell can't be countered.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cant_be_countered: bool,
     /// When the spell became a permanent. `None` while it is a spell.
     pub permanent_epoch: Option<u64>,
     /// CR 601.2h: how much mana was spent to cast the spell.
@@ -59,6 +62,10 @@ pub struct CastRecord {
     /// spell.
     #[serde(default)]
     pub spliced: Vec<ObjectId>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl CastRecord {

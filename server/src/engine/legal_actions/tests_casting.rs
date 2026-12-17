@@ -133,6 +133,7 @@ fn a_nonbasic_land_under_blood_moon_is_offered_for_red_mana_only() {
                 object_id,
                 ability_index,
                 mana_produced,
+                ..
             } if object_id == foundry => Some((ability_index, mana_produced[0].mana_type)),
             _ => None,
         })
