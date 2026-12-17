@@ -17,6 +17,7 @@ import { SpectatorMatchScore } from '@/components/match';
 import { SpectatorGraveyards } from './SpectatorGraveyards';
 
 export const SPECTATING_LABEL = 'Spectating';
+export const SPECTATE_PAGE_HEADING = 'Watching a game';
 export const SPECTATOR_BOARD_LABEL = 'Game table, shown from the seat of the first player. Table as text lists its cards.';
 
 const badgeStyle: React.CSSProperties = {
@@ -60,6 +61,7 @@ export function SpectatePage() {
 
   return (
     <main className="game-page spectate-page" style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <h1 className="sr-only">{SPECTATE_PAGE_HEADING}</h1>
       <header style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '6px 8px', flexWrap: 'wrap' }}>
         <span role="status" style={badgeStyle}>{SPECTATING_LABEL}</span>
         <span>{gameStatusLabel(watched.status)}</span>

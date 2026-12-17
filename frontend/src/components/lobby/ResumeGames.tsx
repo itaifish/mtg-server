@@ -43,7 +43,7 @@ export function ResumeGames() {
 
   return (
     <section aria-label="Resume game" className="panel" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <h3>Resume game</h3>
+      <h2 className="heading-sm">Resume game</h2>
       {notice && <ErrorBanner message={notice} onDismiss={clearNotice} />}
       {savedGames.length === 0 ? (
         <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>No saved games in this browser.</p>

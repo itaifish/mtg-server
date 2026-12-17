@@ -3,6 +3,7 @@ import { Modal, Input, Button, Select } from '@/components/shared';
 import { storage } from '@/services/storage';
 import { useTheme } from '@/theme';
 import { useUiStore } from '@/stores/uiStore';
+import { PhaseStopSettings } from './PhaseStopSettings';
 
 interface SettingsPanelProps {
   onClose: () => void;
@@ -68,6 +69,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
           <label htmlFor="auto-tap" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Auto-tap lands</label>
           <input id="auto-tap" type="checkbox" checked={autoTapLands} onChange={toggleAutoTapLands} />
         </div>
+        <PhaseStopSettings />
         <Select label="Theme" options={themeOptions} value={theme.id} onChange={(e) => setTheme(e.target.value)} />
         {selectedTheme && (
           <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', margin: 0 }}>{selectedTheme.description}</p>

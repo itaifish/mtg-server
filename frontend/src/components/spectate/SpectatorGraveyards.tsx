@@ -16,7 +16,7 @@ export function SpectatorGraveyards({ players, graveyards }: SpectatorGraveyards
         const cards = graveyards.find((entry) => entry.playerId === player.playerId)?.cards ?? [];
         return (
           <div key={player.playerId} className="panel" style={{ padding: '8px 10px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}>
-            <h4 style={{ margin: '0 0 4px', fontSize: '0.8rem' }}>{`${player.name}'s graveyard (${cards.length})`}</h4>
+            <h2 style={{ margin: '0 0 4px', fontSize: '0.8rem' }}>{`${player.name}'s graveyard (${cards.length})`}</h2>
             {cards.length === 0 ? (
               <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{EMPTY_GRAVEYARD}</p>
             ) : (

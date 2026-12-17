@@ -10,8 +10,6 @@ export { PregamePanel } from './PregamePanel';
 export { CombatPanel } from './CombatPanel';
 export { ManaPanel } from './ManaPanel';
 export { ManaCost, ManaSymbol } from './ManaCost';
-export { SpellCastPanel } from './SpellCastPanel';
-export { LifeChangeIndicator } from './LifeChangeIndicator';
 export { CardPreview, CardHoverPreview } from './CardPreview';
 export { CastingOverlay } from './CastingOverlay';
 export { ManaAbilityPicker } from './ManaAbilityPicker';

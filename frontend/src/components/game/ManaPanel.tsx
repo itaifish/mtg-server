@@ -59,9 +59,9 @@ export function ManaPanel() {
       aria-label="Mana abilities"
       style={{ padding: '12px', background: 'var(--color-surface)', borderRadius: 'var(--radius)' }}
     >
-      <h4 style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+      <h2 style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
         Mana Abilities
-      </h4>
+      </h2>
       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
         {manaAbilities.map((a, i) => {
           const key = abilityKey(a, i);

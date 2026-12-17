@@ -28,7 +28,7 @@ const mutedStyle: React.CSSProperties = { color: 'var(--color-text-muted)', font
 function DeckColumn({ part, entries, onMove }: { part: DeckPart; entries: DecklistEntry[]; onMove: (cardName: string) => void }) {
   return (
     <section aria-label={PART_LABEL[part]} style={{ flex: 1, minWidth: '220px' }}>
-      <h4 style={{ margin: '0 0 6px' }}>{`${PART_LABEL[part]} (${cardCount(entries)})`}</h4>
+      <h3 style={{ margin: '0 0 6px' }}>{`${PART_LABEL[part]} (${cardCount(entries)})`}</h3>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
         {entries.map((entry) => (
           <li key={entry.cardName} style={{ display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -82,7 +82,7 @@ export function SideboardingScreen({ match, playerId, onSubmitDeck, onChoose, bu
         borderRadius: 'var(--radius)',
       }}
     >
-      <h3 style={{ margin: 0 }}>{`Sideboarding for game ${gameCount + 1}`}</h3>
+      <h2 className="heading-sm" style={{ margin: 0 }}>{`Sideboarding for game ${gameCount + 1}`}</h2>
       {result && <p style={{ margin: 0 }}>{result}</p>}
       {match.sideboardingDeadline && <SideboardingCountdown deadline={match.sideboardingDeadline} />}
       {isChooser ? (
