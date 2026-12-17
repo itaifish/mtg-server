@@ -1,11 +1,12 @@
 use super::{for_player, LegalAction, TargetRequirement};
 use crate::engine::actions::tests_support::{
-    chosen, free_spell, in_hand, main_phase_game, on_battlefield, registered, ALICE,
+    chosen, free_spell, in_hand, main_phase_game, on_battlefield, pass_all, registered, ALICE,
 };
 use crate::engine::actions::{activate_ability, cast_spell};
 use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::ramp::RampEffect;
 use crate::game::effect::{Effect, TargetKind};
+use crate::game::state::tests_helper::stack_library;
 use crate::game::state::GameState;
 
 const FORCE: &str = "Force of Vigor";
@@ -15,6 +16,7 @@ const TEFERI_LOYALTY: u32 = 3;
 /// CR 601.2c: "up to two target artifacts" and "up to one target".
 const NO_TARGETS: usize = 0;
 const TWO_TARGETS: usize = 2;
+const DRAWN: &str = "Island";
 
 fn has_no_legal_target(requirements: &[TargetRequirement]) -> bool {
     !requirements.is_empty()
@@ -118,5 +120,12 @@ fn an_up_to_one_target_ability_is_listed_and_activated_with_none() {
         .unwrap();
 
     assert_eq!(fewest, Some(NO_TARGETS));
+    let drawn = stack_library(&mut state, ALICE, &[DRAWN])[0];
     activate_ability(&mut state, ALICE, teferi, ability_index, vec![], &[]).unwrap();
+    pass_all(&mut state).unwrap();
+
+    // CR 115.1b: with no target chosen, the rest of the ability still
+    // resolves: "Draw a card."
+    assert!(state.stack.is_empty());
+    assert!(state.player_zones[ALICE].hand.contains(&drawn));
 }

@@ -17,7 +17,7 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::super::refs::referenced_players;
-use super::continuation;
+use super::{blink, continuation};
 
 pub(crate) const CAST_SUSPENDED_TRIGGER: &str =
     "When the last time counter is removed from this card, you may cast it without paying its mana cost.";
@@ -64,6 +64,17 @@ pub(super) fn resolve(
             offer_free_cast(state, context, work, completion, context.source_id);
         }
         LivingEndEffect::LivingEnd => living_end(state, context, work),
+        LivingEndEffect::ReturnTogether { card } => {
+            let card = BlinkEffect::ReturnExiled {
+                card: *card,
+                reward: None,
+            };
+            if let Err(error) = blink::resolve(state, &card, context, work, completion) {
+                state.finish_simultaneous_entry();
+                return Err(error);
+            }
+        }
+        LivingEndEffect::FinishReturn => state.finish_simultaneous_entry(),
         LivingEndEffect::GraveyardToBottom { player } => {
             for player_id in referenced_players(state, player, context) {
                 let graveyard = graveyard_of(state, &player_id);
@@ -162,7 +173,12 @@ fn put_on_bottom_in_random_order(state: &mut GameState, cards: &[ObjectId]) {
     }
 }
 
-/// CR 702.85a
+/// CR 702.85a: the found card's mana value is less than `mana_value`.
+/// The rule also needs the mana value of the resulting spell to be less.
+/// For every card in the cascade decks the two numbers are the same, since
+/// a free cast has X of 0. A split card, an adventurer or a modal
+/// double-faced card can become a spell with another mana value, so a deck
+/// with one of those would need the check made on the spell on the stack.
 fn cascade(
     state: &mut GameState,
     context: &ResolutionContext,
@@ -250,8 +266,8 @@ fn remove_time_counter(state: &mut GameState, context: &ResolutionContext) {
 }
 
 /// CR 101.4: each player acts in turn order, and the cards of every player
-/// move before the next step starts. The returned cards enter one after
-/// another with nothing between them, so they see each other enter.
+/// move before the next step starts.
+/// CR 603.6a: the returned cards enter at the same time.
 fn living_end(state: &mut GameState, context: &ResolutionContext, work: &mut Vec<Effect>) {
     let players = referenced_players(state, &PlayerSpec::Each, context);
     let mut exiled: Vec<ObjectEpoch> = vec![];
@@ -279,8 +295,10 @@ fn living_end(state: &mut GameState, context: &ResolutionContext, work: &mut Vec
     for creature in creatures {
         state.sacrifice_by_controller(creature);
     }
+    state.begin_simultaneous_entry();
+    work.push(LivingEndEffect::FinishReturn.into());
     for card in exiled.into_iter().rev() {
-        work.push(BlinkEffect::ReturnExiled { card, reward: None }.into());
+        work.push(LivingEndEffect::ReturnTogether { card }.into());
     }
 }
 

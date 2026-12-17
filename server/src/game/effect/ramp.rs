@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::extended::{ExtendedEffect, ObjectRef};
+use super::extended::{ExtendedEffect, ObjectEpoch, ObjectRef};
 use super::{Effect, LibraryFilter, PlayerSpec, TargetSpec};
 use crate::game::card::ObjectId;
 use crate::game::mana::{Color, ManaCost};
@@ -74,6 +74,10 @@ pub enum RampEffect {
     /// "Untap it", for the permanent of the event that triggered the
     /// ability.
     UntapObject { object: ObjectRef },
+    /// Internal: `UntapObject` with the permanent bound as the ability
+    /// triggers. CR 400.7: a permanent that left and came back is a new
+    /// object and stays tapped.
+    UntapPermanent { object: ObjectEpoch },
     /// "Copy target instant or sorcery spell you control. You may choose
     /// new targets for the copy."
     CopyTargetSpell { target: TargetSpec },
@@ -99,6 +103,7 @@ impl RampEffect {
             Self::ReturnToBattlefieldTapped { .. } => "ReturnToBattlefieldTapped",
             Self::CopyTargetSpell { .. } => "CopyTargetSpell",
             Self::UntapObject { .. } => "UntapObject",
+            Self::UntapPermanent { .. } => "UntapPermanent",
             Self::PlayerExilesGraveyardCard { .. } => "PlayerExilesGraveyardCard",
             Self::ExileCard { .. } => "ExileCard",
         }
@@ -125,6 +130,7 @@ impl RampEffect {
             | Self::DamageEachCreature { .. }
             | Self::LoseTheGame
             | Self::UntapObject { .. }
+            | Self::UntapPermanent { .. }
             | Self::PlayerExilesGraveyardCard { .. }
             | Self::ExileCard { .. }
             | Self::ReturnToBattlefieldTapped { .. } => (vec![], vec![]),
@@ -152,6 +158,7 @@ impl RampEffect {
             | Self::DamageEachCreature { .. }
             | Self::LoseTheGame
             | Self::UntapObject { .. }
+            | Self::UntapPermanent { .. }
             | Self::PlayerExilesGraveyardCard { .. }
             | Self::ExileCard { .. }
             | Self::ReturnToBattlefieldTapped { .. } => (vec![], vec![]),

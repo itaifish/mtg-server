@@ -140,6 +140,23 @@ impl GameState {
         still_same_object.then_some(record)
     }
 
+    /// The record of `object_id` as its entry event is read. CR 608.3: a
+    /// permanent spell that just entered from the stack still holds the
+    /// record of the spell until its entry finishes.
+    pub(crate) fn entering_cast_record(
+        &self,
+        object_id: ObjectId,
+        entered_from_stack: bool,
+    ) -> Option<&CastRecord> {
+        if let Some(record) = self.cast_record(object_id) {
+            return Some(record);
+        }
+        let record = self.continuous_effects.cast_records.get(&object_id)?;
+        let just_resolved =
+            entered_from_stack && record.is_spell() && self.battlefield.contains(&object_id);
+        just_resolved.then_some(record)
+    }
+
     /// Keeps the record of a spell that is being cast. No spell resolves
     /// while another is cast, so a spell record whose card is not on the
     /// stack belongs to a spell that is gone, and is dropped.

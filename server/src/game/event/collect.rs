@@ -6,7 +6,9 @@ use crate::game::stack::StackEntryKind;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
+use super::bind_epoch::bind_untap_epoch;
 use super::filter::{event_object_id, event_subject, event_triggers, trigger_matches};
+use super::spent_mana::bind_spent_mana;
 use super::{GameEvent, PendingTrigger, TriggerFilter};
 
 #[derive(Debug, Default)]
@@ -46,21 +48,27 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
 
     for (source_id, controller, abilities) in sources {
         for (index, ability) in abilities.iter().enumerate() {
-            if trigger_matches(ability, event, source_id, &controller, state)
-                && claim_limited_trigger(state, &mut collected, ability, source_id, index)
-            {
-                collected.triggers.push(PendingTrigger {
+            if !trigger_matches(ability, event, source_id, &controller, state) {
+                continue;
+            }
+            let Some(effect) = bind_spent_mana(state, source_id, event, &ability.effect) else {
+                continue;
+            };
+            if claim_limited_trigger(state, &mut collected, ability, source_id, index) {
+                let mut trigger = PendingTrigger {
                     needs_targets: ability.needs_targets,
                     target_optional: ability.target_optional,
                     ..pending_trigger(
                         source_id,
                         &controller,
-                        &ability.effect,
+                        &effect,
                         &ability.filters,
                         &ability.description,
                         event,
                     )
-                });
+                };
+                bind_untap_epoch(state, &mut trigger.effect);
+                collected.triggers.push(trigger);
             }
         }
     }

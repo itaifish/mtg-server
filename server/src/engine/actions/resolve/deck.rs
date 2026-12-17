@@ -1,4 +1,4 @@
-use crate::game::card::{CardInstance, CardType, ObjectId, PlayerId};
+use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId, PlayerId};
 use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect};
 use crate::game::effect::{
     target_requirements, Condition, Effect, Selector, TargetSpec, TokenDefinition, Value,
@@ -17,6 +17,13 @@ use super::super::selector::{condition_holds_from, select};
 use super::super::ActionError;
 use super::refs::{eval_value, referenced_objects};
 use super::tokens::token_definition_of_object;
+
+#[cfg(test)]
+mod tests_may_prompt;
+#[cfg(test)]
+mod tests_token_entry;
+
+const QUESTION_MARK: char = '?';
 
 const CULL_TYPES: [CardType; 4] = [
     CardType::Artifact,
@@ -105,9 +112,18 @@ fn may(
     state.pending_decision = Some(PendingDecision {
         player_id: context.controller.clone(),
         kind: DecisionKind::YesNo,
-        prompt: format!("{description}?"),
+        prompt: may_prompt(description),
         continuation,
     });
+}
+
+/// The question for a "may" effect. A description that is already a
+/// question keeps one question mark.
+fn may_prompt(description: &str) -> String {
+    format!(
+        "{}{QUESTION_MARK}",
+        description.trim_end_matches(QUESTION_MARK)
+    )
 }
 
 fn create_token_copies(
@@ -122,13 +138,15 @@ fn create_token_copies(
             SpellTarget::Player(_) => None,
         })
         .collect();
-    for source_id in sources {
-        let definition = token_definition_of_object(state, source_id)?;
-        let token_id = state.new_object_id();
-        let token = CardInstance::new(token_id, context.controller.clone(), definition);
-        state.objects.insert(token_id, token);
-        put_on_battlefield(state, token_id, false);
-    }
+    let definitions = sources
+        .into_iter()
+        .map(|source_id| token_definition_of_object(state, source_id))
+        .collect::<Result<Vec<_>, _>>()?;
+    state.enter_together(|state| {
+        for definition in definitions {
+            create_token(state, &context.controller, definition);
+        }
+    });
     Ok(())
 }
 
@@ -434,12 +452,19 @@ pub(crate) fn finish_discard_then_draw(
         })
         .count() as u32;
     if let Some(token) = token {
-        for _ in 0..nonland {
-            let token_id = state.new_object_id();
-            let definition = token.clone().into();
-            let token = CardInstance::new(token_id, context.controller.clone(), definition);
-            state.objects.insert(token_id, token);
-            put_on_battlefield(state, token_id, false);
-        }
+        state.enter_together(|state| {
+            for _ in 0..nonland {
+                create_token(state, &context.controller, token.clone().into());
+            }
+        });
     }
+}
+
+/// CR 111.1: creates the token under `controller`'s control on the
+/// battlefield.
+fn create_token(state: &mut GameState, controller: &PlayerId, definition: CardDefinition) {
+    let token_id = state.new_object_id();
+    let token = CardInstance::new(token_id, controller.clone(), definition);
+    state.objects.insert(token_id, token);
+    put_on_battlefield(state, token_id, false);
 }

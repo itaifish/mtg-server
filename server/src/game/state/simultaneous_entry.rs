@@ -48,6 +48,18 @@ impl GameState {
         }
     }
 
+    /// CR 603.6a: runs `enter`, whose permanents enter the battlefield at
+    /// the same time. Inside a group that is already open, they join it.
+    pub fn enter_together<T>(&mut self, enter: impl FnOnce(&mut Self) -> T) -> T {
+        let opens_group = self.simultaneous_entry.is_none();
+        self.begin_simultaneous_entry();
+        let entered = enter(self);
+        if opens_group {
+            self.finish_simultaneous_entry();
+        }
+        entered
+    }
+
     /// CR 707.2: an entering permanent that copies a permanent cannot copy
     /// one that enters at the same time.
     pub fn enters_simultaneously(&self, object_id: ObjectId) -> bool {
