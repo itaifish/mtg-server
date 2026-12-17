@@ -5,6 +5,7 @@ use crate::engine::actions::ActionError;
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::counter::CounterType;
 use crate::game::effect::blink::BlinkEffect;
+use crate::game::effect::entry::EntryEffect;
 use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::living_end::{time_counter, LivingEndEffect};
 use crate::game::effect::ramp::RampEffect;
@@ -65,6 +66,14 @@ pub(super) fn resolve(
             offer_free_cast(state, context, work, completion, context.source_id, None);
         }
         LivingEndEffect::LivingEnd => living_end(state, context, work),
+        LivingEndEffect::ReturnTogether { card } => work.push(
+            BlinkEffect::ReturnExiled {
+                card: *card,
+                reward: None,
+            }
+            .into(),
+        ),
+        LivingEndEffect::FinishReturn => work.push(EntryEffect::Finish.into()),
         LivingEndEffect::GraveyardToBottom { player } => {
             for player_id in referenced_players(state, player, context) {
                 let graveyard = graveyard_of(state, &player_id);
@@ -455,3 +464,7 @@ fn stun_for_discarded(state: &mut GameState, context: &ResolutionContext, before
         description: STUN_TRIGGER.into(),
     });
 }
+
+#[cfg(test)]
+#[path = "tests_living_end_stored.rs"]
+mod tests_living_end_stored;

@@ -270,6 +270,14 @@ structure CardInfo {
 
     @required
     manaValue: Integer
+
+    /// CR 604.3: the power of a card with a power, after the abilities
+    /// that define it in every zone.
+    effectivePower: Integer
+
+    /// CR 604.3: the toughness of a card with a toughness, after the
+    /// abilities that define it in every zone.
+    effectiveToughness: Integer
 }
 
 list PermanentList {
@@ -1040,6 +1048,14 @@ structure StackEntryInfo {
 
     @required
     targets: TargetList
+
+    /// CR 604.3: the power of a spell with a power, after the abilities
+    /// that define it in every zone.
+    effectivePower: Integer
+
+    /// CR 604.3: the toughness of a spell with a toughness, after the
+    /// abilities that define it in every zone.
+    effectiveToughness: Integer
 }
 
 // --- Player Zone Map ---

@@ -243,6 +243,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Exile until a permanent leaves the battlefield | CR 610.3 | `game/state/exile_until_leaves.rs`, `engine/state_based/exile_return.rs` |
 | Cards exiled with a permanent, for the ability that reads "the exiled card" (Skyclave Apparition) | CR 607.2a | `game/state/toolbox.rs` |
 | Static abilities that function off the battlefield (Grist is a creature card in a library, a hand, a graveyard, exile and on the stack) | CR 113.6 | `game/continuous/layers.rs` |
+| Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
 
 The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more", "attacks each combat", undying and "can't block".
@@ -386,7 +387,6 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Only Modern has deck rules.
 - Paying `{S}` (snow mana) returns `Unimplemented` (`server/src/engine/actions/cast/cost.rs`). So do some ability costs and "as enters" replacements (`server/src/engine/actions/ability_cost.rs`, `server/src/engine/actions/etb.rs`), and effects with no resolver.
 - Layers 1 to 3 have no continuous effects, and layer dependencies (CR 613.8) are not implemented. Effects in a layer apply in timestamp order.
-- A characteristic-defining ability applies on the battlefield only (CR 604.3 says every zone), so Territorial Kavu and the delirium creatures have their printed power and toughness in a hand, a graveyard or on the stack.
 - A card exiled until a permanent leaves the battlefield returns with the next state-based check, before a player gets priority, and not in the middle of the effect that removed the permanent (CR 610.3).
 - A mana ability that sacrifices another permanent (Gilded Goose) takes a tapped permanent first and then the oldest. The player does not choose which one (`server/src/engine/actions/mana_ability.rs`).
 - An ability that a mana ability triggers (City of Brass) goes on the stack with the player's next action that is not a mana ability. The engine takes mana abilities as separate actions before a cast, so it cannot tell a land tapped for a spell (CR 601.2g) from one tapped with nothing to cast (CR 603.3).
