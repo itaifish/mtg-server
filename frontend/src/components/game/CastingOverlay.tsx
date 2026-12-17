@@ -20,13 +20,12 @@ import {
   phyrexianSymbolCount,
   PHYREXIAN_LIFE,
   poolWithSources,
-  UNNAMED_PURPOSE,
   xSymbolCount,
 } from '@/utils/manaPayment';
 import type { CastChoices } from '@/utils/manaPayment';
 import { withoutManaOfSource } from '@/utils/abilityManaSources';
 import { CastChoicesPanel } from './CastChoicesPanel';
-import { hasRestrictedMana, spendPurposeFor } from './castPurpose';
+import { abilityPurposeFor, hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
 import { aboveGameControls } from '@/hooks/useHeightVariable';
 import { alternativeCostOf } from './alternativeCost';
@@ -186,7 +185,9 @@ export function CastingOverlay() {
   const costTargets = pendingCast && confirmedTargets?.cast === pendingCast ? confirmedTargets.targets : null;
   const awaitingTargets = targetsSetCost && costTargets === null;
 
-  const card = gameState?.hand?.find((candidate) => candidate.objectId === pendingCast?.objectId);
+  const isCostObject = (candidate: { objectId: number }) => candidate.objectId === pendingCast?.objectId;
+  const card = gameState?.hand?.find(isCostObject)
+    ?? (isAbility ? gameState?.battlefield?.find(isCostObject) : undefined);
   const restrictedManaInPlay = hasRestrictedMana(pool)
     || manaAbilities.some((ability) => hasRestrictedMana(ability.manaProduced));
   const needsOracle = restrictedManaInPlay && card?.oracleId !== undefined;
@@ -210,8 +211,8 @@ export function CastingOverlay() {
     [bestowed, bestowCost, costTargets, listedCost, targetCosts],
   );
   const purpose = useMemo(() => {
-    // CR 106.6: cycling a creature card is an ability, and no restriction names it.
-    if (isAbility) return UNNAMED_PURPOSE;
+    // CR 106.6: cycling a creature card is an ability, not a creature spell.
+    if (isAbility) return abilityPurposeFor(card, oracle);
     const castPurpose = spendPurposeFor(card, oracle);
     // CR 702.103b: a bestowed spell is an Aura spell, not a creature spell.
     return bestowed ? { ...castPurpose, isCreatureSpell: false } : castPurpose;

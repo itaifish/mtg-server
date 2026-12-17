@@ -108,28 +108,95 @@ export function assignMana(
 interface SourceGroup<T> {
   /** The mana each ability adds. Every member lists its abilities in this order. */
   produced: Available[];
+  keys: string[];
   members: T[][];
   /** How many mana types the group can add, used to tap the least flexible sources first. */
   flexibility: number;
 }
 
+type ManaView = (amounts: Available) => Available;
+
+const SIGNATURE_SEPARATOR = '|';
+
+/** CR 107.4b */
+function genericOnlyAsOneType(requirements: SymbolRequirement[]): ManaView {
+  const named = new Set(requirements.flatMap((requirement) => requirement.options));
+  const [kept, ...merged] = MANA_TYPES.filter((manaType) => !named.has(manaType));
+  if (merged.length === 0) return (amounts) => amounts;
+  return (amounts) => {
+    const view = { ...amounts };
+    for (const manaType of merged) {
+      view[kept] += view[manaType];
+      view[manaType] = 0;
+    }
+    return view;
+  };
+}
+
 /** Puts permanents that add the same mana in one group, since tapping either is the same. */
-function groupSources<T>(sources: ManaSource<T>[]): SourceGroup<T>[] {
+function groupSources<T>(sources: ManaSource<T>[], view: ManaView): SourceGroup<T>[] {
   const groups = new Map<string, SourceGroup<T>>();
   for (const source of sources) {
     const options = source.options.filter((option) => total(option.produced) > 0);
     if (options.length === 0) continue;
-    const signature = options.map((option) => keyOf(option.produced)).join('|');
+    const flexibility = MANA_TYPES.filter((manaType) => options.some((option) => option.produced[manaType] > 0)).length;
+    const byKey = new Map<string, SourceOption<T>>();
+    for (const option of options) {
+      const produced = view(option.produced);
+      const key = keyOf(produced);
+      if (!byKey.has(key)) byKey.set(key, { ability: option.ability, produced });
+    }
+    const keys = [...byKey.keys()];
+    const signature = [flexibility, ...[...keys].sort()].join(SIGNATURE_SEPARATOR);
     let group = groups.get(signature);
     if (!group) {
-      const produced = options.map((option) => option.produced);
-      const flexibility = MANA_TYPES.filter((manaType) => produced.some((amounts) => amounts[manaType] > 0)).length;
-      group = { produced, members: [], flexibility };
+      group = { produced: [...byKey.values()].map((option) => option.produced), keys, members: [], flexibility };
       groups.set(signature, group);
     }
-    group.members.push(options.map((option) => option.ability));
+    const abilities: T[] = [];
+    for (const key of group.keys) {
+      const option = byKey.get(key);
+      if (option) abilities.push(option.ability);
+    }
+    group.members.push(abilities);
   }
   return [...groups.values()].sort((a, b) => a.flexibility - b.flexibility);
+}
+
+function mostFromOneTap<T>(groups: SourceGroup<T>[]): number {
+  return Math.max(0, ...groups.flatMap((group) => group.produced.map(total)));
+}
+
+interface Demand {
+  symbolsOnlyOneTypePays: Available;
+  fewestManaForOtherSymbols: number;
+}
+
+function demandOf(requirements: SymbolRequirement[]): Demand {
+  const demand: Demand = { symbolsOnlyOneTypePays: emptyAvailable(), fewestManaForOtherSymbols: 0 };
+  for (const { options, generic } of requirements) {
+    if (options.length === 1 && generic === 0) demand.symbolsOnlyOneTypePays[options[0]]++;
+    else demand.fewestManaForOtherSymbols += options.length > 0 ? 1 : generic;
+  }
+  return demand;
+}
+
+function missingMana(demand: Demand, left: Available): number {
+  let missing = 0;
+  let spare = 0;
+  for (const manaType of MANA_TYPES) {
+    const extra = left[manaType] - demand.symbolsOnlyOneTypePays[manaType];
+    if (extra < 0) missing -= extra;
+    else spare += extra;
+  }
+  return missing + Math.max(0, demand.fewestManaForOtherSymbols - spare);
+}
+
+function mostManaFor(requirements: SymbolRequirement[]): number {
+  return requirements.reduce(
+    (sum, requirement) => sum + Math.max(requirement.options.length > 0 ? 1 : 0, requirement.generic),
+    0,
+  );
 }
 
 /**
@@ -154,11 +221,14 @@ export function planSources<T>(
   available: Available,
   sources: ManaSource<T>[],
 ): T[] | undefined {
-  const groups = groupSources(sources);
+  const view = genericOnlyAsOneType(requirements);
+  const groups = groupSources(sources, view);
   const membersFrom = groups.map((_, index) =>
     groups.slice(index).reduce((sum, group) => sum + group.members.length, 0),
   );
-  const left = { ...available };
+  const left = { ...view(available) };
+  const demand = demandOf(requirements);
+  const mostPerTap = mostFromOneTap(groups);
   const picked: { ability: T; produced: Available }[] = [];
 
   const search = (
@@ -168,6 +238,7 @@ export function planSources<T>(
     tapsLeft: number,
     failed: Set<string>,
   ): boolean => {
+    if (missingMana(demand, left) > tapsLeft * mostPerTap) return false;
     if (tapsLeft === 0) return assignMana(requirements, left) !== undefined;
     if (groupIndex === groups.length || membersFrom[groupIndex] - used < tapsLeft) return false;
     const key = `${groupIndex}|${optionIndex}|${used}|${tapsLeft}|${keyOf(left)}`;
@@ -194,8 +265,10 @@ export function planSources<T>(
     return found;
   };
 
-  const sourceCount = membersFrom[0] ?? 0;
-  for (let taps = 0; taps <= sourceCount; taps++) {
+  const missing = missingMana(demand, left);
+  const fewestTaps = missing === 0 ? 0 : Math.ceil(missing / mostPerTap);
+  const mostTaps = Math.min(membersFrom[0] ?? 0, mostManaFor(requirements));
+  for (let taps = fewestTaps; taps <= mostTaps; taps++) {
     if (search(0, 0, 0, taps, new Set())) {
       return picked
         .map((entry, order) => ({ ...entry, order, rank: tapRank(requirements, entry.produced) }))

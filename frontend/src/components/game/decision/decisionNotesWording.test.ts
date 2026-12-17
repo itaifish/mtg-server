@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decisionHelp } from './decisionNotes';
 
 const DRAW_NEXT = 'draw it next';
+const UNLESS = 'unless';
 
 describe('decisionHelp wording', () => {
   it('does not promise that a card kept by a scry is the next draw', () => {
@@ -18,9 +19,10 @@ describe('decisionHelp wording', () => {
     expect(note).not.toContain(DRAW_NEXT);
   });
 
-  it('says a paid shock land still enters tapped when an effect puts it there tapped', () => {
-    expect(decisionHelp('Pay 2 life?').note).toContain(
-      'Pay and the land enters untapped, unless an effect puts it onto the battlefield tapped.',
-    );
+  it('says a paid shock land enters untapped, with no exception', () => {
+    const { note } = decisionHelp('Pay 2 life?');
+
+    expect(note).toContain('Pay and the land enters untapped. Do not pay and it enters tapped.');
+    expect(note).not.toContain(UNLESS);
   });
 });
