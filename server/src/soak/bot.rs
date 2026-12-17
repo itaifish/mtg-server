@@ -10,8 +10,8 @@ use crate::engine::actions::pregame::revealable_opening_hand_cards;
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::{for_player, target_kinds_of, LegalAction, TargetedCost};
 use crate::game::ability::AbilityCost;
-use crate::game::card::{CardType, ObjectId};
-use crate::game::casting::{CastChoice, CastRequest, CastWay, ModeEffect};
+use crate::game::card::ObjectId;
+use crate::game::casting::{CastChoice, CastRequest, CastWay};
 use crate::game::effect::extended::ExtendedTargetKind;
 use crate::game::effect::{target_requirements, ControllerFilter, TargetKind};
 use crate::game::mana::{ManaCost, SymbolPayment};
@@ -36,6 +36,7 @@ use super::mana::{
     is_payment_refusal, mana_sources, payment_from_pool, survivable_sources, tapping_order,
     ManaSource,
 };
+use super::modal_sources::protect_modal_targets;
 use super::pregame;
 use super::style::Style;
 use super::sweepers::hits_every_side;
@@ -669,7 +670,7 @@ impl Bot {
                 continue;
             }
             let sources = sources_apart_from(&sources, object_id, &targets);
-            let sources = protect_modal_targets(state, object_id, sources);
+            let sources = protect_modal_targets(state, player, object_id, sources);
             // CR 601.2f: a spell can cost less for the targets chosen.
             let cost = match targeted_cost {
                 Some(lower) if targets.iter().any(|target| lower.targets.contains(target)) => {
@@ -1083,75 +1084,6 @@ fn sources_apart_from(
         })
         .cloned()
         .collect()
-}
-
-/// A modal spell's targets are chosen after its modes, so the bot does not
-/// know them when it picks mana sources. Keep those sources off permanents
-/// the modes can target.
-fn protect_modal_targets(
-    state: &GameState,
-    object_id: ObjectId,
-    sources: Vec<ManaSource>,
-) -> Vec<ManaSource> {
-    let protected = modal_target_types(state, object_id);
-    if protected.is_empty() {
-        return sources;
-    }
-    sources
-        .into_iter()
-        .filter(|source| {
-            state.effective_card(source.object_id).is_none_or(|card| {
-                !protected
-                    .iter()
-                    .any(|card_type| card.card_types.contains(card_type))
-            })
-        })
-        .collect()
-}
-
-fn modal_target_types(state: &GameState, object_id: ObjectId) -> Vec<CardType> {
-    let Some(modes) = state
-        .objects
-        .get(&object_id)
-        .and_then(|card| card.definition.casting.modes.as_ref())
-    else {
-        return vec![];
-    };
-    modes
-        .options
-        .iter()
-        .flat_map(|mode| {
-            let effect = match &mode.effect {
-                ModeEffect::Fixed(effect) => effect,
-                ModeEffect::PerTarget { effect, .. } => effect,
-            };
-            target_requirements(effect)
-                .into_iter()
-                .flatten()
-                .flat_map(|kind| target_card_types(&kind))
-                .collect::<Vec<_>>()
-        })
-        .collect()
-}
-
-fn target_card_types(kind: &TargetKind) -> Vec<CardType> {
-    match kind {
-        TargetKind::Artifact => vec![CardType::Artifact],
-        TargetKind::Creature => vec![CardType::Creature],
-        TargetKind::Enchantment => vec![CardType::Enchantment],
-        TargetKind::Land => vec![CardType::Land],
-        TargetKind::Planeswalker => vec![CardType::Planeswalker],
-        TargetKind::Battle => vec![CardType::Battle],
-        TargetKind::Permanent => vec![
-            CardType::Artifact,
-            CardType::Battle,
-            CardType::Creature,
-            CardType::Enchantment,
-            CardType::Land,
-            CardType::Planeswalker,
-        ],
-        TargetKind::Player | TargetKind::Spell | TargetKind::Extended(_) => vec![],
-    }
 }
 
 /// The bot pays every optional cost, so it taps for the base cost and

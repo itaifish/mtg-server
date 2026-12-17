@@ -1,5 +1,3 @@
-use std::ops::RangeInclusive;
-
 use rand::seq::{IteratorRandom, SliceRandom};
 use rand::Rng;
 
@@ -8,13 +6,12 @@ use crate::engine::actions::pregame::{
     set_ready,
 };
 use crate::engine::actions::ActionError;
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::ObjectId;
 use crate::game::state::{GameState, GameStatus};
 
 use super::failure::{Failure, FailureKind};
+use super::opening_hand::ManaCount;
 
-/// A hand with fewer or more lands than this goes back.
-const KEEPABLE_LANDS: RangeInclusive<usize> = 2..=5;
 const MAX_MULLIGANS: u32 = 2;
 
 fn rejected(action: &str, error: ActionError) -> Failure {
@@ -102,18 +99,16 @@ fn mulligan_or_keep(rng: &mut impl Rng, state: &mut GameState) -> Result<Option<
         .get_player(&player)
         .map_or(0, |player| player.pregame.mulligan_count);
     let hand: Vec<ObjectId> = state.player_zones[&player].hand.iter().copied().collect();
-    let lands = hand
-        .iter()
-        .filter(|id| {
-            state.objects[id]
-                .definition
-                .card_types
-                .contains(&CardType::Land)
-        })
-        .count();
-    if mulligans < MAX_MULLIGANS && !KEEPABLE_LANDS.contains(&lands) {
+    let zones = &state.player_zones[&player];
+    let definition = |id: &ObjectId| &state.objects[id].definition;
+    let hand_count = ManaCount::of(hand.iter().map(definition));
+    let deck_count = ManaCount::of(zones.library.iter().chain(&zones.hand).map(definition));
+    if mulligans < MAX_MULLIGANS && !hand_count.is_keepable(deck_count) {
         mulligan(state, &player).map_err(|error| rejected("taking a mulligan", error))?;
-        return Ok(Some(format!("{player} mulligans a {lands}-land hand")));
+        return Ok(Some(format!(
+            "{player} mulligans a hand with {} lands and {} mana cards",
+            hand_count.lands, hand_count.mana
+        )));
     }
     let count = usize::try_from(mulligans).unwrap_or(usize::MAX);
     let bottom: Vec<ObjectId> = hand.into_iter().choose_multiple(rng, count);

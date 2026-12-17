@@ -8,7 +8,7 @@ use super::bot::{Anomaly, Bot, BotAction};
 use super::coverage::Coverage;
 use super::failure::{Failure, FailureKind};
 use super::invariants::{check, serialization_round_trip, step_mark, Baseline};
-use super::matchup::{new_lobby, Lobby, Matchup};
+use super::matchup::{new_lobby, Lobby, Matchup, SEATS};
 use super::style::Style;
 use super::trace::Trace;
 
@@ -131,6 +131,7 @@ pub(crate) struct GameReport {
     /// CR 702.40a: the most spells cast before one storm spell in this
     /// game.
     pub(crate) max_storm_count: u32,
+    pub(crate) mulligans: [u32; SEATS.len()],
 }
 
 impl GameReport {
@@ -395,5 +396,10 @@ pub(crate) fn play_observed(
         coverage: bot.coverage,
         trail: trail.into(),
         max_storm_count,
+        mulligans: SEATS.map(|seat| {
+            state
+                .get_player(seat)
+                .map_or(0, |player| player.pregame.mulligan_count)
+        }),
     }
 }
