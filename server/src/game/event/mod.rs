@@ -270,6 +270,23 @@ pub enum EventModification {
         from: ZoneType,
         extra_subtypes: Vec<String>,
     },
+    /// CR 707.2, 614.1c: "You may have this creature enter as a copy of any
+    /// creature card [in `from`], except [`except`]. When you do, exile
+    /// that card."
+    EntersAsCreatureCopy {
+        from: ZoneType,
+        except: CopyException,
+    },
+}
+
+/// CR 707.9b: the values a copy takes from the entering card instead of the
+/// card it copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopyException {
+    pub name: String,
+    pub power: i32,
+    pub toughness: i32,
+    pub extra_subtypes: Vec<String>,
 }
 
 #[cfg(test)]

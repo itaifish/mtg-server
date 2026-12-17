@@ -42,6 +42,11 @@ pub(crate) fn officer() -> TokenDefinition {
     creature_token("Officer", &["Officer"], Color::Red, 1, 1)
 }
 
+/// CR 111.4: a 1/1 blue Illusion creature token.
+pub(crate) fn illusion() -> TokenDefinition {
+    creature_token("Illusion", &["Illusion"], Color::Blue, 1, 1)
+}
+
 pub(crate) fn elemental() -> TokenDefinition {
     creature_token("Elemental", &["Elemental"], Color::Red, 1, 1)
 }
@@ -177,6 +182,7 @@ pub(crate) fn by_name(name: &str) -> Option<TokenDefinition> {
         "Cat" => cat(),
         "Officer" => officer(),
         "Elemental" => elemental(),
+        "Illusion" => illusion(),
         "Warrior" => warrior(),
         "Eldrazi Spawn" => eldrazi_spawn(),
         "Clue" => clue(),

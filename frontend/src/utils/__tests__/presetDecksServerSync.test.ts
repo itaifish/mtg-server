@@ -17,6 +17,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'ruby-storm': 'STORM',
   'amulet-titan': 'AMULET',
   'living-end': 'LIVING_END',
+  'instant-reanimator': 'REANIMATOR',
 };
 
 const RUST_LIST_END = '];';

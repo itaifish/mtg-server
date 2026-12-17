@@ -1,7 +1,7 @@
 use rand::seq::SliceRandom;
 
 use crate::engine::actions::cast::answer_cast_choice;
-use crate::engine::actions::etb::copiable_definition;
+use crate::engine::actions::etb::{apply_copy_exception, copiable_definition};
 use crate::engine::actions::legality::illegal;
 use crate::engine::actions::resolve::basic_lands::{ask_basic_land, destroy_chosen};
 use crate::engine::actions::resolve::deck::{
@@ -16,8 +16,10 @@ use crate::game::effect::blink::BlinkEffect;
 use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
+use crate::game::effect::reanimator::ReanimatorEffect;
 use crate::game::effect::supplemental::SupplementalEffect;
 use crate::game::effect::Effect;
+use crate::game::event::{CopyException, PendingTrigger};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
@@ -110,6 +112,7 @@ pub(super) fn apply(
                 extra_subtypes,
                 tapped,
                 then,
+                except,
             },
             DecisionAnswer::Modes(indices),
         ) => {
@@ -118,6 +121,15 @@ pub(super) fn apply(
                 .first()
                 .and_then(|index| options.get(*index as usize))
                 .copied();
+            if let Some(except) = except {
+                copy_creature_card(state, object_id, copied, &except);
+                let entry = WaitingEntry {
+                    object_id,
+                    tapped,
+                    then: then.map(|then| *then),
+                };
+                return enter_after_choice(state, entry, decision, |_| {});
+            }
             // The copy enters tapped, so the replacement effects of the
             // copied land that only decide whether it enters tapped are not
             // asked again. Its enters triggers see the copy. A land that
@@ -645,4 +657,39 @@ fn exile_named(state: &mut GameState, cards: &[ObjectId], player: &str) -> u32 {
         zones.library.shuffle(&mut state.rng);
     }
     from_hand
+}
+
+const EXILE_COPIED: &str = "Exile the card this creature entered as a copy of.";
+
+/// CR 707.9b, 603.12: the creature becomes a copy of the chosen card with
+/// the exceptions, and the reflexive trigger exiles that card.
+fn copy_creature_card(
+    state: &mut GameState,
+    object_id: ObjectId,
+    copied: Option<ObjectId>,
+    except: &CopyException,
+) {
+    let Some(copied) = copied else {
+        return;
+    };
+    let Some(mut copiable) = copiable_definition(state, copied, &[]) else {
+        return;
+    };
+    apply_copy_exception(&mut copiable, except);
+    let Some(card) = state.objects.get_mut(&object_id) else {
+        return;
+    };
+    card.become_copy(copiable);
+    let controller = card.controller().clone();
+    let Some(card) = state.object_epoch(copied) else {
+        return;
+    };
+    state.pending_triggers.push(PendingTrigger {
+        source_id: object_id,
+        controller,
+        effect: ReanimatorEffect::ExileCopiedCard { card }.into(),
+        needs_targets: false,
+        target_optional: false,
+        description: EXILE_COPIED.into(),
+    });
 }

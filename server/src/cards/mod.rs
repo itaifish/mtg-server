@@ -11,6 +11,7 @@ mod deck_dimir;
 mod deck_living_end;
 mod deck_prowess;
 mod deck_rakdos;
+mod deck_reanimator;
 mod deck_storm;
 mod deck_tron;
 pub(crate) mod lands;
@@ -125,6 +126,8 @@ mod tests_decklist_prowess;
 #[cfg(test)]
 mod tests_decklist_rakdos;
 #[cfg(test)]
+mod tests_decklist_reanimator;
+#[cfg(test)]
 mod tests_decklist_storm;
 #[cfg(test)]
 pub(crate) mod tests_decklists;
@@ -200,6 +203,16 @@ mod tests_rakdos_phoenix;
 mod tests_rakdos_spells;
 #[cfg(test)]
 mod tests_rakdos_support;
+#[cfg(test)]
+mod tests_reanimator_creatures;
+#[cfg(test)]
+mod tests_reanimator_lands;
+#[cfg(test)]
+mod tests_reanimator_oracle;
+#[cfg(test)]
+mod tests_reanimator_spells;
+#[cfg(test)]
+mod tests_reanimator_theorist;
 #[cfg(test)]
 mod tests_sacrifice_events;
 #[cfg(test)]

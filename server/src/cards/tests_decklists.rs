@@ -428,3 +428,47 @@ pub(crate) const LIVING_END_SIDEBOARD: [(&str, u32); 6] = [
     ("Mystical Dispute", 4),
     ("Teferi, Time Raveler", 2),
 ];
+
+/// Instant Reanimator, mtgtop8 deck 924447: Rvng, 1st at MTGO Challenge 32
+/// on 14/12/26 (https://www.mtgtop8.com/event?e=95496&d=924447&f=MO).
+pub(crate) const REANIMATOR_MAIN: [(&str, u32); 28] = [
+    ("Ephemerate", 4),
+    ("Faithful Mending", 2),
+    ("Fallaji Archaeologist", 3),
+    ("Polluted Delta", 4),
+    ("Hallowed Fountain", 1),
+    ("Meticulous Archive", 1),
+    ("Marsh Flats", 4),
+    ("Island", 1),
+    ("Griselbrand", 2),
+    ("Watery Grave", 1),
+    ("Plains", 1),
+    ("Goryo's Vengeance", 4),
+    ("Prismatic Ending", 2),
+    ("Shadowy Backstreet", 1),
+    ("Overgrown Tomb", 1),
+    ("Swamp", 1),
+    ("Flooded Strand", 3),
+    ("Undercity Sewers", 1),
+    ("Godless Shrine", 1),
+    ("Thoughtseize", 4),
+    ("Solitude", 4),
+    ("March of Otherworldly Light", 1),
+    ("Atraxa, Grand Unifier", 4),
+    ("Quantum Riddler", 1),
+    ("Force of Negation", 2),
+    ("Psychic Frog", 4),
+    ("Otherworldly Gaze", 1),
+    ("Superior Spider-Man", 1),
+];
+
+pub(crate) const REANIMATOR_SIDEBOARD: [(&str, u32); 8] = [
+    ("Quantum Riddler", 2),
+    ("Consign to Memory", 3),
+    ("Mystical Dispute", 3),
+    ("Wrath of the Skies", 3),
+    ("Teferi, Time Raveler", 1),
+    ("Celestial Purge", 1),
+    ("Spell Snare", 1),
+    ("The Theorist, Jace Beleren", 1),
+];

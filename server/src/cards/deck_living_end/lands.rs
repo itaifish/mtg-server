@@ -45,7 +45,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 /// CR 614.12a: a land with two basic land types that enters tapped unless
 /// its controller pays 2 life. The subtypes supply the mana abilities
 /// (CR 305.6).
-fn shock_land(
+pub(in crate::cards) fn shock_land(
     name: &str,
     oracle_id: &str,
     land_types: [&str; 2],

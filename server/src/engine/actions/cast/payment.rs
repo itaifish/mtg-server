@@ -3,7 +3,9 @@ use crate::game::casting::{
     AdditionalCost, AlternativeCost, CastWay, CastingRules, CostComponent, ExileRequirement,
 };
 use crate::game::effect::Filter;
-use crate::game::mana::{Color, ManaCost, ManaPool, PaymentError, SpendPurpose, SymbolPayment};
+use crate::game::mana::{
+    Color, ManaCost, ManaPool, ManaSymbol, PaymentError, SpendPurpose, SymbolPayment,
+};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -72,6 +74,20 @@ impl<'a> ChosenCosts<'a> {
             .iter()
             .find_map(|component| match component {
                 CostComponent::ExileFromHand { colors } => Some(colors.as_slice()),
+                _ => None,
+            })
+    }
+
+    /// The colors of the cards the caster may exile from the hand for a
+    /// lower cost, and the generic mana each one takes off.
+    pub(super) fn hand_exile_for_reduction(&self) -> Option<(&'a [Color], u32)> {
+        self.components
+            .iter()
+            .find_map(|component| match component {
+                CostComponent::ExileAnyNumberFromHand {
+                    colors,
+                    generic_each,
+                } => Some((colors.as_slice(), *generic_each)),
                 _ => None,
             })
     }
@@ -187,6 +203,15 @@ fn total_left_for_mana(
     life_symbols: u32,
 ) -> ManaCost {
     let mut total = total_cost(state, player_id, definition, base, x, life_symbols);
+    if paid_for_generic > 0 {
+        // CR 107.3, 601.2f: the value of X is generic mana of the total
+        // cost, so a reduction takes it off X too.
+        for symbol in &mut total.symbols {
+            if *symbol == ManaSymbol::X {
+                *symbol = ManaSymbol::Generic(x);
+            }
+        }
+    }
     reduce_generic(&mut total, paid_for_generic);
     total
 }

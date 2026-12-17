@@ -447,3 +447,48 @@ export const LIVING_END: Deck = {
 export function cardCount(list: DecklistEntry[]): number {
 	return list.reduce((sum, entry) => sum + (entry.count ?? 0), 0);
 }
+
+/// Instant Reanimator (mtgtop8 deck 924447) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const INSTANT_REANIMATOR: Deck = {
+	decklist: entries([
+		['Ephemerate', 4],
+		['Faithful Mending', 2],
+		['Fallaji Archaeologist', 3],
+		['Polluted Delta', 4],
+		['Hallowed Fountain', 1],
+		['Meticulous Archive', 1],
+		['Marsh Flats', 4],
+		['Island', 1],
+		['Griselbrand', 2],
+		['Watery Grave', 1],
+		['Plains', 1],
+		["Goryo's Vengeance", 4],
+		['Prismatic Ending', 2],
+		['Shadowy Backstreet', 1],
+		['Overgrown Tomb', 1],
+		['Swamp', 1],
+		['Flooded Strand', 3],
+		['Undercity Sewers', 1],
+		['Godless Shrine', 1],
+		['Thoughtseize', 4],
+		['Solitude', 4],
+		['March of Otherworldly Light', 1],
+		['Atraxa, Grand Unifier', 4],
+		['Quantum Riddler', 1],
+		['Force of Negation', 2],
+		['Psychic Frog', 4],
+		['Otherworldly Gaze', 1],
+		['Superior Spider-Man', 1],
+	]),
+	sideboard: entries([
+		['Quantum Riddler', 2],
+		['Consign to Memory', 3],
+		['Mystical Dispute', 3],
+		['Wrath of the Skies', 3],
+		['Teferi, Time Raveler', 1],
+		['Celestial Purge', 1],
+		['Spell Snare', 1],
+		['The Theorist, Jace Beleren', 1],
+	]),
+};

@@ -27,9 +27,11 @@ mod delve;
 mod discard;
 mod improvise;
 mod payment;
+mod reduction_exile;
 mod resolution_mana;
 mod sacrifice;
 mod splice;
+mod splice_targets;
 mod targets;
 #[cfg(test)]
 mod tests_bestow_from_pool;
@@ -75,9 +77,11 @@ use payment::{
     add_replicate_costs, base_cost, pay_cost, plan_payment, total_from_pool, ChosenCosts,
     CostObjects, Payment,
 };
+use reduction_exile::{choose_reduction_exile, reduction_for};
 use resolution_mana::{can_pay_with_sources, tap_sources_for};
 use sacrifice::{choose_hand_exile, choose_sacrifice};
 use splice::{add_splice_costs, choose_splice, with_spliced_effects};
+use splice_targets::ask_spliced_targets;
 use targets::mode_targets;
 
 pub(crate) const WAY_NOT_AVAILABLE: &str = "the card can't be cast that way now";
@@ -207,6 +211,9 @@ pub(super) fn answer_cast_choice(
         }
         (CastChoice::Splice, DecisionAnswer::Objects(targets)) => {
             request.spliced = Some(object_ids(&targets));
+        }
+        (CastChoice::SpliceTargets, DecisionAnswer::Objects(targets)) => {
+            request.targets.get_or_insert_with(Vec::new).extend(targets);
         }
         _ => return Err(illegal(WRONG_CAST_ANSWER)),
     }
@@ -350,7 +357,9 @@ fn cast_steps(
         return Ok(CastProgress::AwaitsChoice);
     };
     let delved_count = u32::try_from(delved.len()).unwrap_or(u32::MAX);
-    let paid_for_generic = improvised_count.saturating_add(delved_count);
+    let paid_for_generic = improvised_count
+        .saturating_add(delved_count)
+        .saturating_add(reduction_for(&costs, &exiled));
 
     let purpose = state.spell_purpose(object_id);
     if request.in_resolution {
@@ -563,6 +572,9 @@ fn choose_cost_objects(
     if costs.hand_exile().is_some() {
         return choose_hand_exile(state, player_id, request, costs);
     }
+    if let Some((colors, _)) = costs.hand_exile_for_reduction() {
+        return choose_reduction_exile(state, player_id, request, colors);
+    }
     // CR 701.9a: the cards a discard cost names are chosen by
     // `choose_discard`.
     if costs.discard().is_some() {
@@ -658,6 +670,12 @@ fn spell_effect_and_targets(
             .filter(|_| spliced.is_empty())
             .and_then(|effect| fewest_effect_targets(effect, target_requirements(effect).len()));
         let effect = with_spliced_effects(state, effect, spliced);
+        if !spliced.is_empty() {
+            let asked = ask_spliced_targets(state, player_id, request, effect.as_ref(), x)?;
+            if asked.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
         let targets = request.targets.clone().unwrap_or_default();
         let targets = if let CastWay::Alternative(index) = way {
             let bestowed = definition

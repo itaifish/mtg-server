@@ -8,6 +8,7 @@ import {
 	DIMIR_CONTROL,
 	ELDRAZI_TRON,
 	ESPER_BLINK,
+	INSTANT_REANIMATOR,
 	IZZET_PROWESS,
 	LIVING_END,
 	PINNACLE_AFFINITY,
@@ -44,6 +45,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Ruby Storm', deck: RUBY_STORM },
 	{ name: 'Amulet Titan', deck: AMULET_TITAN },
 	{ name: 'Living End', deck: LIVING_END },
+	{ name: 'Instant Reanimator', deck: INSTANT_REANIMATOR },
 ];
 
 interface Pairing {

@@ -365,6 +365,44 @@ Sideboard
 4 Mystical Dispute
 2 Teferi, Time Raveler`;
 
+const INSTANT_REANIMATOR = `4 Ephemerate
+2 Faithful Mending
+3 Fallaji Archaeologist
+4 Polluted Delta
+1 Hallowed Fountain
+1 Meticulous Archive
+4 Marsh Flats
+1 Island
+2 Griselbrand
+1 Watery Grave
+1 Plains
+4 Goryo's Vengeance
+2 Prismatic Ending
+1 Shadowy Backstreet
+1 Overgrown Tomb
+1 Swamp
+3 Flooded Strand
+1 Undercity Sewers
+1 Godless Shrine
+4 Thoughtseize
+4 Solitude
+1 March of Otherworldly Light
+4 Atraxa, Grand Unifier
+1 Quantum Riddler
+2 Force of Negation
+4 Psychic Frog
+1 Otherworldly Gaze
+1 Superior Spider-Man
+Sideboard
+2 Quantum Riddler
+3 Consign to Memory
+3 Mystical Dispute
+3 Wrath of the Skies
+1 Teferi, Time Raveler
+1 Celestial Purge
+1 Spell Snare
+1 The Theorist, Jace Beleren`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -378,4 +416,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'ruby-storm', name: 'Ruby Storm', text: RUBY_STORM },
   { id: 'amulet-titan', name: 'Amulet Titan', text: AMULET_TITAN },
   { id: 'living-end', name: 'Living End', text: LIVING_END },
+  { id: 'instant-reanimator', name: 'Instant Reanimator', text: INSTANT_REANIMATOR },
 ];

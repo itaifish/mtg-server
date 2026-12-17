@@ -22,6 +22,7 @@ mod mobilize;
 mod payment;
 mod players;
 mod ramp;
+mod reanimator;
 mod removal;
 mod stack_objects;
 mod supplemental;
@@ -122,6 +123,9 @@ pub(super) fn resolve(
         ExtendedEffect::LivingEnd(effect) => {
             living_end::resolve(state, effect, context, work, completion)
         }
+        ExtendedEffect::Reanimator(effect) => {
+            reanimator::resolve(state, effect, context, work, completion)
+        }
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,
@@ -220,6 +224,7 @@ pub(super) fn eval(
                 *otherwise
             }
         }
+        ExtendedValue::CardsInHand => count(state.hand_size(&context.controller)),
     })
 }
 

@@ -7,7 +7,8 @@ use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, AMULET_MAIN, AMULET_SIDEBOARD, BLINK_MAIN,
     BLINK_SIDEBOARD, BOROS_MAIN, BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
     DIMIR_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD,
-    RAKDOS_MAIN, RAKDOS_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
+    RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN, REANIMATOR_SIDEBOARD, STORM_MAIN,
+    STORM_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -43,10 +44,11 @@ pub(crate) enum Deck {
     RubyStorm,
     AmuletTitan,
     LivingEnd,
+    InstantReanimator,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 11] = [
+const DECK_NAMES: [(&str, Deck); 12] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -58,6 +60,7 @@ const DECK_NAMES: [(&str, Deck); 11] = [
     ("storm", Deck::RubyStorm),
     ("amulet", Deck::AmuletTitan),
     ("living-end", Deck::LivingEnd),
+    ("reanimator", Deck::InstantReanimator),
 ];
 
 impl Deck {
@@ -98,6 +101,7 @@ impl Deck {
             Deck::RubyStorm => (&STORM_MAIN, &STORM_SIDEBOARD),
             Deck::AmuletTitan => (&AMULET_MAIN, &AMULET_SIDEBOARD),
             Deck::LivingEnd => (&LIVING_END_MAIN, &LIVING_END_SIDEBOARD),
+            Deck::InstantReanimator => (&REANIMATOR_MAIN, &REANIMATOR_SIDEBOARD),
         }
     }
 }
@@ -668,8 +672,103 @@ pub(crate) const AMULET_MATCHUPS: [Matchup; 19] = [
     },
 ];
 
-/// Every card name the soak plays from the frozen lists, sideboards
-/// included.
+/// The matchups the Instant Reanimator deck adds: each other deck from
+/// both seats, and the mirror.
+pub(crate) const REANIMATOR_MATCHUPS: [Matchup; 23] = [
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::InstantReanimator,
+    },
+];
+
 /// The matchups the Living End deck adds: each other deck from both seats,
 /// and the mirror.
 pub(crate) const LIVING_END_MATCHUPS: [Matchup; 21] = [
@@ -759,6 +858,8 @@ pub(crate) const LIVING_END_MATCHUPS: [Matchup; 21] = [
     },
 ];
 
+/// Every card name the soak plays from the frozen lists, sideboards
+/// included.
 pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
     [
         &BOROS_MAIN[..],
@@ -783,6 +884,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &AMULET_SIDEBOARD[..],
         &LIVING_END_MAIN[..],
         &LIVING_END_SIDEBOARD[..],
+        &REANIMATOR_MAIN[..],
+        &REANIMATOR_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()
