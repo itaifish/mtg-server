@@ -126,7 +126,7 @@ pub(in crate::game::effect) fn for_each_target(
                 visit_target_spec(target, visit);
             }
         }
-        ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
+        ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) | ExtendedEffect::Entry(_) => {}
         ExtendedEffect::Ramp(RampEffect::PlayerExilesGraveyardCard { player }) => {
             visit_player_spec(player, visit);
         }
@@ -435,7 +435,7 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
                 target_slot(target, visit);
             }
         }
-        ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) => {}
+        ExtendedEffect::Tempo(_) | ExtendedEffect::Combo(_) | ExtendedEffect::Entry(_) => {}
         ExtendedEffect::Ramp(RampEffect::PlayerExilesGraveyardCard { player }) => {
             player_slot(player, visit);
         }

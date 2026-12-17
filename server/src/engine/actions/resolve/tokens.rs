@@ -1,6 +1,6 @@
 use crate::cards::tokens::by_name as named_token;
-use crate::game::card::{CardDefinition, CardInstance, ObjectId};
-use crate::game::effect::living_end::LivingEndEffect;
+use crate::game::card::{CardDefinition, CardInstance, ObjectId, PlayerId};
+use crate::game::effect::entry::EntryEffect;
 use crate::game::effect::{Effect, PlayerSpec, TokenDefinition, TokenSource, Value};
 use crate::game::state::{Continuation, GameState, ResolutionCompletion, ResolutionContext};
 
@@ -20,27 +20,45 @@ pub(super) fn create_tokens(
     work: &[Effect],
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
-    let count = eval_value(state, count, context)?;
-    // CR 603.6a: the tokens enter at the same time. A token that waits on a
-    // choice as it enters keeps the group open until the work after it.
+    let count = eval_value(state, count, context)? as usize;
+    let owners: Vec<PlayerId> = referenced_players(state, player, context)
+        .into_iter()
+        .flat_map(|player_id| vec![player_id; count])
+        .collect();
+    create_tokens_for(state, token, &owners, context, work, completion)
+}
+
+/// CR 603.6a: the tokens enter at the same time, one for each entry of
+/// `owners`. A token that waits on a choice as it enters keeps the group
+/// open, and the tokens after it are created once the choice is made.
+pub(super) fn create_tokens_for(
+    state: &mut GameState,
+    token: &TokenSource,
+    owners: &[PlayerId],
+    context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
     let opens_group = state.begin_simultaneous_entry();
     let mut after = work.to_vec();
     if opens_group {
-        after.push(LivingEndEffect::FinishReturn.into());
+        after.push(EntryEffect::Finish.into());
     }
-    for player_id in referenced_players(state, player, context) {
-        for _ in 0..count {
-            let resume = Continuation::effects(context.clone(), after.clone(), completion.clone());
-            match create_token(state, &player_id, token, context, Some(resume)) {
-                Ok(Entry::Entered) => {}
-                Ok(Entry::AwaitsChoice) => return Ok(()),
-                Err(error) => {
-                    if opens_group {
-                        state.finish_simultaneous_entry();
-                    }
-                    return Err(error);
+    for (created, owner) in owners.iter().enumerate() {
+        let mut then = after.clone();
+        let left = &owners[created + 1..];
+        if !left.is_empty() {
+            then.push(
+                EntryEffect::CreateTokens {
+                    token: token.clone(),
+                    owners: left.to_vec(),
                 }
-            }
+                .into(),
+            );
+        }
+        let resume = Continuation::effects(context.clone(), then, completion.clone());
+        if create_token(state, owner, token, context, Some(resume))? == Entry::AwaitsChoice {
+            return Ok(());
         }
     }
     if opens_group {

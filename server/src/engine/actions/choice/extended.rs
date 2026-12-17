@@ -495,7 +495,7 @@ fn finish_cast_answer<T>(
 ) -> Result<(), ActionError> {
     match result {
         Ok(_) => finish_decision(state),
-        // CR 730.1: a cast that turns out to be illegal is undone.
+        // CR 732.1: a cast that turns out to be illegal is undone.
         // Nothing was paid, so the cast is dropped.
         Err(ActionError::Illegal(reason)) => {
             tracing::info!(player_id = decision.player_id, reason, "cast abandoned");
@@ -531,12 +531,16 @@ fn resume_after_cast(
             finish_decision(state)
         }
         Ok(CastProgress::Cast) => resume_continuation(state, resolution, decision),
-        // CR 730.1: a cast that turns out to be illegal is undone, and the
+        // CR 732.1: a cast that turns out to be illegal is undone, and the
         // card can't be cast this way later.
         Err(ActionError::Illegal(reason)) => {
             tracing::info!(player_id = decision.player_id, reason, "cast abandoned");
             state.pending_decision = None;
             state.revoke_free_cast(card_id);
+            // CR 707.12, 704.5e: a copy that was not cast ceases to exist.
+            if state.objects.get(&card_id).is_some_and(|card| card.is_copy) {
+                state.remove_token(card_id);
+            }
             resume_continuation(state, resolution, decision)
         }
         Err(error) => {

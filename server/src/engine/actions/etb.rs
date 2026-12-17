@@ -220,6 +220,12 @@ fn enter_battlefield_with_tapped(
         put_on_battlefield(state, object_id, tapped);
         return Ok(Entry::Entered);
     };
+    // CR 614.12: an effect that puts the permanent onto the battlefield
+    // tapped applies whether the cost is paid or not, so nothing is asked.
+    if tapped {
+        put_on_battlefield(state, object_id, true);
+        return Ok(Entry::Entered);
+    }
 
     match can_pay_costs(state, &controller, object_id, &costs) {
         Ok(()) => {

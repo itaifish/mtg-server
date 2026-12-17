@@ -15,12 +15,12 @@ use crate::game::effect::{target_requirements, Effect, Filter};
 use crate::game::event::object_matches_filters;
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
-    AnswerContinuation, DecisionKind, GameState, GameStatus, PendingDecision, ResolutionCompletion,
-    ResolutionContext,
+    AnswerContinuation, Continuation, DecisionKind, GameState, GameStatus, PendingDecision,
+    ResolutionCompletion, ResolutionContext,
 };
 use crate::game::zone::ZoneType;
 
-use super::super::decision::{object_name, object_names, yes_no};
+use super::super::decision::{object_name, object_names};
 use super::super::refs::{referenced_objects, referenced_players};
 use super::continuation;
 
@@ -99,7 +99,7 @@ pub(super) fn resolve(
                 Duration::UntilNextTurn(context.controller.clone()),
             );
         }
-        ControlEffect::CastCopyOfImprinted => offer_copy(state, context),
+        ControlEffect::CastCopyOfImprinted => offer_copy(state, context, work, completion),
         ControlEffect::CastImprintedCopy { card_id, targets } => {
             cast_imprinted_copy(state, *card_id, targets, context, work, completion)?;
         }
@@ -237,7 +237,12 @@ fn imprinted_card(state: &GameState, source_id: ObjectId) -> Option<ObjectId> {
         .filter(|card_id| state.exile.contains(card_id))
 }
 
-fn offer_copy(state: &mut GameState, context: &ResolutionContext) {
+fn offer_copy(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+) {
     let Some(card_id) = imprinted_card(state, context.source_id) else {
         return;
     };
@@ -251,12 +256,16 @@ fn offer_copy(state: &mut GameState, context: &ResolutionContext) {
         card_id,
         targets: vec![],
     };
-    state.pending_decision = Some(yes_no(
-        context.controller.clone(),
-        format!("Copy {name} and cast the copy without paying its mana cost?"),
-        vec![cast.into()],
-        vec![],
-    ));
+    let answer = AnswerContinuation::YesNo {
+        yes: vec![cast.into()],
+        no: vec![],
+    };
+    state.pending_decision = Some(PendingDecision {
+        player_id: context.controller.clone(),
+        kind: DecisionKind::YesNo,
+        prompt: format!("Copy {name} and cast the copy without paying its mana cost?"),
+        continuation: continuation(context, work, completion, answer),
+    });
 }
 
 /// CR 707.12: the copy is made in exile and cast from there while the
@@ -337,7 +346,17 @@ fn cast_imprinted_copy(
         ..Default::default()
     };
     match advance_cast(state, &controller, request) {
-        Ok(CastProgress::Cast | CastProgress::AwaitsChoice) => Ok(()),
+        Ok(CastProgress::Cast) => Ok(()),
+        // CR 608.2g: the rest of the resolution waits for the choices of
+        // the cast.
+        Ok(CastProgress::AwaitsChoice) => {
+            let resolution =
+                Continuation::effects(context.clone(), work.to_vec(), completion.clone());
+            if let Some(decision) = state.pending_decision.as_mut() {
+                decision.continuation.carry(resolution);
+            }
+            Ok(())
+        }
         // CR 707.12, 704.5e: a copy that can't be cast ceases to exist.
         Err(ActionError::Illegal(reason)) => {
             tracing::info!(player_id = controller, reason, "the copy was not cast");
@@ -351,6 +370,8 @@ fn cast_imprinted_copy(
     }
 }
 
+#[cfg(test)]
+mod tests_copy_cast;
 #[cfg(test)]
 mod tests_end_the_turn;
 #[cfg(test)]

@@ -3,13 +3,14 @@ use mtg_server_sdk::output::GetGameStateOutput;
 
 use crate::deck::format::Format;
 use crate::game::card::{CardInstance, CardType, ObjectId};
+use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::keyword::Keyword;
 use crate::game::mana::ManaCost;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
-    AttackTarget, AttackerInfo, BlockerInfo, CombatState, DecisionKind, GameState, GameStatus,
-    LogEntry, PendingDecision, Player,
+    AnswerContinuation, AttackTarget, AttackerInfo, BlockerInfo, CombatState, DecisionKind,
+    GameState, GameStatus, LogEntry, PendingDecision, Player, ResolutionContext,
 };
 use crate::game::zone::ZoneType;
 
@@ -101,6 +102,29 @@ pub fn pending_decision_info(
         player_id: decision.player_id.clone(),
         prompt: decision.prompt.clone(),
         decision: decision_info(state, &decision.kind),
+        source_name: decision_source(state, decision)
+            .and_then(|object_id| state.objects.get(&object_id))
+            .map(|card| card.definition.name.clone()),
+    }
+}
+
+/// The object whose spell or ability asks, when one does.
+fn decision_source(state: &GameState, decision: &PendingDecision) -> Option<ObjectId> {
+    let continuation = &decision.continuation;
+    match &continuation.answer {
+        // CR 601.2: a choice of a cast comes from the card that is being
+        // cast, also when another spell or ability resolves around it.
+        AnswerContinuation::Extended(ExtendedAnswer::Cast { request, .. }) => {
+            Some(request.object_id)
+        }
+        // CR 603.3d: the trigger is not on the stack yet.
+        AnswerContinuation::TriggerTargets { trigger_index }
+        | AnswerContinuation::TriggerModes { trigger_index } => state
+            .pending_triggers
+            .get(*trigger_index)
+            .map(|trigger| trigger.source_id),
+        _ => (continuation.context != ResolutionContext::default())
+            .then_some(continuation.context.source_id),
     }
 }
 

@@ -18,6 +18,7 @@ mod attacking;
 pub(super) mod basic_lands;
 mod decision;
 pub(super) mod deck;
+mod entry;
 mod extended;
 
 pub(super) use extended::set_copy_targets;
@@ -253,7 +254,13 @@ fn run_work(
         if switch_controller(&effect, &mut context, work) {
             continue;
         }
-        resolve_effect(state, &effect, &context, work, completion)?;
+        if let Err(error) = resolve_effect(state, &effect, &context, work, completion) {
+            // CR 603.6a: the work that finishes an open group ends with
+            // this resolution, so the permanents already there get the
+            // events of their entry now.
+            state.finish_simultaneous_entry();
+            return Err(error);
+        }
     }
     Ok(())
 }
@@ -372,7 +379,9 @@ fn resolve_effect(
         } => tokens::create_tokens(state, token, count, player, context, work, completion),
         Effect::CreateTokenAttacking { .. }
         | Effect::SetAttacking { .. }
-        | Effect::AddAttacker { .. } => attacking::resolve(state, effect, context, completion),
+        | Effect::AddAttacker { .. } => {
+            attacking::resolve(state, effect, context, work, completion)
+        }
         Effect::Amass { .. } | Effect::AmassChosen { .. } => {
             amass::resolve(state, effect, context, completion)
         }

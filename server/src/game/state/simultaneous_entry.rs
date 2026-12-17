@@ -67,13 +67,23 @@ impl GameState {
 
     /// CR 603.6a, 117.5: every group is finished before a player receives
     /// priority. A group that stays open holds back the events of the
-    /// permanents in it, so their enter abilities never trigger.
-    pub fn debug_assert_entry_closed(&self) {
-        debug_assert!(
-            self.simultaneous_entry.is_none(),
-            "{OPEN_GROUP}: {:?}",
-            self.simultaneous_entry
-        );
+    /// permanents in it, so their enter abilities never trigger. A debug
+    /// build stops on one. A release build logs it and finishes the group.
+    pub fn close_entry_before_priority(&mut self) {
+        if self.simultaneous_entry.is_none() {
+            return;
+        }
+        debug_assert!(false, "{OPEN_GROUP}: {:?}", self.simultaneous_entry);
+        self.finish_open_entry_with_error();
+    }
+
+    fn finish_open_entry_with_error(&mut self) {
+        let held_events = self
+            .simultaneous_entry
+            .as_ref()
+            .map_or(0, |entry| entry.events.len());
+        tracing::error!(held_events, "{OPEN_GROUP}");
+        self.finish_simultaneous_entry();
     }
 
     /// CR 707.2: an entering permanent that copies a permanent cannot copy
@@ -104,3 +114,6 @@ impl GameState {
 #[cfg(test)]
 #[path = "tests_simultaneous_entry.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "tests_open_entry.rs"]
+mod tests_open_entry;

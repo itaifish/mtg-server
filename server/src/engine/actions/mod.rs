@@ -51,6 +51,9 @@ pub(crate) fn check_state_and_triggers(state: &mut GameState) {
     if state.ask_zone_change_choice(Continuation::default) {
         return;
     }
+    if state.pending_decision.is_none() {
+        state.close_entry_before_priority();
+    }
     state_based::check(state);
     if state.ask_zone_change_choice(Continuation::default) {
         return;
@@ -59,9 +62,6 @@ pub(crate) fn check_state_and_triggers(state: &mut GameState) {
         .stack
         .remove_abilities_of_other_players(&state.living_turn_order);
     process_pending_triggers(state);
-    if state.pending_decision.is_none() {
-        state.debug_assert_entry_closed();
-    }
 }
 
 #[cfg(test)]
@@ -93,9 +93,15 @@ mod tests_control_rules;
 #[cfg(test)]
 mod tests_effect_label;
 #[cfg(test)]
+mod tests_effect_label_keywords;
+#[cfg(test)]
 mod tests_effective;
 #[cfg(test)]
 mod tests_effects;
+#[cfg(all(test, not(debug_assertions)))]
+mod tests_entry_group_release;
+#[cfg(test)]
+mod tests_entry_groups;
 #[cfg(test)]
 mod tests_etb;
 #[cfg(test)]

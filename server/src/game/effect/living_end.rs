@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::extended::{ExtendedEffect, ObjectEpoch};
+use super::extended::ExtendedEffect;
 use super::{Effect, PlayerSpec};
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::counter::CounterType;
@@ -37,12 +37,6 @@ pub enum LivingEndEffect {
     /// sacrifices all creatures they control, then puts all cards they
     /// exiled this way onto the battlefield."
     LivingEnd,
-    /// Internal: `card` returns from exile as part of the group that
-    /// `LivingEnd` opened.
-    ReturnTogether { card: ObjectEpoch },
-    /// Internal: the permanents of the open group that enter together are
-    /// all on the battlefield, so the events of their entry are emitted.
-    FinishReturn,
     /// "`player` puts all the cards from their graveyard on the bottom of
     /// their library in a random order."
     GraveyardToBottom { player: PlayerSpec },
@@ -87,8 +81,6 @@ impl LivingEndEffect {
             Self::RemoveTimeCounter => "RemoveTimeCounter",
             Self::CastSuspended => "CastSuspended",
             Self::LivingEnd => "LivingEnd",
-            Self::ReturnTogether { .. } => "ReturnTogether",
-            Self::FinishReturn => "FinishReturn",
             Self::GraveyardToBottom { .. } => "GraveyardToBottom",
             Self::LookOneToHandRestToGraveyard { .. } => "LookOneToHandRestToGraveyard",
             Self::SplitLooked { .. } => "SplitLooked",
