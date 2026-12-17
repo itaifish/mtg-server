@@ -55,8 +55,7 @@ fn on_source(layer: Layer, modification: Modification) -> StaticAbility {
     .into()
 }
 
-/// CR 604.3: the power and toughness are defined on the battlefield. In
-/// every other zone the card shows 0/1.
+/// CR 604.3: the first ability is a characteristic-defining ability.
 fn nethergoyf() -> CardDefinition {
     CardDefinition {
         rules_text: "Nethergoyf's power is equal to the number of card types among cards in your graveyard and its toughness is equal to that number plus 1.\nEscape—{2}{B}, Exile any number of other cards from your graveyard with four or more card types among them. (You may cast this card from your graveyard for its escape cost.)".into(),

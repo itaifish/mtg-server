@@ -22,9 +22,13 @@ pub use lobby::{deck_entries, entry_parts, sideboard_entries};
 #[cfg(test)]
 mod tests_actions;
 #[cfg(test)]
+mod tests_card_sizes;
+#[cfg(test)]
 mod tests_cast_way;
 #[cfg(test)]
 mod tests_decision_source;
+#[cfg(test)]
+mod tests_decision_source_enters;
 #[cfg(test)]
 mod tests_effective;
 #[cfg(test)]

@@ -290,17 +290,21 @@ pub enum AbilityEffect {
 }
 
 /// The printed activated abilities plus, on the battlefield, the intrinsic
-/// mana abilities of basic land types (CR 305.6).
+/// mana abilities of basic land types (CR 305.6). A land that already has
+/// the ability of one of its types lists it once.
 pub fn all_activated(definition: &CardDefinition, zone: ZoneType) -> Vec<ActivatedAbility> {
     let mut result = definition.abilities.activated_in(zone).to_vec();
 
     if zone == ZoneType::Battlefield {
-        result.extend(
-            definition
-                .subtypes
-                .iter()
-                .filter_map(|subtype| intrinsic_land_ability(subtype)),
-        );
+        let intrinsic = definition
+            .subtypes
+            .iter()
+            .filter_map(|subtype| intrinsic_land_ability(subtype));
+        for ability in intrinsic {
+            if !result.contains(&ability) {
+                result.push(ability);
+            }
+        }
     }
 
     result
@@ -316,5 +320,7 @@ mod tests_cost;
 mod tests_cost_text;
 #[cfg(test)]
 mod tests_cost_text_subtypes;
+#[cfg(test)]
+mod tests_intrinsic_once;
 #[cfg(test)]
 mod tests_lookup;

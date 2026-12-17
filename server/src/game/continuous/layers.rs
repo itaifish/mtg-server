@@ -14,6 +14,9 @@ const LAST_LAYER: u8 = 7;
 /// CR 613.1g: layers 1 to 6 set every characteristic but power and
 /// toughness.
 const TYPE_LAYERS_END: u8 = 6;
+/// CR 613.4a: the layer of the characteristic-defining abilities that set
+/// power and toughness.
+const CDA_LAYER: Layer = Layer::PowerToughnessA;
 
 /// CR 205.3i: the land types. A land that gets a new basic land type keeps
 /// every subtype that is not on this list.
@@ -38,8 +41,9 @@ const LAND_TYPES: [&str; 16] = [
 
 impl GameState {
     /// CR 613: the computed characteristics of `object_id`, or `None` if the
-    /// object is not in the game. An object that is not on the battlefield
-    /// has its printed characteristics.
+    /// object is not in the game. CR 604.3: an object that is not on the
+    /// battlefield has its printed characteristics with its
+    /// characteristic-defining abilities applied.
     pub fn effective_card(&self, object_id: ObjectId) -> Option<EffectiveCard> {
         self.characteristics(object_id, &self.layered_effects(), false)
     }
@@ -54,9 +58,19 @@ impl GameState {
     /// CR 613: the computed characteristics of every permanent, with the
     /// continuous effects gathered once for all of them.
     pub(crate) fn effective_permanents(&self) -> Vec<(ObjectId, EffectiveCard)> {
+        self.effective_cards(&self.battlefield)
+    }
+
+    /// CR 613: the computed characteristics of each of `object_ids` that
+    /// is in the game, with the continuous effects gathered once for all
+    /// of them.
+    pub(crate) fn effective_cards<'a>(
+        &self,
+        object_ids: impl IntoIterator<Item = &'a ObjectId>,
+    ) -> Vec<(ObjectId, EffectiveCard)> {
         let effects = self.layered_effects();
-        self.battlefield
-            .iter()
+        object_ids
+            .into_iter()
             .filter_map(|object_id| {
                 Some((
                     *object_id,
@@ -156,6 +170,13 @@ impl GameState {
         if let Some(colors) = self.split_spell_colors(object_id) {
             effective.colors = colors;
         }
+        // CR 604.3: a characteristic-defining ability functions in every
+        // zone. On the battlefield it is one of `effects`.
+        let defining = if self.battlefield.contains(&object_id) || CDA_LAYER.number() > last_layer {
+            vec![]
+        } else {
+            characteristic_defining_effects(card)
+        };
 
         if as_entering || self.battlefield.contains(&object_id) {
             for layer in Layer::ORDER
@@ -164,6 +185,7 @@ impl GameState {
             {
                 let mut in_layer: Vec<&ContinuousEffect> = effects
                     .iter()
+                    .chain(&defining)
                     .filter(|effect| effect.layer == layer)
                     .collect();
                 in_layer.sort_by_key(|effect| (effect.timestamp, effect.source));
@@ -184,6 +206,10 @@ impl GameState {
             }
         } else {
             add_keyword_counters(card, &mut effective);
+            for effect in &defining {
+                let counted = self.counted_for(effect, effects);
+                apply(self, card.id, effect, effect.layer, counted, &mut effective);
+            }
             self.apply_statics_of_zone(card, &mut effective);
         }
 
@@ -390,6 +416,36 @@ impl EffectiveCard {
             abilities: definition.abilities.clone(),
         }
     }
+}
+
+/// CR 604.3a: the printed abilities of `card` that define its power and
+/// toughness. Such an ability affects only the object it is on and has no
+/// condition.
+fn characteristic_defining_effects(card: &CardInstance) -> Vec<ContinuousEffect> {
+    card.definition
+        .abilities
+        .static_in(ZoneType::Battlefield)
+        .iter()
+        .filter_map(|ability| match ability {
+            StaticAbility::Continuous(ability)
+                if ability.layer == CDA_LAYER
+                    && ability.affected == AffectedSelector::Source
+                    && ability.condition.is_none() =>
+            {
+                Some(ContinuousEffect {
+                    timestamp: card.zone_timestamp,
+                    ..ContinuousEffect::new(
+                        card.id,
+                        ability.layer,
+                        Duration::WhileSourceOnBattlefield,
+                        AffectedSelector::Source,
+                        ability.modification.clone(),
+                    )
+                })
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// CR 122.1b, 613.1f: keyword counters add their keywords in layer 6, so an
@@ -599,3 +655,7 @@ fn set_land_types(effective: &mut EffectiveCard, land_types: &[String]) {
     effective.keywords.clear();
     effective.abilities = Abilities::default();
 }
+
+#[cfg(test)]
+#[path = "tests_cda_zones.rs"]
+mod tests_cda_zones;

@@ -3,7 +3,8 @@ use mtg_server_sdk::output::GetGameStateOutput;
 
 use crate::deck::format::Format;
 use crate::game::card::{CardInstance, CardType, ObjectId};
-use crate::game::effect::extended::ExtendedAnswer;
+use crate::game::continuous::EffectiveCard;
+use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
 use crate::game::keyword::Keyword;
 use crate::game::mana::ManaCost;
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
@@ -123,6 +124,18 @@ fn decision_source(state: &GameState, decision: &PendingDecision) -> Option<Obje
             .pending_triggers
             .get(*trigger_index)
             .map(|trigger| trigger.source_id),
+        // CR 614.12: a choice made as a permanent enters comes from that
+        // permanent, also when a spell or ability puts it onto the
+        // battlefield.
+        AnswerContinuation::EnterBattlefield { object_id, .. }
+        | AnswerContinuation::Extended(
+            ExtendedAnswer::NumberAsEnters { object_id, .. }
+            | ExtendedAnswer::CopyAsEnters { object_id, .. }
+            | ExtendedAnswer::NameChoice {
+                purpose: NameChoicePurpose::AsEnters { object_id, .. },
+                ..
+            },
+        ) => Some(*object_id),
         _ => (continuation.context != ResolutionContext::default())
             .then_some(continuation.context.source_id),
     }
@@ -166,10 +179,7 @@ fn decision_info(state: &GameState, kind: &DecisionKind) -> api::Decision {
         DecisionKind::OrderObjects { objects } => {
             api::Decision::OrderObjects(api::OrderObjectsDecision {
                 object_ids: objects.iter().map(|id| *id as i64).collect(),
-                cards: objects
-                    .iter()
-                    .filter_map(|id| state.objects.get(id).map(Into::into))
-                    .collect(),
+                cards: card_infos(state, objects),
             })
         }
     }
@@ -191,7 +201,10 @@ fn visible_decision_cards(
         if cards.iter().any(|card| card.object_id == *object_id as i64) {
             continue;
         }
-        let Some(card) = state.objects.get(object_id) else {
+        let (Some(card), Some(effective)) = (
+            state.objects.get(object_id),
+            state.effective_card(*object_id),
+        ) else {
             continue;
         };
         let hidden = matches!(
@@ -201,7 +214,7 @@ fn visible_decision_cards(
         if hidden && !reveal_hidden {
             continue;
         }
-        cards.push(card.into());
+        cards.push(card_info(card, &effective));
     }
     cards
 }
@@ -210,8 +223,10 @@ fn card_infos<'a>(
     state: &GameState,
     ids: impl IntoIterator<Item = &'a ObjectId>,
 ) -> Vec<api::CardInfo> {
-    ids.into_iter()
-        .filter_map(|id| state.objects.get(id).map(Into::into))
+    state
+        .effective_cards(ids)
+        .iter()
+        .filter_map(|(id, effective)| Some(card_info(state.objects.get(id)?, effective)))
         .collect()
 }
 
@@ -253,6 +268,12 @@ fn stack_entry_info(state: &GameState, entry: &StackEntry) -> api::StackEntryInf
         }
     };
 
+    // CR 604.3
+    let spell = match &entry.kind {
+        StackEntryKind::Spell { object_id } => state.effective_card(*object_id),
+        StackEntryKind::Ability { .. } => None,
+    };
+
     api::StackEntryInfo {
         name,
         controller: entry.controller.clone(),
@@ -260,6 +281,8 @@ fn stack_entry_info(state: &GameState, entry: &StackEntry) -> api::StackEntryInf
         oracle_id: source.map(|card| card.definition.oracle_id.clone()),
         ability_text,
         targets: entry.targets.iter().map(Into::into).collect(),
+        effective_power: spell.as_ref().and_then(|spell| spell.power),
+        effective_toughness: spell.as_ref().and_then(|spell| spell.toughness),
     }
 }
 
@@ -271,6 +294,18 @@ fn card_type_names(card: &CardInstance) -> Vec<String> {
         .collect()
 }
 
+/// CR 604.3: the card with the power and toughness it has in the zone it
+/// is in.
+fn card_info(card: &CardInstance, effective: &EffectiveCard) -> api::CardInfo {
+    api::CardInfo {
+        effective_power: effective.power,
+        effective_toughness: effective.toughness,
+        ..card.into()
+    }
+}
+
+/// The values printed on the card. `card_info` adds the power and
+/// toughness, which depend on the game.
 impl From<&CardInstance> for api::CardInfo {
     fn from(card: &CardInstance) -> Self {
         let mana_cost = card.definition.mana_cost.as_ref();
@@ -281,6 +316,8 @@ impl From<&CardInstance> for api::CardInfo {
             card_types: card_type_names(card),
             mana_cost: mana_cost.map(ManaCost::symbol_strings),
             mana_value: mana_cost.map_or(0, |cost| cost.mana_value() as i32),
+            effective_power: None,
+            effective_toughness: None,
         }
     }
 }
