@@ -28,7 +28,7 @@ vi.mock('../useCardOracle', () => ({ useCardOracle: () => ({ data: undefined, lo
 
 const STREET_WRAITH = 61;
 const CYCLING_INDEX = 0;
-const CYCLING = 'Pay 2 life, Discard this card: Draw cards';
+const CYCLING = 'Pay 2 life, Discard this card: Draw a card';
 
 /** Street Wraith in hand. Its cycling costs 2 life, and {3}{B}{B} on the card is for casting it. */
 const WRAITH_IN_HAND: GetGameStateResponse = {

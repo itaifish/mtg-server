@@ -12,7 +12,7 @@ const suspend = (objectId: number): LegalAction => ({
   actionType: LegalActionType.ACTIVATE_ABILITY,
   objectId,
   abilityIndex: 0,
-  description: '{2}{B}{B}, Exile this card: Suspend',
+  description: '{2}{B}{B}, Exile this card: Suspend this card with three time counters on it',
   manaCost: ['{2}', '{B}', '{B}'],
 });
 

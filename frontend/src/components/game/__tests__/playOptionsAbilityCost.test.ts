@@ -29,7 +29,7 @@ const cycle: LegalAction = {
   actionType: LegalActionType.ACTIVATE_ABILITY,
   objectId: 7,
   abilityIndex: 0,
-  description: 'Pay 2 life, Discard this card: Draw cards',
+  description: 'Pay 2 life, Discard this card: Draw a card',
 };
 
 describe('playOptions for an activated ability', () => {
