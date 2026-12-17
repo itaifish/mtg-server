@@ -118,7 +118,7 @@ pub struct ActivatedAbility {
     /// CR 115.1b: "up to one target" can be activated with no target.
     #[serde(default)]
     pub target_optional: bool,
-    /// CR 602.5b: "Activate only if [condition]".
+    /// CR 602.5: "Activate only if [condition]".
     #[serde(default)]
     pub condition: Option<Condition>,
     /// CR 116.1: a special action, such as plot (CR 116.2k). It does not
@@ -226,7 +226,7 @@ impl ActivatedAbility {
         self
     }
 
-    /// CR 602.5b: the ability can be activated only while `condition` holds.
+    /// CR 602.5: the ability can be activated only while `condition` holds.
     pub fn only_if(mut self, condition: Condition) -> Self {
         self.condition = Some(condition);
         self

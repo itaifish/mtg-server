@@ -11,7 +11,7 @@ use crate::game::stack::{SpellTarget, StackEntryKind};
 use crate::game::text::with_article;
 use crate::game::zone::ZoneType;
 
-use super::GameState;
+use super::{GameState, LETHAL_POISON_COUNTERS};
 
 pub const EVENT_LOG_CAPACITY: usize = 50;
 
@@ -19,6 +19,10 @@ const UNKNOWN_OBJECT: &str = "an unknown object";
 const NAME_SEPARATOR: &str = ", ";
 const NAME_WITH_COMMA_SEPARATOR: &str = "; ";
 const LAST_NAME_SEPARATOR: &str = " and ";
+const LOSS_REASON_LIFE: &str = "life total of 0 or less";
+const LOSS_REASON_EMPTY_LIBRARY: &str = "drew from an empty library";
+const LOSS_REASON_POISON: &str = "ten or more poison counters";
+const LOSS_REASON_EFFECT: &str = "a card's effect";
 const ONE_COUNTER: u32 = 1;
 const CARD_PLACEHOLDER: &str = "{card}";
 const OWNER_PLACEHOLDER: &str = "{owner}";
@@ -263,6 +267,28 @@ impl GameState {
             "{} searched their library and found nothing",
             self.player_name(player_id)
         );
+        self.event_log.record(text);
+    }
+
+    /// CR 704.5a, 704.5b, 704.5c, 104.3e: names the first reason that applies,
+    /// so a player who lost at a positive life total shows why.
+    pub(crate) fn log_lost_game(&mut self, player_id: &str) {
+        let Some(player) = self.get_player(player_id) else {
+            return;
+        };
+        let reasons = [
+            (player.life_total <= 0, LOSS_REASON_LIFE),
+            (player.drew_from_empty_library, LOSS_REASON_EMPTY_LIBRARY),
+            (
+                player.poison_counters >= LETHAL_POISON_COUNTERS,
+                LOSS_REASON_POISON,
+            ),
+            (player.lost_to_effect, LOSS_REASON_EFFECT),
+        ];
+        let Some((_, reason)) = reasons.into_iter().find(|(applies, _)| *applies) else {
+            return;
+        };
+        let text = format!("{} lost the game: {reason}", self.player_name(player_id));
         self.event_log.record(text);
     }
 

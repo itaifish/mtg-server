@@ -57,7 +57,7 @@ pub(crate) use damage_division::TRAMPLE_NEEDS_LETHAL_DAMAGE;
 pub use event_log::{EventLog, LogEntry};
 pub use exile_until_leaves::LinkedExile;
 pub(crate) use face_down::is_face_down;
-pub use player::Player;
+pub use player::{Player, LETHAL_POISON_COUNTERS};
 pub use priority::AutoPassMode;
 pub use sagas::lore_counter;
 pub use sagas::{LORE_PER_STEP, SAGA_SUBTYPE};

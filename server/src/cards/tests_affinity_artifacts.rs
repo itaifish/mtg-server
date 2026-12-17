@@ -189,7 +189,7 @@ fn a_regeneration_shield_does_not_save_a_creature_with_zero_toughness() {
     assert!(graveyard(&state, ALICE).contains(&ravager));
 }
 
-// CR 602.5b: metalcraft is checked as the ability is activated.
+// CR 602.5: metalcraft is checked as the ability is activated.
 #[test]
 fn mox_opal_taps_only_with_three_artifacts() {
     let mut state = game();

@@ -509,7 +509,7 @@ pub enum ExtendedCondition {
     PlayedLandThisTurn,
     /// CR 105.4, 614.12: the color chosen as the source entered.
     SourceChoseColor(Color),
-    /// CR 602.5b, 400.7: it is the turn of the player, and the source is
+    /// CR 602.5, 400.7: it is the turn of the player, and the source is
     /// the object that entered exile with this zone timestamp.
     YourTurnWhileSourceExiledAt(u64),
     /// CR 122.1: the source has at least one of these counters.

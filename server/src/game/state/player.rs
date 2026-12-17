@@ -11,6 +11,8 @@ use super::GameState;
 
 /// CR 103.4
 pub const STARTING_LIFE_TOTAL: i32 = 20;
+/// CR 704.5c
+pub const LETHAL_POISON_COUNTERS: u32 = 10;
 /// CR 402.2
 pub const DEFAULT_MAXIMUM_HAND_SIZE: u32 = 7;
 const LAST_PLAYER_STANDING: usize = 1;

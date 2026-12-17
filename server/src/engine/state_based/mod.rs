@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::counter::CounterType;
 use crate::game::keyword::Keyword;
-use crate::game::state::{GameState, GameStatus};
+use crate::game::state::{GameState, GameStatus, LETHAL_POISON_COUNTERS};
 use crate::game::zone::ZoneType;
 
 mod cleanup;
@@ -13,8 +13,6 @@ mod legend;
 pub(crate) use cleanup::{answer_cleanup_discard, check_new_step};
 pub(crate) use legend::answer_legend_rule;
 
-/// CR 704.5c
-const LETHAL_POISON_COUNTERS: u32 = 10;
 const ASCEND_PERMANENTS: usize = 10;
 
 /// CR 704.3: state-based actions are checked whenever a player would receive
@@ -94,6 +92,9 @@ impl Removals {
             || !self.put_into_graveyard.is_empty()
             || !self.destroyed.is_empty();
         if !self.losers.is_empty() {
+            for loser in &self.losers {
+                state.log_lost_game(loser);
+            }
             state.eliminate_players(&self.losers);
         }
         // A player who left the game takes the objects they are the owner of
@@ -294,6 +295,8 @@ mod tests_cleanup;
 mod tests_cleanup_discard;
 #[cfg(test)]
 mod tests_legend;
+#[cfg(test)]
+mod tests_loss_log;
 #[cfg(test)]
 mod tests_new_rules;
 #[cfg(test)]

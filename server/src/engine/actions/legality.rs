@@ -491,7 +491,7 @@ pub(crate) fn check_mana_ability(
     Ok(ability)
 }
 
-/// CR 602.5b: "Activate only if" is checked as the ability is activated.
+/// CR 602.5: "Activate only if" is checked as the ability is activated.
 pub(crate) fn check_activation_condition(
     state: &GameState,
     player_id: &str,

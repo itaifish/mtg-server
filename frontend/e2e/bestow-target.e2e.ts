@@ -109,7 +109,7 @@ test("Detective's Phoenix is bestowed onto the creature the caster picks", async
   await expect(choice).toBeHidden();
 
   for (const page of players) {
-    await expect(gameLog(page)).toContainText(`Alice cast ${PHOENIX} targeting ${ALICE_CREATURE}`);
+    await expect(gameLog(page)).toContainText(`Alice cast ${PHOENIX} for its bestow cost targeting ${ALICE_CREATURE}`);
     await expect(stack(page)).toContainText(`Targets: ${ALICE_CREATURE}`);
   }
   for (const page of players) {

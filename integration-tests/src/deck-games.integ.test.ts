@@ -82,10 +82,18 @@ function playerOf(state: GetGameStateCommandOutput, playerId: string): PlayerInf
 	return (state.players ?? []).find((player) => player.playerId === playerId)!;
 }
 
+/// The reason the server logs when a card says its controller loses the game.
+const LOST_TO_EFFECT = 'lost the game: a card\'s effect';
+
 /// CR 104.3b, 104.3c, 104.3d: the ways a player loses without conceding.
-function hasReasonToLose(player: PlayerInfo): boolean {
+/// CR 104.3e: a card such as Summoner's Pact can also make its controller
+/// lose, and the log says so.
+function hasReasonToLose(player: PlayerInfo, texts: readonly string[]): boolean {
 	return (
-		player.lifeTotal! <= 0 || player.librarySize === 0 || player.poisonCounters! >= LETHAL_POISON
+		player.lifeTotal! <= 0 ||
+		player.librarySize === 0 ||
+		player.poisonCounters! >= LETHAL_POISON ||
+		texts.includes(`${player.name} ${LOST_TO_EFFECT}`)
 	);
 }
 
@@ -156,7 +164,8 @@ describe('Frozen decks over HTTP', () => {
 		'$title',
 		({ index }) => {
 			it('plays to a winner or the turn cap without a refused action', () => {
-				const { finalState, spellsCast } = gameOf(index).outcome;
+				const { finalState, spellsCast, log } = gameOf(index).outcome;
+				const texts = log.map((entry) => entry.text!);
 				const players = finalState.players ?? [];
 				const losers = players.filter((player) => player.hasLost);
 
@@ -169,7 +178,7 @@ describe('Frozen decks over HTTP', () => {
 					expect(losers).toHaveLength(0);
 				}
 				expect(players).toHaveLength(2);
-				expect(losers.filter((player) => !hasReasonToLose(player))).toEqual([]);
+				expect(losers.filter((player) => !hasReasonToLose(player, texts))).toEqual([]);
 				expect(players.filter((player) => !player.hasLost && player.lifeTotal! <= 0)).toEqual([]);
 				expect(spellsCast).toBeGreaterThan(0);
 			});
