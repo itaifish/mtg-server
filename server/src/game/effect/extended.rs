@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::blink::BlinkEffect;
 use super::combo::ComboEffect;
 use super::control::ControlEffect;
+use super::entry::EntryEffect;
 use super::living_end::LivingEndEffect;
 use super::ramp::RampEffect;
 use super::reanimator::ReanimatorEffect;
@@ -311,6 +312,7 @@ pub enum ExtendedEffect {
     Combo(ComboEffect),
     Ramp(RampEffect),
     LivingEnd(LivingEndEffect),
+    Entry(EntryEffect),
     Reanimator(ReanimatorEffect),
 }
 
@@ -706,6 +708,7 @@ impl ExtendedEffect {
             Self::Combo(effect) => effect.name(),
             Self::Ramp(effect) => effect.name(),
             Self::LivingEnd(effect) => effect.name(),
+            Self::Entry(effect) => effect.name(),
             Self::Reanimator(effect) => effect.name(),
         }
     }

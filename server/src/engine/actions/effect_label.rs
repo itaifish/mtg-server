@@ -4,6 +4,7 @@ use crate::game::effect::extended::{ExtendedEffect, ObjectAction};
 use crate::game::effect::living_end::LivingEndEffect;
 use crate::game::effect::supplemental::SupplementalEffect;
 use crate::game::effect::{Effect, PlayerSpec};
+use crate::game::keyword::Keyword;
 
 /// What an effect does, for effects whose name does not read as plain
 /// English once the client splits it into words. "ForTargetController"
@@ -237,12 +238,24 @@ fn chooser_text(chooser: &PlayerSpec) -> &'static str {
     }
 }
 
+/// The keyword as a card prints it. CR 702.16a, 702.14a, 702.21a: a
+/// keyword with a quality, a land type or a cost names it.
+fn keyword_text(keyword: &Keyword) -> String {
+    match keyword {
+        Keyword::Protection(quality) => format!("protection from {}", quality.to_lowercase()),
+        Keyword::Landwalk(land_type) => format!("{}walk", land_type.to_lowercase()),
+        Keyword::Ward(generic) => format!("ward {{{generic}}}"),
+        Keyword::BlockedOnlyByAtLeast(blockers) => {
+            format!("\"can't be blocked except by {blockers} or more creatures\"")
+        }
+        other => words(&format!("{other:?}")),
+    }
+}
+
 fn modification_text(modification: &Modification) -> String {
     match modification {
-        Modification::AddKeyword(keyword) => format!("Give {}", words(&format!("{keyword:?}"))),
-        Modification::RemoveKeyword(keyword) => {
-            format!("Remove {}", words(&format!("{keyword:?}")))
-        }
+        Modification::AddKeyword(keyword) => format!("Give {}", keyword_text(keyword)),
+        Modification::RemoveKeyword(keyword) => format!("Remove {}", keyword_text(keyword)),
         Modification::ModifyPT { power, toughness } => format!("Give {power:+}/{toughness:+}"),
         Modification::AddTypes { card_types, .. } if !card_types.is_empty() => {
             let types: Vec<String> = card_types

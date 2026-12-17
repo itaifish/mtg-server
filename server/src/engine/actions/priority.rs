@@ -111,7 +111,7 @@ pub(crate) fn process_auto_passes(state: &mut GameState) -> Result<(), ActionErr
         }
         let priority_id = state.priority_player().id.clone();
         if !state.should_auto_pass(&priority_id) || must_declare_attackers(state, &priority_id) {
-            state.debug_assert_entry_closed();
+            state.close_entry_before_priority();
             clear_finished_auto_passes(state);
             return Ok(());
         }

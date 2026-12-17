@@ -14,6 +14,7 @@ use super::zone::ZoneType;
 pub mod blink;
 pub mod combo;
 pub mod control;
+pub mod entry;
 pub mod extended;
 pub mod living_end;
 mod names;

@@ -47,6 +47,9 @@ pub fn concede(state: &mut GameState, player_id: &str) -> Result<(), ActionError
         .is_some_and(|decision| decision.player_id == player_id || is_trigger_decision(decision));
     if drops_decision {
         state.pending_decision = None;
+        // CR 603.6a: the work that waited on the choice is gone, so the
+        // permanents that entered before it get the events of their entry.
+        state.finish_simultaneous_entry();
     }
 
     state.eliminate_player(player_id);

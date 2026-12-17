@@ -17,7 +17,8 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::super::refs::referenced_players;
-use super::{blink, continuation};
+use super::blink;
+use super::continuation;
 
 pub(crate) const CAST_SUSPENDED_TRIGGER: &str =
     "When the last time counter is removed from this card, you may cast it without paying its mana cost.";
@@ -64,17 +65,6 @@ pub(super) fn resolve(
             offer_free_cast(state, context, work, completion, context.source_id, None);
         }
         LivingEndEffect::LivingEnd => living_end(state, context, work),
-        LivingEndEffect::ReturnTogether { card } => {
-            let card = BlinkEffect::ReturnExiled {
-                card: *card,
-                reward: None,
-            };
-            if let Err(error) = blink::resolve(state, &card, context, work, completion) {
-                state.finish_simultaneous_entry();
-                return Err(error);
-            }
-        }
-        LivingEndEffect::FinishReturn => state.finish_simultaneous_entry(),
         LivingEndEffect::GraveyardToBottom { player } => {
             for player_id in referenced_players(state, player, context) {
                 let graveyard = graveyard_of(state, &player_id);
@@ -294,11 +284,7 @@ fn living_end(state: &mut GameState, context: &ResolutionContext, work: &mut Vec
     for creature in creatures {
         state.sacrifice_by_controller(creature);
     }
-    state.begin_simultaneous_entry();
-    work.push(LivingEndEffect::FinishReturn.into());
-    for card in exiled.into_iter().rev() {
-        work.push(LivingEndEffect::ReturnTogether { card }.into());
-    }
+    work.push(blink::return_together(exiled, None));
 }
 
 fn card_names(state: &GameState, cards: &[ObjectId]) -> Vec<String> {

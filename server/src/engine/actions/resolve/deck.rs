@@ -1,4 +1,6 @@
 use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId, PlayerId};
+use crate::game::effect::blink::BlinkEffect;
+use crate::game::effect::entry::EntryEffect;
 use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect};
 use crate::game::effect::{
     target_requirements, Condition, Effect, Selector, TargetSpec, TokenDefinition, Value,
@@ -12,7 +14,7 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::super::etb::{enter_battlefield_under, put_on_battlefield};
+use super::super::etb::put_on_battlefield;
 use super::super::selector::{condition_holds_from, select};
 use super::super::ActionError;
 use super::refs::{eval_value, referenced_objects};
@@ -36,7 +38,7 @@ pub(super) fn resolve(
     state: &mut GameState,
     effect: &ExtendedEffect,
     context: &ResolutionContext,
-    work: &[Effect],
+    work: &mut Vec<Effect>,
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
     match effect {
@@ -48,7 +50,7 @@ pub(super) fn resolve(
             create_token_copies(state, context, selector)?;
         }
         ExtendedEffect::ExileAndReturnTransformed { target } => {
-            exile_and_return_transformed(state, context, target)?;
+            exile_and_return_transformed(state, context, target, work)?;
         }
         ExtendedEffect::Reflexive {
             effect,
@@ -154,7 +156,9 @@ fn exile_and_return_transformed(
     state: &mut GameState,
     context: &ResolutionContext,
     target: &TargetSpec,
+    work: &mut Vec<Effect>,
 ) -> Result<(), ActionError> {
+    let mut returns = vec![];
     for object_id in referenced_objects(state, target, context)? {
         if !state.battlefield.contains(&object_id) {
             continue;
@@ -171,9 +175,13 @@ fn exile_and_return_transformed(
             continue;
         }
         card.transform();
-        let owner = card.owner.clone();
-        enter_battlefield_under(state, object_id, &owner, None)?;
+        let returned = state
+            .object_epoch(object_id)
+            .map(|card| BlinkEffect::ReturnExiled { card, reward: None }.into());
+        returns.extend(returned);
     }
+    // CR 603.6a: the cards return to the battlefield at the same time.
+    work.push(EntryEffect::Together { effects: returns }.into());
     Ok(())
 }
 

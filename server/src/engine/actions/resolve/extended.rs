@@ -9,6 +9,7 @@ use crate::game::state::{
 use crate::game::zone::ZoneType;
 
 use super::deck;
+use super::entry;
 use super::refs::{eval_value, referenced_objects};
 use super::search::search_step;
 
@@ -123,6 +124,7 @@ pub(super) fn resolve(
         ExtendedEffect::LivingEnd(effect) => {
             living_end::resolve(state, effect, context, work, completion)
         }
+        ExtendedEffect::Entry(effect) => entry::resolve(state, effect, context, work, completion),
         ExtendedEffect::Reanimator(effect) => {
             reanimator::resolve(state, effect, context, work, completion)
         }

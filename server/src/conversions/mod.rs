@@ -24,6 +24,8 @@ mod tests_actions;
 #[cfg(test)]
 mod tests_cast_way;
 #[cfg(test)]
+mod tests_decision_source;
+#[cfg(test)]
 mod tests_effective;
 #[cfg(test)]
 mod tests_game_state;

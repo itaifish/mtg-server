@@ -10,6 +10,7 @@ use crate::game::continuous::{
 };
 use crate::game::counter::CounterType;
 use crate::game::effect::blink::BlinkEffect;
+use crate::game::effect::entry::EntryEffect;
 use crate::game::effect::extended::{
     bind_x, ExtendedAnswer, ExtendedEffect, ObjectAction, ObjectEpoch,
 };
@@ -52,9 +53,7 @@ pub(super) fn resolve(
     match effect {
         BlinkEffect::Flicker { target } => {
             let exiled = exile_permanents(state, referenced_objects(state, target, context)?);
-            for card in exiled.into_iter().rev() {
-                work.push(BlinkEffect::ReturnExiled { card, reward: None }.into());
-            }
+            work.push(return_together(exiled, None));
         }
         BlinkEffect::ExileUntilEndStep {
             target,
@@ -65,13 +64,13 @@ pub(super) fn resolve(
                 .flatten()
                 .filter(|source| state.is_at_epoch(source));
             let exiled = exile_permanents(state, referenced_objects(state, target, context)?);
-            for card in exiled {
+            if !exiled.is_empty() {
                 state.continuous_effects.add_delayed_trigger(
                     context.source_id,
                     context.controller.clone(),
                     next_end_step(),
                     vec![],
-                    BlinkEffect::ReturnExiled { card, reward }.into(),
+                    return_together(exiled, reward),
                     RETURN_AT_END_STEP,
                 );
             }
@@ -180,6 +179,15 @@ fn exiled_with_counter(card_id: ObjectId) -> CounterType {
 /// Exiles the permanents and returns the cards that reached exile.
 /// CR 111.8: a token that left the battlefield can't come back, so it is
 /// not returned here.
+/// CR 603.6a: the exiled cards return to the battlefield at the same time.
+pub(super) fn return_together(cards: Vec<ObjectEpoch>, reward: Option<ObjectEpoch>) -> Effect {
+    let effects = cards
+        .into_iter()
+        .map(|card| BlinkEffect::ReturnExiled { card, reward }.into())
+        .collect();
+    EntryEffect::Together { effects }.into()
+}
+
 fn exile_permanents(state: &mut GameState, objects: Vec<ObjectId>) -> Vec<ObjectEpoch> {
     let mut exiled = vec![];
     for object_id in objects {

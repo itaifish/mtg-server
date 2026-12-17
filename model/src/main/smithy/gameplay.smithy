@@ -170,6 +170,10 @@ structure PendingDecisionInfo {
 
     @required
     decision: Decision
+
+    /// The name of the card or token whose spell or ability asks. Absent
+    /// when no object asks, such as a mulligan or a discard at cleanup.
+    sourceName: String
 }
 
 /// The answer shape the deciding player must send in MakeChoiceAction.

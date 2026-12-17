@@ -1,24 +1,35 @@
 use crate::engine::legal_actions::attack_targets;
 use crate::game::card::{CardType, ObjectId};
-use crate::game::effect::{Effect, PlayerSpec, TokenSource};
+use crate::game::effect::entry::EntryEffect;
+use crate::game::effect::{Effect, PlayerSpec, TokenSource, Value};
 use crate::game::state::{
-    AttackTarget, AttackerInfo, Continuation, GameState, ResolutionCompletion, ResolutionContext,
+    AnswerContinuation, AttackTarget, AttackerInfo, Continuation, GameState, ResolutionCompletion,
+    ResolutionContext,
 };
 
-use super::super::etb::{enter_battlefield_resuming, Entry};
+use super::super::etb::enter_battlefield_resuming;
 use super::super::ActionError;
-use super::decision::choose_one;
+use super::decision::choose_one_then;
 use super::refs::{eval_value, referenced_players, search_player};
 use super::tokens::new_token;
 use super::unimplemented;
 
 const ATTACK_PROMPT: &str = "Choose what the token attacks";
+const LAST_TOKEN: u32 = 1;
+
+/// The tokens of one effect that are still to be created.
+struct TokensLeft<'a> {
+    token: &'a TokenSource,
+    count: u32,
+    player: &'a PlayerSpec,
+}
 
 /// Tokens that enter the battlefield tapped and attacking.
 pub(super) fn resolve(
     state: &mut GameState,
     effect: &Effect,
     context: &ResolutionContext,
+    work: &mut Vec<Effect>,
     completion: &ResolutionCompletion,
 ) -> Result<(), ActionError> {
     match effect {
@@ -29,7 +40,18 @@ pub(super) fn resolve(
         } => {
             let count = eval_value(state, count, context)?;
             if count > 0 {
-                ask_attack_target(state, token, count, player, context);
+                // CR 603.6a: the tokens enter at the same time. The group
+                // stays open while the controller chooses what each one
+                // attacks.
+                if state.begin_simultaneous_entry() {
+                    work.push(EntryEffect::Finish.into());
+                }
+                let left = TokensLeft {
+                    token,
+                    count,
+                    player,
+                };
+                ask_attack_target(state, &left, context, work, completion)?;
             }
         }
         Effect::SetAttacking {
@@ -43,21 +65,15 @@ pub(super) fn resolve(
                 .cloned()
                 .unwrap_or_else(|| context.controller.clone());
             let id = new_token(state, &owner, token, context)?;
-            let resume = Continuation::effects(
-                context.clone(),
-                vec![Effect::AddAttacker {
-                    token: token.clone(),
-                    token_id: id,
-                    remaining: *remaining,
-                    player: player.clone(),
-                    target: target.clone(),
-                }],
-                completion.clone(),
-            );
-            if enter_battlefield_resuming(state, id, Some(resume))? == Entry::Entered {
-                tap(state, id);
-                add_attacker(state, token, id, *remaining, player, target, context);
-            }
+            work.push(Effect::AddAttacker {
+                token: token.clone(),
+                token_id: id,
+                remaining: *remaining,
+                player: player.clone(),
+                target: target.clone(),
+            });
+            let resume = Continuation::effects(context.clone(), work.clone(), completion.clone());
+            enter_battlefield_resuming(state, id, Some(resume))?;
         }
         Effect::AddAttacker {
             token,
@@ -67,7 +83,15 @@ pub(super) fn resolve(
             target,
         } => {
             tap(state, *token_id);
-            add_attacker(state, token, *token_id, *remaining, player, target, context);
+            add_attacker(state, *token_id, target, context);
+            if *remaining > LAST_TOKEN {
+                let left = TokensLeft {
+                    token,
+                    count: *remaining - LAST_TOKEN,
+                    player,
+                };
+                ask_attack_target(state, &left, context, work, completion)?;
+            }
         }
         _ => return Err(unimplemented(effect)),
     }
@@ -84,50 +108,66 @@ fn tap(state: &mut GameState, object_id: ObjectId) {
 /// each token attacks as it enters.
 fn ask_attack_target(
     state: &mut GameState,
-    token: &TokenSource,
-    remaining: u32,
-    player: &PlayerSpec,
+    left: &TokensLeft,
     context: &ResolutionContext,
-) {
-    let player_id = search_player(state, player, context);
+    work: &mut Vec<Effect>,
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    let player_id = search_player(state, left.player, context);
     let targets = attack_targets(state, &player_id);
     if targets.is_empty() {
-        enter_tapped_without_target(state, &player_id, token, context);
-        return;
+        return enter_tapped_without_target(state, &player_id, left, context, work, completion);
     }
     let options: Vec<String> = targets.iter().map(attack_label).collect();
     let effects = targets
         .into_iter()
         .map(|target| Effect::SetAttacking {
-            token: token.clone(),
-            remaining,
-            player: player.clone(),
+            token: left.token.clone(),
+            remaining: left.count,
+            player: left.player.clone(),
             target,
         })
         .collect();
-    state.pending_decision = Some(choose_one(player_id, ATTACK_PROMPT, options, effects));
+    let continuation = Continuation::new(
+        context.clone(),
+        work.clone(),
+        completion.clone(),
+        AnswerContinuation::ChooseOptions { options: effects },
+    );
+    state.pending_decision = Some(choose_one_then(
+        player_id,
+        ATTACK_PROMPT,
+        options,
+        continuation,
+    ));
+    Ok(())
 }
 
+/// CR 508.4: with nothing to attack, the token enters tapped and is not
+/// attacking. The tokens after it are created next.
 fn enter_tapped_without_target(
     state: &mut GameState,
     player_id: &str,
-    token: &TokenSource,
+    left: &TokensLeft,
     context: &ResolutionContext,
-) {
-    let Ok(id) = new_token(state, player_id, token, context) else {
-        return;
-    };
-    let resume = Continuation::effects(
-        context.clone(),
-        vec![Effect::SetTapped {
-            object_id: id,
-            tapped: true,
-        }],
-        ResolutionCompletion::Nothing,
-    );
-    if enter_battlefield_resuming(state, id, Some(resume)).is_ok() {
-        tap(state, id);
+    work: &mut Vec<Effect>,
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    let id = new_token(state, player_id, left.token, context)?;
+    if left.count > LAST_TOKEN {
+        work.push(Effect::CreateTokenAttacking {
+            token: left.token.clone(),
+            count: Value::Constant(left.count - LAST_TOKEN),
+            player: left.player.clone(),
+        });
     }
+    work.push(Effect::SetTapped {
+        object_id: id,
+        tapped: true,
+    });
+    let resume = Continuation::effects(context.clone(), work.clone(), completion.clone());
+    enter_battlefield_resuming(state, id, Some(resume))?;
+    Ok(())
 }
 
 fn attack_label(target: &AttackTarget) -> String {
@@ -140,10 +180,7 @@ fn attack_label(target: &AttackTarget) -> String {
 
 fn add_attacker(
     state: &mut GameState,
-    token: &TokenSource,
     token_id: ObjectId,
-    remaining: u32,
-    player: &PlayerSpec,
     target: &AttackTarget,
     context: &ResolutionContext,
 ) {
@@ -161,9 +198,6 @@ fn add_attacker(
             target: target.clone(),
         });
         state.combat = Some(combat);
-    }
-    if remaining > 1 {
-        ask_attack_target(state, token, remaining - 1, player, context);
     }
 }
 
