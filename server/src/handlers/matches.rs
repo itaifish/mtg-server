@@ -384,4 +384,6 @@ mod tests_settle;
 #[cfg(test)]
 mod tests_view;
 #[cfg(test)]
+mod tests_view_concession;
+#[cfg(test)]
 mod tests_view_deadline;

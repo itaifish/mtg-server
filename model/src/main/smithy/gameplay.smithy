@@ -97,6 +97,11 @@ structure GetGameStateOutput {
     /// A pending decision. Only the player who must answer receives it.
     pendingDecision: PendingDecisionInfo
 
+    /// The player who must answer the pending decision, and its kind. Every
+    /// viewer receives it, so a player can see that the game waits on the
+    /// opponent. It holds none of the choices.
+    awaitingDecision: AwaitingDecisionInfo
+
     /// The latest game events, oldest first. Every viewer gets the same
     /// list, so an entry never names a card in a hidden zone.
     @required
@@ -174,6 +179,23 @@ structure PendingDecisionInfo {
     /// The name of the card or token whose spell or ability asks. Absent
     /// when no object asks, such as a mulligan or a discard at cleanup.
     sourceName: String
+}
+
+structure AwaitingDecisionInfo {
+    @required
+    playerId: String
+
+    @required
+    kind: DecisionKind
+}
+
+/// The member of Decision that the pending decision is.
+enum DecisionKind {
+    YES_NO
+    CHOOSE_OBJECTS
+    CHOOSE_NUMBER
+    CHOOSE_MODE
+    ORDER_OBJECTS
 }
 
 /// The answer shape the deciding player must send in MakeChoiceAction.

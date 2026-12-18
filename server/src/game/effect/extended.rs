@@ -713,6 +713,11 @@ pub enum ExtendedAnswer {
         controller: PlayerId,
         remaining: Vec<PlayerId>,
     },
+    /// `action` happens to the chosen permanent of `candidates`.
+    OnChosenPermanent {
+        action: ObjectAction,
+        candidates: Vec<ObjectEpoch>,
+    },
 }
 
 /// Which ability the chosen card name belongs to.

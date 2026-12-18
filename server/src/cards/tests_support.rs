@@ -7,7 +7,7 @@ use crate::game::casting::CastRequest;
 use crate::game::mana::ManaType;
 use crate::game::phases_and_steps::{CombatStep, EndingStep, Phase};
 use crate::game::stack::SpellTarget;
-use crate::game::state::{AttackTarget, AttackerInfo, DecisionAnswer, GameState};
+use crate::game::state::{AttackTarget, AttackerInfo, DecisionAnswer, DecisionKind, GameState};
 
 pub(super) use crate::engine::actions::tests_support::{ALICE, BOB};
 
@@ -110,6 +110,25 @@ pub(super) fn resolve(state: &mut GameState) {
 
 pub(super) fn answer(state: &mut GameState, player_id: &str, answer: DecisionAnswer) {
     resolve_choice(state, player_id, answer).unwrap();
+}
+
+/// The first legal object of the pending object choice named `name`.
+pub(super) fn object_named(state: &GameState, name: &str) -> SpellTarget {
+    let Some(DecisionKind::ChooseObjects { legal, .. }) = state
+        .pending_decision
+        .as_ref()
+        .map(|decision| &decision.kind)
+    else {
+        panic!("a choice of objects is pending");
+    };
+    legal
+        .iter()
+        .find(|target| match target {
+            SpellTarget::Object(id) => state.objects[id].definition.name == name,
+            SpellTarget::Player(_) => false,
+        })
+        .cloned()
+        .unwrap_or_else(|| panic!("no object named {name} among {legal:?}"))
 }
 
 pub(super) fn object(id: ObjectId) -> SpellTarget {

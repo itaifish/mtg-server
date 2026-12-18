@@ -3,6 +3,7 @@ use super::tests_support::{
     add_mana, answer, game, graveyard, hand, in_graveyard, in_hand, in_library, object, resolve,
     ALICE, BOB,
 };
+use crate::engine::actions::tests_support::keep_trigger_order;
 use crate::engine::actions::{cast_spell_with, check_state_and_triggers};
 use crate::game::casting::{CastRequest, CastWay};
 use crate::game::mana::ManaType;
@@ -46,6 +47,7 @@ fn endurance_is_evoked_by_exiling_a_green_card_and_is_sacrificed() {
     );
     assert!(state.exile.contains(&pitched));
     resolve(&mut state);
+    keep_trigger_order(&mut state);
     settle(&mut state);
     if state.pending_decision.is_some() {
         answer(&mut state, ALICE, DecisionAnswer::Objects(vec![]));
@@ -75,6 +77,7 @@ fn wistfulness_is_evoked_for_two_hybrid_mana_and_is_sacrificed() {
     .unwrap();
     let hand_before = hand(&state, ALICE).len();
     resolve(&mut state);
+    keep_trigger_order(&mut state);
     while state.pending_decision.is_some() || !state.stack.is_empty() {
         if state.pending_decision.is_some() {
             let first = hand(&state, ALICE)

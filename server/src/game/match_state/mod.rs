@@ -372,6 +372,17 @@ impl MatchState {
         Ok(())
     }
 
+    /// CR 104.3a: the player who conceded the match.
+    pub fn conceded_by(&self) -> Option<&PlayerId> {
+        match self.outcome.as_ref()? {
+            MatchOutcome::Won {
+                winner,
+                conceded: true,
+            } => self.opponent_of(winner),
+            MatchOutcome::Won { .. } | MatchOutcome::Drawn => None,
+        }
+    }
+
     pub fn winner(&self) -> Option<&PlayerId> {
         match self.outcome.as_ref()? {
             MatchOutcome::Won { winner, .. } => Some(winner),
@@ -382,6 +393,8 @@ impl MatchState {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_concession;
 #[cfg(test)]
 mod tests_deck;
 #[cfg(test)]

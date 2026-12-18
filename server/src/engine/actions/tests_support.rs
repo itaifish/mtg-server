@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 
-use super::{cast_spell, pass_priority, ActionError};
+use super::{cast_spell, pass_priority, resolve_choice, ActionError};
 use crate::cards::card_by_name;
 use crate::game::ability::{Abilities, StaticAbility, TriggeredAbility};
 use crate::game::card::{CardDefinition, CardType, ObjectId};
@@ -10,7 +10,7 @@ use crate::game::mana::ManaCost;
 use crate::game::phases_and_steps::Phase;
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::tests_helper::{add_object, two_player_game};
-use crate::game::state::{GameState, PlayerZones};
+use crate::game::state::{AnswerContinuation, DecisionAnswer, GameState, PlayerZones};
 use crate::game::zone::ZoneType;
 
 pub(crate) const ALICE: &str = "alice";
@@ -18,6 +18,7 @@ pub(crate) const BOB: &str = "bob";
 pub(crate) const TRIGGER_DESCRIPTION: &str = "test trigger";
 
 const ONE_LIFE: u32 = 1;
+const FIRST_OPTION: u32 = 0;
 
 /// Alice is the active player and has priority in her first main phase.
 /// The registered card named `name`.
@@ -248,4 +249,20 @@ fn zones_mut<'a>(state: &'a mut GameState, owner: &str) -> &'a mut PlayerZones {
 
 fn hand_mut<'a>(state: &'a mut GameState, owner: &str) -> &'a mut BTreeSet<ObjectId> {
     &mut zones_mut(state, owner).hand
+}
+
+/// CR 603.3b: answers each question of which triggered ability goes on the
+/// stack next with the first option, so the abilities keep the order they
+/// triggered in.
+pub(crate) fn keep_trigger_order(state: &mut GameState) {
+    while let Some(decision) = state.pending_decision.as_ref() {
+        if !matches!(
+            decision.continuation.answer,
+            AnswerContinuation::TriggerFirst { .. }
+        ) {
+            return;
+        }
+        let player_id = decision.player_id.clone();
+        resolve_choice(state, &player_id, DecisionAnswer::Modes(vec![FIRST_OPTION])).unwrap();
+    }
 }

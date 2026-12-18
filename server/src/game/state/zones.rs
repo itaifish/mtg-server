@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
+use std::mem;
 
 use serde::{Deserialize, Serialize};
 
 use crate::game::card::{CardType, ObjectId, PlayerId};
+use crate::game::counter::CounterType;
 use crate::game::event::GameEvent;
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::zone::ZoneType;
@@ -195,6 +197,36 @@ impl GameState {
         };
         self.record_land_entry(&event);
         self.emit_event(&event);
+        if from != Some(to_zone) {
+            self.forget_counters(object_id, from == Some(ZoneType::Battlefield));
+        }
+    }
+
+    /// CR 122.2, 400.7: counters on an object that moves to another zone
+    /// cease to exist. The triggers of the move have already looked back at
+    /// them. A permanent that left the battlefield keeps a record of them
+    /// for its last known information (CR 608.2h).
+    fn forget_counters(&mut self, object_id: ObjectId, left_battlefield: bool) {
+        let Some(card) = self.objects.get_mut(&object_id) else {
+            return;
+        };
+        let counters = mem::take(&mut card.counters);
+        card.left_battlefield_counters = if left_battlefield { counters } else { vec![] };
+    }
+
+    /// CR 608.2h: the number of `counter` counters on the object, or on the
+    /// permanent it was when it last left the battlefield.
+    pub fn last_known_counter_count(&self, object_id: ObjectId, counter: &CounterType) -> u32 {
+        let Some(card) = self.objects.get(&object_id) else {
+            return 0;
+        };
+        if self.battlefield.contains(&object_id) {
+            return card.counter_count(counter);
+        }
+        card.left_battlefield_counters
+            .iter()
+            .find(|entry| entry.counter_type == *counter)
+            .map_or(0, |entry| entry.count)
     }
 
     fn record_leaving_battlefield(&mut self, object_id: ObjectId) {

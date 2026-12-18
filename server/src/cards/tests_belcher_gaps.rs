@@ -8,6 +8,7 @@ use super::tests_support::{
     add_mana, answer, game, graveyard, in_graveyard, in_hand, in_library, life, object, permanent,
     player, power_toughness, resolve, tokens_named, ALICE, BOB,
 };
+use crate::engine::actions::tests_support::keep_trigger_order;
 use crate::engine::actions::{activate_ability, cast_spell_with, play_land, ActionError};
 use crate::engine::legal_actions::{for_player, LegalAction};
 use crate::game::card::ObjectId;
@@ -70,8 +71,12 @@ fn bolt(state: &mut GameState, target: ObjectId) {
 fn resolve_taking_nothing(state: &mut GameState) {
     loop {
         resolve_all(state);
+        keep_trigger_order(state);
         if state.pending_decision.is_none() {
-            return;
+            if state.stack.is_empty() {
+                return;
+            }
+            continue;
         }
         choose_objects(state, ALICE, &[]);
     }
@@ -97,6 +102,7 @@ fn thundertrap_trainer_bolted_in_response_still_makes_its_offspring_token() {
     in_library(&mut state, ALICE, &[BEARS, BEARS, BEARS, BEARS]);
     let trainer = cast_trainer(&mut state, true);
     resolve(&mut state);
+    keep_trigger_order(&mut state);
 
     bolt(&mut state, trainer);
     resolve(&mut state);
@@ -126,6 +132,7 @@ fn thundertrap_trainer_with_offspring_shows_the_offspring_trigger() {
     let mut state = game();
     cast_trainer(&mut state, true);
     resolve(&mut state);
+    keep_trigger_order(&mut state);
 
     let descriptions = ability_descriptions(&state);
     assert_eq!(descriptions.len(), 2);

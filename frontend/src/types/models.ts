@@ -208,4 +208,6 @@ export interface ObjectTarget {
 export interface PlayerInfo {
   /** CR 104.3: the player lost the game or conceded. */
   hasLost?: boolean;
+  /** CR 104.3a: true when the player conceded. Absent when the player did not. */
+  conceded?: boolean;
 }

@@ -51,6 +51,9 @@ pub fn concede(state: &mut GameState, player_id: &str) -> Result<(), ActionError
         state.finish_simultaneous_entry();
     }
 
+    if let Some(player) = state.get_player_mut(player_id) {
+        player.conceded = true;
+    }
     state.eliminate_player(player_id);
     state.record_action();
 

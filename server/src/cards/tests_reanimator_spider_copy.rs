@@ -7,6 +7,7 @@ use super::tests_support::{
     add_mana, cast, game, hand, in_graveyard, in_hand, in_library, ALICE, BOB,
 };
 use crate::engine::actions::check_state_and_triggers;
+use crate::engine::actions::tests_support::keep_trigger_order;
 use crate::game::card::{ObjectId, Supertype};
 use crate::game::mana::ManaType;
 use crate::game::state::GameState;
@@ -45,6 +46,7 @@ fn a_copy_of_fallaji_archaeologist_mills_three_and_keeps_a_card() {
         &["Thoughtseize", "Griselbrand", "Plains"],
     );
     spider_man_copying(&mut state, FALLAJI);
+    keep_trigger_order(&mut state);
     while state.pending_decision.is_none() {
         resolve_top(&mut state);
     }

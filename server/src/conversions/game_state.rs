@@ -130,6 +130,7 @@ pub fn game_state_output_for_format(
             .as_ref()
             .filter(|decision| Some(decision.player_id.as_str()) == viewer)
             .map(|decision| pending_decision_info(state, decision)),
+        awaiting_decision: state.pending_decision.as_ref().map(awaiting_decision_info),
         recent_events: state.event_log.entries().map(Into::into).collect(),
         not_modified: None,
         clock: None,
@@ -200,6 +201,22 @@ fn decision_source(state: &GameState, decision: &PendingDecision) -> Option<Obje
         ) => Some(*object_id),
         _ => (continuation.context != ResolutionContext::default())
             .then_some(continuation.context.source_id),
+    }
+}
+
+/// Who the game waits on and the kind of question, for every viewer. The
+/// prompt, the source and the options stay with the deciding player.
+fn awaiting_decision_info(decision: &PendingDecision) -> api::AwaitingDecisionInfo {
+    let kind = match decision.kind {
+        DecisionKind::YesNo => api::DecisionKind::YesNo,
+        DecisionKind::ChooseObjects { .. } => api::DecisionKind::ChooseObjects,
+        DecisionKind::ChooseNumber { .. } => api::DecisionKind::ChooseNumber,
+        DecisionKind::ChooseMode { .. } => api::DecisionKind::ChooseMode,
+        DecisionKind::OrderObjects { .. } => api::DecisionKind::OrderObjects,
+    };
+    api::AwaitingDecisionInfo {
+        player_id: decision.player_id.clone(),
+        kind,
     }
 }
 
@@ -321,6 +338,7 @@ fn player_info(player: &Player, state: &GameState) -> api::PlayerInfo {
         energy: player.energy as i32,
         mana_pool: (&player.mana_pool).into(),
         has_lost: player.has_lost,
+        conceded: player.conceded.then_some(true),
     }
 }
 

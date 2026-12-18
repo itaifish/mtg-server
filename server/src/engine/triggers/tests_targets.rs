@@ -1,8 +1,8 @@
 use super::process_pending_triggers;
 use crate::engine::actions::legality::ILLEGAL_TARGET;
 use crate::engine::actions::tests_support::{
-    assert_illegal, chosen, creature, gain_life_trigger, land, main_phase_game, object_targets,
-    on_battlefield, pass_all, pending_trigger, ALICE, BOB, TRIGGER_DESCRIPTION,
+    assert_illegal, chosen, creature, gain_life_trigger, keep_trigger_order, land, main_phase_game,
+    object_targets, on_battlefield, pass_all, pending_trigger, ALICE, BOB, TRIGGER_DESCRIPTION,
 };
 use crate::engine::actions::{choose_trigger_targets, concede, pass_priority};
 use crate::game::card::ObjectId;
@@ -104,6 +104,7 @@ fn abilities_behind_one_that_waits_stay_pending() {
     state.pending_triggers.push(gain_life_trigger(source, BOB));
 
     process_pending_triggers(&mut state);
+    keep_trigger_order(&mut state);
 
     assert_eq!(state.stack.len(), 1);
     assert_eq!(state.pending_triggers.len(), 2);

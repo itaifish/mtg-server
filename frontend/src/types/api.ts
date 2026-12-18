@@ -188,8 +188,18 @@ export interface GetGameStateResponse {
   combat?: CombatInfo;
   /** Present only for the player who must answer it. */
   pendingDecision?: PendingDecisionInfo;
+  /** Who must answer the pending decision and its kind, for every viewer. Absent from a server older than the field. */
+  awaitingDecision?: AwaitingDecisionInfo;
   /** @deprecated The server sends `pendingDecision`; kept for older panels. */
   pendingChoice?: PendingChoiceInfo;
+}
+
+/** The member of `Decision` that a pending decision is. */
+export type DecisionKind = 'YES_NO' | 'CHOOSE_OBJECTS' | 'CHOOSE_NUMBER' | 'CHOOSE_MODE' | 'ORDER_OBJECTS';
+
+export interface AwaitingDecisionInfo {
+  playerId: string;
+  kind: DecisionKind;
 }
 
 /** @deprecated Use PendingDecisionInfo. */
@@ -424,6 +434,8 @@ export interface MatchView {
   playOrDraw?: PlayOrDraw;
   /** Missing until the match ends, and when it ended in a draw. */
   winnerId?: string;
+  /** CR 104.3a: the player who conceded the match. Missing when it ended on games won or in a draw. */
+  concededBy?: string;
   /** The deck of the player whose token came with the request. */
   yourDeck?: MatchDeck;
   /** When the time to sideboard for the next game runs out. */

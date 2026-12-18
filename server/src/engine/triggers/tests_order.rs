@@ -1,5 +1,5 @@
 use super::process_pending_triggers;
-use crate::engine::actions::tests_support::{gain_life_trigger, ALICE, BOB};
+use crate::engine::actions::tests_support::{gain_life_trigger, keep_trigger_order, ALICE, BOB};
 use crate::game::card::ObjectId;
 use crate::game::stack::StackEntryKind;
 use crate::game::state::tests_helper::two_player_game;
@@ -36,7 +36,7 @@ fn the_abilities_of_the_active_player_go_on_the_stack_first() {
 }
 
 #[test]
-fn the_abilities_of_one_source_keep_the_order_they_triggered_in() {
+fn the_first_option_keeps_the_abilities_of_one_source_in_the_order_they_triggered_in() {
     let mut state = two_player_game();
     let mut first = gain_life_trigger(FIRST_SOURCE, ALICE);
     first.description = FIRST_DESCRIPTION.into();
@@ -46,6 +46,7 @@ fn the_abilities_of_one_source_keep_the_order_they_triggered_in() {
         .push(gain_life_trigger(FIRST_SOURCE, ALICE));
 
     process_pending_triggers(&mut state);
+    keep_trigger_order(&mut state);
 
     assert!(state.pending_decision.is_none());
     let StackEntryKind::Ability { description, .. } = &state.stack.entries()[0].kind else {

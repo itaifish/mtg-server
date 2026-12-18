@@ -1,8 +1,8 @@
 use super::tests_affinity_support::choose;
 use super::tests_grixis_support::{settle, ARCHON, BEARS, MASTODON, STARTING_LIFE};
 use super::tests_support::{
-    add_mana, attack_bob, cast, game, graveyard, hand, in_hand, in_library, life, permanent,
-    player, ALICE, BOB,
+    add_mana, attack_bob, cast, game, graveyard, hand, in_hand, in_library, life, object,
+    permanent, player, ALICE, BOB,
 };
 use crate::engine::actions::legality::legal_targets_from;
 use crate::game::card::ObjectId;
@@ -26,9 +26,9 @@ fn cast_archon(state: &mut GameState) -> ObjectId {
     archon
 }
 
-fn sacrifice_options(state: &GameState) -> Vec<String> {
+fn sacrifice_options(state: &GameState) -> Vec<SpellTarget> {
     match &state.pending_decision.as_ref().expect("a decision").kind {
-        DecisionKind::ChooseMode { options, .. } => options.clone(),
+        DecisionKind::ChooseObjects { legal, .. } => legal.clone(),
         other => panic!("expected a choice of a permanent, got {other:?}"),
     }
 }
@@ -56,7 +56,10 @@ fn archon_entering_makes_the_opponent_sacrifice_discard_and_lose_three_while_you
 
     let archon = cast_archon(&mut state);
     settle(&mut state);
-    assert_eq!(sacrifice_options(&state), vec![BEARS, MASTODON]);
+    assert_eq!(
+        sacrifice_options(&state),
+        vec![object(bears), object(mastodon)]
+    );
     assert_eq!(state.pending_decision.as_ref().unwrap().player_id, BOB);
     choose(&mut state, BOB, MASTODON);
     settle(&mut state);
@@ -95,7 +98,10 @@ fn the_opponent_may_sacrifice_a_planeswalker_to_archon() {
 
     cast_archon(&mut state);
     settle(&mut state);
-    assert_eq!(sacrifice_options(&state), vec![BEARS, TEFERI]);
+    assert_eq!(
+        sacrifice_options(&state),
+        vec![object(bears), object(teferi)]
+    );
     choose(&mut state, BOB, TEFERI);
     settle(&mut state);
 

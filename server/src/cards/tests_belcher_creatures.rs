@@ -10,6 +10,7 @@ use super::tests_support::{
     add_mana, answer, game, hand, in_graveyard, in_hand, in_library, object, permanent, player,
     power_toughness, resolve, tokens_named, ALICE, BOB,
 };
+use crate::engine::actions::tests_support::keep_trigger_order;
 use crate::engine::actions::{
     activate_ability, cast_spell_with, check_state_and_triggers, play_land,
 };
@@ -37,8 +38,12 @@ fn blue(state: &mut GameState, amount: u32) {
 fn resolve_looking_at_nothing(state: &mut GameState) {
     loop {
         resolve_all(state);
+        keep_trigger_order(state);
         let Some(decision) = state.pending_decision.as_ref() else {
-            return;
+            if state.stack.is_empty() {
+                return;
+            }
+            continue;
         };
         assert!(matches!(decision.kind, DecisionKind::ChooseObjects { .. }));
         choose_objects(state, ALICE, &[]);

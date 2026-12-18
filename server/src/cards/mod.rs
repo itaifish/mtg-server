@@ -269,6 +269,8 @@ mod tests_grixis_lands;
 #[cfg(test)]
 mod tests_grixis_oracle;
 #[cfg(test)]
+mod tests_grixis_same_name_choice;
+#[cfg(test)]
 mod tests_grixis_spells;
 #[cfg(test)]
 mod tests_grixis_support;
@@ -368,6 +370,8 @@ mod tests_reanimator_theorist;
 mod tests_sacrifice_events;
 #[cfg(test)]
 mod tests_sacrifice_self_abilities;
+#[cfg(test)]
+mod tests_solitude_trigger_order;
 #[cfg(test)]
 mod tests_spells;
 #[cfg(test)]
@@ -483,3 +487,5 @@ mod tests_shoal_exiled_mana_value;
 mod tests_shoal_mana_value_on_stack;
 #[cfg(test)]
 mod tests_shoal_prelate;
+#[cfg(test)]
+mod tests_zone_change_counters;
