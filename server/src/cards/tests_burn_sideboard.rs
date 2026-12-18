@@ -1,8 +1,8 @@
 use super::tests_affinity_support::paid;
 use super::tests_allosaurus_support::{choose_objects, offered};
 use super::tests_burn_support::{
-    cast_with_red, damage_marked, settle, BEARS, BOLT, BOLTWAVE, LAVA_SPIKE, MASTODON,
-    SPELL_DAMAGE, STARTING_LIFE,
+    cast_palm, cast_with_red, creature_hits, damage_marked, palm_names, settle, BEARS,
+    BEARS_DAMAGE, BOLT, BOLTWAVE, LAVA_SPIKE, MASTODON, PALM, SPELL_DAMAGE, STARTING_LIFE,
 };
 use super::tests_living_end_support::start_next_upkeep;
 use super::tests_ponza_support::{alice_has_priority, bob_has_priority, bobs_turn};
@@ -13,12 +13,10 @@ use super::tests_support::{
 use crate::engine::actions::activate_ability;
 use crate::engine::legal_actions::{for_player, LegalAction};
 use crate::game::card::ObjectId;
-use crate::game::event::DamageTarget;
 use crate::game::mana::ManaType;
 use crate::game::state::GameState;
 use crate::store::action::GameAction;
 
-const PALM: &str = "Deflecting Palm";
 const LIZARD: &str = "Magebane Lizard";
 const BARRAGE: &str = "Lithomantic Barrage";
 const VORTEX: &str = "Roiling Vortex";
@@ -27,10 +25,8 @@ const BAUBLE: &str = "Mishra's Bauble";
 const MIND_STONE: &str = "Mind Stone";
 const COUNTERSPELL: &str = "Counterspell";
 const ONE_RED: u32 = 1;
-const ONE_WHITE: u32 = 1;
 const SMASH_MANA: u32 = 2;
 const BEARS_MANA: u32 = 2;
-const BEARS_DAMAGE: u32 = 2;
 const BARRAGE_DAMAGE: u32 = 1;
 const FIRST_SPELL_DAMAGE: i32 = 1;
 const SECOND_SPELL_DAMAGE: i32 = 2;
@@ -62,38 +58,22 @@ fn offers_cast(state: &GameState, card: ObjectId) -> bool {
     )
 }
 
-fn cast_palm(state: &mut GameState) {
-    let palm = in_hand(state, ALICE, PALM);
-    add_mana(state, ALICE, ManaType::Red, ONE_RED);
-    add_mana(state, ALICE, ManaType::White, ONE_WHITE);
-    cast(state, ALICE, palm, vec![]).unwrap();
-}
-
-fn creature_hits_alice(state: &mut GameState, creature: ObjectId) {
-    state.deal_damage(
-        creature,
-        DamageTarget::Player(ALICE.into()),
-        BEARS_DAMAGE,
-        true,
-    );
-}
-
 // CR 615.1: the damage is prevented once, and the Palm deals it to the
 // controller of the chosen source.
 #[test]
 fn deflecting_palm_turns_the_next_damage_of_the_chosen_source_on_its_controller() {
     let mut state = game();
     let bears = permanent(&mut state, BOB, BEARS);
-    cast_palm(&mut state);
+    cast_palm(&mut state, ALICE);
     resolve(&mut state);
     assert!(offered(&state).contains(&bears));
     choose_objects(&mut state, ALICE, &[bears]);
 
-    creature_hits_alice(&mut state, bears);
+    creature_hits(&mut state, bears, ALICE);
     assert_eq!(life(&state, ALICE), STARTING_LIFE);
     assert_eq!(life(&state, BOB), STARTING_LIFE - BEARS_DAMAGE as i32);
 
-    creature_hits_alice(&mut state, bears);
+    creature_hits(&mut state, bears, ALICE);
     assert_eq!(life(&state, ALICE), STARTING_LIFE - BEARS_DAMAGE as i32);
 }
 
@@ -102,11 +82,9 @@ fn deflecting_palm_ignores_damage_from_another_source() {
     let mut state = game();
     let bears = permanent(&mut state, BOB, BEARS);
     let mastodon = permanent(&mut state, BOB, MASTODON);
-    cast_palm(&mut state);
-    resolve(&mut state);
-    choose_objects(&mut state, ALICE, &[bears]);
+    palm_names(&mut state, ALICE, bears);
 
-    creature_hits_alice(&mut state, mastodon);
+    creature_hits(&mut state, mastodon, ALICE);
 
     assert_eq!(life(&state, ALICE), STARTING_LIFE - BEARS_DAMAGE as i32);
     assert_eq!(life(&state, BOB), STARTING_LIFE);
@@ -120,9 +98,7 @@ fn deflecting_palm_turns_a_spell_on_the_stack_on_its_caster() {
     bob_has_priority(&mut state);
     cast_with_red(&mut state, BOB, bolt, ONE_RED, vec![player(ALICE)]).unwrap();
     alice_has_priority(&mut state);
-    cast_palm(&mut state);
-    resolve(&mut state);
-    choose_objects(&mut state, ALICE, &[bolt]);
+    palm_names(&mut state, ALICE, bolt);
     settle(&mut state);
 
     assert_eq!(life(&state, ALICE), STARTING_LIFE);
@@ -133,12 +109,10 @@ fn deflecting_palm_turns_a_spell_on_the_stack_on_its_caster() {
 fn the_deflection_ends_with_the_turn() {
     let mut state = game();
     let bears = permanent(&mut state, BOB, BEARS);
-    cast_palm(&mut state);
-    resolve(&mut state);
-    choose_objects(&mut state, ALICE, &[bears]);
+    palm_names(&mut state, ALICE, bears);
 
     state.turn_trackers.reset_for_new_turn();
-    creature_hits_alice(&mut state, bears);
+    creature_hits(&mut state, bears, ALICE);
 
     assert_eq!(life(&state, ALICE), STARTING_LIFE - BEARS_DAMAGE as i32);
 }

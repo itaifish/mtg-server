@@ -96,6 +96,19 @@ pub struct Deflection {
     pub player: PlayerId,
     pub source: ObjectId,
     pub deflector: ObjectId,
+    /// CR 609.7a, 400.7: where `source` was as the player chose it. A game
+    /// saved before this field existed has none, and so does a source that
+    /// was in no zone. Such a shield compares the id alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<ZoneStay>,
+}
+
+/// CR 400.7: one stay of an object in a zone. The object is a new one once
+/// it moves, and `entered_at` is the timestamp it got as it entered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneStay {
+    pub zone: ZoneType,
+    pub entered_at: u64,
 }
 
 impl TurnTrackers {
@@ -199,15 +212,6 @@ impl TurnTrackers {
         let creatures = self.creatures_cast.get(player_id).copied().unwrap_or(0);
         self.spells_cast_by(player_id).saturating_sub(creatures)
     }
-    /// CR 615.7: takes the prevention effect that applies to damage from
-    /// `source` to `player`, which is then used up.
-    pub fn take_deflection(&mut self, player_id: &str, source: ObjectId) -> Option<Deflection> {
-        let index = self
-            .deflections
-            .iter()
-            .position(|shield| shield.player == player_id && shield.source == source)?;
-        Some(self.deflections.remove(index))
-    }
     pub fn record_permanent_left(&mut self, controller: &str) {
         Self::increment(&mut self.permanents_left_under, controller);
     }
@@ -286,6 +290,61 @@ impl GameState {
             .map(|(_, amount)| *amount)
             .sum()
     }
+    /// CR 615.8: takes the prevention effect that applies to the damage
+    /// `source` would deal to `player_id`, which is then used up.
+    pub(crate) fn take_deflection(
+        &mut self,
+        player_id: &str,
+        source: ObjectId,
+    ) -> Option<Deflection> {
+        let index = self.turn_trackers.deflections.iter().position(|shield| {
+            shield.player == player_id && shield.source == source && self.still_names(shield)
+        })?;
+        Some(self.turn_trackers.deflections.remove(index))
+    }
+
+    pub(crate) fn zone_stay(&self, object_id: ObjectId) -> Option<ZoneStay> {
+        let (zone, _) = self.find_zone(object_id)?;
+        let card = self.objects.get(&object_id)?;
+        Some(ZoneStay {
+            zone,
+            entered_at: card.zone_timestamp,
+        })
+    }
+
+    /// CR 400.7: whether the source of the shield is still the object the
+    /// player chose.
+    fn still_names(&self, shield: &Deflection) -> bool {
+        let Some(chosen) = shield.chosen else {
+            return true;
+        };
+        let now = self.zone_stay(shield.source);
+        if now == Some(chosen) {
+            return true;
+        }
+        match now.map(|stay| stay.zone) {
+            // CR 400.7c, 609.7a: the shield on a permanent spell applies to
+            // the permanent that spell becomes.
+            Some(ZoneType::Battlefield) => {
+                chosen.zone == ZoneType::Stack && self.cast_record(shield.source).is_some()
+            }
+            Some(ZoneType::Stack) => false,
+            // CR 113.7a: an ability deals damage with its source as that
+            // source last existed, on the stack or on the battlefield.
+            _ => {
+                chosen.zone == ZoneType::Stack
+                    || !self.entered_battlefield_after(shield.source, chosen.entered_at)
+            }
+        }
+    }
+
+    fn entered_battlefield_after(&self, object_id: ObjectId, timestamp: u64) -> bool {
+        self.turn_trackers
+            .permanents_entered_battlefield
+            .get(&object_id)
+            .is_some_and(|entered| *entered > timestamp)
+    }
+
     /// Spells the player has cast this turn.
     pub fn spells_cast_this_turn(&self, player_id: &str) -> u32 {
         self.turn_trackers.spells_cast_by(player_id)

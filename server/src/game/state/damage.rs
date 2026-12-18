@@ -25,9 +25,11 @@ impl GameState {
 
     /// CR 120: `source` deals `amount` damage to `target`. Damage to an
     /// object that is not on the battlefield, or to a player who is not in
-    /// the game, is not dealt.
-    /// TODO: prevention and replacement effects (e.g., Fog, damage doublers)
-    /// TODO: infect
+    /// the game, is not dealt. The effects that change the damage are
+    /// protection (CR 702.16e), the noncombat damage bonus (CR 614.1a) and
+    /// the shield of a chosen source (CR 615.8), in that order: the
+    /// affected player is not asked to order them (CR 616.1). Infect
+    /// (CR 702.90b) is not implemented.
     pub fn deal_damage(
         &mut self,
         source: ObjectId,
@@ -72,10 +74,11 @@ impl GameState {
                 .filter(|_| !is_combat)
                 .filter(|controller| self.damages_an_opponent_of(controller, &target))
                 .map_or(0, |controller| self.noncombat_damage_bonus(controller));
-        // CR 615.1: a prevention effect that names this source stops the
-        // damage, and its spell deals that much to the source's controller.
+        // CR 615.5, 615.8: a prevention effect that names this source stops
+        // the damage, and its spell then deals that much to the source's
+        // controller.
         if let DamageTarget::Player(player_id) = &target {
-            if let Some(shield) = self.turn_trackers.take_deflection(player_id, source) {
+            if let Some(shield) = self.take_deflection(player_id, source) {
                 if let Some(controller) = source_controller {
                     let reflected = DamageTarget::Player(controller);
                     self.deal_damage(shield.deflector, reflected, amount, false);

@@ -8,6 +8,7 @@ use super::texts::{
 };
 use crate::game::card::CardDefinition;
 use crate::game::casting::CastingRules;
+use crate::game::effect::burn::BurnEffect;
 use crate::game::effect::extended::{
     ExtendedCondition, ExtendedEffect, ExtendedTargetKind, ExtendedValue,
 };
@@ -19,7 +20,8 @@ const BLAZE_DAMAGE: u32 = 1;
 const BLAZE_LANDFALL_DAMAGE: u32 = 3;
 const BLAZE_CREATURE_TARGET: usize = 1;
 const RIFT_BOLT_TIME_COUNTERS: u32 = 1;
-/// CR 702.137a: spectacle {R} takes the {2} off the mana cost {2}{R}.
+/// CR 702.137a: the spectacle cost {R} is paid in place of the mana cost
+/// {2}{R}. The engine takes the difference off the mana cost.
 const SPECTACLE_SAVING: u32 = 2;
 const ARCANE: &str = "Arcane";
 
@@ -92,8 +94,9 @@ fn rift_bolt() -> CardDefinition {
     }
 }
 
-/// CR 702.137a: the spectacle cost {R} is the mana cost less {2}, so the
-/// card costs {2} less while an opponent has lost life this turn.
+/// CR 702.137a, 118.9: spectacle is an alternative cost that may be paid
+/// if an opponent lost life this turn. The engine has no cast way for it
+/// and lowers the mana cost by `SPECTACLE_SAVING` in that turn.
 fn skewer_the_critics() -> CardDefinition {
     CardDefinition {
         rules_text: SKEWER_THE_CRITICS_TEXT.into(),
@@ -116,7 +119,8 @@ fn skewer_the_critics() -> CardDefinition {
 
 /// CR 207.2c (landfall), 608.2b: each target is dealt damage if it is
 /// still legal. The targets are an opponent or a planeswalker an opponent
-/// controls, and a creature an opponent controls.
+/// controls, and a creature an opponent controls. As the spell resolves,
+/// the creature is legal only if the first target's player controls it.
 fn searing_blaze() -> CardDefinition {
     let player_or_planeswalker = || {
         chosen(
@@ -143,10 +147,12 @@ fn searing_blaze() -> CardDefinition {
                 amount: Value::Constant(amount),
                 target: player_or_planeswalker(),
             },
-            Effect::DealDamage {
-                amount: Value::Constant(amount),
-                target: creature(),
-            },
+            BurnEffect::DamageCreatureOf {
+                amount,
+                creature: creature(),
+                of_target: FIRST_TARGET,
+            }
+            .into(),
         ])
     };
     CardDefinition {
