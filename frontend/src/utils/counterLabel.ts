@@ -64,6 +64,11 @@ export function counterInfoLabel(counter: CounterInfo): string | undefined {
   return `${label} x${count}`;
 }
 
+/** The labels of the counters a player needs to read, in order. */
+export function counterLabels(counters: readonly CounterInfo[] | undefined): string[] {
+  return (counters ?? []).flatMap((counter) => counterInfoLabel(counter) ?? []);
+}
+
 /** CR 122.1a: whether the counter changes power and toughness. */
 export function isPowerToughnessCounter(counter: CounterInfo): boolean {
   return counter.kind === undefined ? counter.counterType.startsWith(POWER_TOUGHNESS_KIND) : counter.kind === POWER_TOUGHNESS_COUNTER_KIND;

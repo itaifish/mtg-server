@@ -133,6 +133,8 @@ export interface CardInfo {
   effectivePower?: number;
   /** CR 604.3: set for a card with a toughness. Absent from a server older than the field. */
   effectiveToughness?: number;
+  /** CR 122.1: counters on a card outside the battlefield, such as time counters on a suspended card (CR 702.62b). */
+  counters?: CounterInfo[];
 }
 
 export interface PlayerZoneEntry {

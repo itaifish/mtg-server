@@ -12,22 +12,25 @@ const X_KEY_STEPS: Readonly<Record<string, number>> = {
 
 export const FREE_COST_X_NOTE = 'A cost that needs no mana, such as exiling a card with mana value X, allows X up to';
 
+const NO_MIN = 0;
+
 interface StepperProps {
   label: string;
   value: number;
+  min?: number;
   max: number;
   onChange: (value: number) => void;
 }
 
-function Stepper({ label, value, max, onChange }: StepperProps) {
-  const clamp = (next: number) => Math.min(max, Math.max(0, next));
+function Stepper({ label, value, min = NO_MIN, max, onChange }: StepperProps) {
+  const clamp = (next: number) => Math.min(max, Math.max(min, next));
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem' }}>
       <span style={{ flex: 1 }}>{label}</span>
       <Button
         variant="secondary"
         aria-label={`Decrease ${label}`}
-        disabled={value <= 0}
+        disabled={value <= min}
         onClick={() => onChange(clamp(value - 1))}
         style={{ padding: '2px 8px' }}
       >
@@ -54,8 +57,9 @@ export interface CastChoicesPanelProps {
    * Present when the cost has {X}: the announced X, the largest X worth
    * announcing, and the largest X mana can pay. `max` is larger than
    * `payableMax` when an alternative cost that needs no mana can pay for the spell.
+   * `min` is the smallest X worth announcing, and `note` says why.
    */
-  x?: { value: number; max: number; payableMax?: number };
+  x?: { value: number; min?: number; max: number; payableMax?: number; note?: string };
   /** The largest X counts creatures that can be tapped for convoke. */
   convoke?: boolean;
   /** Present when the cost has Phyrexian symbols: how many are paid with life, and how many can be. */
@@ -90,7 +94,7 @@ export function CastChoicesPanel({
       return;
     }
     event.preventDefault();
-    onXChange(Math.min(x.max, Math.max(0, x.value + step)));
+    onXChange(Math.min(x.max, Math.max(x.min ?? NO_MIN, x.value + step)));
   };
   return (
     <div
@@ -113,12 +117,13 @@ export function CastChoicesPanel({
       </div>
       {x && (
         <>
-          <Stepper label="X" value={x.value} max={x.max} onChange={onXChange} />
+          <Stepper label="X" value={x.value} min={x.min} max={x.max} onChange={onXChange} />
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
             {convoke
               ? `Your mana, untapped lands and untapped creatures pay for X up to ${x.max}. Each creature pays {1} or one mana of its color.`
               : `Your mana pool and untapped lands pay for X up to ${x.payableMax ?? x.max}.`}{' '}
             {x.payableMax !== undefined && x.max > x.payableMax && `${FREE_COST_X_NOTE} ${x.max}.`}{' '}
+            {x.note && `${x.note} `}
             Use the arrow keys to change X.
           </div>
         </>

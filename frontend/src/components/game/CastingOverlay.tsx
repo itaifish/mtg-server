@@ -33,6 +33,7 @@ import { ALTERNATIVE_COST_LABELS, alternativeCostOf, freeAlternativeXLimit, othe
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
+import { limitTargetsToX, smallestTargetX, targetsLimitedByX, X_TARGET_NOTE, xTargetHint } from './xTargetLimit';
 import { legalTargetLists } from '@/utils/targetLegality';
 import { convokeCreatures, hasConvoke } from '@/utils/convoke';
 import type { SpellTarget } from '@/types/actions';
@@ -54,6 +55,7 @@ export const BESTOW_PAY_HINT =
   'The bestow cost is paid from your mana pool. Tap lands for it under Mana Abilities, then confirm.';
 const NO_MANA_SENT: string[] = [];
 const NO_CREATURES: PermanentInfo[] = [];
+const NO_X = 0;
 const MANA_TYPE_BY_CARD_COLOR = {
   WHITE: ManaType.WHITE,
   BLUE: ManaType.BLUE,
@@ -281,16 +283,24 @@ export function CastingOverlay() {
     })),
     [convokePermanents, convokeOracles],
   );
+  const xLimitsTargets = xCount > 0 && targetsLimitedByX(pendingCast?.abilityDescription);
+  const xMin = xLimitsTargets && fewestTargets > 0 && gameState
+    ? smallestTargetX(targetReqs, gameState) ?? NO_X
+    : NO_X;
   const phyrexianCount = phyrexianSymbolCount(manaCost);
   const needsChoices = xCount > 0 || phyrexianCount > 0;
   const choicesMade = !needsChoices || (current?.confirmed ?? false);
   const lifeTotal = player?.lifeTotal;
   const choices: CastChoices = useMemo(() => ({
-    x: current?.x ?? 0,
+    x: Math.max(current?.x ?? NO_X, xMin),
     phyrexianLife: current?.phyrexianLife ?? 0,
     purpose,
     lifeTotal,
-  }), [current, purpose, lifeTotal]);
+  }), [current, xMin, purpose, lifeTotal]);
+  const offeredReqs = useMemo(
+    () => (xLimitsTargets && gameState ? limitTargetsToX(targetReqs, gameState, choices.x) : targetReqs),
+    [xLimitsTargets, gameState, targetReqs, choices.x],
+  );
   const canPay = canPayManaCost(manaCost, pool, choices);
   const canPayWithConvoke = convoke
     && canPayWithConvokeMana(manaCost, pool, convokeMana, choices);
@@ -338,10 +348,10 @@ export function CastingOverlay() {
   const chooseTargets = useCallback(() => {
     enterTargetingMode({
       actionType: LegalActionType.CAST_SPELL,
-      requiredTargets: targetReqs.length,
-      legalTargets: legalTargetLists(targetReqs),
+      requiredTargets: offeredReqs.length,
+      legalTargets: legalTargetLists(offeredReqs),
     });
-  }, [targetReqs, enterTargetingMode]);
+  }, [offeredReqs, enterTargetingMode]);
 
   const proceedAfterMana = useCallback(() => {
     if (costTargets) {
@@ -483,7 +493,8 @@ export function CastingOverlay() {
         .filter((handCard) => handCard.objectId !== pendingCast.objectId)
         .map((handCard) => handCard.manaValue ?? 0);
       const freeMax = alternative ? 0 : freeAlternativeXLimit(otherCosts, otherHandManaValues);
-      return { value: choices.x, max: Math.max(payableMax, freeMax), payableMax };
+      const note = xLimitsTargets ? X_TARGET_NOTE : undefined;
+      return { value: choices.x, min: xMin, max: Math.max(payableMax, freeMax), payableMax, note };
     };
     const lifeSymbols = choices.phyrexianLife;
     const affordableLifeSymbols = lifeTotal === undefined
@@ -543,7 +554,7 @@ export function CastingOverlay() {
     const allChosen = selected.length >= targetReqs.length;
     const enoughChosen = selected.length >= fewestTargets;
     const candidates = gameState && !allChosen
-      ? candidatesFor(gameState, targetReqs[selected.length])
+      ? candidatesFor(gameState, offeredReqs[selected.length])
       : [];
     const firstOpen = candidates.findIndex((target) => !isTargetSelected(selected, target));
     const confirmFocused = allChosen || (enoughChosen && firstOpen === -1);
@@ -562,6 +573,9 @@ export function CastingOverlay() {
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
             {targetCountHint(selected.length, fewestTargets, targetReqs.length)} Press Esc to cancel.
           </div>
+          {xLimitsTargets && (
+            <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{xTargetHint(choices.x)}</div>
+          )}
           {awaitingTargets && (
             <>
               {pendingCast.targetCostNote && (

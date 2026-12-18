@@ -8,7 +8,7 @@ import type { CardData } from '@/types/game3d';
 import { mapGameStateToZones } from '@/types/game3d';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import type { CardInfo } from '@/types/api';
-import { counterInfoLabel } from '@/utils/counterLabel';
+import { counterLabels } from '@/utils/counterLabel';
 import { faceDownCardOf, faceDownLabel, isToken } from '@/utils/faceDown';
 
 const HOVER_DELAY_MS = 250;
@@ -36,6 +36,7 @@ function CardZoom({ card, faceDownCard, onClose }: CardZoomProps) {
   // CR 604.3: the server's value counts abilities that define power and toughness in every zone.
   const power = card.power ?? oracle?.power;
   const toughness = card.toughness ?? oracle?.toughness;
+  const counters = counterLabels(card.counters);
 
   return (
     <div
@@ -98,9 +99,9 @@ function CardZoom({ card, faceDownCard, onClose }: CardZoomProps) {
         {(power != null || toughness != null) && (
           <div style={{ fontWeight: 700, textAlign: 'right' }}>{power ?? '?'}/{toughness ?? '?'}</div>
         )}
-        {card.counters && card.counters.length > 0 && (
+        {counters.length > 0 && (
           <div style={{ color: 'var(--color-gold-text, var(--color-gold))', fontSize: '0.8rem', fontWeight: 600 }}>
-            {card.counters.map((counter) => counterInfoLabel(counter)).filter(Boolean).join(', ')}
+            {counters.join(', ')}
           </div>
         )}
       </div>

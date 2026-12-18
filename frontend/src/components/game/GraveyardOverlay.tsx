@@ -5,14 +5,16 @@ import { useCardImage } from '@/hooks/useCardImage';
 import { keepTabInside, useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { Button } from '@/components/shared';
 import type { CardInfo } from '@/types/api';
+import { counterLabels } from '@/utils/counterLabel';
 
 function GraveyardCard({ card }: { card: CardInfo }) {
   const imageUrl = useCardImage(card.oracleId);
   const selectObject = useUiStore((s) => s.selectObject);
+  const counters = counterLabels(card.counters).join(', ');
   return (
     <button
       type="button"
-      aria-label={`Show ${card.name}`}
+      aria-label={counters ? `Show ${card.name}, ${counters}` : `Show ${card.name}`}
       onClick={() => card.objectId != null && selectObject(card.objectId)}
       style={{
         width: '120px', borderRadius: '6px', overflow: 'hidden', padding: 0,
@@ -25,6 +27,14 @@ function GraveyardCard({ card }: { card: CardInfo }) {
       ) : (
         <span style={{ display: 'block', padding: '12px', textAlign: 'center', fontSize: '0.8rem', fontWeight: 600 }}>
           {card.name}
+        </span>
+      )}
+      {counters && (
+        <span style={{
+          display: 'block', padding: '4px', textAlign: 'center', fontSize: '0.75rem', fontWeight: 600,
+          color: 'var(--color-gold-text, var(--color-gold))',
+        }}>
+          {counters}
         </span>
       )}
     </button>

@@ -94,6 +94,7 @@ function mapCardInfo(c: CardInfo): CardData {
     toughness: c.effectiveToughness,
     manaValue: c.manaValue,
     manaCost: c.manaCost,
+    counters: c.counters?.filter((counter) => counter.count > 0),
   };
 }
 
