@@ -88,7 +88,7 @@ fn named_players(
 
 /// CR 506.2: the player that `attacker` attacks, or the controller of the
 /// planeswalker or battle that it attacks.
-fn defending_player(state: &GameState, attacker: ObjectId) -> Option<PlayerId> {
+pub(super) fn defending_player(state: &GameState, attacker: ObjectId) -> Option<PlayerId> {
     let combat = state.combat.as_ref()?;
     let info = combat
         .attackers

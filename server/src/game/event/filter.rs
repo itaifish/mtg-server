@@ -235,6 +235,13 @@ pub(crate) fn check_filter(
                 ..
             } if *object_id == source_id
         ),
+        TriggerFilter::DamageTargetIsOpponent => matches!(
+            event,
+            GameEvent::DamageDealt {
+                target: DamageTarget::Player(player_id),
+                ..
+            } if player_id != source_controller
+        ),
         TriggerFilter::DamageTargetIsPlayerOrPlaneswalker => match event {
             GameEvent::DamageDealt {
                 target: DamageTarget::Player(_),

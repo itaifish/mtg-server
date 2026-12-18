@@ -31,7 +31,7 @@ const LIBRARY_COPIES: usize = 2;
 
 /// The abilities that the board of this test cannot activate, with what
 /// each one needs.
-const NOT_ACTIVATED: [(&str, usize, &str); 3] = [
+const NOT_ACTIVATED: [(&str, usize, &str); 4] = [
     (
         "Mirrorpool",
         1,
@@ -43,6 +43,7 @@ const NOT_ACTIVATED: [(&str, usize, &str); 3] = [
         1,
         "a nonbasic land an opponent controls",
     ),
+    ("Barbarian Ring", 1, "seven or more cards in your graveyard"),
 ];
 
 struct Case {

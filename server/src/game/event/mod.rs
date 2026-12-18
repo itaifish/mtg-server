@@ -238,6 +238,9 @@ pub enum TriggerFilter {
     /// CR 120.1: the damage was dealt to the source of the ability ("whenever
     /// this creature is dealt damage").
     DamageTargetIsSelf,
+    /// CR 102.3: the damage was dealt to an opponent of the controller of
+    /// the ability.
+    DamageTargetIsOpponent,
     /// The card drawn is this number among the cards the player has drawn
     /// this turn.
     DrawnCardNumberThisTurn(u32),

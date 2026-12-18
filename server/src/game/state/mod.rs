@@ -65,7 +65,7 @@ pub use simultaneous_entry::SimultaneousEntry;
 pub use toolbox::ToolboxState;
 #[cfg(test)]
 pub(crate) use toolbox::RING_NAME;
-pub use tracking::TurnTrackers;
+pub use tracking::{Deflection, TurnTrackers};
 pub use zones::{PlayerZones, ZoneMove};
 
 const FIRST_OBJECT_ID: ObjectId = 1;

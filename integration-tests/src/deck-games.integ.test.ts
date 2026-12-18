@@ -6,6 +6,7 @@ import {
 	BOROS_ENERGY,
 	ALLOSAURUS_COMBO,
 	BOROS_PONZA,
+	BURN,
 	cardCount,
 	CHORD_TOOLBOX,
 	DIMIR_CONTROL,
@@ -60,6 +61,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Allosaurus Combo', deck: ALLOSAURUS_COMBO },
 	{ name: 'Landless Belcher', deck: LANDLESS_BELCHER },
 	{ name: 'Gruul Valakut', deck: GRUUL_VALAKUT },
+	{ name: 'Burn', deck: BURN },
 ];
 
 interface Pairing {

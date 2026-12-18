@@ -137,6 +137,13 @@ impl GameState {
                 }
                 ExtendedCondition::DuringYourTurn => self.active_player().id == you,
                 ExtendedCondition::PlayedLandThisTurn => self.played_land_this_turn(you),
+                ExtendedCondition::LandEnteredThisTurn => {
+                    self.turn_trackers.lands_entered_under(you) > 0
+                }
+                ExtendedCondition::CardsInGraveyardAtLeast(count) => self
+                    .player_zones
+                    .get(you)
+                    .is_some_and(|zones| zones.graveyard.len() >= *count as usize),
                 ExtendedCondition::SourceChoseColor(color) => source_id
                     .and_then(|source_id| self.objects.get(&source_id))
                     .is_some_and(|source| source.counter_count(&chosen_color_counter(*color)) > 0),

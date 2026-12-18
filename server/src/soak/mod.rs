@@ -31,6 +31,7 @@ mod tests_allosaurus_plan_bot;
 mod tests_bot;
 mod tests_bot_aimless;
 mod tests_bot_bridge_plan;
+mod tests_bot_burn_palm;
 mod tests_bot_fewest_targets;
 mod tests_bot_locks;
 mod tests_bot_modal_sources;
@@ -58,6 +59,8 @@ mod tests_soak_belcher;
 mod tests_soak_belcher_legal_sets;
 mod tests_soak_belcher_plan;
 mod tests_soak_blink;
+mod tests_soak_burn;
+mod tests_soak_burn_legal_sets;
 mod tests_soak_control;
 mod tests_soak_dimir;
 mod tests_soak_domain;
@@ -98,9 +101,9 @@ pub(crate) use bot::Bot;
 pub(crate) use matchup::Matchup;
 pub(crate) use matchup::{
     new_lobby, Lobby, ALLOSAURUS_MATCHUPS, AMULET_MATCHUPS, BELCHER_MATCHUPS, BLINK_MATCHUPS,
-    CONTROL_MATCHUPS, DIMIR_MATCHUPS, DOMAIN_MATCHUPS, ESPER_MATCHUPS, LIVING_END_MATCHUPS,
-    MATCHUPS, PONZA_MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS,
-    STORM_MATCHUPS, TOOLBOX_MATCHUPS, VALAKUT_MATCHUPS,
+    BURN_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS, DOMAIN_MATCHUPS, ESPER_MATCHUPS,
+    LIVING_END_MATCHUPS, MATCHUPS, PONZA_MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS,
+    REANIMATOR_MATCHUPS, STORM_MATCHUPS, TOOLBOX_MATCHUPS, VALAKUT_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
 

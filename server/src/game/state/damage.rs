@@ -72,6 +72,21 @@ impl GameState {
                 .filter(|_| !is_combat)
                 .filter(|controller| self.damages_an_opponent_of(controller, &target))
                 .map_or(0, |controller| self.noncombat_damage_bonus(controller));
+        // CR 615.1: a prevention effect that names this source stops the
+        // damage, and its spell deals that much to the source's controller.
+        if let DamageTarget::Player(player_id) = &target {
+            if let Some(shield) = self.turn_trackers.take_deflection(player_id, source) {
+                if let Some(controller) = source_controller {
+                    let reflected = DamageTarget::Player(controller);
+                    self.deal_damage(shield.deflector, reflected, amount, false);
+                }
+                return None;
+            }
+            if !is_combat {
+                self.turn_trackers
+                    .record_noncombat_damage(player_id, amount);
+            }
+        }
         let source_effective = self.effective_card(source);
         let source_has_lifelink = source_effective
             .as_ref()

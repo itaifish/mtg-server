@@ -6,11 +6,12 @@ use rand_chacha::ChaCha8Rng;
 use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, ALLOSAURUS_MAIN, ALLOSAURUS_SIDEBOARD, AMULET_MAIN,
     AMULET_SIDEBOARD, BELCHER_MAIN, BELCHER_SIDEBOARD, BLINK_MAIN, BLINK_SIDEBOARD, BOROS_MAIN,
-    BOROS_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN, DIMIR_SIDEBOARD, DOMAIN_MAIN,
-    DOMAIN_SIDEBOARD, ESPER_MAIN, ESPER_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD,
-    PONZA_MAIN, PONZA_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD,
-    REANIMATOR_MAIN, REANIMATOR_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TOOLBOX_MAIN,
-    TOOLBOX_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD, VALAKUT_MAIN, VALAKUT_SIDEBOARD,
+    BOROS_SIDEBOARD, BURN_MAIN, BURN_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
+    DIMIR_SIDEBOARD, DOMAIN_MAIN, DOMAIN_SIDEBOARD, ESPER_MAIN, ESPER_SIDEBOARD, LIVING_END_MAIN,
+    LIVING_END_SIDEBOARD, PONZA_MAIN, PONZA_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD,
+    RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN, REANIMATOR_SIDEBOARD, STORM_MAIN,
+    STORM_SIDEBOARD, TOOLBOX_MAIN, TOOLBOX_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD, VALAKUT_MAIN,
+    VALAKUT_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -54,10 +55,11 @@ pub(crate) enum Deck {
     AllosaurusCombo,
     LandlessBelcher,
     GruulValakut,
+    Burn,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 19] = [
+const DECK_NAMES: [(&str, Deck); 20] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -77,6 +79,7 @@ const DECK_NAMES: [(&str, Deck); 19] = [
     ("allosaurus", Deck::AllosaurusCombo),
     ("belcher", Deck::LandlessBelcher),
     ("valakut", Deck::GruulValakut),
+    ("burn", Deck::Burn),
 ];
 
 impl Deck {
@@ -125,6 +128,7 @@ impl Deck {
             Deck::AllosaurusCombo => (&ALLOSAURUS_MAIN, &ALLOSAURUS_SIDEBOARD),
             Deck::LandlessBelcher => (&BELCHER_MAIN, &BELCHER_SIDEBOARD),
             Deck::GruulValakut => (&VALAKUT_MAIN, &VALAKUT_SIDEBOARD),
+            Deck::Burn => (&BURN_MAIN, &BURN_SIDEBOARD),
         }
     }
 }
@@ -1695,6 +1699,167 @@ pub(crate) const VALAKUT_MATCHUPS: [Matchup; 37] = [
     },
 ];
 
+/// The matchups the Burn deck adds: each other deck from both seats, and
+/// the mirror.
+pub(crate) const BURN_MATCHUPS: [Matchup; 39] = [
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::EsperControl,
+    },
+    Matchup {
+        first: Deck::EsperControl,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::AllosaurusCombo,
+    },
+    Matchup {
+        first: Deck::AllosaurusCombo,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::LandlessBelcher,
+    },
+    Matchup {
+        first: Deck::LandlessBelcher,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::GruulValakut,
+    },
+    Matchup {
+        first: Deck::GruulValakut,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::Burn,
+    },
+];
+
 /// The matchups the Living End deck adds: each other deck from both seats,
 /// and the mirror.
 pub(crate) const LIVING_END_MATCHUPS: [Matchup; 21] = [
@@ -1826,6 +1991,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &BELCHER_SIDEBOARD[..],
         &VALAKUT_MAIN[..],
         &VALAKUT_SIDEBOARD[..],
+        &BURN_MAIN[..],
+        &BURN_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

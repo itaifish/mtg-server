@@ -194,6 +194,11 @@ pub(in crate::game::effect) fn for_each_target(
                 visit_target_spec(target, visit);
             }
         }
+        ExtendedEffect::Burn(effect) => {
+            for target in effect.target_slots() {
+                visit_target_spec(target, visit);
+            }
+        }
     }
 }
 
@@ -539,6 +544,11 @@ fn extended_target_slots(effect: &mut ExtendedEffect, visit: &mut impl FnMut(Tar
             }
         }
         ExtendedEffect::Valakut(effect) => {
+            for target in effect.target_slots_mut() {
+                target_slot(target, visit);
+            }
+        }
+        ExtendedEffect::Burn(effect) => {
             for target in effect.target_slots_mut() {
                 target_slot(target, visit);
             }

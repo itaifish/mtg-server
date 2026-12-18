@@ -16,6 +16,7 @@ use super::search::search_step;
 mod allosaurus;
 mod belcher;
 mod blink;
+mod burn;
 mod choices;
 mod combo;
 mod control;
@@ -148,6 +149,7 @@ pub(super) fn resolve(
             belcher::resolve(state, effect, context, work, completion)
         }
         ExtendedEffect::Valakut(effect) => valakut::resolve(effect, work),
+        ExtendedEffect::Burn(effect) => burn::resolve(state, effect, context, work, completion),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,
@@ -257,6 +259,9 @@ pub(super) fn eval(
             }
         }
         ExtendedValue::CardsInHand => count(state.hand_size(&context.controller)),
+        ExtendedValue::NoncombatDamageToOpponentsThisTurn => {
+            state.noncombat_damage_to_opponents_this_turn(&context.controller)
+        }
         ExtendedValue::Domain => state.domain_count(&context.controller),
     })
 }

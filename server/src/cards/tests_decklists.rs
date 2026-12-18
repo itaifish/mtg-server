@@ -753,3 +753,40 @@ pub(crate) const VALAKUT_SIDEBOARD: [(&str, u32); 7] = [
     ("Soulless Jailer", 2),
     ("Test of Courage", 3),
 ];
+
+/// Burn (Red Deck Wins), mtgtop8 deck 924748: quinniac, 2nd at MTGO
+/// Challenge 32 on 16/12/26
+/// (https://www.mtgtop8.com/event?e=95540&d=924748&f=MO).
+pub(crate) const BURN_MAIN: [(&str, u32); 21] = [
+    ("Searing Blaze", 2),
+    ("Rift Bolt", 4),
+    ("Mishra's Bauble", 4),
+    ("Seal of Fire", 4),
+    ("Boltwave", 4),
+    ("Skewer the Critics", 4),
+    ("Lightning Bolt", 4),
+    ("Lava Spike", 4),
+    ("Goblin Guide", 1),
+    ("Eidolon of the Great Revel", 2),
+    ("Dragon's Rage Channeler", 4),
+    ("Chandra's Incinerator", 4),
+    ("Elegant Parlor", 1),
+    ("Sacred Foundry", 1),
+    ("Scalding Tarn", 1),
+    ("Arid Mesa", 2),
+    ("Wooded Foothills", 2),
+    ("Bloodstained Mire", 2),
+    ("Arena of Glory", 3),
+    ("Mountain", 3),
+    ("Barbarian Ring", 4),
+];
+
+pub(crate) const BURN_SIDEBOARD: [(&str, u32); 7] = [
+    ("Deflecting Palm", 2),
+    ("Leyline of the Void", 2),
+    ("Magebane Lizard", 2),
+    ("Lithomantic Barrage", 2),
+    ("Roiling Vortex", 3),
+    ("Smash to Smithereens", 2),
+    ("Searing Blaze", 2),
+];

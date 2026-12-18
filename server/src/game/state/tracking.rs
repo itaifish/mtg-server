@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::card::{ObjectId, PlayerId};
+use crate::game::card::{CardType, ObjectId, PlayerId};
+use crate::game::event::GameEvent;
 use crate::game::mana::Color;
 use crate::game::state::GameState;
+use crate::game::zone::ZoneType;
 
 /// CR 500 and 514: facts about the current turn and step that cards check.
 /// Turn facts are reset in the cleanup step and when the next turn begins.
@@ -70,6 +72,30 @@ pub struct TurnTrackers {
     pub spell_colors_cast: BTreeMap<PlayerId, Vec<Color>>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub once_per_turn_triggers: BTreeSet<(ObjectId, usize)>,
+    /// Landfall (CR 207.2c): how many lands entered the battlefield under
+    /// each player's control this turn.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lands_entered: BTreeMap<PlayerId, u32>,
+    /// CR 120.2b: the noncombat damage dealt to each player this turn.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub noncombat_damage_dealt: BTreeMap<PlayerId, u32>,
+    /// CR 119.7: the players who can't gain life this turn.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub cant_gain_life: BTreeSet<PlayerId>,
+    /// CR 615.1: the prevention effects that wait for a source to deal
+    /// damage this turn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deflections: Vec<Deflection>,
+}
+
+/// CR 615.1, 609.7: the next damage `source` would deal to `player` this
+/// turn is prevented, and `deflector` deals that much damage to the
+/// controller of `source`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deflection {
+    pub player: PlayerId,
+    pub source: ObjectId,
+    pub deflector: ObjectId,
 }
 
 impl TurnTrackers {
@@ -93,6 +119,10 @@ impl TurnTrackers {
         self.storm_counts.clear();
         self.spell_colors_cast.clear();
         self.once_per_turn_triggers.clear();
+        self.lands_entered.clear();
+        self.noncombat_damage_dealt.clear();
+        self.cant_gain_life.clear();
+        self.deflections.clear();
     }
 
     pub fn start_step(&mut self) {
@@ -151,6 +181,33 @@ impl TurnTrackers {
         *self.life_lost.entry(player_id.to_string()).or_insert(0) += amount;
     }
 
+    pub fn record_land_entered(&mut self, controller: &str) {
+        Self::increment(&mut self.lands_entered, controller);
+    }
+    pub fn lands_entered_under(&self, player_id: &str) -> u32 {
+        self.lands_entered.get(player_id).copied().unwrap_or(0)
+    }
+    pub fn record_noncombat_damage(&mut self, player_id: &str, amount: u32) {
+        *self
+            .noncombat_damage_dealt
+            .entry(player_id.to_string())
+            .or_insert(0) += amount;
+    }
+    /// The spells the player has cast this turn that were not creature
+    /// spells.
+    pub fn noncreature_spells_cast_by(&self, player_id: &str) -> u32 {
+        let creatures = self.creatures_cast.get(player_id).copied().unwrap_or(0);
+        self.spells_cast_by(player_id).saturating_sub(creatures)
+    }
+    /// CR 615.7: takes the prevention effect that applies to damage from
+    /// `source` to `player`, which is then used up.
+    pub fn take_deflection(&mut self, player_id: &str, source: ObjectId) -> Option<Deflection> {
+        let index = self
+            .deflections
+            .iter()
+            .position(|shield| shield.player == player_id && shield.source == source)?;
+        Some(self.deflections.remove(index))
+    }
     pub fn record_permanent_left(&mut self, controller: &str) {
         Self::increment(&mut self.permanents_left_under, controller);
     }
@@ -200,6 +257,35 @@ impl TurnTrackers {
 }
 
 impl GameState {
+    /// Landfall (CR 207.2c): counts a land that entered the battlefield
+    /// for the player who controls it as it enters.
+    pub(crate) fn record_land_entry(&mut self, event: &GameEvent) {
+        let GameEvent::ZoneChange {
+            object_id,
+            to: ZoneType::Battlefield,
+            controller,
+            ..
+        } = event
+        else {
+            return;
+        };
+        let is_land = self
+            .effective_card(*object_id)
+            .is_some_and(|card| card.card_types.contains(&CardType::Land));
+        if is_land {
+            self.turn_trackers.record_land_entered(controller);
+        }
+    }
+    /// CR 120.2b: the noncombat damage dealt this turn to the opponents of
+    /// the player.
+    pub fn noncombat_damage_to_opponents_this_turn(&self, player_id: &str) -> u32 {
+        self.turn_trackers
+            .noncombat_damage_dealt
+            .iter()
+            .filter(|(damaged, _)| damaged.as_str() != player_id)
+            .map(|(_, amount)| *amount)
+            .sum()
+    }
     /// Spells the player has cast this turn.
     pub fn spells_cast_this_turn(&self, player_id: &str) -> u32 {
         self.turn_trackers.spells_cast_by(player_id)
