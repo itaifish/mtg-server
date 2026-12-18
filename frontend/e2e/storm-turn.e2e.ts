@@ -29,10 +29,13 @@ import {
 const GAME_SEED = 356;
 const GAME_NAME_PREFIX = 'Storm e2e';
 const STORM_CARD = 'Grapeshot';
-const MANA_COLOR_PROMPT = 'Choose the color of one mana to add';
+/** Manamorphose adds two mana, and the server asks for each color in turn. */
+const MANA_COLOR_PROMPTS = [
+  'Choose the color of the first of two mana to add',
+  'Choose the color of the second of two mana to add',
+] as const;
 const WISH_PROMPT = 'Choose a card from outside the game to play this turn';
 const COPY_TARGET_PROMPT = 'Choose the target of the copy';
-const MANAMORPHOSE_MANA = 2;
 const STARTING_LIFE = 20;
 const SHOCK_LAND_LIFE_COST = 2;
 /** The spells cast before Grapeshot: two rituals, Manamorphose and Wish. */
@@ -89,9 +92,9 @@ test('a storm turn casts four spells, then Grapeshot with four copies', async ({
   await cast(alice, pyretic);
   await bobPassesUntil(bob, graveyard(alice, ALICE, 2));
   await cast(alice, manamorphose);
-  await bobPassesUntil(bob, alice.getByText(MANA_COLOR_PROMPT));
-  for (let mana = 0; mana < MANAMORPHOSE_MANA; mana += 1) {
-    await chooseOne(alice, MANA_COLOR_PROMPT, 'Red');
+  await bobPassesUntil(bob, alice.getByText(MANA_COLOR_PROMPTS[0]));
+  for (const prompt of MANA_COLOR_PROMPTS) {
+    await chooseOne(alice, prompt, 'Red');
   }
   await expect(graveyard(alice, ALICE, 3)).toBeVisible();
   await cast(alice, wish);
