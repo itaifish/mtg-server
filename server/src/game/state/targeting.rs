@@ -12,8 +12,10 @@ const ABILITY_SUFFIX: &str = " ability";
 impl GameState {
     /// CR 115.1, 702.21a: each permanent that the stack entry `entry_id`
     /// targets becomes its target now, once however many times it is
-    /// targeted.
+    /// targeted. CR 602.2: an activated ability is logged here, as it is
+    /// put on the stack.
     pub(crate) fn announce_targets(&mut self, entry_id: ObjectId) {
+        self.log_activated(entry_id);
         let Some(entry) = self.stack.entry(entry_id) else {
             return;
         };
@@ -63,6 +65,9 @@ impl GameState {
             });
         if protected_spell {
             return;
+        }
+        if self.stack.entry(entry_id).is_some() {
+            self.log_countered(entry_id);
         }
         if self.stack.contains(&entry_id) {
             if destination == ZoneType::Graveyard {

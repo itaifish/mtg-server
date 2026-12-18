@@ -542,6 +542,9 @@ pub enum ExtendedAnswer {
     MoveChosen {
         destination: ZoneType,
     },
+    /// CR 701.20a: the player reveals the chosen card and puts it into
+    /// their hand.
+    TakeRevealed,
     /// CR 701.20a: moves the chosen card of a revealed hand. Every card of
     /// `revealed` shows with the decision, the ones it cannot choose too.
     MoveChosenFromRevealed {

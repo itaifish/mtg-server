@@ -148,7 +148,25 @@ pub fn pending_decision_info(
         decision: decision_info(state, decision),
         source_name: decision_source(state, decision)
             .and_then(|object_id| state.objects.get(&object_id))
-            .map(|card| card.definition.name.clone()),
+            .map(|card| {
+                entering_face(card, &decision.continuation.answer)
+                    .name
+                    .clone()
+            }),
+    }
+}
+
+/// CR 712.12: a modal double-faced card played as a land waits for its
+/// entry payment with the front face up, and enters with the land face up.
+fn entering_face<'a>(card: &'a CardInstance, answer: &AnswerContinuation) -> &'a CardDefinition {
+    match (answer, card.definition.back_face.as_deref()) {
+        (
+            AnswerContinuation::EnterBattlefield {
+                back_face_up: true, ..
+            },
+            Some(back),
+        ) => back,
+        _ => &card.definition,
     }
 }
 

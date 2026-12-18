@@ -42,21 +42,32 @@ impl GameState {
             self.begin_step();
         } else if let Some(next) = self.next_phase() {
             tracing::debug!(from = ?self.phase, to = ?next, "advancing phase");
-            // CR 510.4: there is a first strike damage step only if a
-            // combatant has first strike or double strike.
-            self.phase = if next == Phase::Combat(CombatStep::FirstStrikeDamage)
-                && !self.any_combatant_has_first_strike()
-            {
-                Phase::Combat(CombatStep::CombatDamage)
-            } else {
-                next
-            };
+            self.phase = self.step_after_skips(next);
             self.begin_step();
         } else {
             tracing::debug!(turn = self.turn_number, "advancing turn");
             self.advance_turn();
         }
         self.reset_priority_to_active();
+    }
+
+    /// CR 500.11: the step that begins in place of `next`.
+    /// - CR 508.8: with no attackers, the declare blockers and combat damage
+    ///   steps are skipped.
+    /// - CR 510.4: there is a first strike damage step only if a combatant
+    ///   has first strike or double strike.
+    fn step_after_skips(&self, next: Phase) -> Phase {
+        match next {
+            Phase::Combat(CombatStep::DeclareBlockers) if self.combat_has_no_attackers() => {
+                Phase::Combat(CombatStep::EndOfCombat)
+            }
+            Phase::Combat(CombatStep::FirstStrikeDamage)
+                if !self.any_combatant_has_first_strike() =>
+            {
+                Phase::Combat(CombatStep::CombatDamage)
+            }
+            _ => next,
+        }
     }
 
     /// CR 500.8: an additional combat phase starts directly after the

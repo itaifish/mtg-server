@@ -44,6 +44,10 @@ pub struct CombatState {
     /// creature and deals no combat damage to it.
     #[serde(default)]
     pub removed_targets: BTreeSet<ObjectId>,
+    /// CR 508.8: an attacking creature was removed from combat, so this
+    /// combat had an attacker even when `attackers` is empty.
+    #[serde(default)]
+    pub attacker_removed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -106,6 +110,14 @@ impl AssignedDamage {
 
 impl GameState {
     /// CR 510.4
+    /// CR 508.8: no creature was declared as an attacker or put onto the
+    /// battlefield attacking in this combat.
+    pub(super) fn combat_has_no_attackers(&self) -> bool {
+        self.combat
+            .as_ref()
+            .is_none_or(|combat| combat.attackers.is_empty() && !combat.attacker_removed)
+    }
+
     pub(super) fn any_combatant_has_first_strike(&self) -> bool {
         let combat = match &self.combat {
             Some(c) => c,
@@ -419,9 +431,11 @@ impl GameState {
                 .ninjutsu_targets
                 .retain(|_, target| !attacks_it(target));
         }
+        let attacker_count = combat.attackers.len();
         combat
             .attackers
             .retain(|attacker| attacker.object_id != object_id);
+        combat.attacker_removed |= combat.attackers.len() != attacker_count;
         combat
             .blockers
             .retain(|blocker| blocker.blocking != object_id);

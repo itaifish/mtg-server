@@ -59,6 +59,14 @@ pub(super) fn apply(
             let act = |state: &mut GameState, objects| move_all(state, objects, destination);
             on_chosen(state, &targets, continuation, decision, act)
         }
+        (ExtendedAnswer::TakeRevealed, DecisionAnswer::Objects(targets)) => {
+            let player_id = decision.player_id.clone();
+            let act = |state: &mut GameState, objects: Vec<ObjectId>| {
+                state.log_revealed_and_taken(&player_id, &objects);
+                move_all(state, objects, ZoneType::Hand);
+            };
+            on_chosen(state, &targets, continuation, decision, act)
+        }
         (ExtendedAnswer::PutOnBottom, DecisionAnswer::Objects(targets)) => {
             let act =
                 |state: &mut GameState, objects: Vec<ObjectId>| put_on_bottom(state, &objects);

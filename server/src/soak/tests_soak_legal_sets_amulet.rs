@@ -16,7 +16,7 @@ const SAMPLE_MATCHUP: Matchup = Matchup {
 };
 /// A seed whose game a debug build checks in seconds, with Amulet Titan
 /// casting spells and activating abilities.
-const SAMPLE_SEED: u64 = 3;
+const SAMPLE_SEED: u64 = 9;
 
 /// Run with `cargo test --release -- --ignored soak_legal_sets_amulet
 /// --nocapture`.

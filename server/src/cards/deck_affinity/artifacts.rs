@@ -1,6 +1,6 @@
 use super::super::builders::{
     artifact, charge, chosen, cost, enters_with, on_battlefield, statics, triggered, FIRST_TARGET,
-    M1, M2, X,
+    M0, M1, M2, X,
 };
 use super::metalcraft;
 use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility, StaticAbility};
@@ -68,7 +68,7 @@ fn mishras_bauble() -> CardDefinition {
         ..artifact(
             "Mishra's Bauble",
             "63afc3d1-7653-476e-838f-fc18d4a62a21",
-            cost(&[]),
+            cost(&[M0]),
         )
     }
 }
@@ -115,7 +115,7 @@ fn claws_of_gix() -> CardDefinition {
         ..artifact(
             "Claws of Gix",
             "c4d384d7-f294-4b2d-9971-a4689c150255",
-            cost(&[]),
+            cost(&[M0]),
         )
     }
 }
@@ -134,7 +134,7 @@ fn welding_jar() -> CardDefinition {
         ..artifact(
             "Welding Jar",
             "e4a6c421-bef1-4360-a2dc-ae9c61d86b2f",
-            cost(&[]),
+            cost(&[M0]),
         )
     }
 }
@@ -151,7 +151,7 @@ fn mox_opal() -> CardDefinition {
         ..artifact(
             "Mox Opal",
             "de2440de-e948-4811-903c-0bbe376ff64d",
-            cost(&[]),
+            cost(&[M0]),
         )
     }
 }
