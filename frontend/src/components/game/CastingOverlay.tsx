@@ -79,6 +79,8 @@ const NOT_ENOUGH_MANA_HINT = 'Your mana pool and untapped lands cannot pay this 
 const LABEL_SEPARATOR = ', ';
 const ZERO_MANA_SYMBOL = '{0}';
 const NO_OPTIONAL_COSTS: OptionalCost[] = [];
+const NO_INDEXES: number[] = [];
+const NO_OFFERS: OptionalOffer[] = [];
 const CONVOKE_PAY_HINT =
   'Tap lands to add mana, then confirm. The game then asks which creatures to tap for convoke.';
 
@@ -163,11 +165,24 @@ interface AlternativeChoice {
   cost: AlternativeCost;
 }
 
+const OptionalStep = {
+  CHOOSING: 'choosing',
+  CONFIRMED: 'confirmed',
+  SKIPPED: 'skipped',
+} as const;
+type OptionalStep = (typeof OptionalStep)[keyof typeof OptionalStep];
+
 /** CR 601.2b: the optional additional costs the caster announced for one pending cast. */
 interface OptionalChoice {
   cast: PendingCast;
   indexes: number[];
-  confirmed: boolean;
+  step: OptionalStep;
+}
+
+interface OptionalOffer {
+  cost: OptionalCost;
+  chosen: boolean;
+  payable: boolean;
 }
 
 /** The targets the caster settled on for one pending cast, before paying. */
@@ -187,6 +202,7 @@ export function CastingOverlay() {
   const addTarget = useUiStore((s) => s.addTarget);
   const removeTarget = useUiStore((s) => s.removeTarget);
   const legalActions = useGameStore((s) => s.legalActions);
+  const legalActionsCount = useGameStore((s) => s.legalActionsActionCount);
   const gameState = useGameStore((s) => s.gameState);
   const playerId = useLobbyStore((s) => s.playerId);
   const { castSpell, activateAbility, activateManaAbility, isLoading } = useGameActions();
@@ -278,7 +294,7 @@ export function CastingOverlay() {
     [isAbility, legalActions, pendingCast],
   );
   const optional = pendingCast && optionalChoice?.cast === pendingCast ? optionalChoice : null;
-  const awaitingOptional = optionalCosts.length > 0 && !(optional?.confirmed ?? false);
+  const optionalStep = optional?.step ?? OptionalStep.CHOOSING;
   const chosenOptional = useMemo(
     () => optionalCosts.filter((cost) => optional?.indexes.includes(cost.index) ?? false),
     [optionalCosts, optional],
@@ -347,6 +363,24 @@ export function CastingOverlay() {
     () => (xLimitsTargets && gameState ? limitTargetsToX(targetReqs, gameState, choices.x) : targetReqs),
     [xLimitsTargets, gameState, targetReqs, choices.x],
   );
+  const choosingOptional = optionalCosts.length > 0 && optionalStep === OptionalStep.CHOOSING;
+  const optionalOffers = useMemo(() => {
+    if (!choosingOptional) return NO_OFFERS;
+    const sources = poolWithSources(pool, manaAbilities, purpose);
+    return optionalCosts.map((cost): OptionalOffer => {
+      const chosen = chosenOptional.includes(cost);
+      const withCost = costWithOptionalCosts(costBeforeOptional, [...chosenOptional, cost], isListedCost);
+      return { cost, chosen, payable: chosen || canPayManaCost(withCost, sources, choices) };
+    });
+  }, [choosingOptional, pool, manaAbilities, purpose, optionalCosts, chosenOptional, costBeforeOptional, isListedCost, choices]);
+  const legalActionsAreCurrent = legalActionsCount !== null && legalActionsCount === actionCount;
+  const spendPurposeKnown = !restrictedManaInPlay || card?.oracleId === undefined || oracle !== null;
+  const noOptionalCostPayable = choosingOptional && !awaitingWay && legalActionsAreCurrent && spendPurposeKnown
+    && !optionalOffers.some((offer) => offer.payable);
+  if (pendingCast && noOptionalCostPayable) {
+    setOptionalChoice({ cast: pendingCast, indexes: NO_INDEXES, step: OptionalStep.SKIPPED });
+  }
+  const awaitingOptional = choosingOptional && !noOptionalCostPayable;
   const canPay = canPayManaCost(manaCost, pool, choices);
   const canPayWithConvoke = convoke
     && canPayWithConvokeMana(manaCost, pool, convokeMana, choices);
@@ -539,19 +573,13 @@ export function CastingOverlay() {
   }
 
   if (awaitingOptional) {
-    const indexes = optional?.indexes ?? [];
-    const sources = poolWithSources(pool, manaAbilities, purpose);
+    const indexes = optional?.indexes ?? NO_INDEXES;
     const toggle = (index: number) => setOptionalChoice({
       cast: pendingCast,
       indexes: indexes.includes(index) ? indexes.filter((chosen) => chosen !== index) : [...indexes, index],
-      confirmed: false,
+      step: OptionalStep.CHOOSING,
     });
-    const offers = optionalCosts.map((cost) => {
-      const chosen = indexes.includes(cost.index);
-      const withCost = costWithOptionalCosts(costBeforeOptional, [...chosenOptional, cost], isListedCost);
-      return { cost, chosen, payable: chosen || canPayManaCost(withCost, sources, choices) };
-    });
-    const unpayable = offers.filter((offer) => !offer.payable).map((offer) => offer.cost.label);
+    const unpayable = optionalOffers.filter((offer) => !offer.payable).map((offer) => offer.cost.label);
     return (
       <CastingFrame label={heading} stage={CastStage.OPTIONAL}>
         <div className="casting-panel" style={{
@@ -564,7 +592,7 @@ export function CastingOverlay() {
           <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{heading}</div>
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{OPTIONAL_COSTS_HINT}</div>
           <div role="group" aria-label="Optional costs" style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-            {offers.map(({ cost, chosen, payable }) => {
+            {optionalOffers.map(({ cost, chosen, payable }) => {
               return (
                 <Button
                   key={cost.index}
@@ -596,7 +624,7 @@ export function CastingOverlay() {
             </Button>
             <Button
               variant="primary"
-              onClick={() => setOptionalChoice({ cast: pendingCast, indexes, confirmed: true })}
+              onClick={() => setOptionalChoice({ cast: pendingCast, indexes, step: OptionalStep.CONFIRMED })}
               {...AUTOFOCUS}
               style={{ fontSize: '0.8rem', padding: '6px 12px' }}
             >
@@ -648,6 +676,10 @@ export function CastingOverlay() {
     xCount > 0 ? `X = ${choices.x}` : undefined,
     phyrexianCount > 0 ? `Life cost: ${lifeCost(manaCost, choices)}` : undefined,
   ].filter(Boolean).join(', ');
+
+  const skippedOptional = optionalStep === OptionalStep.SKIPPED
+    ? optionalCosts.map((cost) => cost.label).join(LABEL_SEPARATOR)
+    : undefined;
 
   const attempted = attemptedFor(pendingCast);
   const untried = manaAbilities.filter((ability) => !attempted.has(abilityKey(ability)));
@@ -784,6 +816,11 @@ export function CastingOverlay() {
         </div>
         {announcement && (
           <div style={{ fontSize: '0.8rem' }}>{announcement}</div>
+        )}
+        {skippedOptional && (
+          <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            {skippedOptional}: {NOT_ENOUGH_MANA_HINT}
+          </div>
         )}
         {autoTapLands && !canCast && (
           <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-danger-text, var(--color-danger))' }}>
