@@ -638,6 +638,36 @@ Sideboard
 2 Soulless Jailer
 3 Test of Courage`;
 
+const BURN = `2 Searing Blaze
+4 Rift Bolt
+4 Mishra's Bauble
+4 Seal of Fire
+4 Boltwave
+4 Skewer the Critics
+4 Lightning Bolt
+4 Lava Spike
+1 Goblin Guide
+2 Eidolon of the Great Revel
+4 Dragon's Rage Channeler
+4 Chandra's Incinerator
+1 Elegant Parlor
+1 Sacred Foundry
+1 Scalding Tarn
+2 Arid Mesa
+2 Wooded Foothills
+2 Bloodstained Mire
+3 Arena of Glory
+3 Mountain
+4 Barbarian Ring
+Sideboard
+2 Deflecting Palm
+2 Leyline of the Void
+2 Magebane Lizard
+2 Lithomantic Barrage
+3 Roiling Vortex
+2 Smash to Smithereens
+2 Searing Blaze`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -659,4 +689,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'allosaurus-combo', name: 'Allosaurus Combo', text: ALLOSAURUS_COMBO },
   { id: 'landless-belcher', name: 'Landless Belcher', text: LANDLESS_BELCHER },
   { id: 'gruul-valakut', name: 'Gruul Valakut', text: GRUUL_VALAKUT },
+  { id: 'burn', name: 'Burn', text: BURN },
 ];

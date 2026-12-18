@@ -159,6 +159,12 @@ fn cast_time_value(state: &GameState, caster: &str, value: &Value) -> u32 {
             u32::try_from(matched.len()).unwrap_or(u32::MAX)
         }),
         Value::Extended(ExtendedValue::Domain) => state.domain_count(caster),
+        Value::Extended(ExtendedValue::OpponentsWhoLostLifeThisTurn) => {
+            state.opponents_who_lost_life_this_turn(caster)
+        }
+        Value::Extended(ExtendedValue::NoncombatDamageToOpponentsThisTurn) => {
+            state.noncombat_damage_to_opponents_this_turn(caster)
+        }
         Value::Extended(ExtendedValue::Times { factor, value }) => {
             factor.saturating_mul(cast_time_value(state, caster, value))
         }

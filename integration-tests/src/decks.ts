@@ -776,3 +776,40 @@ export const GRUUL_VALAKUT: Deck = {
 		['Test of Courage', 3],
 	]),
 };
+
+/// Burn (mtgtop8 deck 924748) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const BURN: Deck = {
+	decklist: entries([
+		['Searing Blaze', 2],
+		['Rift Bolt', 4],
+		["Mishra's Bauble", 4],
+		['Seal of Fire', 4],
+		['Boltwave', 4],
+		['Skewer the Critics', 4],
+		['Lightning Bolt', 4],
+		['Lava Spike', 4],
+		['Goblin Guide', 1],
+		['Eidolon of the Great Revel', 2],
+		["Dragon's Rage Channeler", 4],
+		["Chandra's Incinerator", 4],
+		['Elegant Parlor', 1],
+		['Sacred Foundry', 1],
+		['Scalding Tarn', 1],
+		['Arid Mesa', 2],
+		['Wooded Foothills', 2],
+		['Bloodstained Mire', 2],
+		['Arena of Glory', 3],
+		['Mountain', 3],
+		['Barbarian Ring', 4],
+	]),
+	sideboard: entries([
+		['Deflecting Palm', 2],
+		['Leyline of the Void', 2],
+		['Magebane Lizard', 2],
+		['Lithomantic Barrage', 2],
+		['Roiling Vortex', 3],
+		['Smash to Smithereens', 2],
+		['Searing Blaze', 2],
+	]),
+};

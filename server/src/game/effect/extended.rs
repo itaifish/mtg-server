@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::allosaurus::{AllosaurusEffect, AllosaurusStep};
 use super::belcher::{BelcherEffect, BelcherStep};
 use super::blink::BlinkEffect;
+use super::burn::{BurnEffect, BurnStep};
 use super::combo::ComboEffect;
 use super::control::ControlEffect;
 use super::domain::DomainEffect;
@@ -328,6 +329,7 @@ pub enum ExtendedEffect {
     Allosaurus(AllosaurusEffect),
     Belcher(BelcherEffect),
     Valakut(ValakutEffect),
+    Burn(BurnEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -442,6 +444,9 @@ pub enum ExtendedValue {
     /// pay the source's alternative cost, such as a green card with mana
     /// value X.
     ManaValueOfExiledCostCards,
+    /// CR 120.2b: the total noncombat damage dealt this turn to the
+    /// opponents of the controller.
+    NoncombatDamageToOpponentsThisTurn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -524,6 +529,12 @@ pub enum ExtendedCondition {
     YourTurnWhileSourceExiledAt(u64),
     /// CR 122.1: the source has at least one of these counters.
     SourceHasCounter(CounterType),
+    /// Landfall (CR 207.2c): a land entered the battlefield under the
+    /// player's control this turn.
+    LandEnteredThisTurn,
+    /// Threshold (CR 207.2c): at least this many cards in the player's
+    /// graveyard.
+    CardsInGraveyardAtLeast(u32),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -684,6 +695,7 @@ pub enum ExtendedAnswer {
     /// The chosen objects go to the Allosaurus Combo effect that asked.
     Allosaurus(AllosaurusStep),
     Belcher(BelcherStep),
+    Burn(BurnStep),
     /// The card the opponent discards.
     DiscardPlayerCard {
         player: PlayerId,
@@ -782,6 +794,7 @@ impl ExtendedEffect {
             Self::Allosaurus(effect) => effect.name(),
             Self::Belcher(effect) => effect.name(),
             Self::Valakut(effect) => effect.name(),
+            Self::Burn(effect) => effect.name(),
         }
     }
 }

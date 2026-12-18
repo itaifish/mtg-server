@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Nineteen frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Twenty frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -281,6 +281,15 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | A trigger on damage dealt to the creature, which searches for as many lands as the damage (Hexhaven Invigorator) | CR 120.1, 701.23 | `game/event/filter.rs`, `game/effect/valakut.rs`, `engine/actions/resolve/extended/valakut.rs` |
 | A Mountain entering beside five others deals 3 damage, with every land a Mountain beside Dryad of the Ilysian Grove (Valakut, the Molten Pinnacle) | CR 603.4, 305.6 | `cards/deck_valakut/lands.rs` |
 | Noncreature spells can't be cast from graveyards or exile, and permanent cards can't enter from graveyards (Soulless Jailer) | CR 101.2 | `game/continuous/rules/ramp.rs`, `cards/deck_valakut/sideboard.rs` |
+| Suspend on a spell with a target, cast from exile as the last time counter comes off (Rift Bolt) | CR 702.62a | `cards/deck_burn/spells.rs`, `engine/actions/resolve/extended/living_end.rs` |
+| A cost that is lower while an opponent has lost life this turn (Skewer the Critics' spectacle) | CR 702.137a, 601.2f | `cards/deck_burn/spells.rs`, `engine/actions/cast/cost.rs` |
+| A cost that is lower by the noncombat damage dealt to opponents this turn, and a trigger that deals as much damage as a source dealt to an opponent (Chandra's Incinerator) | CR 601.2f, 603.2, 120.2b | `game/state/tracking.rs`, `game/state/damage.rs`, `game/effect/burn.rs` |
+| Landfall as a condition: a land entered under the player's control this turn (Searing Blaze) | CR 207.2c | `game/state/tracking.rs`, `game/event/query.rs` |
+| Threshold as an activation condition: seven or more cards in the graveyard (Barbarian Ring) | CR 207.2c, 602.5 | `game/event/query.rs`, `cards/deck_burn/permanents.rs` |
+| A trigger that deals damage to the player who cast a spell or whose upkeep began (Eidolon of the Great Revel, Magebane Lizard, Roiling Vortex) | CR 603.2 | `game/effect/burn.rs`, `engine/actions/resolve/extended/burn.rs` |
+| Players who can't gain life this turn (Roiling Vortex) | CR 119.7 | `game/state/resources.rs`, `game/state/tracking.rs` |
+| The next damage a chosen source would deal to a player is prevented and dealt to the source's controller (Deflecting Palm) | CR 615.1, 609.7a | `game/state/damage.rs`, `engine/actions/resolve/extended/burn.rs` |
+| The defending player reveals the top card of their library and takes it if it is a land card (Goblin Guide) | CR 506.2, 701.20a | `engine/actions/resolve/extended/burn.rs` |
 | Reveal cards from the top of a library until an artifact card, which enters the battlefield (Madcap Experiment) | CR 701.20 | `engine/actions/resolve/extended/ponza.rs` |
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
@@ -382,7 +391,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 19 rows of this table is one deck.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 20 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -405,6 +414,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Allosaurus Combo | MynameisSylar, 5-8 at MTGO Challenge 16 on 15/12/26, mtgtop8 deck 924328 | 28 / 7 | `cards/deck_allosaurus/` |
 | Landless Belcher | Felipe Alves, 5-8 at Final @ LigaFest 2026 (São Paulo, Brazil) on 13/12/26, mtgtop8 deck 923687 | 16 / 7 | `cards/deck_belcher/` |
 | Gruul Valakut | Policeman10, 3-4 at Saturday Shambles - Forgotten_woods @ Endstep on 12/12/26, mtgtop8 deck 923551 | 24 / 7 | `cards/deck_valakut/` |
+| Burn | quinniac, 2nd at MTGO Challenge 32 on 16/12/26, mtgtop8 deck 924748 | 21 / 7 | `cards/deck_burn/` |
 
 Paths are under `server/src/`.
 
@@ -416,7 +426,7 @@ Paths are under `server/src/`.
 
 [README.md](README.md#tests) has every test command. The layers:
 
-1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 190 pairings of the 19 decks.
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 210 pairings of the 20 decks.
 2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
@@ -451,6 +461,11 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Gemstone Caverns has six mana abilities, one for {C} without a luck counter and one for each color with one. The printed card has one (`server/src/cards/deck_allosaurus/sideboard.rs`).
 - Hydroelectric Specimen can target an instant or sorcery spell with more than one target. Its trigger then leaves the targets as they are (`server/src/cards/deck_belcher/creatures.rs`).
 - A retrace cast shows in the legal actions with its mana cost only. The discard of a land card is asked during the cast (`server/src/engine/legal_actions/mod.rs`).
+- Skewer the Critics' spectacle is a cost reduction on the normal cast: the card costs {2} less while an opponent has lost life this turn. It is not listed as an alternative cost, and the API has no cast way for it (CR 702.137a) (`server/src/cards/deck_burn/spells.rs`).
+- Searing Blaze targets an opponent or a planeswalker an opponent controls, and a creature an opponent controls. Its caster cannot target themselves and a creature they control, which the printed card allows (`server/src/cards/deck_burn/spells.rs`).
+- Chandra's Incinerator's trigger targets a creature or planeswalker an opponent controls. With three or more players that could be a permanent of an opponent other than the one who was dealt the damage (`server/src/cards/deck_burn/creatures.rs`).
+- Deflecting Palm offers the permanents on the battlefield and the sources of the spells and abilities on the stack. A source in another zone cannot be chosen (CR 609.7a). The prevention applies after a damage bonus such as Ral's, and the player is not asked to order it with other replacement effects (CR 616.1). It is the only damage prevention in the engine apart from protection (`server/src/game/state/damage.rs`).
+- The soak bot never casts Deflecting Palm with the frozen Burn list. It keeps the first mana ability of each land, so it taps Sacred Foundry and Elegant Parlor for red only, and they are the list's only white sources (`server/src/soak/mana.rs`). A unit test plays the card with the bot beside a Plains (`server/src/soak/tests_bot_burn_palm.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

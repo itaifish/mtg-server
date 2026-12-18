@@ -15,6 +15,7 @@ use crate::game::continuous::chosen_number_counter;
 use crate::game::effect::allosaurus::AllosaurusEffect;
 use crate::game::effect::belcher::BelcherEffect;
 use crate::game::effect::blink::BlinkEffect;
+use crate::game::effect::burn::BurnEffect;
 use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
@@ -379,6 +380,11 @@ pub(super) fn apply(
         (ExtendedAnswer::Belcher(step), DecisionAnswer::Objects(chosen)) => {
             state.pending_decision = None;
             let answered = BelcherEffect::Answered { step, chosen };
+            resume_with_effects(state, continuation, decision, vec![answered.into()])
+        }
+        (ExtendedAnswer::Burn(step), DecisionAnswer::Objects(chosen)) => {
+            state.pending_decision = None;
+            let answered = BurnEffect::Answered { step, chosen };
             resume_with_effects(state, continuation, decision, vec![answered.into()])
         }
         (ExtendedAnswer::Belcher(step), DecisionAnswer::Order(order)) => {

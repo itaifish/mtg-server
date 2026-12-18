@@ -20,7 +20,7 @@ const SAMPLE_SEEDS: [(Deck, Deck, u64); 9] = [
     (Deck::AzoriusControl, Deck::EldraziTron, 6),
     (Deck::EldraziTron, Deck::BorosEnergy, 10),
     (Deck::EldraziTron, Deck::AzoriusControl, 7),
-    (Deck::EldraziTron, Deck::EldraziTron, 4),
+    (Deck::EldraziTron, Deck::EldraziTron, 20),
 ];
 
 #[test]

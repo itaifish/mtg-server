@@ -14,6 +14,7 @@ use super::zone::ZoneType;
 pub mod allosaurus;
 pub mod belcher;
 pub mod blink;
+pub mod burn;
 pub mod combo;
 pub mod control;
 pub mod domain;

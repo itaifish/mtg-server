@@ -182,6 +182,7 @@ impl GameState {
             owner: card.owner.clone(),
             controller: event_controller,
         };
+        self.record_land_entry(&event);
         self.emit_event(&event);
     }
 

@@ -6,7 +6,7 @@ use super::{soak, soak_matchups, RAKDOS_MATCHUPS};
 /// Seeds per matchup in the test that runs on every build: 36 games in all.
 const SAMPLE_SEEDS_PER_MATCHUP: u64 = 1;
 /// The sample seed's games are shorter than those of the first seed.
-const SAMPLE_SEED: u64 = 28;
+const SAMPLE_SEED: u64 = 79;
 /// Seeds per matchup in the ignored soak: 9000 games in all.
 const FULL_SEEDS_PER_MATCHUP: u64 = 250;
 const FIRST_SEED: u64 = 1;

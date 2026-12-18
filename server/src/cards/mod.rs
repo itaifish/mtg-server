@@ -8,6 +8,7 @@ mod deck_amulet;
 mod deck_belcher;
 mod deck_blink;
 mod deck_boros;
+mod deck_burn;
 mod deck_control;
 mod deck_dimir;
 mod deck_domain;
@@ -113,6 +114,18 @@ mod tests_boros_vs_tron_game;
 #[cfg(test)]
 mod tests_builders;
 #[cfg(test)]
+mod tests_burn_creatures;
+#[cfg(test)]
+mod tests_burn_oracle;
+#[cfg(test)]
+mod tests_burn_permanents;
+#[cfg(test)]
+mod tests_burn_sideboard;
+#[cfg(test)]
+mod tests_burn_spells;
+#[cfg(test)]
+mod tests_burn_support;
+#[cfg(test)]
 mod tests_card_json;
 #[cfg(test)]
 mod tests_cascade_mana_value;
@@ -158,6 +171,8 @@ mod tests_decklist_amulet;
 mod tests_decklist_belcher;
 #[cfg(test)]
 mod tests_decklist_blink;
+#[cfg(test)]
+mod tests_decklist_burn;
 #[cfg(test)]
 mod tests_decklist_control;
 #[cfg(test)]

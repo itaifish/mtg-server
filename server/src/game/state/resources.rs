@@ -45,7 +45,10 @@ impl GameState {
     /// CR 119.9: gaining 0 life is not a life gain event.
     pub fn gain_life(&mut self, player_id: &str, amount: u32) {
         // CR 119.7
-        if amount == 0 || self.life_total_cant_change(player_id) {
+        if amount == 0
+            || self.life_total_cant_change(player_id)
+            || self.turn_trackers.cant_gain_life.contains(player_id)
+        {
             return;
         }
         let Some(player) = self.get_player_mut(player_id) else {
