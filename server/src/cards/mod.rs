@@ -444,6 +444,10 @@ mod tests_wistfulness_order;
 pub use registry::{all_card_names, card_by_name, card_by_oracle_id};
 pub(crate) use registry::{registry_cards, RetiredName, Retirement, RETIRED};
 #[cfg(test)]
+mod tests_burn_palm_apnap;
+#[cfg(test)]
+mod tests_burn_palm_referred;
+#[cfg(test)]
 mod tests_combat_with_no_attackers;
 #[cfg(test)]
 mod tests_event_log_actions;

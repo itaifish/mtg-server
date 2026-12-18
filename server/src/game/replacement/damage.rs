@@ -74,12 +74,15 @@ impl GameState {
         }
     }
 
-    /// CR 616.1: asks the affected player about the first waiting damage,
-    /// unless it no longer needs a choice. `continuation` makes the work
-    /// that resumes once no damage waits.
+    /// CR 616.1, 101.4: asks the affected player about the waiting damage
+    /// that is next in APNAP order, unless it no longer needs a choice.
+    /// `continuation` makes the work that resumes once no damage waits.
     pub(crate) fn ask_damage_choice(&mut self, continuation: impl Fn() -> Continuation) -> bool {
-        while self.pending_decision.is_none() && !self.pending_damage.is_empty() {
-            let damage = self.pending_damage.remove(0);
+        while self.pending_decision.is_none() {
+            let Some(index) = self.next_damage_index() else {
+                break;
+            };
+            let damage = self.pending_damage.remove(index);
             // CR 120.1a
             if self.can_receive_damage(&damage.target)
                 && self.continue_damage(damage, continuation())
@@ -88,6 +91,25 @@ impl GameState {
             }
         }
         false
+    }
+
+    /// CR 616.1, 101.4: the index of the waiting damage whose player
+    /// chooses next. The active player chooses first, then each other
+    /// player in turn order. CR 101.4d: every waiting damage is read again
+    /// after each choice, so the order starts again.
+    fn next_damage_index(&self) -> Option<usize> {
+        (0..self.pending_damage.len()).min_by_key(|index| {
+            self.damage_chooser(&self.pending_damage[*index])
+                .and_then(|player_id| self.apnap_position(&player_id))
+        })
+    }
+
+    /// CR 101.4: how many players choose before `player_id`.
+    fn apnap_position(&self, player_id: &str) -> Option<usize> {
+        let players = self.living_turn_order.len();
+        (0..players).position(|offset| {
+            self.living_turn_order[(self.active_player_index + offset) % players] == player_id
+        })
     }
 
     /// CR 616.1f: applies `chosen` to the waiting damage, then goes on with

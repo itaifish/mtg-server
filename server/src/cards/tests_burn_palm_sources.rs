@@ -3,11 +3,15 @@ use super::tests_burn_support::{
     cast_palm, creature_hits, palm_names, BEARS, BEARS_DAMAGE, BOLT, STARTING_LIFE,
 };
 use super::tests_ponza_support::{alice_has_priority, bob_has_priority};
-use super::tests_support::{game, in_graveyard, life, object, permanent, resolve, ALICE, BOB};
+use super::tests_support::{
+    definition, game, in_graveyard, life, object, permanent, resolve, ALICE, BOB,
+};
 use crate::engine::actions::tests_support::push_ability;
+use crate::game::effect::allosaurus::face_down_definition;
 use crate::game::effect::burn::{BurnAmount, BurnEffect};
 use crate::game::event::TriggerEvent;
 use crate::game::phases_and_steps::{EndingStep, Phase};
+use crate::game::zone::ZoneType;
 
 const DELAYED_DAMAGE: u32 = 2;
 const DELAYED_TRIGGER: &str =
@@ -101,4 +105,32 @@ fn deflecting_palm_offers_an_emblem_in_the_command_zone() {
     resolve(&mut state);
 
     assert!(offered(&state).contains(&emblem));
+}
+
+// CR 609.7a: an object in the command zone can be chosen only while it is
+// face up.
+#[test]
+fn deflecting_palm_does_not_offer_a_face_down_object_in_the_command_zone() {
+    let mut state = game();
+    let hidden = in_graveyard(&mut state, BOB, BEARS);
+    state.move_object(hidden, ZoneType::Command);
+    let face_down = face_down_definition(&definition(BEARS));
+    state
+        .objects
+        .get_mut(&hidden)
+        .unwrap()
+        .become_copy(face_down);
+    state.create_emblem(&BOB.into(), vec![]);
+
+    cast_palm(&mut state, ALICE);
+    resolve(&mut state);
+
+    let face_up: Vec<_> = state
+        .command
+        .iter()
+        .copied()
+        .filter(|object_id| *object_id != hidden)
+        .collect();
+    assert!(state.command.contains(&hidden));
+    assert_eq!(offered(&state), face_up);
 }

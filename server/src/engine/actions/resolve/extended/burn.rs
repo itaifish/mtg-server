@@ -2,14 +2,21 @@ use std::iter;
 
 use crate::engine::actions::ActionError;
 use crate::game::card::{CardType, ObjectId, PlayerId};
+use crate::game::effect::blink::BlinkEffect;
 use crate::game::effect::burn::{BurnAmount, BurnEffect, BurnStep};
-use crate::game::effect::extended::ExtendedAnswer;
+use crate::game::effect::entry::EntryEffect;
+use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect, ObjectRef};
+use crate::game::effect::living_end::LivingEndEffect;
+use crate::game::effect::ponza::PonzaEffect;
+use crate::game::effect::ramp::RampEffect;
+use crate::game::effect::reanimator::ReanimatorEffect;
+use crate::game::effect::toolbox::ToolboxEffect;
 use crate::game::effect::{Effect, TargetSpec, Value};
 use crate::game::event::DamageTarget;
-use crate::game::stack::SpellTarget;
+use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
-    AnswerContinuation, DecisionKind, Deflection, GameState, PendingDecision, ResolutionCompletion,
-    ResolutionContext,
+    is_face_down, AnswerContinuation, DecisionKind, Deflection, GameState, PendingDecision,
+    ResolutionCompletion, ResolutionContext,
 };
 use crate::game::zone::ZoneType;
 
@@ -197,10 +204,7 @@ fn target_player(state: &GameState, context: &ResolutionContext, index: usize) -
 /// waiting delayed triggered ability refers to, or a face-up object in the
 /// command zone.
 fn damage_sources(state: &GameState, deflector: ObjectId) -> Vec<ObjectId> {
-    let on_stack = state.stack.entries().iter().flat_map(|entry| {
-        let targets = entry.targets.iter().cloned().filter_map(target_object);
-        iter::once(entry.source_id()).chain(targets)
-    });
+    let on_stack = state.stack.entries().iter().flat_map(referred_by_entry);
     let shields = state
         .turn_trackers
         .deflections
@@ -210,7 +214,13 @@ fn damage_sources(state: &GameState, deflector: ObjectId) -> Vec<ObjectId> {
         .continuous_effects
         .delayed_triggers()
         .iter()
-        .map(|trigger| trigger.source_id);
+        .flat_map(|trigger| iter::once(trigger.source_id).chain(named_objects(&trigger.effect)));
+    let in_command_zone = state.command.iter().copied().filter(|object_id| {
+        state
+            .objects
+            .get(object_id)
+            .is_some_and(|object| !is_face_down(object))
+    });
     let candidates = state
         .battlefield
         .iter()
@@ -218,7 +228,7 @@ fn damage_sources(state: &GameState, deflector: ObjectId) -> Vec<ObjectId> {
         .chain(on_stack)
         .chain(shields)
         .chain(delayed)
-        .chain(state.command.iter().copied());
+        .chain(in_command_zone);
     let mut sources = vec![];
     for source in candidates {
         let is_new = source != deflector && !sources.contains(&source);
@@ -227,6 +237,73 @@ fn damage_sources(state: &GameState, deflector: ObjectId) -> Vec<ObjectId> {
         }
     }
     sources
+}
+
+/// CR 609.7a, 113.7a: the spell or the source of the ability, its targets
+/// and the objects that the effect of an ability names.
+fn referred_by_entry(entry: &StackEntry) -> Vec<ObjectId> {
+    let targets = entry.targets.iter().cloned().filter_map(target_object);
+    let named = match &entry.kind {
+        StackEntryKind::Spell { .. } => vec![],
+        StackEntryKind::Ability { effect, .. } => named_objects(effect),
+    };
+    iter::once(entry.source_id())
+        .chain(targets)
+        .chain(named)
+        .collect()
+}
+
+/// CR 609.7a, 603.7c: the objects that the effect of an ability on the
+/// stack or of a waiting delayed triggered ability names without targeting
+/// them.
+fn named_objects(effect: &Effect) -> Vec<ObjectId> {
+    match effect {
+        Effect::Sequence(effects) => effects.iter().flat_map(named_objects).collect(),
+        Effect::Conditional {
+            then_effect,
+            else_effect,
+            ..
+        } => iter::once(then_effect)
+            .chain(else_effect)
+            .flat_map(|child| named_objects(child))
+            .collect(),
+        Effect::Extended(extended) => named_by_extended(extended),
+        _ => vec![],
+    }
+}
+
+fn named_by_extended(effect: &ExtendedEffect) -> Vec<ObjectId> {
+    match effect {
+        ExtendedEffect::OnObjects { objects, .. } => {
+            objects.iter().map(|object| object.object_id).collect()
+        }
+        ExtendedEffect::Entry(EntryEffect::Together { effects }) => {
+            effects.iter().flat_map(named_objects).collect()
+        }
+        ExtendedEffect::CounterSpell { spell: reference }
+        | ExtendedEffect::CounterUnlessPays {
+            entry: reference, ..
+        }
+        | ExtendedEffect::Ponza(PonzaEffect::CounterUnlessPaysLife {
+            entry: reference, ..
+        })
+        | ExtendedEffect::Toolbox(ToolboxEffect::SacrificeAtEndOfCombat {
+            creature: reference,
+        })
+        | ExtendedEffect::Ramp(RampEffect::UntapObject { object: reference }) => match reference {
+            ObjectRef::Bound(object_id) => vec![*object_id],
+            ObjectRef::Spec(_) | ObjectRef::EventObject => vec![],
+        },
+        ExtendedEffect::Blink(BlinkEffect::ReturnExiled { card, reward }) => iter::once(card)
+            .chain(reward)
+            .map(|object| object.object_id)
+            .collect(),
+        ExtendedEffect::Blink(BlinkEffect::ReboundCast { card })
+        | ExtendedEffect::LivingEnd(LivingEndEffect::ReturnTogether { card })
+        | ExtendedEffect::Reanimator(ReanimatorEffect::ExileCopiedCard { card })
+        | ExtendedEffect::Ramp(RampEffect::UntapPermanent { object: card }) => vec![card.object_id],
+        _ => vec![],
+    }
 }
 
 fn ask_source(

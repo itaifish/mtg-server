@@ -27,10 +27,11 @@ impl GameState {
     /// CR 120: `source` deals `amount` damage to `target`. Damage to an
     /// object that is not on the battlefield, or to a player who is not in
     /// the game, is not dealt. Protection prevents the damage first
-    /// (CR 702.16e). CR 616.1: when the noncombat damage bonus (CR 614.1a)
-    /// and the shield of a chosen source (CR 615.8) both apply, the damage
-    /// waits until the affected player chooses which applies first. Infect
-    /// (CR 702.90b) is not implemented.
+    /// (CR 702.16e). CR 616.1: the damage waits for the affected player to
+    /// choose only when the order of the effects changes the result. A
+    /// noncombat damage bonus (CR 614.1a) that applies before the shield
+    /// of a chosen source (CR 615.8) raises the damage that the shield
+    /// deals back. Infect (CR 702.90b) is not implemented.
     pub fn deal_damage(
         &mut self,
         source: ObjectId,
