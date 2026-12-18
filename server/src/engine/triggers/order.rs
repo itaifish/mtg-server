@@ -3,8 +3,7 @@ use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
 
-const ORDER_PROMPT: &str =
-    "Order your triggered abilities: the first goes on the stack first and resolves last";
+const ORDER_PROMPT: &str = "Order your triggered abilities for the stack. The first goes on the stack first, so it resolves last";
 const ORDER_CHOICE_MINIMUM: usize = 2;
 
 /// CR 603.3b: asks the player to order the abilities they control that wait

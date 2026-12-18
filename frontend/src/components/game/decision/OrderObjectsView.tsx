@@ -67,7 +67,6 @@ function OrderRow({
   );
 }
 
-/** The first row goes on the stack first and so resolves last. */
 export function OrderObjectsView({ decision, submitting, onAnswer }: OrderObjectsViewProps) {
   const [order, setOrder] = useState<number[]>(decision.objectIds);
   const [moveNote, setMoveNote] = useState('');
@@ -86,9 +85,6 @@ export function OrderObjectsView({ decision, submitting, onAnswer }: OrderObject
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-        Put them in order. The first one goes on the stack first, so it resolves last.
-      </div>
       {/* WCAG 4.1.3: a move changes the list without moving focus, so a status line says where the card went. */}
       <div role="status" className="sr-only">{moveNote}</div>
       <div className="focus-inside" style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '260px', overflowY: 'auto' }}>

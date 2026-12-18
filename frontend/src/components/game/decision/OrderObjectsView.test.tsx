@@ -13,10 +13,10 @@ const bears = card(2, 'Grizzly Bears');
 const decision = { objectIds: [bolt.objectId, bears.objectId], cards: [bolt, bears] };
 
 describe('OrderObjectsView', () => {
-  it('says the first row goes on the stack first and resolves last', () => {
+  it('leaves where the cards go to the server prompt', () => {
     render(<OrderObjectsView decision={decision} submitting={false} onAnswer={vi.fn()} />);
 
-    expect(screen.getByText('Put them in order. The first one goes on the stack first, so it resolves last.')).toBeInTheDocument();
+    expect(screen.queryByText(/stack|bottom|top/i)).not.toBeInTheDocument();
   });
 
   it('sends the order after a move', async () => {
