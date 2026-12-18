@@ -4,33 +4,37 @@ use super::spread;
 use super::style::Style;
 
 const SAMPLE_PERIOD: u32 = 7;
-/// The seed of each pairing but the Tron mirror. The check costs more on
-/// some states than on others, and these seeds play games that a debug
-/// build checks in seconds.
-const SAMPLE_SEED: u64 = 3;
-const TRON_MIRROR_SEED: u64 = 1;
 
 /// The decks that put planeswalkers on the battlefield.
 const WIDE: [Deck; 3] = [Deck::BorosEnergy, Deck::AzoriusControl, Deck::EldraziTron];
 
-fn seed_of(matchup: Matchup) -> u64 {
-    if matchup.first == Deck::EldraziTron && matchup.second == Deck::EldraziTron {
-        TRON_MIRROR_SEED
-    } else {
-        SAMPLE_SEED
-    }
-}
+/// The seed of each pairing of `WIDE`. The check costs more on some states
+/// than on others, and these seeds play games that a debug build checks in
+/// seconds.
+const SAMPLE_SEEDS: [(Deck, Deck, u64); 9] = [
+    (Deck::BorosEnergy, Deck::BorosEnergy, 3),
+    (Deck::BorosEnergy, Deck::AzoriusControl, 4),
+    (Deck::BorosEnergy, Deck::EldraziTron, 8),
+    (Deck::AzoriusControl, Deck::BorosEnergy, 7),
+    (Deck::AzoriusControl, Deck::AzoriusControl, 8),
+    (Deck::AzoriusControl, Deck::EldraziTron, 6),
+    (Deck::EldraziTron, Deck::BorosEnergy, 10),
+    (Deck::EldraziTron, Deck::AzoriusControl, 7),
+    (Deck::EldraziTron, Deck::EldraziTron, 4),
+];
 
 #[test]
 fn the_attack_checks_cover_each_attack_target_and_attacker() {
-    let games: Vec<(Matchup, u64)> = WIDE
+    let games: Vec<(Matchup, u64)> = SAMPLE_SEEDS
         .into_iter()
-        .flat_map(|first| {
-            WIDE.into_iter()
-                .map(move |second| Matchup { first, second })
-        })
-        .map(|matchup| (matchup, seed_of(matchup)))
+        .map(|(first, second, seed)| (Matchup { first, second }, seed))
         .collect();
+    for first in WIDE {
+        for second in WIDE {
+            let matchup = Matchup { first, second };
+            assert!(games.iter().any(|(sampled, _)| *sampled == matchup));
+        }
+    }
 
     let checked = spread(&games, |matchup, seed| {
         play_checked(matchup, seed, Style::Purposeful, SAMPLE_PERIOD)
