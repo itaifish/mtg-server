@@ -293,7 +293,8 @@ export function GamePage() {
         <ManaTapSacrificeChoice pending={manaTap.pendingSacrifice} />
         <TargetArrows />
         <GraveyardOverlay />
-        <PendingDecisionDialog />
+        {/* CR 104.1: a game that is over asks nothing more, even when the state still carries a question. */}
+        {gameState.status !== GameStatus.FINISHED && <PendingDecisionDialog />}
         {gameState.status === GameStatus.FINISHED && match?.status !== MatchStatus.SIDEBOARDING && (
           <GameOverOverlay players={gameState.players} client={client} clock={gameState.clock} match={match} />
         )}

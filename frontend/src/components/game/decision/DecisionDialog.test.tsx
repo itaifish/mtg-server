@@ -134,8 +134,8 @@ describe('DecisionDialog', () => {
     renderDecision({
       chooseObjects: {
         min: 1,
-        max: 1,
-        legalTargets: [{ object: { objectId: 1 } }, { player: { playerId: 'p2' } }],
+        max: 2,
+        legalTargets: [{ object: { objectId: 1 } }, { player: { playerId: 'p1' } }, { player: { playerId: 'p2' } }],
         cards: [bolt],
         revealHidden: false,
         allowRepeats: false,
@@ -143,12 +143,13 @@ describe('DecisionDialog', () => {
     });
 
     await user.click(screen.getByRole('button', { name: /Lightning Bolt/ }));
+    await user.click(screen.getByRole('button', { name: 'Alice' }));
     const bob = screen.getByRole('button', { name: 'Bob' });
     expect(bob).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /confirm/i }));
 
     expect(mockAnswerDecision).toHaveBeenCalledWith({
-      chooseObjects: { targets: [{ object: { objectId: 1 } }] },
+      chooseObjects: { targets: [{ object: { objectId: 1 } }, { player: { playerId: 'p1' } }] },
     });
   });
 

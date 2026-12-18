@@ -3,7 +3,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useUiStore } from '@/stores/uiStore';
 import { showsSummoningSickness } from '@/utils/summoningSickness';
-import { counterInfoLabel, isPowerToughnessCounter } from '@/utils/counterLabel';
+import { counterInfoLabel, counterLabels, countersBesidesLoyalty, isPowerToughnessCounter } from '@/utils/counterLabel';
 import type { CardInfo, CombatInfo, GetGameStateResponse, PermanentInfo } from '@/types/api';
 import { faceDownCardFor, faceDownLabel, isFaceDown, isToken } from '@/utils/faceDown';
 
@@ -25,6 +25,14 @@ interface SummaryGroup {
 
 function handRow(card: CardInfo): SummaryRow {
   return { objectId: card.objectId, name: card.name, details: card.manaCost?.length ? [card.manaCost.join('')] : [] };
+}
+
+const EXILE_TITLE = 'Exile';
+const COMMAND_ZONE_TITLE = 'Command zone';
+
+/** CR 122.1: a card in exile or the command zone, with the counters on it, such as time counters (CR 702.62b). */
+function zoneRow(card: CardInfo): SummaryRow {
+  return { objectId: card.objectId, name: card.name, details: counterLabels(card.counters) };
 }
 
 const ONE_COUNTER = 1;
@@ -61,7 +69,8 @@ function permanentRow(
     combat?.attackers?.some((attacker) => attacker.objectId === permanent.objectId) ? 'attacking' : '',
     blocked ? `blocking ${blockedName ?? 'an attacker'}` : '',
     permanent.damageMarked > 0 ? `${permanent.damageMarked} damage` : '',
-    ...(permanent.counters ?? []).map((counter) => counterText(counter) ?? ''),
+    ...(permanent.loyalty != null ? countersBesidesLoyalty(permanent.counters) : permanent.counters ?? [])
+      .map((counter) => counterText(counter) ?? ''),
     isToken(permanent) ? 'token' : '',
     faceDownDetail(permanent, viewerId),
   ].filter((detail) => detail !== '');
@@ -81,6 +90,12 @@ function summaryGroups(gameState: GetGameStateResponse, playerId: string | null)
         .filter((permanent) => permanent.controller === player.playerId)
         .map((permanent) => permanentRow(permanent, battlefield, gameState.combat, playerId)),
     })),
+    ...[
+      { title: EXILE_TITLE, cards: gameState.exile ?? [] },
+      { title: COMMAND_ZONE_TITLE, cards: gameState.command ?? [] },
+    ]
+      .filter((zone) => zone.cards.length > 0)
+      .map((zone) => ({ title: zone.title, rows: zone.cards.map(zoneRow) })),
   ];
 }
 

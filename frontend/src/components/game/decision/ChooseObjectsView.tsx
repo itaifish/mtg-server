@@ -13,6 +13,7 @@ const OBJECT_KEY_PREFIX = 'object:';
 const PLAYER_KEY_PREFIX = 'player:';
 const HIDDEN_CARD_LABEL = 'Face-down card';
 const AMOUNT_INPUT_WIDTH = '56px';
+const ONE_PICK = 1;
 // WCAG 2.5.8: the smallest target is 24 by 24 CSS pixels.
 const REMOVE_BUTTON_SIZE = '24px';
 export const SEEN_CARDS_LABEL = 'Also seen, not choosable';
@@ -93,22 +94,25 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
     [players],
   );
 
+  const singlePick = decision.max === ONE_PICK;
+  // A pick of one cannot repeat a target, so it never shows the amount inputs.
+  const repeats = decision.allowRepeats && !singlePick;
+  const full = selected.length >= decision.max && !repeats && !singlePick;
+
   const countOf = (target: SpellTarget) =>
     selected.filter((chosen) => decisionTargetKey(chosen) === decisionTargetKey(target)).length;
 
   const choose = (target: SpellTarget) => {
     const count = countOf(target);
-    if (decision.allowRepeats) {
+    if (repeats) {
       if (selected.length < decision.max) setSelected((current) => [...current, target]);
       return;
     }
-    setSelected((current) =>
-      count > 0
-        ? current.filter((chosen) => decisionTargetKey(chosen) !== decisionTargetKey(target))
-        : current.length < decision.max
-          ? [...current, target]
-          : current,
-    );
+    setSelected((current) => {
+      if (count > 0) return current.filter((chosen) => decisionTargetKey(chosen) !== decisionTargetKey(target));
+      if (current.length < decision.max) return [...current, target];
+      return singlePick ? [target] : current;
+    });
   };
 
   const setCountOf = (target: SpellTarget, requested: number) => {
@@ -154,7 +158,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
 
   const countValid = selected.length >= decision.min && selected.length <= decision.max;
   const countLabel = decision.min === decision.max ? `${decision.min}` : `${decision.min} to ${decision.max}`;
-  const repeatsChosen = decision.allowRepeats &&
+  const repeatsChosen = repeats &&
     selected.some((target, index) => selected.findIndex((other) => decisionTargetKey(other) === decisionTargetKey(target)) !== index);
 
   return (
@@ -173,16 +177,16 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                   <Button
                     variant={chosen > 0 ? 'primary' : 'secondary'}
                     aria-pressed={chosen > 0}
-                    disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
+                    disabled={submitting || (chosen === 0 && full)}
                     onClick={() => choose(target)}
                     {...shortcutProps(position)}
                   >
-                    {chosen > 0 && !decision.allowRepeats && <span aria-hidden="true">✓</span>}
+                    {chosen > 0 && !repeats && <span aria-hidden="true">✓</span>}
                     {name}
-                    {decision.allowRepeats && chosen > 0 ? ` x${chosen}` : ''}
+                    {repeats && chosen > 0 ? ` x${chosen}` : ''}
                   </Button>
                 </WithShortcut>
-                {decision.allowRepeats && amountInput(target, name)}
+                {repeats && amountInput(target, name)}
               </div>
             );
           }
@@ -195,7 +199,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                 <DecisionCard
                   card={card}
                   selected={chosen > 0}
-                  disabled={submitting || (chosen === 0 && selected.length >= decision.max && !decision.allowRepeats)}
+                  disabled={submitting || (chosen === 0 && full)}
                   onSelect={() => choose(target)}
                   shortcutPosition={position}
                 />
@@ -228,10 +232,10 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                     fontWeight: 800,
                   }}
                 >
-                  {decision.allowRepeats ? `x${chosen}` : '✓'}
+                  {repeats ? `x${chosen}` : '✓'}
                 </span>
               )}
-              {decision.allowRepeats && chosen > 0 && (
+              {repeats && chosen > 0 && (
                 <button
                   type="button"
                   aria-label={`Remove one ${card?.name ?? HIDDEN_CARD_LABEL}`}
@@ -253,7 +257,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                   <span aria-hidden="true">−</span>
                 </button>
               )}
-              {decision.allowRepeats && amountInput(target, card?.name ?? HIDDEN_CARD_LABEL)}
+              {repeats && amountInput(target, card?.name ?? HIDDEN_CARD_LABEL)}
             </div>
           );
         })}

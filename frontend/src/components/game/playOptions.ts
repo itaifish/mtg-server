@@ -50,12 +50,29 @@ function playCost(kind: PlayKind, action: LegalAction, card: CardData | undefine
 
 export const NOT_ENOUGH_MANA = 'You may not have enough untapped mana for this yet.';
 
-function cardsById(state: GetGameStateResponse): { cards: Map<number, CardData>; inHand: ReadonlySet<number> } {
-  const zones = mapGameStateToZones(state);
+const FROM_YOUR_GRAVEYARD = 'from your graveyard';
+const FROM_A_GRAVEYARD = 'from a graveyard';
+const FROM_EXILE = 'from exile';
+
+interface KnownCards {
+  cards: Map<number, CardData>;
+  inHand: ReadonlySet<number>;
+  /** CR 601.2a, 305.1: where a card played from outside the hand is, in words for its button. */
+  zoneNote: Map<number, string>;
+}
+
+function cardsById(state: GetGameStateResponse, playerId: string): KnownCards {
+  const zones = mapGameStateToZones(state, playerId);
   const all = [...zones.hand, ...zones.battlefield, ...zones.graveyard, ...zones.exile];
+  const zoneNote = new Map<number, string>([
+    ...zones.opponentGraveyard.map((card): [number, string] => [card.objectId, FROM_A_GRAVEYARD]),
+    ...zones.myGraveyard.map((card): [number, string] => [card.objectId, FROM_YOUR_GRAVEYARD]),
+    ...zones.exile.map((card): [number, string] => [card.objectId, FROM_EXILE]),
+  ]);
   return {
     cards: new Map(all.map((card) => [card.objectId, card])),
     inHand: new Set(zones.hand.map((card) => card.objectId)),
+    zoneNote,
   };
 }
 
@@ -92,7 +109,7 @@ export function playOptions(
   playerId: string,
   purposeOf?: PurposeOf,
 ): PlayOption[] {
-  const { cards, inHand } = cardsById(state);
+  const { cards, inHand, zoneNote } = cardsById(state, playerId);
   const me = state.players.find((player) => player.playerId === playerId);
   const isAffordable = makeAffordabilityCheck(me?.manaPool ?? EMPTY_POOL, legalActions, me?.lifeTotal, purposeOf);
   return legalActions
@@ -104,7 +121,7 @@ export function playOptions(
       const verb = VERBS[kind];
       const label = kind === LegalActionType.ACTIVATE_ABILITY && action.description
         ? activatedAbilityLabel(name, action.description, (action.manaCost ?? []).length > 0)
-        : `${verb} ${name}`;
+        : [verb, name, zoneNote.get(action.objectId!)].filter(Boolean).join(' ');
       const cost = playCost(kind, action, card);
       const alternatives = (action.alternativeCosts ?? []).map((alternative) => alternative.manaCost);
       const affordable = [...possibleCosts(cost, action.targetCosts), ...alternatives]
