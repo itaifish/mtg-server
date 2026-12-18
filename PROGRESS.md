@@ -222,3 +222,4 @@ Two popular modern decks playable end to end against each other with every card 
 - 2026-12-18T16:02Z Review 27 (7acb0f7..d8c5036): 0 P0/P1, 2 P2 (dc52955 regression: last-known counters erased when a card moves from the graveyard, e.g. Arcbound Ravager modular reads 0; activated-ability cost choices still listed by name), 6 P3. Hidden info clean. Fixes queued after twenty-second-deck.
 - 2026-12-18T16:37Z Merged twenty-second-deck: Eldrazi Aggro (344c679), 72.4% vs field, keeps seven 78.3%. Its new CreatureOfChosenType restriction failed the client sync test; added it to the client as unknown-to-the-client (server decides). cargo 3253+41 (41.6s), clippy clean, frontend 1737, integration 199/4 x2, Postgres 61/61, e2e 7/7.
 - 2026-12-18 18:37 UTC Watchdog: loop looks stalled. No commit or worktree change for over 90 minutes. Tip 3f2c6d1 (17:05 UTC).
+- 2026-12-18 20:38 UTC: Watchdog: loop looks stalled, no commit or worktree change in 90 minutes. Tip 5d92366.
