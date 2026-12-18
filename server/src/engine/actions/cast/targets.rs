@@ -5,6 +5,7 @@ use crate::game::stack::SpellTarget;
 use crate::game::state::{DecisionKind, GameState};
 
 use super::super::legality::{illegal, legal_targets, ILLEGAL_TARGET};
+use super::super::target_prompt::target_count_prompt;
 use super::super::ActionError;
 use super::ask::ask;
 use super::TOO_MANY_TARGETS;
@@ -113,6 +114,6 @@ fn mode_target_decision(
             // One object can be the target of two different requirements.
             allow_repeats: limit.is_none(),
         },
-        format!("Choose between {min} and {max} target(s)"),
+        target_count_prompt(min, max),
     )))
 }

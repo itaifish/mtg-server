@@ -195,14 +195,17 @@ impl GameState {
         self.turn_trackers
             .permanents_left_battlefield
             .insert(object_id);
-        if self
+        let was_creature = self
             .effective_card(object_id)
-            .is_some_and(|card| card.is_creature())
-        {
+            .is_some_and(|card| card.is_creature());
+        if was_creature {
             self.turn_trackers
                 .creatures_left_battlefield
                 .insert(object_id);
         }
+        self.turn_trackers
+            .left_battlefield_as_creature
+            .insert(object_id, was_creature);
         if let Some(card) = self.objects.get_mut(&object_id) {
             card.reset_to_front_face();
             card.end_copy();

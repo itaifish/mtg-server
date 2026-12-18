@@ -244,7 +244,7 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
             if !is_legal {
                 continue;
             }
-            let requirements: Vec<TargetRequirement> = target_kinds(&ability.effect)
+            let requirements: Vec<TargetRequirement> = target_kinds(&ability)
                 .into_iter()
                 .map(|kinds| TargetRequirement::new(state, player_id, object_id, kinds))
                 .collect();

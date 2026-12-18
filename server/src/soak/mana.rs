@@ -9,6 +9,8 @@ use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 use crate::store::action::GameAction;
 
+const SHORT_POOL_MANA: ManaType = ManaType::Colorless;
+
 /// The engine's refusals that mean the bot tapped too little mana, split
 /// the pool badly, or could not pay Phyrexian mana with life. The engine
 /// lists spells without checking their costs, so these are the bot's
@@ -193,6 +195,34 @@ fn symbol_mana_type(symbol: &ManaSymbol) -> Option<ManaType> {
 /// A payment of `cost` out of `pool`, one entry per symbol. Colored symbols
 /// are paid first so generic mana does not eat the colors they need. A
 /// symbol the pool cannot pay gets no mana, and the engine refuses it.
+/// The payment of `cost` from `pool` with each {X} paid as `x` mana, which
+/// announces X as `x` (CR 107.3a). Mana the pool lacks is still named, so a
+/// short pool fails as a payment and not as a smaller X.
+pub(crate) fn payment_with_x(pool: &ManaPool, cost: &ManaCost, x: u32) -> Vec<Vec<ManaType>> {
+    let mut payments = payment_from_pool(pool, &with_x_paid(cost, x));
+    let x_mana = usize::try_from(x).unwrap_or(usize::MAX);
+    for (symbol, payment) in cost.symbols.iter().zip(payments.iter_mut()) {
+        if *symbol == ManaSymbol::X {
+            payment.resize(x_mana, SHORT_POOL_MANA);
+        }
+    }
+    payments
+}
+
+/// `cost` with each {X} as `x` generic mana.
+pub(crate) fn with_x_paid(cost: &ManaCost, x: u32) -> ManaCost {
+    ManaCost {
+        symbols: cost
+            .symbols
+            .iter()
+            .map(|symbol| match symbol {
+                ManaSymbol::X => ManaSymbol::Generic(x),
+                other => *other,
+            })
+            .collect(),
+    }
+}
+
 pub(crate) fn payment_from_pool(pool: &ManaPool, cost: &ManaCost) -> Vec<Vec<ManaType>> {
     let mut left = pool.clone();
     let mut take = |mana_type: ManaType| left.spend(mana_type, 1).then_some(mana_type);

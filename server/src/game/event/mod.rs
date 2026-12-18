@@ -191,12 +191,16 @@ pub enum TriggerFilter {
     /// CR 603.2: the ability triggers once for all matching events of the
     /// current action, such as several creatures dying at once.
     OncePerBatch,
-    /// CR 603.2
+    /// The ability triggers only once each turn.
     OncePerTurn,
-    /// CR 603.10a: the object of the event left the battlefield this turn
-    /// and was not a creature as it left, such as a land face of a modal
-    /// double-faced card that is a creature card in the hand.
+    /// CR 603.10a: the object of the event was not a creature as it left
+    /// the battlefield, such as the land face of a modal double-faced card
+    /// that is a creature card in the hand.
     LeftBattlefieldAsNoncreature,
+    /// CR 603.4, 702.175a: "if its offspring cost was paid". The source
+    /// entered from the stack, and an optional additional cost was paid to
+    /// cast it.
+    OptionalCostPaid,
     /// The source was revealed from its owner's opening hand.
     SourceRevealedFromOpeningHand,
     /// The active player's first upkeep is starting.

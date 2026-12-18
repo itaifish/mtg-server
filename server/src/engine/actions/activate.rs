@@ -3,7 +3,7 @@ use crate::game::ability::{
 };
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::counter::CounterType;
-use crate::game::effect::extended::ExtendedFilter;
+use crate::game::effect::extended::{bind_x, bind_x_in_kinds, ExtendedFilter};
 use crate::game::effect::{target_requirements, Condition, Effect, Filter, TargetKind, Value};
 use crate::game::mana::{ManaProduction, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
@@ -33,6 +33,16 @@ pub(crate) const LOYALTY_ALREADY_ACTIVATED: &str =
     "a loyalty ability of this permanent was already activated this turn";
 const ADD_MANA: &str = "Add mana";
 const SACRIFICE_CREATURE_PROMPT: &str = "Choose a creature to sacrifice";
+const SACRIFICE_PROMPT: &str = "Choose a permanent to sacrifice";
+const DISCARD_PROMPT: &str = "Choose a card to discard";
+const EXILE_FROM_HAND_PROMPT: &str = "Choose a card in your hand to exile";
+const EXILE_FROM_GRAVEYARD_PROMPT: &str = "Choose a card in your graveyard to exile";
+const TAP_CREATURE_PROMPT: &str = "Choose another creature you control to tap";
+const RETURN_ATTACKER_PROMPT: &str = "Choose an unblocked attacker to return to its owner's hand";
+const RETURN_LAND_PROMPT: &str = "Choose a land you control to return to its owner's hand";
+const OTHER_COST_PROMPT: &str = "Choose what pays this cost";
+const NO_X: u32 = 0;
+const ANY_X: u32 = u32::MAX;
 const CREATURE_TYPE: &str = "creature";
 #[cfg(test)]
 pub(crate) use super::legality::VARIABLE_TARGET_COUNT;
@@ -57,7 +67,15 @@ pub fn activate_ability(
     };
     let (_, ability) = ability_at(state, source_id, ability_index)?;
     check_activation(state, player_id, source_id, &ability)?;
-    check_ability_targets(state, player_id, source_id, &ability, &activation.targets)?;
+    let x = paid_x(&ability.costs, activation.mana_payment.as_deref());
+    check_ability_targets(
+        state,
+        player_id,
+        source_id,
+        &ability,
+        x,
+        &activation.targets,
+    )?;
     can_pay_costs(state, player_id, source_id, &ability.costs)?;
     check_mana_payment(
         state,
@@ -139,12 +157,20 @@ fn cost_choice_prompt(cost: &AbilityCost) -> String {
         Filter::Extended(ExtendedFilter::CardType(CardType::Creature)) => true,
         _ => false,
     };
-    match cost {
+    let prompt = match cost {
         AbilityCost::Sacrifice { filters, .. } if filters.iter().any(is_creature) => {
-            SACRIFICE_CREATURE_PROMPT.to_string()
+            SACRIFICE_CREATURE_PROMPT
         }
-        _ => format!("Choose an object to pay {}", cost.text()),
-    }
+        AbilityCost::Sacrifice { .. } => SACRIFICE_PROMPT,
+        AbilityCost::Discard(_) => DISCARD_PROMPT,
+        AbilityCost::ExileFromHand(_) => EXILE_FROM_HAND_PROMPT,
+        AbilityCost::ExileFromGraveyard { .. } => EXILE_FROM_GRAVEYARD_PROMPT,
+        AbilityCost::TapAnotherCreature => TAP_CREATURE_PROMPT,
+        AbilityCost::ReturnUnblockedAttacker => RETURN_ATTACKER_PROMPT,
+        AbilityCost::ReturnLandToHand => RETURN_LAND_PROMPT,
+        _ => return format!("{OTHER_COST_PROMPT}: {}", cost.text()),
+    };
+    prompt.to_string()
 }
 
 /// The cost index, choice index and remaining count of the next cost that
@@ -203,7 +229,7 @@ fn finish_activation(
     let (_, ability) = ability_at(state, activation.source_id, activation.ability_index)?;
     check_activation(state, player_id, activation.source_id, &ability)?;
 
-    let effect = match &ability.effect {
+    let mut effect = match &ability.effect {
         AbilityEffect::Effect(effect) => (**effect).clone(),
         AbilityEffect::AddMana(_)
         | AbilityEffect::AddManaConditional { .. }
@@ -232,6 +258,7 @@ fn finish_activation(
 
     let source_id = activation.source_id;
     let x = paid_x(&ability.costs, activation.mana_payment.as_deref());
+    bind_x(&mut effect, x);
     // CR 116.1: a special action happens at once, and the player who took
     // it keeps priority (CR 116.3).
     if ability.special_action {
@@ -415,9 +442,10 @@ pub(crate) fn check_ability_targets(
     player_id: &str,
     source_id: ObjectId,
     ability: &ActivatedAbility,
+    x: u32,
     targets: &[SpellTarget],
 ) -> Result<(), ActionError> {
-    let requirements = target_kinds(&ability.effect);
+    let requirements = kinds_with_x(&ability.effect, x);
     let fewest = fewest_ability_targets(ability, requirements.len());
     check_target_count(
         state,
@@ -496,14 +524,34 @@ fn source_has_imprint(state: &GameState, source_id: ObjectId) -> bool {
     })
 }
 
-/// CR 601.2c: the target kinds an ability needs.
-pub(crate) fn target_kinds(effect: &AbilityEffect) -> Vec<Vec<TargetKind>> {
-    match effect {
+/// CR 601.2c: the target kinds an ability needs, as the legal actions list
+/// them. The legal actions come before X is announced, so a target that
+/// needs a larger X is listed too.
+pub(crate) fn target_kinds(ability: &ActivatedAbility) -> Vec<Vec<TargetKind>> {
+    let x = if has_x(&ability.costs) { ANY_X } else { NO_X };
+    kinds_with_x(&ability.effect, x)
+}
+
+/// CR 601.2b, 601.2c, 602.2b: X is announced before the targets are
+/// chosen, so a target is checked against it.
+fn kinds_with_x(effect: &AbilityEffect, x: u32) -> Vec<Vec<TargetKind>> {
+    let mut requirements = match effect {
         AbilityEffect::Effect(effect) => target_requirements(effect),
         AbilityEffect::AddMana(_)
         | AbilityEffect::AddManaConditional { .. }
         | AbilityEffect::AddManaWithEffect { .. } => vec![],
+    };
+    for kinds in &mut requirements {
+        bind_x_in_kinds(kinds, x);
     }
+    requirements
+}
+
+fn has_x(costs: &[AbilityCost]) -> bool {
+    costs.iter().any(|cost| match cost {
+        AbilityCost::Mana(mana) => mana.symbols.contains(&ManaSymbol::X),
+        _ => false,
+    })
 }
 
 /// The player whose object this is: the controller on the battlefield, the

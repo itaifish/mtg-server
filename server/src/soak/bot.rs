@@ -33,8 +33,8 @@ use super::decisions::{
 };
 use super::failure::{Failure, FailureKind};
 use super::mana::{
-    is_payment_refusal, mana_sources, payment_from_pool, survivable_sources, tapping_order,
-    ManaSource,
+    is_payment_refusal, mana_sources, payment_with_x, survivable_sources, tapping_order,
+    with_x_paid, ManaSource,
 };
 use super::modal_sources::protect_modal_targets;
 use super::pregame;
@@ -820,12 +820,15 @@ impl Bot {
                 let unblocked = state.unblocked_attackers_of(player);
                 sources.retain(|source| !unblocked.contains(&source.object_id));
             }
+            let x = x_for_targets(state, &targets);
+            let printed_cost = cost.clone();
+            let cost = with_x_paid(&cost, x);
             let activate = |trial: &GameState| {
                 let pool = trial
                     .get_player(player)
                     .map(|player| player.mana_pool.clone())
                     .unwrap_or_default();
-                let payment: Vec<SymbolPayment> = payment_from_pool(&pool, &cost)
+                let payment: Vec<SymbolPayment> = payment_with_x(&pool, &printed_cost, x)
                     .into_iter()
                     .map(|paid_with| SymbolPayment { paid_with })
                     .collect();
@@ -1138,4 +1141,15 @@ fn mana_cost_of(costs: &[AbilityCost]) -> ManaCost {
             .flatten()
             .collect(),
     }
+}
+
+fn x_for_targets(state: &GameState, targets: &[SpellTarget]) -> u32 {
+    targets
+        .iter()
+        .filter_map(|target| match target {
+            SpellTarget::Object(object_id) => Some(state.mana_value(*object_id)),
+            SpellTarget::Player(_) => None,
+        })
+        .max()
+        .unwrap_or_default()
 }

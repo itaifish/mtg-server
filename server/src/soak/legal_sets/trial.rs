@@ -9,7 +9,7 @@ use crate::game::state::{AnswerContinuation, GameState, PendingDecision};
 use crate::store::action::GameAction;
 
 use super::super::decisions::{minimal_answer, submit};
-use super::super::mana::{is_payment_refusal, payment_from_pool, ManaSource};
+use super::super::mana::{is_payment_refusal, payment_with_x, ManaSource};
 
 /// CR 702.56a: the trial pays no replicate cost.
 const NO_REPLICATE: u32 = 0;
@@ -213,14 +213,14 @@ pub(super) fn activate(
     trial: &mut GameState,
     player: &str,
     (object_id, ability_index): (ObjectId, usize),
-    cost: &ManaCost,
+    (cost, x): (&ManaCost, u32),
     targets: &[SpellTarget],
 ) -> Verdict {
     let pool = trial
         .get_player(player)
         .map(|player| player.mana_pool.clone())
         .unwrap_or_default();
-    let payment = payment_from_pool(&pool, cost)
+    let payment = payment_with_x(&pool, cost, x)
         .into_iter()
         .map(|paid_with| SymbolPayment { paid_with })
         .collect();

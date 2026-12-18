@@ -21,6 +21,9 @@ pub enum BelcherEffect {
     OffspringCopy,
     /// CR 107.3
     ReturnIfManaValueAtMostX { target: TargetSpec },
+    /// Goblin Charbelcher: "put the revealed cards on the bottom of your
+    /// library in any order".
+    BottomInChosenOrder { cards: Vec<ObjectId> },
     Answered {
         step: BelcherStep,
         chosen: Vec<SpellTarget>,
@@ -30,6 +33,7 @@ pub enum BelcherEffect {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BelcherStep {
     Stun,
+    BottomOrder,
 }
 
 impl BelcherEffect {
@@ -42,6 +46,7 @@ impl BelcherEffect {
             Self::StunUpToX { .. } => "StunUpToX",
             Self::OffspringCopy => "OffspringCopy",
             Self::ReturnIfManaValueAtMostX { .. } => "ReturnIfManaValueAtMostX",
+            Self::BottomInChosenOrder { .. } => "BottomInChosenOrder",
             Self::Answered { .. } => "BelcherAnswered",
         }
     }
@@ -54,7 +59,10 @@ impl BelcherEffect {
                 vec![spell]
             }
             Self::TapAllCreaturesThenStun { player } => vec![player],
-            Self::StunUpToX { .. } | Self::OffspringCopy | Self::Answered { .. } => vec![],
+            Self::StunUpToX { .. }
+            | Self::OffspringCopy
+            | Self::BottomInChosenOrder { .. }
+            | Self::Answered { .. } => vec![],
         }
     }
 
@@ -66,7 +74,10 @@ impl BelcherEffect {
                 vec![spell]
             }
             Self::TapAllCreaturesThenStun { player } => vec![player],
-            Self::StunUpToX { .. } | Self::OffspringCopy | Self::Answered { .. } => vec![],
+            Self::StunUpToX { .. }
+            | Self::OffspringCopy
+            | Self::BottomInChosenOrder { .. }
+            | Self::Answered { .. } => vec![],
         }
     }
 }

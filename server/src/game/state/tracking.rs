@@ -22,6 +22,10 @@ pub struct TurnTrackers {
     pub creatures_left_battlefield: BTreeSet<ObjectId>,
     #[serde(default)]
     pub permanents_left_battlefield: BTreeSet<ObjectId>,
+    /// CR 603.10a: whether each object was a creature as it last left the
+    /// battlefield this turn.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub left_battlefield_as_creature: BTreeMap<ObjectId, bool>,
     /// CR 500.1: each step is separate. This is reset at every step change.
     #[serde(default)]
     pub cards_drawn_this_step: BTreeMap<PlayerId, u32>,
@@ -76,6 +80,7 @@ impl TurnTrackers {
         self.life_gained.clear();
         self.creatures_left_battlefield.clear();
         self.permanents_left_battlefield.clear();
+        self.left_battlefield_as_creature.clear();
         self.cards_drawn_this_step.clear();
         self.loyalty_activated_at.clear();
         self.permanents_entered_battlefield.clear();

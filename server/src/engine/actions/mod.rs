@@ -19,6 +19,7 @@ pub mod pregame;
 mod priority;
 mod resolve;
 mod selector;
+mod target_prompt;
 
 pub use activate::activate_ability;
 #[cfg(test)]
@@ -149,6 +150,8 @@ mod tests_selector;
 mod tests_spell_copies;
 #[cfg(test)]
 pub(crate) mod tests_support;
+#[cfg(test)]
+mod tests_target_prompt;
 #[cfg(test)]
 mod tests_transform;
 #[cfg(test)]

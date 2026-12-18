@@ -80,7 +80,6 @@ pub enum AbilityCost {
     /// CR 702.49a: return an unblocked attacking creature you control to
     /// its owner's hand, chosen as the cost is paid.
     ReturnUnblockedAttacker,
-    /// CR 602.2b
     ReturnLandToHand,
 }
 
