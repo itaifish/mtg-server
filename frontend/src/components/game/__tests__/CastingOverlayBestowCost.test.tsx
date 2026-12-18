@@ -86,7 +86,7 @@ describe('CastingOverlay paying a bestow cost', () => {
   it('goes to the targets once the pool covers the bestow cost, and sends an empty payment', async () => {
     await bestowPhoenix(TARGET_GAME);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Target Grizzly Bears' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Target Grizzly Bears (yours)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast' }));
 
     await waitFor(() => expect(mockCastSpell).toHaveBeenCalledTimes(1));

@@ -118,8 +118,8 @@ describe('DecisionDialog', () => {
 
     await user.click(screen.getByRole('button', { name: /Lightning Bolt/ }));
     expect(confirm).toBeEnabled();
-    await user.click(screen.getByRole('button', { name: 'Bob' }));
-    expect(screen.getByRole('button', { name: 'Bob' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Bob (opponent)' }));
+    expect(screen.getByRole('button', { name: 'Bob (opponent)' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(confirm);
 
     expect(mockAnswerDecision).toHaveBeenCalledWith({
@@ -143,8 +143,8 @@ describe('DecisionDialog', () => {
     });
 
     await user.click(screen.getByRole('button', { name: /Lightning Bolt/ }));
-    await user.click(screen.getByRole('button', { name: 'Alice' }));
-    const bob = screen.getByRole('button', { name: 'Bob' });
+    await user.click(screen.getByRole('button', { name: 'Alice (you)' }));
+    const bob = screen.getByRole('button', { name: 'Bob (opponent)' });
     expect(bob).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /confirm/i }));
 

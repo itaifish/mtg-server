@@ -56,8 +56,8 @@ describe('GamePage accessibility', () => {
     const { baseElement } = renderGame(IN_GAME, MAIN_PHASE_ACTIONS);
     useUiStore.getState().startCasting({ objectId: BOLT, cardName: 'Lightning Bolt', manaValue: 1, manaCost: [], targetRequirements: MAIN_PHASE_ACTIONS[3].targetRequirements });
     await userEvent.click(await screen.findByRole('button', { name: 'Choose Targets' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Target Bob' }));
-    expect(screen.getByRole('button', { name: 'Remove target Bob' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Target Bob (opponent)' }));
+    expect(screen.getByRole('button', { name: 'Remove target Bob (opponent)' })).toBeInTheDocument();
     expect(await axe(baseElement)).toHaveNoViolations();
   });
 

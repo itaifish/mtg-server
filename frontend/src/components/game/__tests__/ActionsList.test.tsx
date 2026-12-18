@@ -99,10 +99,10 @@ describe('ActionsList', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Choose Targets' }));
 
-    const target = screen.getByRole('button', { name: 'Target Bob' });
+    const target = screen.getByRole('button', { name: 'Target Bob (opponent)' });
     target.focus();
     expect(target).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    expect(screen.getByRole('button', { name: 'Remove target Bob' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove target Bob (opponent)' })).toBeInTheDocument();
   });
 });

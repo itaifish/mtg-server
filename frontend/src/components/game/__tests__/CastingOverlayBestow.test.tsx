@@ -82,14 +82,14 @@ describe('CastingOverlay for a spell with a bestow target', () => {
 
     const offered = within(screen.getByRole('group', { name: 'Legal targets' })).getAllByRole('button');
     expect(offered.map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Target Grizzly Bears',
-      'Target Goblin Guide',
+      'Target Grizzly Bears (yours)',
+      "Target Goblin Guide (Bob's)",
     ]);
     expect(useUiStore.getState().targetingMode?.legalTargets).toEqual([
       [objectTarget(MY_BEARS), objectTarget(THEIR_GOBLIN)],
     ]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Target Grizzly Bears' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Target Grizzly Bears (yours)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast' }));
 
     await waitFor(() => expect(mockCastSpell).toHaveBeenCalledTimes(1));
@@ -123,7 +123,7 @@ describe('CastingOverlay for a spell with a bestow target', () => {
 
     expect(screen.queryByRole('button', { name: BESTOW })).not.toBeInTheDocument();
     expect(screen.getByText('Choose targets for Lightning Bolt')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Target Goblin Guide' }));
+    await userEvent.click(screen.getByRole('button', { name: "Target Goblin Guide (Bob's)" }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast' }));
     await waitFor(() => expect(mockCastSpell).toHaveBeenCalledTimes(1));
     expect(mockCastSpell.mock.calls[0][CAST_WAY_ARG]).toBeUndefined();

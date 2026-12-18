@@ -35,7 +35,14 @@ vi.mock('@/hooks/useGameActions', () => ({
 vi.mock('@/hooks/useCardImage', () => ({ useCardImage: () => undefined }));
 vi.mock('../useCardOracle', () => ({ useCardOracle: () => ({ data: undefined, loading: false }) }));
 
-const FIRST_TARGETS = ['Target Alice', 'Target Bob', `Target ${THIRD_PLAYER_NAME}`, `Target ${CHANDRA_NAME}`];
+const FIRST_TARGETS = [
+  'Target Alice (you)',
+  'Target Bob (opponent)',
+  `Target ${THIRD_PLAYER_NAME} (opponent)`,
+  `Target ${CHANDRA_NAME} (${THIRD_PLAYER_NAME}'s)`,
+];
+const BOB_CREATURE = "Target Goblin Guide (Bob's)";
+const CAROL_CREATURE = `Target Monastery Swiftspear (${THIRD_PLAYER_NAME}'s)`;
 const BOB_HINT = 'Target 2 must be controlled by Bob, the player you chose for target 1.';
 const CAROL_HINT = `Target 2 must be controlled by ${THIRD_PLAYER_NAME}, the player you chose for target 1.`;
 const CHANDRA_HINT = `Target 2 must be controlled by ${THIRD_PLAYER_NAME}, who controls ${CHANDRA_NAME}, your target 1.`;
@@ -54,7 +61,7 @@ function offeredTargets(): string[] {
   return within(group).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? '');
 }
 
-const choose = (label: string) => userEvent.click(screen.getByRole('button', { name: `Target ${label}` }));
+const choose = (label: string) => userEvent.click(screen.getByRole('button', { name: new RegExp(`^Target ${label} \\(`) }));
 const chosenTargets = () => useUiStore.getState().targetingMode?.selectedTargets;
 
 describe('CastingOverlay with a target that depends on an earlier one, in a game of three players', () => {
@@ -79,7 +86,7 @@ describe('CastingOverlay with a target that depends on an earlier one, in a game
 
     await choose('Bob');
 
-    expect(offeredTargets()).toEqual(['Target Goblin Guide']);
+    expect(offeredTargets()).toEqual([BOB_CREATURE]);
     expect(screen.getByText(BOB_HINT)).toBeInTheDocument();
   });
 
@@ -88,7 +95,7 @@ describe('CastingOverlay with a target that depends on an earlier one, in a game
 
     await choose(THIRD_PLAYER_NAME);
 
-    expect(offeredTargets()).toEqual(['Target Monastery Swiftspear']);
+    expect(offeredTargets()).toEqual([CAROL_CREATURE]);
     expect(screen.getByText(CAROL_HINT)).toBeInTheDocument();
   });
 
@@ -97,7 +104,7 @@ describe('CastingOverlay with a target that depends on an earlier one, in a game
 
     await choose(CHANDRA_NAME);
 
-    expect(offeredTargets()).toEqual(['Target Monastery Swiftspear']);
+    expect(offeredTargets()).toEqual([CAROL_CREATURE]);
     expect(screen.getByText(CHANDRA_HINT)).toBeInTheDocument();
   });
 
@@ -117,12 +124,12 @@ describe('CastingOverlay with a target that depends on an earlier one, in a game
     await choose('Goblin Guide');
     expect(chosenTargets()).toEqual([playerTarget(OPPONENT), objectTarget(BOB_GOBLIN)]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove target Bob' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove target Bob (opponent)' }));
     expect(chosenTargets()).toEqual([]);
     expect(offeredTargets()).toEqual(FIRST_TARGETS);
 
     await choose(THIRD_PLAYER_NAME);
-    expect(offeredTargets()).toEqual(['Target Monastery Swiftspear']);
+    expect(offeredTargets()).toEqual([CAROL_CREATURE]);
   });
 
   it('casts with the related pair', async () => {

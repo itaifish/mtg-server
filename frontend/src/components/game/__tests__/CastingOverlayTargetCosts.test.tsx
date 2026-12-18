@@ -37,7 +37,7 @@ vi.mock('../useCardOracle', () => ({ useCardOracle: () => ({ data: undefined, lo
 
 const THREE_ISLANDS = 3;
 const FULL_COST_LABEL = 'Mana cost: {2} {U}';
-const BLUE_SPELL_COST_LABEL = 'Mana cost: {0} {U}';
+const BLUE_SPELL_COST_LABEL = 'Mana cost: {U}';
 const AUTO_TAP_BLOCKED = /Auto-tap cannot cover this cost/;
 
 /** The server's answer to a tapped Island: one more blue mana, and the Island's ability is gone. */

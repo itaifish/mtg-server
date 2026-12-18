@@ -7,6 +7,7 @@ import { hasOpenDialog, shortcutFor, shortcutProps, useNumberShortcuts } from '@
 import { FOCUS_HOME_ATTRIBUTE } from '@/hooks/useOverlayFocus';
 import { LegalActionType } from '@/types/enums';
 import { abilityLabel } from '@/utils/abilityLabel';
+import { displayCost } from '@/utils/displayCost';
 import { WithShortcut } from '@/components/shared';
 import { CombatPanel } from './CombatPanel';
 import { ManaCost } from './ManaCost';
@@ -141,7 +142,7 @@ export function ActionsList() {
               >
                 <span>{landFace ? `${PLAY_VERB} ${landFace}` : option.label}{option.copies > 1 ? ` (x${option.copies})` : ''}</span>
                 {landFace && <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>(land side of {option.card!.name})</span>}
-                {cost.length > 0 && <ManaCost symbols={cost} size={14} />}
+                {cost.length > 0 && <ManaCost symbols={displayCost(cost)} size={14} />}
                 {!option.affordable && <span style={{ fontSize: '0.7rem' }}>(needs more mana)</span>}
               </button>
               </WithShortcut>

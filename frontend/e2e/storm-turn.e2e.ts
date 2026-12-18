@@ -102,7 +102,7 @@ test('a storm turn casts four spells, then Grapeshot with four copies', async ({
   await startCast(alice, STORM_CARD);
   await pay(alice, STORM_CARD);
   const frame = castingFrame(alice, STORM_CARD);
-  await frame.getByRole('button', { name: `Target ${BOB}`, exact: true }).click();
+  await frame.getByRole('button', { name: `Target ${BOB} (opponent)`, exact: true }).click();
   await frame.getByRole('button', { name: 'Cast', exact: true }).click();
   for (const page of players) {
     await expect(gameLog(page)).toContainText(`Alice cast ${STORM_CARD} targeting ${BOB}`);
@@ -111,7 +111,7 @@ test('a storm turn casts four spells, then Grapeshot with four copies', async ({
 
   await bobPassesUntil(bob, alice.getByText(COPY_TARGET_PROMPT));
   for (let copy = 0; copy < STORM_COPIES; copy += 1) {
-    await chooseOne(alice, COPY_TARGET_PROMPT, BOB);
+    await chooseOne(alice, COPY_TARGET_PROMPT, `${BOB} (opponent)`);
   }
   for (const page of players) {
     const entries = stack(page).locator('[data-stack-entry]');

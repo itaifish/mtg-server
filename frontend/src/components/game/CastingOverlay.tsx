@@ -37,9 +37,11 @@ import {
   alternativeCostOf,
   freeAlternativeXLimit,
   optionalCostsOf,
+  onlyAlternativeCost,
   otherAlternativeCosts,
 } from './alternativeCost';
-import { costForTargets, isTargetSelected, targetLabel } from './targeting';
+import { costForTargets, isTargetSelected } from './targeting';
+import { listsSeveralControllers, targetChoiceLabel } from './targetChoiceLabel';
 import { candidatesFor } from './targetCandidates';
 import { targetRelationHint } from './targetRelationHint';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
@@ -86,17 +88,21 @@ const NO_OFFERS: OptionalOffer[] = [];
 const CONVOKE_PAY_HINT =
   'Tap lands to add mana, then confirm. The game then asks which creatures to tap for convoke.';
 
+export const CONFIRM_NEXT_STEP = 'Confirm to go ahead.';
+export const TARGETS_NEXT_STEP = 'Choose targets to go ahead.';
+
 export function payHint(
   bestowCostUnknown: boolean,
   manaCost: readonly string[],
   convokePays: boolean,
+  poolPays = false,
+  nextStep: string = CONFIRM_NEXT_STEP,
 ): string {
   if (bestowCostUnknown) return BESTOW_PAY_HINT;
   if (convokePays) return CONVOKE_PAY_HINT;
   // CR 107.4b: {0} is generic mana of amount zero, so it needs no mana.
-  return manaCost.some((symbol) => symbol !== ZERO_MANA_SYMBOL)
-    ? 'Tap lands to add mana, then confirm.'
-    : 'No mana is needed. Confirm to go ahead.';
+  if (!manaCost.some((symbol) => symbol !== ZERO_MANA_SYMBOL)) return `No mana is needed. ${nextStep}`;
+  return poolPays ? `Your mana pool pays this cost. ${nextStep}` : 'Tap lands to add mana, then confirm.';
 }
 
 /** The way the player chose in the overlay, sent with the cast so the server does not ask which cost to pay. */
@@ -286,10 +292,12 @@ export function CastingOverlay() {
     () => (isAbility ? [] : otherAlternativeCosts(legalActions, pendingCast?.objectId)),
     [isAbility, legalActions, pendingCast],
   );
-  const alternative = pendingCast && alternativeChoice?.cast === pendingCast ? alternativeChoice.cost : null;
   // CR 601.2b: a card in hand with a mana cost can always be cast for it, so
   // the overlay names that way and the server does not ask again.
   const inHand = gameState?.hand?.some((handCard) => handCard.objectId === pendingCast?.objectId) ?? false;
+  // CR 702.34a: a flashback card in a graveyard has one way to be cast, so the overlay takes it.
+  const onlyWay = pendingCast && !inHand ? onlyAlternativeCost(otherCosts, listedCost) : null;
+  const alternative = pendingCast && alternativeChoice?.cast === pendingCast ? alternativeChoice.cost : onlyWay;
   const manaCostWay = otherCosts.length > 0 && inHand && listedCost.length > 0 ? CastWay.NORMAL : undefined;
   const optionalCosts = useMemo(
     () => (isAbility ? NO_OPTIONAL_COSTS : optionalCostsOf(legalActions, pendingCast?.objectId)),
@@ -607,7 +615,7 @@ export function CastingOverlay() {
                   style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                 >
                   {cost.label}
-                  {cost.manaCost.length > 0 && <ManaCost symbols={cost.manaCost} size={14} />}
+                  {cost.manaCost.length > 0 && <ManaCost symbols={displayCost(cost.manaCost)} size={14} />}
                 </Button>
               );
             })}
@@ -718,8 +726,11 @@ export function CastingOverlay() {
       : [];
     const relationHint = allChosen
       ? undefined
-      : targetRelationHint(offeredReqs[selected.length].relation, selected, selected.length, gameState);
+      : targetRelationHint(offeredReqs[selected.length].relation, selected, selected.length, gameState, playerId);
     const firstOpen = candidates.findIndex((target) => !isTargetSelected(selected, target));
+    const everyCandidate = gameState ? targetReqs.flatMap((requirement) => candidatesFor(gameState, requirement)) : [];
+    const namesControllers = listsSeveralControllers(everyCandidate, gameState);
+    const labelOf = (target: SpellTarget) => targetChoiceLabel(target, gameState, playerId, namesControllers);
     const confirmFocused = allChosen || (enoughChosen && firstOpen === -1);
     return (
       <CastingFrame label={heading} stage={`${CastStage.TARGETS}-${selected.length}`}>
@@ -749,7 +760,7 @@ export function CastingOverlay() {
               )}
               <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}>
                 <span>{TARGET_COST_LABEL}</span>
-                <ManaCost symbols={costForTargets(listedCost, targetCosts, selected)} size={16} />
+                <ManaCost symbols={displayCost(costForTargets(listedCost, targetCosts, selected))} size={16} />
               </div>
             </>
           )}
@@ -761,12 +772,12 @@ export function CastingOverlay() {
                   variant="secondary"
                   onClick={() => addTarget(target)}
                   disabled={isTargetSelected(selected, target)}
-                  aria-label={`Target ${targetLabel(target, gameState)}`}
+                  aria-label={`Target ${labelOf(target)}`}
                   {...shortcutProps(index)}
                   {...(index === firstOpen ? AUTOFOCUS : {})}
                   style={{ fontSize: '0.75rem', padding: '4px 10px' }}
                 >
-                  {targetLabel(target, gameState)}
+                  {labelOf(target)}
                 </Button>
                 </WithShortcut>
               ))}
@@ -779,14 +790,14 @@ export function CastingOverlay() {
                   key={index}
                   type="button"
                   onClick={() => removeTarget(target)}
-                  aria-label={`Remove target ${targetLabel(target, gameState)}`}
+                  aria-label={`Remove target ${labelOf(target)}`}
                   title="Remove this target"
                   style={{
                     fontSize: '0.75rem', background: 'var(--color-bg-secondary)', color: 'var(--color-text)',
                     borderRadius: '4px', padding: '2px 6px', border: '1px solid var(--color-border)', cursor: 'pointer',
                   }}
                 >
-                  {targetLabel(target, gameState)} <span aria-hidden="true">✕</span>
+                  {labelOf(target)} <span aria-hidden="true">✕</span>
                 </button>
               ))}
             </div>
@@ -843,7 +854,7 @@ export function CastingOverlay() {
           </div>
         )}
         <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-          {payHint(bestowCostUnknown, manaCost, paysWithConvoke)} Press Esc to cancel.
+          {payHint(bestowCostUnknown, manaCost, paysWithConvoke, canPay, needsTargets && !costTargets ? TARGETS_NEXT_STEP : CONFIRM_NEXT_STEP)} Press Esc to cancel.
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Pool:</span>
@@ -863,7 +874,7 @@ export function CastingOverlay() {
               style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >
               {ALTERNATIVE_COST_LABELS[cost.castWay]}
-              {cost.manaCost.length > 0 && <ManaCost symbols={cost.manaCost} size={14} />}
+              {cost.manaCost.length > 0 && <ManaCost symbols={displayCost(cost.manaCost)} size={14} />}
             </Button>
           ))}
           {!canPay && !autoTapLands && autoPayFound && (

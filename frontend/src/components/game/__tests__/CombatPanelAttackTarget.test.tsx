@@ -95,7 +95,7 @@ describe('CombatPanel attack targets', () => {
     await user.selectOptions(screen.getByLabelText('Grizzly Bears attacks'), `planeswalker:${TEFERI}`);
     await user.click(screen.getByRole('button', { name: 'Confirm Attackers (1)' }));
 
-    expect(screen.getByText(`Attack with Grizzly Bears (2/2) against ${WALKER_LABEL}. This cannot be undone.`)).toBeInTheDocument();
+    expect(screen.getByText(`Grizzly Bears (2/2) attacks ${WALKER_LABEL}. This cannot be undone.`)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Declare Attackers' }));
 
     expect(mockDeclareAttackers).toHaveBeenCalledWith([{
