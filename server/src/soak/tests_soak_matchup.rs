@@ -1,7 +1,7 @@
 use super::env;
 use super::matchup::{Deck, Matchup, BLINK_MATCHUPS, MATCHUPS, PROWESS_MATCHUPS};
 use super::soak_matchups;
-use super::summary::print_capped_seeds;
+use super::summary::{print_capped_seeds, print_decked_seeds};
 
 const SEEDS: u64 = 250;
 const FIRST_SEED: u64 = 1;
@@ -55,5 +55,6 @@ fn soak_one_matchup_plays_cleanly() {
     let (summary, reports) = soak_matchups(&[matchup], first, seeds, env::styles());
     println!("{summary}");
     print_capped_seeds(&reports);
+    print_decked_seeds(&reports);
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }

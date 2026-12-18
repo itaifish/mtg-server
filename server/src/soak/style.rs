@@ -15,6 +15,11 @@ pub(crate) enum Style {
     ///   targets are permanents it controls.
     /// - It aims a target at a permanent that stops its creatures from
     ///   attacking, such as Ensnaring Bridge, when that permanent is legal.
+    /// - It casts Ensnaring Bridge only when the Bridge stops more creature
+    ///   power of the opponents than of its side.
+    /// - It keeps its cards in hand while its Ensnaring Bridge stops its
+    ///   creatures, it has more creature power, and a bigger hand lets its
+    ///   creatures attack before any of the opponent's.
     /// - It seldom casts a spell or activates an ability whose targets
     ///   are all permanents it controls, when the targets could be an
     ///   opponent's.
