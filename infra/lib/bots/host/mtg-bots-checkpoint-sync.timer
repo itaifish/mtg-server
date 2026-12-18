@@ -1,0 +1,9 @@
+[Unit]
+Description=mtg-bots checkpoint push every @@CHECKPOINT_SYNC_MINUTES@@ minutes
+
+[Timer]
+OnBootSec=@@CHECKPOINT_SYNC_MINUTES@@min
+OnUnitActiveSec=@@CHECKPOINT_SYNC_MINUTES@@min
+
+[Install]
+WantedBy=timers.target

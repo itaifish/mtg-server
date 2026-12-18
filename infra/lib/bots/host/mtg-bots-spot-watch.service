@@ -1,0 +1,10 @@
+[Unit]
+Description=mtg-bots Spot interruption watch
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/mtg-bots-spot-watch
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

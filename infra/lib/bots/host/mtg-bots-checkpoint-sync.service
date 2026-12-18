@@ -1,0 +1,6 @@
+[Unit]
+Description=mtg-bots checkpoint push to S3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/mtg-bots-checkpoint-sync push
