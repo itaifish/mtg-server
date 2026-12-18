@@ -79,7 +79,7 @@ fn a_mirror_counts_both_seats() {
 
 /// Run with `cargo test --release -- --ignored soak_deck_stats --nocapture`.
 #[test]
-#[ignore = "plays 171 games per seed; run in release"]
+#[ignore = "plays 276 games per seed; run in release"]
 fn soak_deck_stats_over_every_pairing() {
     let seeds = env::number_or(env::SEEDS, SEEDS_PER_PAIRING);
     let first = env::number_or(env::FIRST_SEED, FIRST_SEED);

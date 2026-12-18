@@ -79,6 +79,8 @@ mod tests_soak_eldrazi;
 mod tests_soak_eldrazi_legal_sets;
 mod tests_soak_esper;
 mod tests_soak_esper_legal_sets;
+mod tests_soak_goryos;
+mod tests_soak_goryos_legal_sets;
 mod tests_soak_grixis;
 mod tests_soak_grixis_legal_sets;
 mod tests_soak_legal_sets;
@@ -116,9 +118,9 @@ pub(crate) use matchup::Matchup;
 pub(crate) use matchup::{
     new_lobby, Lobby, ALLOSAURUS_MATCHUPS, AMULET_MATCHUPS, BELCHER_MATCHUPS, BLINK_MATCHUPS,
     BURN_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS, DOMAIN_MATCHUPS, ELDRAZI_MATCHUPS,
-    ESPER_MATCHUPS, GRIXIS_MATCHUPS, LIVING_END_MATCHUPS, MATCHUPS, PONZA_MATCHUPS,
-    PROWESS_MATCHUPS, RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS, STORM_MATCHUPS, TOOLBOX_MATCHUPS,
-    VALAKUT_MATCHUPS,
+    ESPER_MATCHUPS, GORYOS_MATCHUPS, GRIXIS_MATCHUPS, LIVING_END_MATCHUPS, MATCHUPS,
+    PONZA_MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS, STORM_MATCHUPS,
+    TOOLBOX_MATCHUPS, VALAKUT_MATCHUPS,
 };
 pub(crate) use runner::TURN_CAP;
 

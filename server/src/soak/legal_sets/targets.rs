@@ -5,7 +5,7 @@ use crate::engine::actions::ability_cost::mana_costs;
 use crate::engine::actions::cast::cost_to_cast;
 use crate::engine::actions::legality::{
     castable_ways, check_targets_from, choosable_modes, is_bestow, legal_targets_from,
-    ILLEGAL_TARGET,
+    ILLEGAL_TARGET, UNANNOUNCED_X,
 };
 use crate::engine::legal_actions::TargetRequirement;
 use crate::game::ability::AbilityCost;
@@ -29,6 +29,9 @@ const ACCEPTED: &str = "accepted";
 /// The X values a trial tries for a spell or ability whose cost or effect
 /// depends on X. One of them is enough to prove a target.
 const MAX_TRIAL_X: u32 = 8;
+const NO_X_VALUE: u32 = 0;
+/// The X values of an action with no X.
+const NO_X: [u32; 1] = [NO_X_VALUE];
 /// A life total the clone can pay a life cost from. The engine checks the
 /// targets before the costs, and the clone must reach the payment.
 const TRIAL_LIFE: i32 = 1_000;
@@ -77,7 +80,7 @@ fn x_values(state: &GameState, object_id: ObjectId, cost: &ManaCost) -> Vec<u32>
     if announces_x || cost.symbols.contains(&ManaSymbol::X) {
         return (0..=MAX_TRIAL_X).collect();
     }
-    vec![0]
+    NO_X.to_vec()
 }
 
 /// The ways the player can cast the spell now, in the engine's order.
@@ -287,8 +290,9 @@ fn mode_requirements(
 /// CR 700.2: a modal spell lists no targets, since they depend on the
 /// modes. Each set of modes from `mode_sets` is cast each way the player
 /// can cast the spell now, with the targets that the engine finds for
-/// those modes. A spell with X lists the targets of the largest X a trial
-/// tries, and each target needs only one X that the engine accepts.
+/// those modes. A spell with X lists the targets of any X, as the engine
+/// does before X is announced, and each target needs only one X that the
+/// engine accepts.
 pub(super) fn modal<'a>(
     state: &'a GameState,
     player: &'a str,
@@ -306,10 +310,11 @@ pub(super) fn modal<'a>(
     let Some(modes) = &rules.modes else {
         return vec![];
     };
-    let x = x_values(state, object_id, cost)
-        .last()
-        .copied()
-        .unwrap_or_default();
+    let x = if x_values(state, object_id, cost) == NO_X {
+        NO_X_VALUE
+    } else {
+        UNANNOUNCED_X
+    };
     // CR 702.102c: a fused split spell is cast only from the hand.
     let in_hand = state.is_in_hand(player, object_id);
     let choosable: Vec<u32> = choosable_modes(state, player, modes, x)
@@ -499,6 +504,24 @@ fn object_ids(targets: &[SpellTarget]) -> Vec<ObjectId> {
 }
 
 impl Targeted<'_> {
+    /// The X values to try with `targets`. An action with X also tries the
+    /// mana value of each object it targets. A target with "mana value X or
+    /// less" can be above the trial values: Ulamog, the Ceaseless Hunger has
+    /// mana value 10.
+    fn x_values_for(&self, targets: &[SpellTarget]) -> Vec<u32> {
+        if self.x_values == NO_X {
+            return self.x_values.clone();
+        }
+        let mut values = self.x_values.clone();
+        values.extend(
+            object_ids(targets)
+                .into_iter()
+                .map(|object_id| self.state.mana_value(object_id))
+                .filter(|mana_value| *mana_value > MAX_TRIAL_X),
+        );
+        values
+    }
+
     /// The action with every mana source tried that is not a target. A
     /// target that pays for the action can leave the battlefield or change
     /// what it is.
@@ -709,7 +732,7 @@ impl Targeted<'_> {
                 let mut unpaid = false;
                 let mut unsettled = false;
                 let mut accepted = false;
-                for &x in &self.x_values {
+                for x in self.x_values_for(&targets) {
                     let (verdict, used_pool) = self.listed_at(&targets, paid.as_ref(), x);
                     filled |= used_pool;
                     match verdict {
@@ -764,7 +787,7 @@ impl Targeted<'_> {
                 };
                 let mut accepted = false;
                 let mut refused = false;
-                for &x in &self.x_values {
+                for x in self.x_values_for(&targets) {
                     let verdict = match self.unlisted_at(scratch, &targets, x) {
                         Verdict::Unsettled => self.with_filled_pool(&targets, x),
                         verdict => verdict,

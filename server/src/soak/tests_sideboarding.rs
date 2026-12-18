@@ -9,7 +9,7 @@ use crate::cards::card_by_name;
 use crate::cards::tests_decklists::{BOROS_MAIN, BOROS_SIDEBOARD};
 use crate::game::card::CardType;
 
-/// The distinct cards of the twenty-two frozen lists, sideboards included.
+/// The distinct cards of the twenty-three frozen lists, sideboards included.
 const PLAYABLE_DISTINCT_CARDS: usize = 362;
 const SEED: u64 = 3;
 const MAIN_SIZE: u32 = 60;
