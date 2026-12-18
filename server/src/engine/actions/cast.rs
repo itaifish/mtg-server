@@ -372,7 +372,7 @@ fn cast_steps(
             modes,
             x,
             way: choices.way,
-            kicked: !choices.optional_costs.is_empty(),
+            optional_cost_chosen: !choices.optional_costs.is_empty(),
             spliced: &spliced,
         },
     )?;
@@ -746,8 +746,8 @@ struct SpellShape<'a> {
     modes: &'a [u32],
     x: u32,
     way: CastWay,
-    /// CR 702.33d
-    kicked: bool,
+    /// CR 118.8b, 601.2c
+    optional_cost_chosen: bool,
     /// CR 702.47a
     spliced: &'a [ObjectId],
 }
@@ -764,7 +764,7 @@ fn spell_effect_and_targets(
         modes: chosen_modes,
         x,
         way,
-        kicked,
+        optional_cost_chosen,
         spliced,
     } = shape;
     let Some(modes) = &definition.casting.modes else {
@@ -775,7 +775,7 @@ fn spell_effect_and_targets(
             .as_ref()
             .filter(|_| spliced.is_empty())
             .and_then(|effect| {
-                let slots = target_requirements_as_cast(effect, kicked).len();
+                let slots = target_requirements_as_cast(effect, optional_cost_chosen).len();
                 fewest_effect_targets(effect, slots)
             });
         let spell_targets = effect
@@ -813,7 +813,7 @@ fn spell_effect_and_targets(
         let spell = CastSpell {
             caster: player_id,
             object_id: request.object_id,
-            kicked,
+            optional_cost_chosen,
         };
         return checked_targets(state, spell, effect, fewest, targets);
     };
@@ -826,7 +826,7 @@ fn spell_effect_and_targets(
     let spell = CastSpell {
         caster: player_id,
         object_id: request.object_id,
-        kicked,
+        optional_cost_chosen,
     };
     checked_targets(state, spell, effect, None, per_mode.concat())
 }
@@ -836,8 +836,8 @@ fn spell_effect_and_targets(
 struct CastSpell<'a> {
     caster: &'a str,
     object_id: ObjectId,
-    /// CR 702.33d
-    kicked: bool,
+    /// CR 118.8b, 601.2c
+    optional_cost_chosen: bool,
 }
 
 fn checked_targets(
@@ -849,7 +849,7 @@ fn checked_targets(
 ) -> Step<(Option<Effect>, Vec<SpellTarget>)> {
     let requirements = effect
         .as_ref()
-        .map(|effect| target_requirements_as_cast(effect, spell.kicked))
+        .map(|effect| target_requirements_as_cast(effect, spell.optional_cost_chosen))
         .unwrap_or_default();
     check_target_count(
         state,

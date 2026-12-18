@@ -5,7 +5,7 @@ use crate::game::effect::extended::ExtendedEffect;
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
-    Continuation, GameState, ResolutionCompletion, ResolutionContext, ZoneMove,
+    Continuation, GameState, GameStatus, ResolutionCompletion, ResolutionContext, ZoneMove,
 };
 use crate::game::zone::ZoneType;
 
@@ -248,6 +248,11 @@ fn run_work(
 ) -> Result<(), ActionError> {
     let mut context = context.clone();
     while state.pending_decision.is_none() {
+        // CR 104.1, 723.1c: the check of an effect that ends the turn can
+        // end the game, and the effects after it are not applied.
+        if state.status == GameStatus::Finished {
+            return Ok(());
+        }
         // CR 616.1: the resolution waits while a player chooses how a zone
         // change of the last effect is replaced.
         let waiting = || Continuation::effects(context.clone(), work.clone(), completion.clone());
