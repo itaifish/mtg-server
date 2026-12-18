@@ -10,7 +10,10 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { declarableAttackers } from '@/utils/declarableAttackers';
 import { blockableAttackers, minimumBlockersFor, shortBlocks } from '@/utils/blockOptions';
 import { combatKeywordWords } from '@/utils/combatKeywords';
+import { attackTargetChoices } from '@/utils/attackTargetChoices';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
+
+const ONE_ATTACK_TARGET = 1;
 
 const SELECTED_MARK = '✓';
 const NO_BLOCKABLE_ATTACKER = 'cannot block any attacker';
@@ -48,8 +51,11 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
   const clearDeclaredAttackers = useUiStore((s) => s.clearDeclaredAttackers);
   const toggleDeclaredAttacker = useUiStore((s) => s.toggleDeclaredAttacker);
 
-  const listedAttackers = legalActions.find((a) => a.actionType === LegalActionType.DECLARE_ATTACKERS)?.attackers;
-  const isAttacking = legalActions.some((a) => a.actionType === LegalActionType.DECLARE_ATTACKERS);
+  const attackAction = legalActions.find((a) => a.actionType === LegalActionType.DECLARE_ATTACKERS);
+  const listedAttackers = attackAction?.attackers;
+  const attackTargets = attackAction?.attackTargets;
+  const isAttacking = attackAction !== undefined;
+  const [attackTargetKeys, setAttackTargetKeys] = useState<Record<number, string>>({});
   const blockAction = legalActions.find((a) => a.actionType === LegalActionType.DECLARE_BLOCKERS);
   const isBlocking = blockAction !== undefined;
   const blockOptions = blockAction?.blockOptions;
@@ -141,22 +147,40 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
     return Array.from(declaredAttackerIds).filter((objectId) => eligibleIds.has(objectId));
   }, [declaredAttackerIds, eligibleAttackers]);
 
+  // CR 508.1b: each attacker attacks a player or a planeswalker that player controls.
+  const attackChoices = useMemo(
+    () => attackTargetChoices(attackTargets, players ?? [], gameState?.battlefield ?? []),
+    [attackTargets, players, gameState?.battlefield],
+  );
+  const choosesAttackTarget = attackChoices.length > ONE_ATTACK_TARGET;
+  const attackChoiceOf = useCallback(
+    (objectId: number) => attackChoices.find((choice) => choice.key === attackTargetKeys[objectId]) ?? attackChoices[0],
+    [attackChoices, attackTargetKeys],
+  );
+
   const confirmAttackers = useCallback(() => {
     const defaultTarget = opponents[0]?.playerId ?? '';
-    const entries: AttackerEntry[] = declaredIds.map((objectId) => ({
-      objectId,
-      targetPlayerId: defaultTarget,
-    }));
+    const entries: AttackerEntry[] = declaredIds.map((objectId) => {
+      const target = attackChoiceOf(objectId)?.target;
+      return {
+        objectId,
+        targetPlayerId: target?.playerId ?? defaultTarget,
+        ...(target?.planeswalkerId != null ? { targetPlaneswalkerId: target.planeswalkerId } : {}),
+      };
+    });
     declareAttackers(entries);
     clearDeclaredAttackers();
+    setAttackTargetKeys({});
     setConfirmingAttack(false);
-  }, [opponents, declaredIds, declareAttackers, clearDeclaredAttackers]);
+  }, [opponents, declaredIds, attackChoiceOf, declareAttackers, clearDeclaredAttackers]);
 
-  const attackSummary = eligibleAttackers
-    .filter((creature) => declaredIds.includes(creature.objectId))
+  const declaredCreatures = eligibleAttackers.filter((creature) => declaredIds.includes(creature.objectId));
+  const attackSummary = declaredCreatures
     .map((creature) => `${creature.name} (${creature.effectivePower ?? creature.power}/${creature.effectiveToughness ?? creature.toughness})`)
     .join(', ');
-  const attackTargetNames = opponents.map((opponent) => opponent.name).join(', ');
+  const attackTargetNames = choosesAttackTarget
+    ? [...new Set(declaredCreatures.map((creature) => attackChoiceOf(creature.objectId)?.label ?? ''))].filter(Boolean).join(', ')
+    : opponents.map((opponent) => opponent.name).join(', ');
 
   if (!isAttacking && !isBlocking) return null;
 
@@ -198,6 +222,19 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
               })}
             </div>
           )}
+          {choosesAttackTarget && declaredCreatures.map((creature) => (
+            <label key={creature.objectId} style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '6px', fontSize: '0.8rem' }}>
+              <span>{creature.name} attacks</span>
+              <select
+                aria-label={`${creature.name} attacks`}
+                value={attackChoiceOf(creature.objectId)?.key ?? ''}
+                onChange={(event) => setAttackTargetKeys((current) => ({ ...current, [creature.objectId]: event.target.value }))}
+                style={{ minHeight: '24px' }}
+              >
+                {attackChoices.map((choice) => <option key={choice.key} value={choice.key}>{choice.label}</option>)}
+              </select>
+            </label>
+          ))}
           <WithShortcut shortcut={shortcutFor(shortcutOffset + eligibleAttackers.length)}>
             <Button
               variant="primary"

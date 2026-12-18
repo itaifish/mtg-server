@@ -4,6 +4,7 @@
 
 import type { GetGameStateResponse, PermanentInfo, CardInfo, CounterInfo, StackEntryInfo } from './api';
 import type { ThemeScene } from '@/theme';
+import { countersWithLoyalty } from '@/utils/counterLabel';
 
 export interface CardData {
   objectId: number;
@@ -79,7 +80,7 @@ function mapPermanent(p: PermanentInfo): CardData {
     power: p.effectivePower ?? p.power,
     toughness: p.effectiveToughness ?? p.toughness,
     tapped: p.tapped,
-    counters: p.counters?.filter((c) => c.count > 0),
+    counters: countersWithLoyalty(p.counters, p.loyalty).filter((c) => c.count > 0),
   };
 }
 

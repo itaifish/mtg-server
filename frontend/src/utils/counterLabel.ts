@@ -22,6 +22,9 @@ const CHOICE_INTROS = {
 
 const HIDDEN_KINDS: ReadonlySet<CounterKind> = new Set(['LINKED_CARD']);
 const POWER_TOUGHNESS_COUNTER_KIND: CounterKind = 'POWER_TOUGHNESS';
+const LOYALTY_COUNTER_KIND: CounterKind = 'LOYALTY';
+const LOYALTY_COUNTER_TYPE = 'Loyalty';
+const LOYALTY_LABEL = 'loyalty';
 
 function signed(value: number): string {
   return value < 0 ? `${value}` : `+${value}`;
@@ -72,4 +75,25 @@ export function counterLabels(counters: readonly CounterInfo[] | undefined): str
 /** CR 122.1a: whether the counter changes power and toughness. */
 export function isPowerToughnessCounter(counter: CounterInfo): boolean {
   return counter.kind === undefined ? counter.counterType.startsWith(POWER_TOUGHNESS_KIND) : counter.kind === POWER_TOUGHNESS_COUNTER_KIND;
+}
+
+function isLoyaltyCounter(counter: CounterInfo): boolean {
+  return counter.kind === undefined ? counter.counterType === LOYALTY_COUNTER_TYPE : counter.kind === LOYALTY_COUNTER_KIND;
+}
+
+/** The counters other than loyalty counters, for a view that prints the loyalty by itself. */
+export function countersBesidesLoyalty(counters: readonly CounterInfo[] | undefined): CounterInfo[] {
+  return (counters ?? []).filter((counter) => !isLoyaltyCounter(counter));
+}
+
+/**
+ * CR 306.5b: a planeswalker's loyalty is the number of loyalty counters on
+ * it, so the loyalty the server sends replaces the loyalty counter entry.
+ */
+export function countersWithLoyalty(counters: readonly CounterInfo[] | undefined, loyalty: number | undefined): CounterInfo[] {
+  if (loyalty === undefined) return [...(counters ?? [])];
+  return [
+    ...countersBesidesLoyalty(counters),
+    { counterType: LOYALTY_COUNTER_TYPE, kind: LOYALTY_COUNTER_KIND, label: LOYALTY_LABEL, count: loyalty },
+  ];
 }

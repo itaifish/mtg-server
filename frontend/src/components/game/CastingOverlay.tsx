@@ -43,6 +43,7 @@ import { candidatesFor } from './targetCandidates';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
 import { limitTargetsToX, smallestTargetX, targetsLimitedByX, X_TARGET_NOTE, xTargetHint } from './xTargetLimit';
 import { legalTargetLists } from '@/utils/targetLegality';
+import { displayCost } from '@/utils/displayCost';
 import { convokeCreatures, hasConvoke } from '@/utils/convoke';
 import type { SpellTarget } from '@/types/actions';
 import type { CardColor, PendingDecisionInfo, PermanentInfo } from '@/types/api';
@@ -76,18 +77,22 @@ const OPTIONAL_TOTAL_LABEL = 'Total cost:';
 const OPTIONAL_PAID_LABEL = 'Optional costs:';
 const NOT_ENOUGH_MANA_HINT = 'Your mana pool and untapped lands cannot pay this cost too.';
 const LABEL_SEPARATOR = ', ';
+const ZERO_MANA_SYMBOL = '{0}';
 const NO_OPTIONAL_COSTS: OptionalCost[] = [];
 const CONVOKE_PAY_HINT =
   'Tap lands to add mana, then confirm. The game then asks which creatures to tap for convoke.';
 
-function payHint(
+export function payHint(
   bestowCostUnknown: boolean,
   manaCost: readonly string[],
   convokePays: boolean,
 ): string {
   if (bestowCostUnknown) return BESTOW_PAY_HINT;
   if (convokePays) return CONVOKE_PAY_HINT;
-  return manaCost.length > 0 ? 'Tap lands to add mana, then confirm.' : 'No mana is needed. Confirm to go ahead.';
+  // CR 107.4b: {0} is generic mana of amount zero, so it needs no mana.
+  return manaCost.some((symbol) => symbol !== ZERO_MANA_SYMBOL)
+    ? 'Tap lands to add mana, then confirm.'
+    : 'No mana is needed. Confirm to go ahead.';
 }
 
 /** The way the player chose in the overlay, sent with the cast so the server does not ask which cost to pay. */
@@ -541,6 +546,12 @@ export function CastingOverlay() {
       indexes: indexes.includes(index) ? indexes.filter((chosen) => chosen !== index) : [...indexes, index],
       confirmed: false,
     });
+    const offers = optionalCosts.map((cost) => {
+      const chosen = indexes.includes(cost.index);
+      const withCost = costWithOptionalCosts(costBeforeOptional, [...chosenOptional, cost], isListedCost);
+      return { cost, chosen, payable: chosen || canPayManaCost(withCost, sources, choices) };
+    });
+    const unpayable = offers.filter((offer) => !offer.payable).map((offer) => offer.cost.label);
     return (
       <CastingFrame label={heading} stage={CastStage.OPTIONAL}>
         <div className="casting-panel" style={{
@@ -553,10 +564,7 @@ export function CastingOverlay() {
           <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{heading}</div>
           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{OPTIONAL_COSTS_HINT}</div>
           <div role="group" aria-label="Optional costs" style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-            {optionalCosts.map((cost) => {
-              const chosen = indexes.includes(cost.index);
-              const withCost = costWithOptionalCosts(costBeforeOptional, [...chosenOptional, cost], isListedCost);
-              const payable = chosen || canPayManaCost(withCost, sources, choices);
+            {offers.map(({ cost, chosen, payable }) => {
               return (
                 <Button
                   key={cost.index}
@@ -573,9 +581,14 @@ export function CastingOverlay() {
               );
             })}
           </div>
+          {unpayable.length > 0 && (
+            <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+              {unpayable.join(LABEL_SEPARATOR)}: {NOT_ENOUGH_MANA_HINT}
+            </div>
+          )}
           <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}>
             <span>{OPTIONAL_TOTAL_LABEL}</span>
-            <ManaCost symbols={manaCost} size={16} />
+            <ManaCost symbols={displayCost(manaCost)} size={16} />
           </div>
           <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
             <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
@@ -654,7 +667,7 @@ export function CastingOverlay() {
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span>Auto-tapping lands for {pendingCast.cardName}</span>
-            <ManaCost symbols={manaCost} size={18} />
+            <ManaCost symbols={displayCost(manaCost)} size={18} />
           </div>
         </div>
       </CastingFrame>
@@ -767,7 +780,7 @@ export function CastingOverlay() {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 600 }}>
           <span>{heading}</span>
-          <ManaCost symbols={manaCost} size={18} />
+          <ManaCost symbols={displayCost(manaCost)} size={18} />
         </div>
         {announcement && (
           <div style={{ fontSize: '0.8rem' }}>{announcement}</div>
