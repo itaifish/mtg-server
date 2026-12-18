@@ -7,7 +7,7 @@ use crate::game::ability::{
     Abilities, AbilityCost, ActivatedAbility, StaticAbility, TriggeredAbility, FOREST, MOUNTAIN,
 };
 use crate::game::card::{CardDefinition, CardType};
-use crate::game::effect::extended::{ExtendedCondition, ExtendedEffect};
+use crate::game::effect::extended::{ExtendedCondition, ExtendedEffect, ExtendedFilter};
 use crate::game::effect::{
     Condition, ControllerFilter, Effect, Filter, PlayerSpec, Selector, Value,
 };
@@ -15,8 +15,7 @@ use crate::game::event::{EventModification, TriggerEvent, TriggerFilter, Trigger
 use crate::game::mana::ManaType;
 use crate::game::zone::ZoneType;
 
-/// "At least five other Mountains", so six with the Mountain that entered.
-const VALAKUT_MOUNTAINS: u32 = 6;
+const VALAKUT_OTHER_MOUNTAINS: u32 = 5;
 const VALAKUT_DAMAGE: u32 = 3;
 const ONE: u32 = 1;
 const VALAKUT_TRIGGER: &str = "Whenever a Mountain you control enters, if you control at least five other Mountains, you may have this land deal 3 damage to any target.";
@@ -39,11 +38,15 @@ fn enters_tapped() -> StaticAbility {
 }
 
 /// CR 603.4: the intervening "if" is checked as the ability triggers and
-/// again as it resolves.
+/// again as it resolves. "Other" leaves out the Mountain that entered,
+/// which may have left by then.
 fn valakut() -> CardDefinition {
-    let mountains = Selector::Permanents {
+    let other_mountains = Selector::Permanents {
         controller: ControllerFilter::You,
-        filters: vec![Filter::HasSubtype(MOUNTAIN.into())],
+        filters: vec![
+            Filter::HasSubtype(MOUNTAIN.into()),
+            Filter::Extended(ExtendedFilter::OtherThanEventObject),
+        ],
     };
     let damage = TriggeredAbility {
         trigger: TriggerEvent::EntersZone {
@@ -56,8 +59,8 @@ fn valakut() -> CardDefinition {
                 Filter::HasSubtype(MOUNTAIN.into()),
             ]),
             TriggerFilter::InterveningIf(Condition::Extended(ExtendedCondition::ControlsAtLeast {
-                selector: mountains,
-                count: VALAKUT_MOUNTAINS,
+                selector: other_mountains,
+                count: VALAKUT_OTHER_MOUNTAINS,
             })),
         ],
         effect: ExtendedEffect::May {

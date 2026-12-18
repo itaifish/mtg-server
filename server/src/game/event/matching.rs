@@ -28,6 +28,7 @@ struct Subject<'a> {
     entered_this_turn: bool,
     source_id: Option<ObjectId>,
     object_id: ObjectId,
+    zone_timestamp: u64,
 }
 
 impl Subject<'_> {
@@ -67,6 +68,10 @@ impl Subject<'_> {
             ExtendedFilter::OtherThanSource => self
                 .source_id
                 .is_some_and(|source| source != self.object_id),
+            ExtendedFilter::OtherThanEventObject => false,
+            ExtendedFilter::OtherThan(epoch) => {
+                epoch.object_id != self.object_id || epoch.zone_timestamp != self.zone_timestamp
+            }
             ExtendedFilter::AnyOf(filters) => filters.iter().any(|filter| self.matches(filter)),
             // CR 107.3: X is unknown until `bind_x` writes it in.
             ExtendedFilter::ManaValueAtMostX => false,
@@ -110,6 +115,7 @@ pub fn card_matches_filters(definition: &CardDefinition, filters: &[Filter]) -> 
         entered_this_turn: false,
         source_id: None,
         object_id: 0,
+        zone_timestamp: 0,
     };
     filters.iter().all(|filter| subject.matches(filter))
 }
@@ -144,6 +150,7 @@ pub(crate) fn effective_matches_filters(
     filters: &[Filter],
     source_id: Option<ObjectId>,
 ) -> bool {
+    let card = state.objects.get(&object_id);
     let on_battlefield = state.battlefield.contains(&object_id);
     let attacking = on_battlefield
         && state.combat.as_ref().is_some_and(|combat| {
@@ -175,13 +182,11 @@ pub(crate) fn effective_matches_filters(
         activated,
         attacking,
         blocking,
-        token: state
-            .objects
-            .get(&object_id)
-            .is_some_and(CardInstance::is_token),
+        token: card.is_some_and(CardInstance::is_token),
         entered_this_turn: state.entered_battlefield_this_turn(object_id),
         source_id,
         object_id,
+        zone_timestamp: card.map_or(0, |card| card.zone_timestamp),
     };
     filters.iter().all(|filter| match filter {
         Filter::ManaValueAtMostControllerGraveyard => {

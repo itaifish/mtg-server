@@ -3,6 +3,7 @@ use crate::game::phases_and_steps::{BeginningStep, Phase};
 use crate::game::state::{AttackTarget, GameState};
 use crate::game::zone::ZoneType;
 
+use super::bind_epoch::bind_event_epoch;
 use super::matching::object_matches_filters;
 use super::{DamageTarget, GameEvent, TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::ability::TriggeredAbility;
@@ -128,9 +129,13 @@ pub(crate) fn check_filter(
         TriggerFilter::Not(inner) => {
             !check_filter(inner, event, source_id, source_controller, state)
         }
-        TriggerFilter::InterveningIf(condition) => state
-            .condition_holds(condition, source_controller)
-            .unwrap_or(false),
+        TriggerFilter::InterveningIf(condition) => {
+            let mut condition = condition.clone();
+            bind_event_epoch(state, event, &mut condition);
+            state
+                .condition_holds(&condition, source_controller)
+                .unwrap_or(false)
+        }
         TriggerFilter::SourceAttacks => matches!(
             event,
             GameEvent::Attacking { attackers, .. }

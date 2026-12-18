@@ -7,7 +7,7 @@ use crate::game::stack::StackEntryKind;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
-use super::bind_epoch::{bind_source_epoch, bind_untap_epoch};
+use super::bind_epoch::{bind_event_epoch_in_effect, bind_source_epoch, bind_untap_epoch};
 use super::filter::{event_object_id, event_subject, event_triggers, trigger_matches};
 use super::spent_mana::bind_spent_mana;
 use super::{GameEvent, PendingTrigger, TriggerFilter};
@@ -72,6 +72,7 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
                 };
                 bind_untap_epoch(state, &mut trigger.effect);
                 bind_source_epoch(state, source_id, &mut trigger.effect);
+                bind_event_epoch_in_effect(state, event, &mut trigger.effect);
                 collected.triggers.push(trigger);
             }
         }
@@ -286,14 +287,16 @@ fn collect_delayed_triggers(
         );
         if matches {
             collected.delayed.push(delayed.id);
-            collected.triggers.push(pending_trigger(
+            let mut trigger = pending_trigger(
                 delayed.source_id,
                 &delayed.controller,
                 &delayed.effect,
                 &delayed.filters,
                 &delayed.description,
                 event,
-            ));
+            );
+            bind_event_epoch_in_effect(state, event, &mut trigger.effect);
+            collected.triggers.push(trigger);
         }
     }
 }

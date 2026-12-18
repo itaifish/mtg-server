@@ -379,6 +379,8 @@ mod tests_valakut_lands;
 #[cfg(test)]
 mod tests_valakut_oracle;
 #[cfg(test)]
+mod tests_valakut_other_mountains;
+#[cfg(test)]
 mod tests_valakut_retrace;
 #[cfg(test)]
 mod tests_valakut_sideboard;

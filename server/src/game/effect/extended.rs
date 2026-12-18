@@ -467,6 +467,12 @@ pub enum ExtendedFilter {
     EnteredThisTurn,
     /// CR 109.5: an object other than the source of the effect.
     OtherThanSource,
+    /// CR 603.4: an object other than the one the triggering event was
+    /// about. The ability binds it to `OtherThan` as it triggers.
+    OtherThanEventObject,
+    /// CR 400.7: an object other than this permanent at this stay on the
+    /// battlefield.
+    OtherThan(ObjectEpoch),
     /// At least one of the filters matches.
     AnyOf(Vec<Filter>),
     /// CR 113.7, 603: a triggered ability on the stack. No card matches
