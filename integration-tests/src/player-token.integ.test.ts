@@ -25,13 +25,13 @@ import { createClient } from './test-helpers';
 
 const client = createClient();
 
-/// Lands only, so that the first main phase always has a land to play.
+/** Lands only, so that the first main phase always has a land to play. */
 const LAND_DECK = [
 	{ cardName: 'Island', count: 20 },
 	{ cardName: 'Mountain', count: 10 },
 ];
 
-/// One spell only, so that every card in hand has the same known mana cost.
+/** One spell only, so that every card in hand has the same known mana cost. */
 const BOLT_DECK = [{ cardName: 'Lightning Bolt', count: 30 }];
 
 const HIDDEN_CARD = 'Lightning Bolt';
@@ -43,12 +43,14 @@ const SIDEBOARD = [
 const OPENING_HAND_SIZE = 7;
 const FORGED_TOKEN = 'not-a-player-token';
 const UNAUTHORIZED = { name: 'UnauthorizedError' };
-/// Bob's first cleanup comes within two turns, far fewer stops than this.
+/** Bob's first cleanup comes within two turns, far fewer stops than this. */
 const MAX_PRIORITY_STOPS = 100;
 const HIDDEN_INFO_TIMEOUT_MS = 60000;
 
-/// Passes priority without answering any decision, until one waits on
-/// `deciderId`. Returns false if none comes.
+/**
+ * Passes priority without answering any decision, until one waits on
+ * `deciderId`. Returns false if none comes.
+ */
 async function passUntilDecisionFor(gameId: string, deciderId: string): Promise<boolean> {
 	for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
 		if ((await getState(gameId, deciderId)).pendingDecision?.playerId === deciderId) return true;
@@ -107,8 +109,10 @@ describe('Hidden events, decisions and sideboards', () => {
 	let bobId: string;
 	let views: Record<'anonymous' | 'alice' | 'bob', GetGameStateCommandOutput>;
 
-	/// Bob holds only spells and never casts one, so none of them ever
-	/// reaches a public zone, and his turn ends with eight cards in hand.
+	/**
+	 * Bob holds only spells and never casts one, so none of them ever
+	 * reaches a public zone, and his turn ends with eight cards in hand.
+	 */
 	beforeAll(async () => {
 		({ gameId, aliceId, bobId } = await setupMatch(
 			{ decklist: LAND_DECK, sideboard: [] },

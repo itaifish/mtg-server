@@ -21,7 +21,7 @@ fn the_amulet_list_has_sixty_cards_and_fifteen_in_the_sideboard() {
 fn the_amulet_list_has_at_most_four_of_each_card_across_both_lists() {
     let mut names: Vec<&str> = AMULET_MAIN
         .iter()
-        .chain(&AMULET_SIDEBOARD)
+        .chain(AMULET_SIDEBOARD.iter())
         .map(|(name, _)| *name)
         .collect();
     names.sort_unstable();
@@ -29,7 +29,7 @@ fn the_amulet_list_has_at_most_four_of_each_card_across_both_lists() {
     for name in names {
         let copies: u32 = AMULET_MAIN
             .iter()
-            .chain(&AMULET_SIDEBOARD)
+            .chain(AMULET_SIDEBOARD.iter())
             .filter(|(listed, _)| *listed == name)
             .map(|(_, count)| count)
             .sum();
@@ -42,7 +42,7 @@ fn the_amulet_list_has_at_most_four_of_each_card_across_both_lists() {
 
 #[test]
 fn every_amulet_card_is_registered() {
-    for (name, _) in AMULET_MAIN.iter().chain(&AMULET_SIDEBOARD) {
+    for (name, _) in AMULET_MAIN.iter().chain(AMULET_SIDEBOARD.iter()) {
         assert!(card_by_name(name).is_some(), "{name}");
     }
 }

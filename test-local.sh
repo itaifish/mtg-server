@@ -53,15 +53,25 @@ else
         postgres:16
 fi
 
+PG_WAIT_TRIES=30
+SERVER_WAIT_TRIES=30
+SERVER_WAIT_INTERVAL_S=2
+
 echo -n "Waiting for Postgres..."
-for i in $(seq 1 30); do
+pg_ready=false
+for _ in $(seq 1 "$PG_WAIT_TRIES"); do
     if $RUNTIME exec "$CONTAINER_NAME" pg_isready -U "$PG_USER" -d "$PG_DB" &>/dev/null; then
         echo " ready"
+        pg_ready=true
         break
     fi
     echo -n "."
     sleep 1
 done
+if [ "$pg_ready" != true ]; then
+    echo " Postgres did not answer pg_isready within ${PG_WAIT_TRIES} s."
+    exit 1
+fi
 
 # --- Server ---
 # A debug build answers a request several times slower, and on a loaded
@@ -69,9 +79,14 @@ done
 echo "Building server..."
 cargo build --release --bin mtg-server --manifest-path "$SCRIPT_DIR/server/Cargo.toml"
 
-# Clear stale test data
+# A new container has no games table until the server first starts.
 echo "Clearing old test games..."
-$RUNTIME exec "$CONTAINER_NAME" psql -U "$PG_USER" -d "$PG_DB" -c "DELETE FROM games;" 2>/dev/null || true
+psql_in_container() {
+    $RUNTIME exec "$CONTAINER_NAME" psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -tAc "$1"
+}
+if [ -n "$(psql_in_container "SELECT to_regclass('games');")" ]; then
+    psql_in_container "DELETE FROM games;" > /dev/null
+fi
 
 # The server inherits MTG_GAME_SEED from the caller. A deployed stage shuffles
 # at random and the tests have to pass there, so pin the seed only to replay
@@ -87,9 +102,11 @@ DATABASE_URL="host=localhost port=${PG_PORT} user=${PG_USER} password=${PG_PASS}
 SERVER_PID=$!
 
 echo -n "Waiting for server..."
-for i in $(seq 1 15); do
+server_ready=false
+for _ in $(seq 1 "$SERVER_WAIT_TRIES"); do
     if curl -sf http://localhost:13734/ping > /dev/null 2>&1; then
         echo " ready"
+        server_ready=true
         break
     fi
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -98,8 +115,13 @@ for i in $(seq 1 15); do
         exit 1
     fi
     echo -n "."
-    sleep 2
+    sleep "$SERVER_WAIT_INTERVAL_S"
 done
+if [ "$server_ready" != true ]; then
+    echo " the server did not answer /ping within $((SERVER_WAIT_TRIES * SERVER_WAIT_INTERVAL_S)) s."
+    tail -30 "$SERVER_LOG"
+    exit 1
+fi
 
 # --- Tests ---
 echo "Running integration tests..."

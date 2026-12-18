@@ -15,25 +15,29 @@ import { createClient, timeoutForRoundTrips } from './test-helpers';
 
 const MIND_ROT = 'Mind Rot';
 
-/// Mind Rot makes the target player discard two cards, which is the shortest
-/// route to a ChooseObjects decision through the public API. Every card is a
-/// Swamp or a Mind Rot, so every draw is a land or the spell, and the cast loop
-/// runs until Alice has both.
+/**
+ * Mind Rot makes the target player discard two cards, which is the shortest
+ * route to a ChooseObjects decision through the public API. Every card is a
+ * Swamp or a Mind Rot, so every draw is a land or the spell, and the cast loop
+ * runs until Alice has both.
+ */
 const DECK = [
 	{ cardName: 'Swamp', count: 40 },
 	{ cardName: MIND_ROT, count: 20 },
 ];
 
-/// A game of two 60-card decks ends in fewer priority stops than this, so the
-/// cap only ends a loop that makes no progress.
+/**
+ * A game of two 60-card decks ends in fewer priority stops than this, so the
+ * cap only ends a loop that makes no progress.
+ */
 const MAX_PRIORITY_STOPS = 5000;
-/// About twice the most a run has taken.
+/** About twice the most a run has taken. */
 const TEST_TIMEOUT_MS = timeoutForRoundTrips(500);
 const BLACK_MANA = 'BLACK' as const;
 const DISCARD_COUNT = 2;
-/// Mind Rot's prompt, which a cleanup discard to hand size does not share.
+/** Mind Rot's prompt, which a cleanup discard to hand size does not share. */
 const MIND_ROT_PROMPT = `Choose ${DISCARD_COUNT} card(s) to discard`;
-/// CR 107.4b: a generic mana symbol such as `{2}`.
+/** CR 107.4b: a generic mana symbol such as `{2}`. */
 const GENERIC_SYMBOL = /^\{(\d+)\}$/;
 const MANA_PER_COLORED_SYMBOL = 1;
 
@@ -46,8 +50,10 @@ function objectTarget(objectId: number): SpellTarget {
 	return { object: { objectId } };
 }
 
-/// Plays a land each turn and passes until the caster can pay for a Mind Rot,
-/// then casts it at the target player. Returns false if the game ends first.
+/**
+ * Plays a land each turn and passes until the caster can pay for a Mind Rot,
+ * then casts it at the target player. Returns false if the game ends first.
+ */
 async function castMindRot(gameId: string, casterId: string, targetId: string): Promise<boolean> {
 	for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
 		const [state, options] = await Promise.all([

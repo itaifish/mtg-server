@@ -28,8 +28,10 @@ const SWIFTSPEAR = 'Monastery Swiftspear';
 const SHOW_OFF = 'Slickshot Show-Off';
 const BOLT = 'Lightning Bolt';
 const CREATURES = [SWIFTSPEAR, SHOW_OFF];
-/// Both creatures are 1/2. Casting a noncreature spell gives Swiftspear
-/// +1/+1 (prowess) and Show-Off +2/+0.
+/**
+ * Both creatures are 1/2. Casting a noncreature spell gives Swiftspear
+ * +1/+1 (prowess) and Show-Off +2/+0.
+ */
 const BASE_POWER = 1;
 const GROWN_POWER: Record<string, number> = { [SWIFTSPEAR]: 2, [SHOW_OFF]: 3 };
 const STARTING_LIFE = 20;
@@ -38,9 +40,11 @@ const ORDER_PROMPT = 'Order your triggered abilities';
 const ILLEGAL_ACTION_ERROR = 'IllegalActionError';
 const MAIN_PHASE: GamePhase = 'PRECOMBAT_MAIN';
 
-/// A third of the deck is each creature or the Bolt, so Alice has all three
-/// and two Mountains within a few turns. The caps only end a game that never
-/// gets there.
+/**
+ * A third of the deck is each creature or the Bolt, so Alice has all three
+ * and two Mountains within a few turns. The caps only end a game that never
+ * gets there.
+ */
 const DECK = [
 	{ cardName: 'Mountain', count: 22 },
 	{ cardName: SWIFTSPEAR, count: 13 },
@@ -49,7 +53,7 @@ const DECK = [
 ];
 const TURN_CAP = 30;
 const MAX_STOPS = 600;
-/// Each stop reads the game and then acts.
+/** Each stop reads the game and then acts. */
 const SETUP_TIMEOUT_MS = timeoutForRoundTrips(2 * MAX_STOPS);
 
 function abilityOf(name: string): string {
@@ -68,17 +72,21 @@ function stackNames(state: GetGameStateCommandOutput): string[] {
 	return (state.stack ?? []).map((entry) => entry.name!);
 }
 
-/// Nothing happens outside Alice's first main phase, so a player with
-/// nothing to do there passes once and anywhere else passes up to the next
-/// first main phase.
+/**
+ * Nothing happens outside Alice's first main phase, so a player with
+ * nothing to do there passes once and anywhere else passes up to the next
+ * first main phase.
+ */
 function passAction(phase: GamePhase): ActionInput {
 	return phase === MAIN_PHASE
 		? { passPriority: {} }
 		: { setAutoPass: { mode: 'UNTIL_PHASE', stopAtPhase: MAIN_PHASE } };
 }
 
-/// The cast Alice makes next: a creature she does not have out yet, or the
-/// Bolt once both are out.
+/**
+ * The cast Alice makes next: a creature she does not have out yet, or the
+ * Bolt once both are out.
+ */
 function nextCast(state: GetGameStateCommandOutput, actions: LegalAction[]) {
 	const nameOf = new Map((state.hand ?? []).map((card) => [card.objectId, card.name!]));
 	const wanted = CREATURES.filter((name) => !onBattlefield(state, name));
@@ -89,8 +97,10 @@ function nextCast(state: GetGameStateCommandOutput, actions: LegalAction[]) {
 	return cast && { cast, name: nameOf.get(cast.objectId)! };
 }
 
-/// Plays Alice's lands and creatures until she casts a Bolt at Bob with both
-/// creatures on the battlefield. Bob does nothing.
+/**
+ * Plays Alice's lands and creatures until she casts a Bolt at Bob with both
+ * creatures on the battlefield. Bob does nothing.
+ */
 async function castBoltWithBothCreaturesOut({ gameId, aliceId, bobId }: GameSetup): Promise<void> {
 	for (let stop = 0; stop < MAX_STOPS; stop++) {
 		const [state, aliceOptions, bobOptions] = await Promise.all([
@@ -150,15 +160,19 @@ async function castBoltWithBothCreaturesOut({ gameId, aliceId, bobId }: GameSetu
 	throw new Error(`Alice never cast ${BOLT} with ${CREATURES.join(' and ')} out`);
 }
 
-/// CR 603.3b: a player who controls two abilities that trigger at the same
-/// time chooses the order they go on the stack.
+/**
+ * CR 603.3b: a player who controls two abilities that trigger at the same
+ * time chooses the order they go on the stack.
+ */
 describe('Trigger order', () => {
 	let setup: GameSetup;
 	let pending: PendingDecisionInfo;
 	let order: OrderObjectsDecision;
 	let sources: PermanentInfo[];
-	/// The source that goes on the stack first, then the one that resolves
-	/// first: the reverse of the order the server offers.
+	/**
+	 * The source that goes on the stack first, then the one that resolves
+	 * first: the reverse of the order the server offers.
+	 */
 	let chosen: PermanentInfo[];
 
 	beforeAll(async () => {

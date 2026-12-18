@@ -1,13 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApiClient } from '@/api/hooks';
 import { useLobbyStore } from '@/stores/lobbyStore';
 import { useGameStore } from '@/stores/gameStore';
+import { usePoll } from '@/hooks/usePoll';
 import { Button, ErrorBanner, LoadingSpinner } from '@/components/shared';
 import { SEATS_PER_GAME } from '@/utils/gameStatusLabels';
 import type { GetGameStateResponse } from '@/types/api';
 import { InviteLinkField } from './InviteLinkField';
 import { WatchLinkField } from './WatchLinkField';
+
+export const WAITING_ROOM_POLL_MS = 2000;
 
 export const UNLISTED_REMATCH_HINT =
   'Waiting for your opponent to press Rematch. This lobby is not in the lobby list; send the invite link to play someone else.';
@@ -36,12 +39,11 @@ export function WaitingRoom() {
   const { gameState, fetchGameState } = useGameStore();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (!gameId) return;
-    const id = window.setInterval(() => fetchGameState(client, gameId, playerId ?? undefined), 2000);
-    fetchGameState(client, gameId, playerId ?? undefined);
-    return () => window.clearInterval(id);
-  }, [client, gameId, playerId, fetchGameState]);
+  const loadGame = useMemo(
+    () => (gameId ? () => fetchGameState(client, gameId, playerId ?? undefined) : null),
+    [client, gameId, playerId, fetchGameState],
+  );
+  usePoll(loadGame, WAITING_ROOM_POLL_MS);
 
   useEffect(() => {
     if (gameState && gameState.status !== 'WAITING_FOR_PLAYERS' && gameId) {

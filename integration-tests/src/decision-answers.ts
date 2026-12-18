@@ -8,8 +8,10 @@ import type {
 	YesNoDecision,
 } from '@mtg-server/client';
 
-/// Declining an optional effect never puts a player in a worse spot than the
-/// test set up, so it is the default answer to every yes/no question.
+/**
+ * Declining an optional effect never puts a player in a worse spot than the
+ * test set up, so it is the default answer to every yes/no question.
+ */
 const SAFE_YES_NO_ANSWER = false;
 
 interface DecisionsByKind {
@@ -58,7 +60,7 @@ function answerAs<K extends DecisionKind>(
 	return value === undefined ? undefined : builders[kind](value);
 }
 
-/// The deterministic answer a test gives a decision it does not care about.
+/** The deterministic answer a test gives a decision it does not care about. */
 export function defaultAnswer(decision: Decision): MakeChoiceAction {
 	for (const kind of Object.keys(ANSWER_BUILDERS) as DecisionKind[]) {
 		const answer = answerAs(decision, kind);

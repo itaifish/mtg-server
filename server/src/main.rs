@@ -37,6 +37,8 @@ mod store;
 mod telemetry;
 #[cfg(test)]
 mod tests_boros_game;
+#[cfg(test)]
+mod tests_ignored;
 
 const LISTEN_PORT: u16 = 13734;
 

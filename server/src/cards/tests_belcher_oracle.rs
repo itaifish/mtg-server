@@ -53,7 +53,7 @@ fn every_new_belcher_modal_card_has_its_land_face() {
 
 #[test]
 fn every_card_in_the_frozen_belcher_list_has_an_oracle_id_and_text() {
-    for (name, _) in BELCHER_MAIN.iter().chain(&BELCHER_SIDEBOARD) {
+    for (name, _) in BELCHER_MAIN.iter().chain(BELCHER_SIDEBOARD.iter()) {
         let card = card_by_name(name).unwrap_or_else(|| panic!("{name} is not registered"));
         assert!(!card.oracle_id.is_empty(), "{name}");
         assert!(!card.rules_text.is_empty(), "{name}");

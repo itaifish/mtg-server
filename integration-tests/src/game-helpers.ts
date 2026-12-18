@@ -30,22 +30,24 @@ export interface GameSetup {
 	bobId: string;
 }
 
-/// The server's reason for refusing any action while a decision is open.
+/** The server's reason for refusing any action while a decision is open. */
 const CHOICE_PENDING = 'a choice must be answered first';
 const ILLEGAL_ACTION_ERROR = 'IllegalActionError';
 const FINISHED = 'FINISHED';
-/// An answer can open the next decision (one per attacker that divides its
-/// damage), so this only stops a loop that makes no progress.
+/**
+ * An answer can open the next decision (one per attacker that divides its
+ * damage), so this only stops a loop that makes no progress.
+ */
 const MAX_CHAINED_DECISIONS = 50;
 
-/// The players of each game these helpers created, by game id.
+/** The players of each game these helpers created, by game id. */
 const gamePlayers = new Map<string, string[]>();
 
 export function registerGamePlayers(gameId: string, playerIds: string[]): void {
 	gamePlayers.set(gameId, playerIds);
 }
 
-/// The secret token of each player these helpers created, by player id.
+/** The secret token of each player these helpers created, by player id. */
 const playerTokens = new Map<string, string>();
 
 export function registerPlayerToken(playerId: string, playerToken: string): void {
@@ -60,7 +62,7 @@ export function playerTokenOf(playerId: string): string {
 	return playerToken;
 }
 
-/// With a player id, the state includes that player's hand.
+/** With a player id, the state includes that player's hand. */
 export async function getState(
 	gameId: string,
 	playerId?: string,
@@ -69,7 +71,7 @@ export async function getState(
 	return client.send(new GetGameStateCommand({ gameId, playerToken }));
 }
 
-/// The player's legal actions and the decision waiting on them, if any.
+/** The player's legal actions and the decision waiting on them, if any. */
 export async function getPlayerOptions(
 	gameId: string,
 	playerId: string,
@@ -84,14 +86,16 @@ export async function getLegalActions(gameId: string, playerId: string): Promise
 }
 
 export interface GameView {
-	/// The state as a spectator sees it, without any hand.
+	/** The state as a spectator sees it, without any hand. */
 	state: GetGameStateCommandOutput;
-	/// Each listed player's options, by player id.
+	/** Each listed player's options, by player id. */
 	options: Map<string, GetLegalActionsCommandOutput>;
 }
 
-/// Reads the state and every listed player's options in parallel, so a
-/// driver loop waits for one round trip per step instead of one per read.
+/**
+ * Reads the state and every listed player's options in parallel, so a
+ * driver loop waits for one round trip per step instead of one per read.
+ */
 export async function viewGame(gameId: string, playerIds: string[]): Promise<GameView> {
 	const [state, ...options] = await Promise.all([
 		getState(gameId),
@@ -100,12 +104,12 @@ export async function viewGame(gameId: string, playerIds: string[]): Promise<Gam
 	return { state, options: new Map(playerIds.map((playerId, i) => [playerId, options[i]])) };
 }
 
-/// The player who must answer the open decision, from a view of the game.
+/** The player who must answer the open decision, from a view of the game. */
 export function decidingPlayer(view: GameView): string | undefined {
 	return [...view.options].find(([, options]) => options.pendingDecision?.decision)?.[0];
 }
 
-/// Sends the default answer to the decision the view shows open.
+/** Sends the default answer to the decision the view shows open. */
 export async function answerDecisionIn(
 	gameId: string,
 	view: GameView,
@@ -125,7 +129,7 @@ export async function submitAction(
 	);
 }
 
-/// Answers decisions for every player of the game until none is open.
+/** Answers decisions for every player of the game until none is open. */
 async function answerAllPendingDecisions(
 	gameId: string,
 	playerIds: string[],
@@ -150,10 +154,12 @@ function isChoicePending(error: unknown): boolean {
 	);
 }
 
-/// Passes priority. When an open decision blocks the pass (a cleanup discard
-/// or a damage division in a long game), the open decisions get the default
-/// answers instead. Answering moves the game on, so the pass is not retried.
-/// A test that checks a decision reads it before its next pass.
+/**
+ * Passes priority. When an open decision blocks the pass (a cleanup discard
+ * or a damage division in a long game), the open decisions get the default
+ * answers instead. Answering moves the game on, so the pass is not retried.
+ * A test that checks a decision reads it before its next pass.
+ */
 export async function passPriority(
 	gameId: string,
 	playerId: string,
@@ -168,9 +174,11 @@ export async function passPriority(
 	}
 }
 
-/// Activates the planned mana abilities in order, then casts the spell with
-/// the planned payment. A mana ability can cost life (a painland deals 1
-/// damage), so a tap can end the game, and the cast stops there.
+/**
+ * Activates the planned mana abilities in order, then casts the spell with
+ * the planned payment. A mana ability can cost life (a painland deals 1
+ * damage), so a tap can end the game, and the cast stops there.
+ */
 export async function castWithPlan(
 	gameId: string,
 	playerId: string,
@@ -197,8 +205,10 @@ export async function setupGame(decklist: DecklistEntry[]): Promise<GameSetup> {
 	return setupMatch({ decklist, sideboard: [] }, { decklist, sideboard: [] });
 }
 
-/// Creates a game where Alice and Bob bring different decks and sideboards,
-/// readies both, lets Alice go first, and keeps both opening hands.
+/**
+ * Creates a game where Alice and Bob bring different decks and sideboards,
+ * readies both, lets Alice go first, and keeps both opening hands.
+ */
 export async function setupMatch(aliceDeck: Deck, bobDeck: Deck): Promise<GameSetup> {
 	const create = await client.send(
 		new CreateGameCommand({
@@ -241,8 +251,10 @@ export async function setupMatch(aliceDeck: Deck, bobDeck: Deck): Promise<GameSe
 	return { gameId, aliceId, bobId };
 }
 
-/// An empty sideboard is left out of the request, as a client without one
-/// would send it.
+/**
+ * An empty sideboard is left out of the request, as a client without one
+ * would send it.
+ */
 function deckInput({ decklist, sideboard }: Deck): {
 	decklist: DecklistEntry[];
 	sideboard?: DecklistEntry[];
@@ -258,8 +270,10 @@ export function findAllActions(actions: LegalAction[], type: string): LegalActio
 	return actions.filter((a) => a.actionType === type);
 }
 
-/// Pass priority until the active player reaches their precombat main phase, the
-/// first point in a turn where a land can be played.
+/**
+ * Pass priority until the active player reaches their precombat main phase, the
+ * first point in a turn where a land can be played.
+ */
 export async function advanceToPrecombatMain(
 	gameId: string,
 	maxPasses = 20,
@@ -274,8 +288,10 @@ export async function advanceToPrecombatMain(
 	return state;
 }
 
-/// Pass priority for both players until the game state changes
-/// (turn advances, stack resolves, etc.) or max iterations reached.
+/**
+ * Pass priority for both players until the game state changes
+ * (turn advances, stack resolves, etc.) or max iterations reached.
+ */
 export async function passBothUntilChange(
 	gameId: string,
 	aliceId: string,
@@ -299,7 +315,7 @@ export async function passBothUntilChange(
 	return getState(gameId);
 }
 
-/// Clean up a game by having all players leave (if in lobby) or concede.
+/** Clean up a game by having all players leave (if in lobby) or concede. */
 export async function cleanupGame(gameId: string, playerIds: string[]): Promise<void> {
 	try {
 		const state = await getState(gameId);

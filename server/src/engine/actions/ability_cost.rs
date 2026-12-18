@@ -8,8 +8,8 @@ use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 use super::legality::{
-    illegal, ALREADY_TAPPED, NOT_ENOUGH_LIFE, NOT_IN_HAND, NOT_ON_BATTLEFIELD, OBJECT_NOT_FOUND,
-    SUMMONING_SICK,
+    illegal, life_payment_refusal, ALREADY_TAPPED, NOT_IN_HAND, NOT_ON_BATTLEFIELD,
+    OBJECT_NOT_FOUND, SUMMONING_SICK,
 };
 use super::ActionError;
 
@@ -43,7 +43,10 @@ fn check_cost(
     let (is_payable, reason) = match cost {
         AbilityCost::TapSelf => return check_tap(state, source_id),
         AbilityCost::Mana(cost) => return check_mana(state, player_id, source_id, cost),
-        AbilityCost::PayLife(amount) => (state.can_pay_life(player_id, *amount), NOT_ENOUGH_LIFE),
+        AbilityCost::PayLife(amount) => (
+            state.can_pay_life(player_id, *amount),
+            life_payment_refusal(state, player_id),
+        ),
         // CR 701.21a: a player sacrifices a permanent they control.
         AbilityCost::SacrificeSelf => (
             state.battlefield.contains(&source_id)

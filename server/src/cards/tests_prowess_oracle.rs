@@ -236,7 +236,7 @@ fn registered(name: &str) -> CardDefinition {
 fn the_oracle_table_names_every_card_of_the_prowess_list() {
     let mut listed: Vec<&str> = super::tests_decklists::PROWESS_MAIN
         .iter()
-        .chain(&super::tests_decklists::PROWESS_SIDEBOARD)
+        .chain(super::tests_decklists::PROWESS_SIDEBOARD.iter())
         .map(|(name, _)| *name)
         .collect();
     listed.sort_unstable();

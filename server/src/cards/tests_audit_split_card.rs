@@ -86,7 +86,7 @@ fn chalice_at_three_does_not_counter_tear_cast_alone() {
     assert_eq!(in_zone(&state, moon), Some(ZoneType::Graveyard));
 }
 
-// CR 709.3b: Tear on its own is a white spell, so Sanctifier en-Vec does not
+// CR 709.3b: Tear, cast as a single half, is a white spell, so Sanctifier en-Vec does not
 // exile it as it goes to the graveyard.
 #[test]
 fn tear_cast_alone_is_white_only() {

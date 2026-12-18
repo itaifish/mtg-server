@@ -7,9 +7,11 @@ import {
 } from './game-helpers';
 import type { DecklistEntry } from '@mtg-server/client';
 
-/// Every card is a Sacred Foundry, so the opening hand always holds one. The server shuffles each
-/// game from a random seed and the API exposes no way to pin it, so any mixed deck makes this test
-/// a coin flip on the draw. Declining to pay life costs no mana, so a land-only deck loses nothing.
+/**
+ * Every card is a Sacred Foundry, so the opening hand always holds one. The server shuffles each
+ * game from a random seed and the API exposes no way to pin it, so any mixed deck makes this test
+ * a coin flip on the draw. Declining to pay life costs no mana, so a land-only deck loses nothing.
+ */
 const deck: DecklistEntry[] = [{ cardName: 'Sacred Foundry', count: 60 }];
 
 let gameId: string;

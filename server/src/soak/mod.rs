@@ -56,6 +56,7 @@ mod tests_invariants_copies;
 mod tests_legal_sets;
 mod tests_legal_sets_attackers;
 mod tests_legal_sets_bestow;
+mod tests_matchup_lists;
 mod tests_opening_hand;
 mod tests_purposeful_bot;
 mod tests_sideboarding;

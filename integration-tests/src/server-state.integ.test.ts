@@ -20,7 +20,7 @@ const CONCURRENT_ROUNDS = 5;
 const MAX_GAME_NAME_LENGTH = 64;
 const MAX_DECKLIST_ENTRIES = 250;
 const MAX_SIDEBOARD_ENTRIES = 15;
-/// Larger than the server's 64 KiB limit on a request body.
+/** Larger than the server's 64 KiB limit on a request body. */
 const OVERSIZED_BODY_BYTES = 128 * 1024;
 const PAYLOAD_TOO_LARGE = 413;
 const GAME_FULL = { name: 'GameFullError' };
@@ -78,8 +78,10 @@ function createGameWith(overrides: Partial<ConstructorParameters<typeof CreateGa
 	);
 }
 
-/// Runs a race in several games at once. Each game is separate, so running the
-/// rounds together tries the race as often as running them one by one.
+/**
+ * Runs a race in several games at once. Each game is separate, so running the
+ * rounds together tries the race as often as running them one by one.
+ */
 async function inRounds(round: () => Promise<void>): Promise<void> {
 	await Promise.all(Array.from({ length: CONCURRENT_ROUNDS }, round));
 }

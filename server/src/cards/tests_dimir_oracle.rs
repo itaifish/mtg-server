@@ -68,7 +68,7 @@ fn every_new_card_carries_its_scryfall_oracle_text() {
 
 #[test]
 fn every_card_in_the_frozen_list_is_registered() {
-    for (name, _) in DIMIR_MAIN.iter().chain(&DIMIR_SIDEBOARD) {
+    for (name, _) in DIMIR_MAIN.iter().chain(DIMIR_SIDEBOARD.iter()) {
         assert!(card_by_name(name).is_some(), "{name} is not registered");
     }
 }

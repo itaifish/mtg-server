@@ -25,18 +25,26 @@ struct TapSource {
 /// player's sources for them: abilities whose only cost is {T}, plain mana
 /// first. Returns whether the cost could be paid.
 pub(crate) fn can_pay_with_sources(state: &GameState, player_id: &str, cost: &ManaCost) -> bool {
-    let mut trial = state.clone();
-    pay_with_sources(&mut trial, player_id, cost).is_ok()
+    tap_and_pay(&mut state.clone(), player_id, cost).is_ok()
 }
 
 /// Pays `cost` from the pool, tapping sources as `can_pay_with_sources`
-/// does. Nothing is paid from the pool when the mana is not there, though
-/// the sources tapped so far stay tapped.
+/// does. When the mana is not there the game is left as it was: no source
+/// is tapped and no painland deals damage.
 pub(crate) fn pay_with_sources(
     state: &mut GameState,
     player_id: &str,
     cost: &ManaCost,
 ) -> Result<(), ActionError> {
+    let mut trial = state.clone();
+    tap_and_pay(&mut trial, player_id, cost)?;
+    *state = trial;
+    Ok(())
+}
+
+/// Leaves the sources it tapped tapped when the cost cannot be paid, so it
+/// runs only on a copy of the game.
+fn tap_and_pay(state: &mut GameState, player_id: &str, cost: &ManaCost) -> Result<(), ActionError> {
     let mut sources = tap_sources(state, player_id).into_iter();
     loop {
         let pool = state

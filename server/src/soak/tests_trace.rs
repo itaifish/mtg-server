@@ -45,7 +45,7 @@ fn a_trace_has_every_turn_once_with_both_seats() {
 
 #[test]
 fn every_deck_has_a_name() {
-    for matchup in MATCHUPS {
+    for &matchup in MATCHUPS.iter() {
         let name = matchup.first.name();
         assert_eq!(Deck::named(name), Some(matchup.first));
     }

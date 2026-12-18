@@ -20,7 +20,7 @@ fn deck_a_list_is_sixty_cards_and_every_name_is_registered() {
     assert_eq!(main, 60);
     assert_eq!(sideboard, 15);
 
-    for (name, _) in BOROS_MAIN.iter().chain(&BOROS_SIDEBOARD) {
+    for (name, _) in BOROS_MAIN.iter().chain(BOROS_SIDEBOARD.iter()) {
         let definition = card_by_name(name).unwrap_or_else(|| panic!("{name} is not registered"));
         assert_eq!(definition.name, *name);
     }

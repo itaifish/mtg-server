@@ -138,14 +138,15 @@ impl GameStore {
         )
         .await?;
 
-        // A table created by an earlier version lacks these columns.
+        // A table created by an earlier version lacks these columns. Every
+        // save names them, so a failure here must stop the server.
         for col in &[
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'WaitingForPlayers'",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS player_count INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
         ] {
-            let _ = db.execute(col, &[]).await;
+            db.execute(col, &[]).await?;
         }
 
         // Without these columns no player can prove who they are, the format
@@ -205,10 +206,11 @@ impl GameStore {
             tracing::info!(orphans, "deleted matches whose last game is gone");
         }
 
-        let _ = db.execute(
+        db.execute(
             "CREATE INDEX IF NOT EXISTS idx_games_status_created ON games (status, created_at DESC)",
             &[],
-        ).await;
+        )
+        .await?;
 
         Ok(Arc::new(Self {
             cache: Mutex::new(GameCache::new(CACHE_TTL, CACHE_CAPACITY)),
@@ -639,6 +641,8 @@ mod tests_postgres_log;
 mod tests_postgres_match_seats;
 #[cfg(test)]
 mod tests_postgres_matches;
+#[cfg(test)]
+mod tests_postgres_migration;
 #[cfg(test)]
 mod tests_postgres_reconnect;
 #[cfg(test)]

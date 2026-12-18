@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { useUiStore } from '@/stores/uiStore';
 import type { PendingCast } from '@/stores/uiStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -8,9 +7,7 @@ import { useGameActions } from '@/hooks/useGameActions';
 import { CastWay, LegalActionType, ManaType } from '@/types/enums';
 import { ManaPoolDisplay, EMPTY_POOL } from './ManaPoolDisplay';
 import { ManaCost } from './ManaCost';
-import { Button, WithShortcut } from '@/components/shared';
-import { hasOpenDialog, shortcutFor, shortcutProps, useNumberShortcuts } from '@/hooks/useNumberShortcuts';
-import { AUTOFOCUS_ATTRIBUTE, useOverlayFocus } from '@/hooks/useOverlayFocus';
+import { Button } from '@/components/shared';
 import {
   buildManaPayment,
   canPayManaCost,
@@ -27,10 +24,14 @@ import {
 import type { CastChoices, ConvokeMana } from '@/utils/manaPayment';
 import { manaAbilitiesPayingFor } from '@/utils/abilityManaSources';
 import { CastChoicesPanel } from './CastChoicesPanel';
+import { BestowWayStep } from './BestowWayStep';
+import { LABEL_SEPARATOR, NOT_ENOUGH_MANA_HINT, OptionalCostsStep } from './OptionalCostsStep';
+import type { OptionalOffer } from './OptionalCostsStep';
+import { TargetsStep } from './TargetsStep';
+import { AUTOFOCUS, CastingFrame, CastStage, OVERLAY_BOTTOM } from './castingFrame';
 import { abilityPurposeFor, costCardOf, hasRestrictedMana, spendPurposeFor } from './castPurpose';
 import { useCardOracle } from './useCardOracle';
 import { useCardOracles } from './useCardOracles';
-import { aboveGameControls } from '@/hooks/useHeightVariable';
 import {
   ALTERNATIVE_COST_LABELS,
   alternativeCostCondition,
@@ -53,17 +54,10 @@ import type { SpellTarget } from '@/types/actions';
 import type { CardColor, PendingDecisionInfo, PermanentInfo } from '@/types/api';
 import type { AlternativeCost, LegalAction, OptionalCost } from '@/types/models';
 
-const CONTROLS_FALLBACK_PX = 52;
-const OVERLAY_GAP_PX = 8;
-const OVERLAY_BOTTOM = aboveGameControls(CONTROLS_FALLBACK_PX, OVERLAY_GAP_PX);
 
 const AUTO_TAP_BLOCKED_MESSAGE =
   'Auto-tap cannot cover this cost. Tap lands yourself or cancel.';
-const TARGET_COST_LABEL = 'Cost with these targets:';
 const CONFIRM_TARGETS_LABEL = 'Confirm Targets';
-const CAST_AS_CREATURE_LABEL = 'Cast as a creature';
-const BESTOW_LABEL = 'Bestow onto a creature';
-const NO_BESTOW_TARGET_HINT = 'No creature can be the target.';
 export const BESTOW_PAY_HINT =
   'The bestow cost is paid from your mana pool. Tap lands for it under Mana Abilities, then confirm.';
 const NO_MANA_SENT: string[] = [];
@@ -76,11 +70,7 @@ const MANA_TYPE_BY_CARD_COLOR = {
   RED: ManaType.RED,
   GREEN: ManaType.GREEN,
 } as const satisfies Record<CardColor, ManaType>;
-const OPTIONAL_COSTS_HINT = 'Choose the optional costs to pay with this spell, then continue. Press Esc to cancel.';
-const OPTIONAL_TOTAL_LABEL = 'Total cost:';
 const OPTIONAL_PAID_LABEL = 'Optional costs:';
-const NOT_ENOUGH_MANA_HINT = 'Your mana pool and untapped lands cannot pay this cost too.';
-const LABEL_SEPARATOR = ', ';
 const ZERO_MANA_SYMBOL = '{0}';
 const NO_OPTIONAL_COSTS: OptionalCost[] = [];
 const NO_INDEXES: number[] = [];
@@ -119,40 +109,6 @@ function asksForNumber(pending: PendingDecisionInfo | undefined, playerId: strin
   return pending !== undefined && pending.playerId === playerId && 'chooseNumber' in pending.decision;
 }
 
-/** The steps of paying for a spell or ability. Keyboard focus follows a change of step. */
-const CastStage = {
-  WAY: 'way',
-  OPTIONAL: 'optional',
-  CHOICES: 'choices',
-  AUTO_TAP: 'auto-tap',
-  TARGETS: 'targets',
-  PAY: 'pay',
-} as const;
-
-const AUTOFOCUS = { [AUTOFOCUS_ATTRIBUTE]: '' };
-
-interface CastingFrameProps {
-  /** Names the spell or ability for a screen reader. */
-  label: string;
-  stage: string;
-  children: ReactNode;
-}
-
-/**
- * Holds every step of a cast in one element, so keyboard focus moves into the
- * step on screen and goes back to the Actions list when the cast ends. The
- * number keys press the numbered targets.
- */
-function CastingFrame({ label, stage, children }: CastingFrameProps) {
-  const ref = useOverlayFocus<HTMLDivElement>({ active: true, stage });
-  useNumberShortcuts(ref, hasOpenDialog);
-  return (
-    <div ref={ref} role="group" aria-label={label} tabIndex={-1} className="casting-frame">
-      {children}
-    </div>
-  );
-}
-
 /** What the caster announced for one pending cast. */
 interface AnnouncedChoices {
   cast: PendingCast;
@@ -185,12 +141,6 @@ interface OptionalChoice {
   cast: PendingCast;
   indexes: number[];
   step: OptionalStep;
-}
-
-interface OptionalOffer {
-  cost: OptionalCost;
-  chosen: boolean;
-  payable: boolean;
 }
 
 /** The targets the caster settled on for one pending cast, before paying. */
@@ -545,40 +495,13 @@ export function CastingOverlay() {
     const hasBestowTarget = bestowTarget.legalTargets === undefined || bestowTarget.legalTargets.length > 0;
     return (
       <CastingFrame label={heading} stage={CastStage.WAY}>
-        <div className="casting-panel" style={{
-          position: 'absolute', bottom: OVERLAY_BOTTOM, left: '50%', transform: 'translateX(-50%)',
-          background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
-          display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(280px, 90vw)',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
-        }}>
-          <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{heading}</div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-            {pendingCast.cardName} has bestow. A bestowed spell targets a creature and enchants it. Press Esc to cancel.
-          </div>
-          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-            <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
-              Cancel
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={!hasBestowTarget}
-              title={hasBestowTarget ? undefined : NO_BESTOW_TARGET_HINT}
-              onClick={() => setBestowChoice({ cast: pendingCast, bestowed: true })}
-              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
-            >
-              {BESTOW_LABEL}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => setBestowChoice({ cast: pendingCast, bestowed: false })}
-              {...AUTOFOCUS}
-              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
-            >
-              {CAST_AS_CREATURE_LABEL}
-            </Button>
-          </div>
-        </div>
+      <BestowWayStep
+        heading={heading}
+        cardName={pendingCast.cardName}
+        hasBestowTarget={hasBestowTarget}
+        onCancel={handleCancel}
+        onChoose={(bestowed) => setBestowChoice({ cast: pendingCast, bestowed })}
+      />
       </CastingFrame>
     );
   }
@@ -590,59 +513,16 @@ export function CastingOverlay() {
       indexes: indexes.includes(index) ? indexes.filter((chosen) => chosen !== index) : [...indexes, index],
       step: OptionalStep.CHOOSING,
     });
-    const unpayable = optionalOffers.filter((offer) => !offer.payable).map((offer) => offer.cost.label);
     return (
       <CastingFrame label={heading} stage={CastStage.OPTIONAL}>
-        <div className="casting-panel" style={{
-          position: 'absolute', bottom: OVERLAY_BOTTOM, left: '50%', transform: 'translateX(-50%)',
-          background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
-          display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(280px, 90vw)',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
-        }}>
-          <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{heading}</div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{OPTIONAL_COSTS_HINT}</div>
-          <div role="group" aria-label="Optional costs" style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-            {optionalOffers.map(({ cost, chosen, payable }) => {
-              return (
-                <Button
-                  key={cost.index}
-                  variant={chosen ? 'primary' : 'secondary'}
-                  aria-pressed={chosen}
-                  disabled={!payable}
-                  title={payable ? undefined : NOT_ENOUGH_MANA_HINT}
-                  onClick={() => toggle(cost.index)}
-                  style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                >
-                  {cost.label}
-                  {cost.manaCost.length > 0 && <ManaCost symbols={displayCost(cost.manaCost)} size={14} />}
-                </Button>
-              );
-            })}
-          </div>
-          {unpayable.length > 0 && (
-            <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-              {unpayable.join(LABEL_SEPARATOR)}: {NOT_ENOUGH_MANA_HINT}
-            </div>
-          )}
-          <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}>
-            <span>{OPTIONAL_TOTAL_LABEL}</span>
-            <ManaCost symbols={displayCost(manaCost)} size={16} />
-          </div>
-          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-            <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => setOptionalChoice({ cast: pendingCast, indexes, step: OptionalStep.CONFIRMED })}
-              {...AUTOFOCUS}
-              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
-            >
-              Continue
-            </Button>
-          </div>
-        </div>
+      <OptionalCostsStep
+        heading={heading}
+        offers={optionalOffers}
+        manaCost={manaCost}
+        onToggle={toggle}
+        onCancel={handleCancel}
+        onContinue={() => setOptionalChoice({ cast: pendingCast, indexes, step: OptionalStep.CONFIRMED })}
+      />
       </CastingFrame>
     );
   }
@@ -734,89 +614,26 @@ export function CastingOverlay() {
     const confirmFocused = allChosen || (enoughChosen && firstOpen === -1);
     return (
       <CastingFrame label={heading} stage={`${CastStage.TARGETS}-${selected.length}`}>
-        <div className="casting-panel" style={{
-          position: 'absolute', bottom: OVERLAY_BOTTOM, left: '50%', transform: 'translateX(-50%)',
-          background: 'var(--color-surface)', border: '1px solid var(--color-gold)',
-          borderRadius: 'var(--radius)', padding: '12px 16px', zIndex: 40,
-          display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 'min(280px, 90vw)',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
-        }}>
-          <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>
-            Choose targets for {pendingCast.cardName}
-          </div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-            {targetCountHint(selected.length, fewestTargets, targetReqs.length)} Press Esc to cancel.
-          </div>
-          {xLimitsTargets && (
-            <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{xTargetHint(choices.x)}</div>
-          )}
-          {relationHint && (
-            <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{relationHint}</div>
-          )}
-          {awaitingTargets && (
-            <>
-              {pendingCast.targetCostNote && (
-                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{pendingCast.targetCostNote}</div>
-              )}
-              <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}>
-                <span>{TARGET_COST_LABEL}</span>
-                <ManaCost symbols={displayCost(costForTargets(listedCost, targetCosts, selected))} size={16} />
-              </div>
-            </>
-          )}
-          {candidates.length > 0 && (
-            <div role="group" aria-label="Legal targets" style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-              {candidates.map((target, index) => (
-                <WithShortcut key={'player' in target ? `p-${target.player.playerId}` : `o-${target.object.objectId}`} shortcut={shortcutFor(index)}>
-                <Button
-                  variant="secondary"
-                  onClick={() => addTarget(target)}
-                  disabled={isTargetSelected(selected, target)}
-                  aria-label={`Target ${labelOf(target)}`}
-                  {...shortcutProps(index)}
-                  {...(index === firstOpen ? AUTOFOCUS : {})}
-                  style={{ fontSize: '0.75rem', padding: '4px 10px' }}
-                >
-                  {labelOf(target)}
-                </Button>
-                </WithShortcut>
-              ))}
-            </div>
-          )}
-          {selected.length > 0 && (
-            <div role="group" aria-label="Chosen targets" style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-              {selected.map((target, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => removeTarget(target)}
-                  aria-label={`Remove target ${labelOf(target)}`}
-                  title="Remove this target"
-                  style={{
-                    fontSize: '0.75rem', background: 'var(--color-bg-secondary)', color: 'var(--color-text)',
-                    borderRadius: '4px', padding: '2px 6px', border: '1px solid var(--color-border)', cursor: 'pointer',
-                  }}
-                >
-                  {labelOf(target)} <span aria-hidden="true">✕</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-            <Button variant="secondary" onClick={handleCancel} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!enoughChosen}
-              onClick={() => (awaitingTargets ? confirmTargets(selected) : doSubmit(selected))}
-              {...(confirmFocused ? AUTOFOCUS : {})}
-              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
-            >
-              {awaitingTargets ? CONFIRM_TARGETS_LABEL : verb}
-            </Button>
-          </div>
-        </div>
+      <TargetsStep
+        cardName={pendingCast.cardName}
+        selected={selected}
+        candidates={candidates}
+        labelOf={labelOf}
+        countHint={targetCountHint(selected.length, fewestTargets, targetReqs.length)}
+        xHint={xLimitsTargets ? xTargetHint(choices.x) : undefined}
+        relationHint={relationHint}
+        targetCost={awaitingTargets
+          ? { cost: costForTargets(listedCost, targetCosts, selected), note: pendingCast.targetCostNote }
+          : undefined}
+        firstOpen={firstOpen}
+        enoughChosen={enoughChosen}
+        confirmFocused={confirmFocused}
+        confirmLabel={awaitingTargets ? CONFIRM_TARGETS_LABEL : verb}
+        onAdd={addTarget}
+        onRemove={removeTarget}
+        onCancel={handleCancel}
+        onConfirm={() => (awaitingTargets ? confirmTargets(selected) : doSubmit(selected))}
+      />
       </CastingFrame>
     );
   }

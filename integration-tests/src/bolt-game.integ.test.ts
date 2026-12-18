@@ -9,7 +9,7 @@ import {
 } from './game-helpers';
 import { timeoutForRoundTrips } from './test-helpers';
 
-/// About twice the most a run has taken.
+/** About twice the most a run has taken. */
 const TEST_TIMEOUT_MS = timeoutForRoundTrips(1000);
 
 const BOLT_DECK = [

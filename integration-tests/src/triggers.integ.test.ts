@@ -19,12 +19,14 @@ const PRIDEMATE = "Ajani's Pridemate";
 const PRIDEMATE_BASE_POWER = 2;
 const STARTING_LIFE = 20;
 const MIN_CREATURES_CAST = 2;
-/// Soul Warden is a third of the deck, so Alice nearly always has one and a
-/// Plains in her opening hand. The cap only ends a game that never shows the
-/// triggers.
+/**
+ * Soul Warden is a third of the deck, so Alice nearly always has one and a
+ * Plains in her opening hand. The cap only ends a game that never shows the
+ * triggers.
+ */
 const TURN_CAP = 30;
 const MAX_PRIORITY_STOPS = 2000;
-/// About three times the most a run has taken.
+/** About three times the most a run has taken. */
 const TEST_TIMEOUT_MS = timeoutForRoundTrips(600);
 
 const SOUL_WARDEN_DECK = [
@@ -42,8 +44,10 @@ function lifeOf(state: GetGameStateCommandOutput, playerId: string): number {
 	return state.players?.find((player) => player.playerId === playerId)?.lifeTotal ?? 0;
 }
 
-/// A Soul Warden that enters after the other creatures sees nothing enter
-/// behind it and gains no life, so Alice casts nothing else until one is out.
+/**
+ * A Soul Warden that enters after the other creatures sees nothing enter
+ * behind it and gains no life, so Alice casts nothing else until one is out.
+ */
 function pickCast(state: GetGameStateCommandOutput, actions: LegalAction[]) {
 	const wardenIds = new Set(
 		(state.hand ?? []).filter((card) => card.name === SOUL_WARDEN).map((card) => card.objectId),
@@ -53,8 +57,10 @@ function pickCast(state: GetGameStateCommandOutput, actions: LegalAction[]) {
 	return warden ?? (onBattlefield(state, SOUL_WARDEN) ? casts[0] : undefined);
 }
 
-/// Soul Warden has gained life for a creature entering after it, and every
-/// trigger that gain caused has resolved.
+/**
+ * Soul Warden has gained life for a creature entering after it, and every
+ * trigger that gain caused has resolved.
+ */
 function triggersShown(state: GetGameStateCommandOutput, aliceId: string, cast: number): boolean {
 	return (
 		cast >= MIN_CREATURES_CAST &&

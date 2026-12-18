@@ -25,7 +25,7 @@ function object(objectId: number): SpellTarget {
 	return { object: { objectId } };
 }
 
-/// A cast action with one target for each list of legal targets.
+/** A cast action with one target for each list of legal targets. */
 function castWith(validKinds: TargetKind[], ...legalTargets: SpellTarget[][]): LegalAction {
 	return {
 		actionType: 'CAST_SPELL',

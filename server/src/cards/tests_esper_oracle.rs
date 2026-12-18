@@ -20,7 +20,7 @@ fn every_new_esper_card_carries_its_scryfall_oracle_text() {
 
 #[test]
 fn every_card_in_the_frozen_esper_list_has_an_oracle_id_and_text() {
-    for (name, _) in ESPER_MAIN.iter().chain(&ESPER_SIDEBOARD) {
+    for (name, _) in ESPER_MAIN.iter().chain(ESPER_SIDEBOARD.iter()) {
         let card = card_by_name(name).unwrap_or_else(|| panic!("{name} is not registered"));
         assert!(!card.oracle_id.is_empty(), "{name}");
         assert!(!card.rules_text.is_empty(), "{name}");

@@ -11,22 +11,28 @@ import {
 const ARID_MESA = 'Arid Mesa';
 const MOUNTAIN = 'Mountain';
 
-/// Every card is an Arid Mesa or a Mountain, so each player has a land to play
-/// every turn, and the search of a Mesa always finds a Mountain.
+/**
+ * Every card is an Arid Mesa or a Mountain, so each player has a land to play
+ * every turn, and the search of a Mesa always finds a Mountain.
+ */
 const DECK = [
 	{ cardName: ARID_MESA, count: 30 },
 	{ cardName: MOUNTAIN, count: 30 },
 ];
 
-/// A game of two 60-card decks ends in fewer priority stops than this, so the
-/// cap only ends a loop that makes no progress.
+/**
+ * A game of two 60-card decks ends in fewer priority stops than this, so the
+ * cap only ends a loop that makes no progress.
+ */
 const MAX_PRIORITY_STOPS = 5000;
 const STARTING_LIFE = 20;
 const FETCH_LIFE_COST = 1;
 
-/// Plays a land when the player can, a Mesa before a Mountain. A player who
-/// plays a land every turn never has to discard in the cleanup step. Returns
-/// false if no land can be played.
+/**
+ * Plays a land when the player can, a Mesa before a Mountain. A player who
+ * plays a land every turn never has to discard in the cleanup step. Returns
+ * false if no land can be played.
+ */
 async function playLand(gameId: string, playerId: string): Promise<boolean> {
 	const actions = await getLegalActions(gameId, playerId);
 	const landIds = new Set(findAllActions(actions, 'PLAY_LAND').map((action) => action.objectId));

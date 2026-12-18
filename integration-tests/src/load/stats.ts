@@ -1,7 +1,7 @@
 const MS_PER_SECOND = 1000;
 const SERVER_ERROR_MIN_STATUS = 500;
 const NO_STATUS = 'no status';
-/// Figures are reported to a tenth.
+/** Figures are reported to a tenth. */
 const TENTHS = 10;
 export const PERCENTILES = [0.5, 0.95, 0.99] as const;
 
@@ -28,7 +28,7 @@ export interface LoadSummary {
 	errors: Record<string, number>;
 }
 
-/// The nearest-rank percentile of values sorted in ascending order.
+/** The nearest-rank percentile of values sorted in ascending order. */
 export function percentile(sorted: readonly number[], fraction: number): number {
 	if (sorted.length === 0) return 0;
 	const rank = Math.ceil(fraction * sorted.length);
@@ -105,7 +105,7 @@ export class LoadStats {
 	}
 }
 
-/// The summary as an aligned table, one operation per row.
+/** The summary as an aligned table, one operation per row. */
 export function formatSummary(summary: LoadSummary): string {
 	const header = ['operation', 'count', 'per s', 'p50 ms', 'p95 ms', 'p99 ms', 'max ms', 'bytes'];
 	const rows = summary.operations.map((op) =>

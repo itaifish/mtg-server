@@ -27,7 +27,7 @@ fn colors(state: &GameState, object_id: ObjectId) -> Vec<Color> {
     state.effective_card(object_id).unwrap().colors
 }
 
-// CR 709.3b: Wear on its own is a red spell with mana value 2.
+// CR 709.3b: Wear, cast as a single half, is a red spell with mana value 2.
 #[test]
 fn wear_cast_alone_is_red_with_mana_value_two() {
     let mut state = game();

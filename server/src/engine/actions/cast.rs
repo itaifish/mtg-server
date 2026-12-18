@@ -1,32 +1,28 @@
 use std::ops::ControlFlow;
 
 use crate::game::card::{CardDefinition, CardType, ObjectId};
-use crate::game::casting::{
-    effect_as_cast, AdditionalCost, CastChoice, CastRequest, CastWay, CastingRules,
-    ExileRequirement, Modes,
-};
+use crate::game::casting::{AdditionalCost, CastChoice, CastRequest, CastWay};
 use crate::game::continuous::CastRecord;
-use crate::game::effect::extended::{target_requirements_as_cast, ExtendedEffect};
-use crate::game::effect::living_end::LivingEndEffect;
-use crate::game::effect::{target_requirements, Effect};
-use crate::game::event::{object_matches_filters, GameEvent, PendingTrigger};
 use crate::game::keyword::Keyword;
-use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
-use crate::game::stack::{SpellTarget, StackEntry};
+use crate::game::mana::ManaSymbol;
+#[cfg(test)]
+use crate::game::mana::SymbolPayment;
+#[cfg(test)]
+use crate::game::stack::SpellTarget;
+use crate::game::stack::StackEntry;
 use crate::game::state::{DecisionAnswer, GameState};
 
-use super::legality::{
-    castable_ways, castable_ways_in_resolution, check_target_count, check_targets_from,
-    fewest_effect_targets, illegal, retrace_applies, validate_player, NOT_ENOUGH_LIFE,
-};
+use super::legality::{illegal, life_payment_refusal, retrace_applies, validate_player};
 use super::{check_state_and_triggers, ActionError};
 
+mod announce;
 mod ask;
 mod checks;
 mod convoke;
 mod cost;
 mod delve;
 mod discard;
+mod finish;
 mod improvise;
 mod optional_cost;
 mod payment;
@@ -62,6 +58,7 @@ mod tests_x;
 #[cfg(test)]
 mod tests_x_announced;
 
+#[cfg(test)]
 pub(super) use checks::check_fuse_zone;
 pub(crate) use cost::{automatic_payment, NOT_ENOUGH_MANA};
 #[cfg(test)]
@@ -75,31 +72,28 @@ pub(crate) use sacrifice::sacrifice_candidates;
 #[cfg(test)]
 pub(crate) use splice::{splice_candidates, INVALID_SPLICE};
 
-use ask::{
-    ask_casualty, ask_cost_objects, ask_life_x, ask_modes, ask_optional_costs, ask_replicate,
-    ask_way, ask_x,
+use announce::{
+    announce_x, choose_cost_objects, choose_exiled_cards, make_choices, no_cost_objects,
+    optional_costs_unpaid,
 };
-use checks::{check_cost_objects, check_modes};
 use convoke::choose_convoke;
-use cost::{
-    announced_x, colored_mana_spent, colors_spent, generic_mana, mana_spent, reduce_generic,
-    x_as_generic,
-};
+use cost::{colored_mana_spent, colors_spent, generic_mana, mana_spent, x_as_generic};
 use delve::{choose_delve, delve_applies};
 use discard::choose_discard;
+use finish::{
+    check_casualty, finish_cast, object_ids, reduce_for_targets, spell_effect_and_targets,
+    spell_mana_value, CastFacts, SpellShape,
+};
 use improvise::choose_improvise;
-use optional_cost::CastShape;
 use payment::{
     add_replicate_costs, base_cost, pay_cost, plan_payment, total_from_pool, ChosenCosts,
     CostObjects, GenericOff, Payment,
 };
-use reduction_exile::{choose_reduction_exile, reduction_for};
-use resolution_mana::{tap_sources_for, Reach};
-use sacrifice::{choose_hand_exile, choose_sacrifice};
-use spectacle::{definition_as_requested, ways_as_requested};
-use splice::{add_splice_costs, choose_splice, with_spliced_effects};
-use splice_targets::ask_spliced_targets;
-use targets::mode_targets;
+use reduction_exile::reduction_for;
+use resolution_mana::tap_sources_for;
+use sacrifice::choose_sacrifice;
+use spectacle::definition_as_requested;
+use splice::{add_splice_costs, choose_splice};
 
 pub(crate) const WAY_NOT_AVAILABLE: &str = "the card can't be cast that way now";
 pub(crate) const INVALID_MODES: &str = "the chosen modes are not a legal choice for this spell";
@@ -474,7 +468,7 @@ fn cast_steps(
         .map_err(|error| optional_costs_unpaid(error, &choices.optional_costs))?;
     let life = costs.life_to_pay(&total, &payments, x);
     if !state.can_pay_life(player_id, life) {
-        return Err(illegal(NOT_ENOUGH_LIFE));
+        return Err(illegal(life_payment_refusal(state, player_id)));
     }
     let casualty_power = choices
         .casualty
@@ -541,523 +535,4 @@ fn cast_steps(
     };
     finish_cast(state, player_id, entry, record, cast);
     Ok(CastProgress::Cast)
-}
-
-/// CR 601.2b: the alternative cost, the modes, and the optional costs.
-fn make_choices(
-    state: &mut GameState,
-    player_id: &str,
-    request: &mut CastRequest,
-    definition: &CardDefinition,
-) -> Step<Choices> {
-    let object_id = request.object_id;
-    let ways = if request.in_resolution {
-        castable_ways_in_resolution(state, player_id, object_id)?
-    } else {
-        castable_ways(state, player_id, object_id)?
-    };
-    let rules = &definition.casting;
-    let ways = ways_as_requested(request, rules, ways);
-
-    let way = match request.way {
-        Some(way) if ways.contains(&way) => way,
-        Some(_) => return Err(illegal(WAY_NOT_AVAILABLE)),
-        None if ways.len() == 1 => ways[0],
-        None => {
-            ask_way(state, player_id, request.clone(), definition, ways);
-            return Ok(ControlFlow::Break(()));
-        }
-    };
-    request.way = Some(way);
-
-    let modes = match (&rules.modes, &request.modes) {
-        (None, _) => vec![],
-        (Some(modes), Some(chosen)) => {
-            check_modes(modes, chosen)?;
-            check_fuse_zone(state, rules, object_id, chosen)?;
-            Modes::in_printed_order(chosen)
-        }
-        (Some(modes), None) => {
-            ask_modes(state, player_id, request.clone(), modes)?;
-            return Ok(ControlFlow::Break(()));
-        }
-    };
-
-    let optional_costs = match &request.optional_costs {
-        Some(chosen) => check_optional_costs(rules, chosen)?,
-        None => {
-            // CR 608.2g: the engine activates the mana abilities for a cast
-            // in a resolution. The offer reads the same abilities.
-            let reach = if request.in_resolution {
-                Reach::Automatic
-            } else {
-                Reach::Any
-            };
-            let shape = CastShape { way, modes: &modes };
-            let payable: Vec<u32> = state
-                .payable_optional_costs(player_id, object_id, shape, reach)
-                .into_iter()
-                .map(|offer| offer.index)
-                .collect();
-            if !payable.is_empty() {
-                ask_optional_costs(state, player_id, request.clone(), rules, payable);
-                return Ok(ControlFlow::Break(()));
-            }
-            vec![]
-        }
-    };
-
-    let casualty = if !rules.casualty || request.casualty_considered {
-        request.casualty
-    } else if let Some(casualty) = request.casualty {
-        request.casualty_considered = true;
-        Some(casualty)
-    } else {
-        ask_casualty(state, player_id, request.clone());
-        return Ok(ControlFlow::Break(()));
-    };
-
-    let replicate = match (&rules.replicate, request.replicate) {
-        (None, _) => 0,
-        (Some(_), Some(times)) => times,
-        (Some(cost), None) => {
-            ask_replicate(state, player_id, request.clone(), cost);
-            return Ok(ControlFlow::Break(()));
-        }
-    };
-
-    Ok(ControlFlow::Continue(Choices {
-        way,
-        modes,
-        optional_costs,
-        replicate,
-        casualty,
-    }))
-}
-
-fn optional_costs_unpaid(error: ActionError, optional_costs: &[u32]) -> ActionError {
-    match error {
-        ActionError::Illegal(reason) if reason == NOT_ENOUGH_MANA && !optional_costs.is_empty() => {
-            illegal(OPTIONAL_COSTS_UNPAID)
-        }
-        error => error,
-    }
-}
-
-/// CR 601.2b: every index names an optional additional cost of the card,
-/// and no cost is named twice. Returns the costs in the order of the card.
-/// The payment sent with the cast pays for the announced costs, so they
-/// are not checked against the mana sources here.
-fn check_optional_costs(rules: &CastingRules, chosen: &[u32]) -> Result<Vec<u32>, ActionError> {
-    let optional = |index: &u32| {
-        rules
-            .additional_costs
-            .get(*index as usize)
-            .is_some_and(|cost| cost.optional)
-    };
-    if !chosen.iter().all(optional) {
-        return Err(illegal(INVALID_OPTIONAL_COST));
-    }
-    let mut ordered = chosen.to_vec();
-    ordered.sort_unstable();
-    if ordered.windows(2).any(|pair| pair[0] == pair[1]) {
-        return Err(illegal(REPEATED_OPTIONAL_COST));
-    }
-    Ok(ordered)
-}
-
-/// CR 601.2h: the cards the caster exiles for the chosen costs. The cards
-/// of a spell that `has_delve` are for delve, which waits for the total
-/// cost.
-fn choose_cost_objects(
-    state: &mut GameState,
-    player_id: &str,
-    request: &CastRequest,
-    costs: &ChosenCosts,
-    definition: &CardDefinition,
-    has_delve: bool,
-) -> Step<Vec<ObjectId>> {
-    if costs.hand_exile().is_some() {
-        return choose_hand_exile(state, player_id, request, costs, definition);
-    }
-    if let Some((colors, _)) = costs.hand_exile_for_reduction() {
-        return choose_reduction_exile(state, player_id, request, colors);
-    }
-    // CR 701.9a: the cards a discard cost names are chosen by
-    // `choose_discard`.
-    if costs.discard().is_some() {
-        return Ok(ControlFlow::Continue(vec![]));
-    }
-    match costs.exile_requirement() {
-        Some(requirement) => choose_exiled_cards(state, player_id, request, requirement),
-        None if has_delve => Ok(ControlFlow::Continue(vec![])),
-        None => no_cost_objects(request),
-    }
-}
-
-/// The cards from the graveyard that meet `requirement`, from the cast or
-/// from a decision.
-fn choose_exiled_cards(
-    state: &mut GameState,
-    player_id: &str,
-    request: &CastRequest,
-    requirement: ExileRequirement,
-) -> Step<Vec<ObjectId>> {
-    Ok(match &request.cost_objects {
-        Some(objects) => {
-            check_cost_objects(state, player_id, request.object_id, objects, requirement)?;
-            ControlFlow::Continue(objects.clone())
-        }
-        None => {
-            ask_cost_objects(state, player_id, request.clone(), requirement);
-            ControlFlow::Break(())
-        }
-    })
-}
-
-/// A cast names no cards to exile when no cost exiles cards.
-fn no_cost_objects(request: &CastRequest) -> Step<Vec<ObjectId>> {
-    match &request.cost_objects {
-        Some(objects) if !objects.is_empty() => Err(illegal(INVALID_COST_OBJECTS)),
-        _ => Ok(ControlFlow::Continue(vec![])),
-    }
-}
-
-fn announce_x(
-    state: &mut GameState,
-    player_id: &str,
-    request: &CastRequest,
-    base: &ManaCost,
-    explicit: Option<&[SymbolPayment]>,
-    announces_x: bool,
-) -> Step<u32> {
-    let has_x = announces_x || base.symbols.contains(&ManaSymbol::X);
-    Ok(match announced_x(base, explicit, request.x)? {
-        _ if !has_x => ControlFlow::Continue(0),
-        Some(x) => ControlFlow::Continue(x),
-        None => {
-            if announces_x && !base.symbols.contains(&ManaSymbol::X) {
-                ask_life_x(state, player_id, request.clone());
-            } else {
-                ask_x(state, player_id, request.clone(), base);
-            }
-            ControlFlow::Break(())
-        }
-    })
-}
-
-/// The choices of CR 601.2b that decide the effect of the spell.
-struct SpellShape<'a> {
-    modes: &'a [u32],
-    x: u32,
-    way: CastWay,
-    /// CR 118.8b, 601.2c
-    optional_cost_chosen: bool,
-    /// CR 702.47a
-    spliced: &'a [ObjectId],
-}
-
-/// CR 601.2c: the effect the spell is cast with and its targets.
-fn spell_effect_and_targets(
-    state: &mut GameState,
-    player_id: &str,
-    request: &mut CastRequest,
-    definition: &CardDefinition,
-    shape: SpellShape,
-) -> Step<(Option<Effect>, Vec<SpellTarget>)> {
-    let SpellShape {
-        modes: chosen_modes,
-        x,
-        way,
-        optional_cost_chosen,
-        spliced,
-    } = shape;
-    let Some(modes) = &definition.casting.modes else {
-        let effect = effect_as_cast(definition.spell_effect.as_ref(), None, &[], &[], x);
-        // CR 702.47b: spliced effects add their targets after the targets of
-        // the spell, so a shorter list would give their targets to the spell.
-        let fewest = effect
-            .as_ref()
-            .filter(|_| spliced.is_empty())
-            .and_then(|effect| {
-                let slots = target_requirements_as_cast(effect, optional_cost_chosen).len();
-                fewest_effect_targets(effect, slots)
-            });
-        let spell_targets = effect
-            .as_ref()
-            .map_or(0, |effect| target_requirements(effect).len());
-        let effect = with_spliced_effects(state, effect, spliced);
-        if !spliced.is_empty() {
-            let asked =
-                ask_spliced_targets(state, player_id, request, spell_targets, effect.as_ref(), x)?;
-            if asked.is_break() {
-                return Ok(ControlFlow::Break(()));
-            }
-        }
-        let targets = request.targets.clone().unwrap_or_default();
-        let targets = if let CastWay::Alternative(index) = way {
-            let bestowed = definition
-                .casting
-                .alternative_costs
-                .get(index)
-                .is_some_and(|cost| cost.kind == crate::game::casting::AlternativeCostKind::Bestow);
-            if bestowed {
-                check_targets_from(
-                    state,
-                    player_id,
-                    Some(request.object_id),
-                    &crate::game::casting::bestow_target_requirements(),
-                    &targets,
-                )?;
-                return Ok(ControlFlow::Continue((effect, targets)));
-            }
-            targets
-        } else {
-            targets
-        };
-        let spell = CastSpell {
-            caster: player_id,
-            object_id: request.object_id,
-            optional_cost_chosen,
-        };
-        return checked_targets(state, spell, effect, fewest, targets);
-    };
-    let Some(per_mode) = mode_targets(state, player_id, request, modes, chosen_modes, x)? else {
-        return Ok(ControlFlow::Break(()));
-    };
-    let counts: Vec<usize> = per_mode.iter().map(Vec::len).collect();
-    let effect = effect_as_cast(None, Some(modes), chosen_modes, &counts, x);
-    let effect = with_spliced_effects(state, effect, spliced);
-    let spell = CastSpell {
-        caster: player_id,
-        object_id: request.object_id,
-        optional_cost_chosen,
-    };
-    checked_targets(state, spell, effect, None, per_mode.concat())
-}
-
-/// CR 601.2c: the spell whose targets are checked.
-#[derive(Clone, Copy)]
-struct CastSpell<'a> {
-    caster: &'a str,
-    object_id: ObjectId,
-    /// CR 118.8b, 601.2c
-    optional_cost_chosen: bool,
-}
-
-fn checked_targets(
-    state: &GameState,
-    spell: CastSpell,
-    effect: Option<Effect>,
-    fewest: Option<usize>,
-    targets: Vec<SpellTarget>,
-) -> Step<(Option<Effect>, Vec<SpellTarget>)> {
-    let requirements = effect
-        .as_ref()
-        .map(|effect| target_requirements_as_cast(effect, spell.optional_cost_chosen))
-        .unwrap_or_default();
-    check_target_count(
-        state,
-        spell.caster,
-        Some(spell.object_id),
-        &requirements,
-        fewest,
-        &targets,
-    )?;
-    Ok(ControlFlow::Continue((effect, targets)))
-}
-
-/// CR 601.2f: "This spell costs {N} less to cast if it targets ...".
-/// Returns whether the cost was reduced.
-fn reduce_for_targets(
-    state: &GameState,
-    definition: &CardDefinition,
-    base: &mut ManaCost,
-    targets: &[SpellTarget],
-) -> bool {
-    let Some(reduction) = &definition.casting.target_reduction else {
-        return false;
-    };
-    let applies = targets.iter().any(|target| match target {
-        SpellTarget::Object(object_id) => {
-            object_matches_filters(state, *object_id, &reduction.filters)
-        }
-        SpellTarget::Player(_) => false,
-    });
-    if applies {
-        reduce_generic(base, reduction.amount);
-    }
-    applies
-}
-
-/// CR 202.3: the mana value of the spell, with the X it was cast with
-/// (CR 202.3e) and the cost of the halves that are cast (CR 709.3b).
-fn spell_mana_value(definition: &CardDefinition, modes: &[u32], x: u32) -> u32 {
-    let cost = definition
-        .casting
-        .mode_cost(modes)
-        .or_else(|| definition.mana_cost.clone());
-    cost.map_or(0, |cost| {
-        let x_symbols = cost
-            .symbols
-            .iter()
-            .filter(|symbol| **symbol == ManaSymbol::X)
-            .count();
-        let x_symbols = u32::try_from(x_symbols).unwrap_or(u32::MAX);
-        cost.mana_value()
-            .saturating_add(x.saturating_mul(x_symbols))
-    })
-}
-
-/// What the card that was cast is, for the facts of the turn and the
-/// abilities that trigger as it is cast.
-struct CastFacts {
-    is_creature: bool,
-    is_instant_or_sorcery: bool,
-    /// CR 702.40a
-    has_storm: bool,
-    /// CR 702.85c: each instance of cascade triggers separately.
-    cascades: u32,
-}
-
-/// CR 601.2i: the spell becomes cast. CR 117.3c: the caster receives
-/// priority, and a new round of passes starts.
-fn finish_cast(
-    state: &mut GameState,
-    player_id: &str,
-    entry: StackEntry,
-    record: CastRecord,
-    cast: CastFacts,
-) {
-    let object_id = entry.source_id();
-    let targets = entry.targets.clone();
-    let x = entry.x;
-    let replicate_count = record.replicate_count;
-    let casualty_power = record.casualty_power;
-    state.push_to_stack(entry);
-    // CR 601.2i: a permission to cast the card without paying its mana
-    // cost is spent once the spell is cast. Without this, a card that
-    // went back to exile would be cast over and over.
-    state.revoke_free_cast(object_id);
-    state.record_cast(object_id, record);
-    // CR 702.40a: "copy it for each other spell that was cast before it
-    // this turn", by any player.
-    let spells_before = state.turn_trackers.spells_cast.values().sum::<u32>();
-    state.record_spell_cast(player_id, cast.is_creature);
-    let colors = state
-        .effective_card(object_id)
-        .map(|spell| spell.colors)
-        .unwrap_or_default();
-    state.turn_trackers.record_spell_colors(player_id, &colors);
-    if cast.is_instant_or_sorcery {
-        state
-            .turn_trackers
-            .record_instant_or_sorcery_cast(player_id);
-    }
-    state.emit_event(&GameEvent::SpellCast {
-        object_id,
-        controller: player_id.to_string(),
-    });
-    state.log_optional_costs_paid(object_id, player_id);
-    state.announce_targets(object_id);
-    if cast.has_storm {
-        state.turn_trackers.record_storm_count(spells_before);
-    }
-    if cast.has_storm && spells_before > 0 {
-        state.pending_triggers.push(PendingTrigger {
-            source_id: object_id,
-            controller: player_id.to_string(),
-            effect: ExtendedEffect::CopySpell {
-                spell: object_id,
-                copies: spells_before,
-                targets: targets.clone(),
-                x,
-            }
-            .into(),
-            needs_targets: false,
-            target_optional: false,
-            description: STORM_TRIGGER.into(),
-        });
-    }
-    // CR 702.85a: the mana value is the spell's as it was cast.
-    let cascade_mana_value = state.mana_value(object_id);
-    for _ in 0..cast.cascades {
-        state.pending_triggers.push(PendingTrigger {
-            source_id: object_id,
-            controller: player_id.to_string(),
-            effect: LivingEndEffect::Cascade {
-                mana_value: cascade_mana_value,
-            }
-            .into(),
-            needs_targets: false,
-            target_optional: false,
-            description: CASCADE_TRIGGER.into(),
-        });
-    }
-    // CR 702.56a: "When you cast this spell, if a replicate cost was paid
-    // for it, copy it for each time its replicate cost was paid."
-    if replicate_count > 0 {
-        state.pending_triggers.push(PendingTrigger {
-            source_id: object_id,
-            controller: player_id.to_string(),
-            effect: ExtendedEffect::CopySpell {
-                spell: object_id,
-                copies: replicate_count,
-                targets: targets.clone(),
-                x,
-            }
-            .into(),
-            needs_targets: false,
-            target_optional: false,
-            description: REPLICATE_TRIGGER.into(),
-        });
-    }
-    if let Some(power) = casualty_power {
-        state.pending_triggers.push(PendingTrigger {
-            source_id: object_id,
-            controller: player_id.to_string(),
-            effect: crate::game::effect::supplemental::SupplementalEffect::CasualtyCopy {
-                spell: object_id,
-                targets,
-                x,
-                power,
-            }
-            .into(),
-            needs_targets: false,
-            target_optional: false,
-            description: CASUALTY_TRIGGER.into(),
-        });
-    }
-    state.players_passed.clear();
-}
-
-/// CR 702.153a: the creature must be one the caster controls, and its
-/// power is the X of the copy.
-fn check_casualty(
-    state: &GameState,
-    player_id: &str,
-    creature: ObjectId,
-) -> Result<u32, ActionError> {
-    let on_battlefield = state.battlefield.contains(&creature);
-    let controlled = state
-        .objects
-        .get(&creature)
-        .is_some_and(|card| card.controller() == player_id);
-    let effective = state.effective_card(creature);
-    let is_creature = effective.as_ref().is_some_and(|card| card.is_creature());
-    if !on_battlefield || !controlled || !is_creature {
-        return Err(illegal(INVALID_CASUALTY));
-    }
-    let power = effective.and_then(|card| card.power).unwrap_or(0);
-    Ok(u32::try_from(power.max(0)).unwrap_or(u32::MAX))
-}
-
-fn object_ids(targets: &[SpellTarget]) -> Vec<ObjectId> {
-    targets
-        .iter()
-        .filter_map(|target| match target {
-            SpellTarget::Object(object_id) => Some(*object_id),
-            SpellTarget::Player(_) => None,
-        })
-        .collect()
 }

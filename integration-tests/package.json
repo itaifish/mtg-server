@@ -5,7 +5,7 @@
 	"scripts": {
 		"preinstall": "cd mtg-client && npm install --include=dev --no-save && npm run build:cjs && npm run build:es && npm run build:types",
 		"typecheck": "tsc --noEmit",
-		"test": "NODE_OPTIONS='--experimental-vm-modules' jest --forceExit",
+		"test": "NODE_OPTIONS='--experimental-vm-modules' jest",
 		"load": "tsc -p tsconfig.load.json && node dist/load-test/load/run.js",
 		"lint": "eslint 'src/**/*.ts'",
 		"lint:fix": "eslint --fix 'src/**/*.ts'",

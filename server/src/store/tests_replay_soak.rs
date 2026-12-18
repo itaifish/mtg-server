@@ -16,15 +16,19 @@ use crate::soak::{new_lobby, Bot, Lobby, Matchup, Style, MATCHUPS, TURN_CAP};
 
 const STYLES: [Style; 3] = [Style::Classic, Style::Extended, Style::Purposeful];
 /// One game of every matchup in every style.
-const GAMES_PER_SEED: usize = MATCHUPS.len() * STYLES.len();
+fn games_per_seed() -> usize {
+    MATCHUPS.len() * STYLES.len()
+}
+
 /// One game of every matchup, with the style changing from one matchup to
 /// the next.
-const SAMPLE_GAMES: usize = MATCHUPS.len();
+fn sample_games() -> usize {
+    MATCHUPS.len()
+}
 /// 1080 games: ten seeds of every matchup in every style.
 const FULL_SEEDS: usize = 10;
 const FIRST_SEED: u64 = 1;
 const MIN_FULL_GAMES: usize = 1000;
-const _: () = assert!(GAMES_PER_SEED * FULL_SEEDS >= MIN_FULL_GAMES);
 const MAX_STEPS: u32 = 100_000;
 /// The sample games stop after this many steps, which takes each one well
 /// past the opening turns. The full run plays every game to its end.
@@ -55,7 +59,7 @@ fn plan(game: usize) -> (Matchup, Style, u64) {
     let matchup = game % MATCHUPS.len();
     let round = game / MATCHUPS.len();
     let style = STYLES[(round + matchup) % STYLES.len()];
-    let seed = FIRST_SEED + (game / GAMES_PER_SEED) as u64;
+    let seed = FIRST_SEED + (game / games_per_seed()) as u64;
     (MATCHUPS[matchup], style, seed)
 }
 
@@ -165,7 +169,7 @@ fn replays_every_game(games: usize, step_limit: u32) {
 
 #[test]
 fn the_games_of_one_seed_play_every_matchup_in_every_style() {
-    let planned: BTreeSet<(Matchup, Style)> = (0..GAMES_PER_SEED)
+    let planned: BTreeSet<(Matchup, Style)> = (0..games_per_seed())
         .map(plan)
         .map(|(matchup, style, _)| (matchup, style))
         .collect();
@@ -174,7 +178,7 @@ fn the_games_of_one_seed_play_every_matchup_in_every_style() {
         .flat_map(|matchup| STYLES.iter().map(|style| (*matchup, *style)))
         .collect();
 
-    let sample_styles: BTreeSet<Style> = (0..SAMPLE_GAMES).map(|game| plan(game).1).collect();
+    let sample_styles: BTreeSet<Style> = (0..sample_games()).map(|game| plan(game).1).collect();
 
     assert_eq!(planned, every);
     assert_eq!(sample_styles, BTreeSet::from(STYLES));
@@ -182,12 +186,17 @@ fn the_games_of_one_seed_play_every_matchup_in_every_style() {
 
 #[test]
 fn sample_soak_games_replay_from_the_starting_state_and_log() {
-    replays_every_game(SAMPLE_GAMES, SAMPLE_STEP_LIMIT);
+    replays_every_game(sample_games(), SAMPLE_STEP_LIMIT);
 }
 
 /// Run with `cargo test --release -- --ignored replay --nocapture`.
 #[test]
 #[ignore = "plays 1080 games; run in release"]
 fn full_soak_games_replay_from_the_starting_state_and_log() {
-    replays_every_game(GAMES_PER_SEED * FULL_SEEDS, MAX_STEPS);
+    replays_every_game(games_per_seed() * FULL_SEEDS, MAX_STEPS);
+}
+
+#[test]
+fn the_full_replay_plays_at_least_the_minimum_number_of_games() {
+    assert!(games_per_seed() * FULL_SEEDS >= MIN_FULL_GAMES);
 }

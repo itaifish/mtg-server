@@ -23,14 +23,14 @@ async fn status_for(body: Body) -> StatusCode {
     service.oneshot(Request::new(body)).await.unwrap().status()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_body_that_stops_arriving_times_out() {
     let (_sender, body) = Body::channel();
 
     assert_eq!(status_for(body).await, StatusCode::REQUEST_TIMEOUT);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_body_that_drips_in_slower_than_the_timeout_times_out() {
     let (mut sender, body) = Body::channel();
     tokio::spawn(async move {

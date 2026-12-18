@@ -1,15 +1,17 @@
 const DEFAULT_GAMES = 50;
 const DEFAULT_MINUTES = 5;
-/// Far enough for most greedy games to end, short enough that a slot plays
-/// several games in a run.
+/**
+ * Far enough for most greedy games to end, short enough that a slot plays
+ * several games in a run.
+ */
 const DEFAULT_TURN_CAP = 20;
 
 export interface LoadConfig {
-	/// Games played at the same time. Each slot starts a new game when one ends.
+	/** Games played at the same time. Each slot starts a new game when one ends. */
 	games: number;
 	minutes: number;
 	turnCap: number;
-	/// Where to write the summary as JSON, if anywhere.
+	/** Where to write the summary as JSON, if anywhere. */
 	reportPath?: string;
 }
 

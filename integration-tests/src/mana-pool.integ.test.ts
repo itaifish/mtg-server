@@ -9,14 +9,16 @@ import {
 	cleanupGame,
 } from './game-helpers';
 
-/// Lands only, so the opening hand is always playable whatever the shuffle produces. Each of these
-/// taps for exactly one mana, which is what the pool assertions below count.
+/**
+ * Lands only, so the opening hand is always playable whatever the shuffle produces. Each of these
+ * taps for exactly one mana, which is what the pool assertions below count.
+ */
 const LAND_DECK = [
 	{ cardName: 'Island', count: 20 },
 	{ cardName: 'Mountain', count: 10 },
 ];
 
-/// Far more passes than reaching the next step takes.
+/** Far more passes than reaching the next step takes. */
 const MAX_PASSES = 20;
 
 describe('Mana pool', () => {

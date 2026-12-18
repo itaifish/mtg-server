@@ -189,6 +189,32 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
             "Actions": [
               {
                 "ActionTypeId": {
+                  "Category": "Build",
+                  "Owner": "AWS",
+                  "Provider": "CodeBuild",
+                  "Version": "1",
+                },
+                "Configuration": {
+                  "ProjectName": {
+                    "Ref": "PipelineDeploytestRustTests917827BD",
+                  },
+                },
+                "InputArtifacts": [
+                  {
+                    "Name": "itaifish_mtg_server_Source",
+                  },
+                ],
+                "Name": "RustTests",
+                "RoleArn": {
+                  "Fn::GetAtt": [
+                    "PipelineCodeBuildActionRole226DB0CB",
+                    "Arn",
+                  ],
+                },
+                "RunOrder": 1,
+              },
+              {
+                "ActionTypeId": {
                   "Category": "Deploy",
                   "Owner": "AWS",
                   "Provider": "CloudFormation",
@@ -231,7 +257,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
                     ],
                   ],
                 },
-                "RunOrder": 1,
+                "RunOrder": 2,
               },
               {
                 "ActionTypeId": {
@@ -259,7 +285,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
                     ],
                   ],
                 },
-                "RunOrder": 2,
+                "RunOrder": 3,
               },
               {
                 "ActionTypeId": {
@@ -286,7 +312,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
                     "Arn",
                   ],
                 },
-                "RunOrder": 3,
+                "RunOrder": 4,
               },
             ],
             "Name": "Deploy-test",
@@ -1126,6 +1152,20 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
               "Effect": "Allow",
               "Resource": {
                 "Fn::GetAtt": [
+                  "PipelineDeploytestRustTests917827BD",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": [
+                "codebuild:BatchGetBuilds",
+                "codebuild:StartBuild",
+                "codebuild:StopBuild",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
                   "PipelineDeploytestIntegTesttestF6CC0193",
                   "Arn",
                 ],
@@ -1544,6 +1584,184 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
         "Roles": [
           {
             "Ref": "PipelineDeploytestIntegTesttestRole5652B75E",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
+    "PipelineDeploytestRustTests917827BD": {
+      "Properties": {
+        "Artifacts": {
+          "Type": "CODEPIPELINE",
+        },
+        "Cache": {
+          "Type": "NO_CACHE",
+        },
+        "Description": "Pipeline step MtgServerPipeline/Pipeline/Deploy-test/RustTests",
+        "EncryptionKey": "alias/aws/s3",
+        "Environment": {
+          "ComputeType": "BUILD_GENERAL1_LARGE",
+          "Image": "public.ecr.aws/docker/library/rust:1.100.0-bookworm",
+          "ImagePullCredentialsType": "SERVICE_ROLE",
+          "PrivilegedMode": true,
+          "Type": "LINUX_CONTAINER",
+        },
+        "ServiceRole": {
+          "Fn::GetAtt": [
+            "PipelineDeploytestRustTestsRole1DD62183",
+            "Arn",
+          ],
+        },
+        "Source": {
+          "BuildSpec": "{
+  "version": "0.2",
+  "phases": {
+    "install": {
+      "commands": [
+        "apt-get update",
+        "apt-get install -y --no-install-recommends openjdk-17-jdk-headless"
+      ]
+    },
+    "build": {
+      "commands": [
+        "SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch)",
+        "git clone --depth 1 --branch \\"$SMITHY_RS_TAG\\" https://github.com/smithy-lang/smithy-rs.git smithy-rs",
+        "./gradlew assemble",
+        "cargo test -p mtg-server --locked"
+      ]
+    }
+  }
+}",
+          "Type": "CODEPIPELINE",
+        },
+      },
+      "Type": "AWS::CodeBuild::Project",
+    },
+    "PipelineDeploytestRustTestsRole1DD62183": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "codebuild.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "PipelineDeploytestRustTestsRoleDefaultPolicy37D4D9C6": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogGroup",
+                "logs:CreateLogStream",
+                "logs:PutLogEvents",
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition",
+                      },
+                      ":logs:us-east-1:123456789012:log-group:/aws/codebuild/",
+                      {
+                        "Ref": "PipelineDeploytestRustTests917827BD",
+                      },
+                    ],
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition",
+                      },
+                      ":logs:us-east-1:123456789012:log-group:/aws/codebuild/",
+                      {
+                        "Ref": "PipelineDeploytestRustTests917827BD",
+                      },
+                      ":*",
+                    ],
+                  ],
+                },
+              ],
+            },
+            {
+              "Action": [
+                "codebuild:CreateReportGroup",
+                "codebuild:CreateReport",
+                "codebuild:UpdateReport",
+                "codebuild:BatchPutTestCases",
+                "codebuild:BatchPutCodeCoverages",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":codebuild:us-east-1:123456789012:report-group/",
+                    {
+                      "Ref": "PipelineDeploytestRustTests917827BD",
+                    },
+                    "-*",
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": [
+                "s3:GetObject*",
+                "s3:GetBucket*",
+                "s3:List*",
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "PipelineArtifactsBucketAEA9A052",
+                    "Arn",
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "PipelineArtifactsBucketAEA9A052",
+                          "Arn",
+                        ],
+                      },
+                      "/*",
+                    ],
+                  ],
+                },
+              ],
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "PipelineDeploytestRustTestsRoleDefaultPolicy37D4D9C6",
+        "Roles": [
+          {
+            "Ref": "PipelineDeploytestRustTestsRole1DD62183",
           },
         ],
       },

@@ -10,4 +10,5 @@ module.exports = {
 	roots: ['<rootDir>/src'],
 	testMatch: ['**/*.test.ts'],
 	testTimeout: TEST_TIMEOUT_MS,
+	setupFilesAfterEnv: ['<rootDir>/src/close-clients.setup.ts'],
 };

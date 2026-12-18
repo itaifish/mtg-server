@@ -80,6 +80,12 @@ mod tests_audit_flute;
 #[cfg(test)]
 mod tests_audit_interactions;
 #[cfg(test)]
+mod tests_audit_interactions_lock_pieces;
+#[cfg(test)]
+mod tests_audit_interactions_support;
+#[cfg(test)]
+mod tests_audit_interactions_zones;
+#[cfg(test)]
 mod tests_audit_kirk;
 #[cfg(test)]
 mod tests_audit_split_card;

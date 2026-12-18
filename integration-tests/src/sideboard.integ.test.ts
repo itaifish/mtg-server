@@ -6,7 +6,7 @@ import { createClient } from './test-helpers';
 
 const client = createClient();
 
-/// CR 100.4a: a Constructed sideboard has at most 15 cards.
+/** CR 100.4a: a Constructed sideboard has at most 15 cards. */
 const MAX_SIDEBOARD_CARDS = 15;
 const EXTRA_CARD = { cardName: 'Torpor Orb', count: 1 };
 

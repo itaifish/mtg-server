@@ -22,9 +22,9 @@ fn banned_names_are_sorted() {
 fn no_preset_card_is_banned() {
     let preset_cards = BOROS_MAIN
         .iter()
-        .chain(&BOROS_SIDEBOARD)
-        .chain(&TRON_MAIN)
-        .chain(&TRON_SIDEBOARD)
+        .chain(BOROS_SIDEBOARD.iter())
+        .chain(TRON_MAIN.iter())
+        .chain(TRON_SIDEBOARD.iter())
         .map(|(name, _)| *name);
 
     for name in preset_cards {

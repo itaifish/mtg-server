@@ -1,6 +1,6 @@
 import type { LegalAction, ManaPoolInfo, ManaPoolSlotInfo, ManaTypeEnum } from '@mtg-server/client';
 
-/// One mana ability the server offers, with the unrestricted mana it makes.
+/** One mana ability the server offers, with the unrestricted mana it makes. */
 export interface ManaSource {
 	objectId: number;
 	abilityIndex: number;
@@ -9,7 +9,7 @@ export interface ManaSource {
 
 export type ManaCounts = Record<ManaTypeEnum, number>;
 
-/// The abilities to activate, in order, and one payment per cost symbol.
+/** The abilities to activate, in order, and one payment per cost symbol. */
 export interface ManaPlan {
 	taps: ManaSource[];
 	payment: ManaTypeEnum[][];
@@ -34,13 +34,17 @@ const SYMBOL_TYPES = {
 } as const satisfies Record<string, ManaTypeEnum>;
 
 const MANA_TYPES = Object.keys(POOL_SLOTS) as ManaTypeEnum[];
-/// Generic costs take colorless mana first, so colored mana stays for later
-/// colored symbols.
+/**
+ * Generic costs take colorless mana first, so colored mana stays for later
+ * colored symbols.
+ */
 const GENERIC_ORDER: ManaTypeEnum[] = ['COLORLESS', 'WHITE', 'BLUE', 'BLACK', 'RED', 'GREEN'];
 const GENERIC_SYMBOL = /^\{(\d+)\}$/;
 const MANA_ABILITY = 'ACTIVATE_MANA_ABILITY';
-/// The cost kind of "Sacrifice a Food": the ability spends another
-/// permanent, which a second source may need, so a plan leaves it out.
+/**
+ * The cost kind of "Sacrifice a Food": the ability spends another
+ * permanent, which a second source may need, so a plan leaves it out.
+ */
 const SACRIFICE_ANOTHER = 'SACRIFICE';
 
 type CostSymbol = { kind: 'typed'; type: ManaTypeEnum } | { kind: 'generic'; amount: number };
@@ -49,8 +53,10 @@ export function emptyCounts(): ManaCounts {
 	return { WHITE: 0, BLUE: 0, BLACK: 0, RED: 0, GREEN: 0, COLORLESS: 0 };
 }
 
-/// The unrestricted mana in a pool. Restricted mana can pay only some costs,
-/// so a plan does not count on it.
+/**
+ * The unrestricted mana in a pool. Restricted mana can pay only some costs,
+ * so a plan does not count on it.
+ */
 export function unrestrictedCounts(pool: ManaPoolInfo | undefined): ManaCounts {
 	const counts = emptyCounts();
 	for (const type of MANA_TYPES) {
@@ -60,8 +66,10 @@ export function unrestrictedCounts(pool: ManaPoolInfo | undefined): ManaCounts {
 	return counts;
 }
 
-/// The mana abilities among a player's legal actions that make only
-/// unrestricted mana and sacrifice no other permanent.
+/**
+ * The mana abilities among a player's legal actions that make only
+ * unrestricted mana and sacrifice no other permanent.
+ */
 export function manaSourcesIn(actions: LegalAction[]): ManaSource[] {
 	return actions
 		.filter((action) => action.actionType === MANA_ABILITY)
@@ -87,9 +95,11 @@ function parseSymbol(symbol: string): CostSymbol | undefined {
 	return generic ? { kind: 'generic', amount: Number(generic[1]) } : undefined;
 }
 
-/// Plans how to pay `cost` from `pool` and the untapped `sources`, using one
-/// ability per object. Returns undefined when the cost has a symbol this
-/// planner does not pay (X, hybrid, Phyrexian, snow) or the mana is short.
+/**
+ * Plans how to pay `cost` from `pool` and the untapped `sources`, using one
+ * ability per object. Returns undefined when the cost has a symbol this
+ * planner does not pay (X, hybrid, Phyrexian, snow) or the mana is short.
+ */
 export function planPayment(
 	cost: string[],
 	pool: ManaCounts,

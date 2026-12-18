@@ -31,7 +31,7 @@ interface Lobby {
 	name: string;
 }
 
-/// A lobby with a name no other game has, so a search finds only it.
+/** A lobby with a name no other game has, so a search finds only it. */
 async function openLobby(playerName: string): Promise<Lobby> {
 	const name = `Rematch ${randomUUID()}`;
 	const create = await client.send(
@@ -58,7 +58,7 @@ describe('OfferRematch', () => {
 	let aliceLobby: Lobby;
 	let strangerLobby: Lobby;
 
-	/// What the server answers Alice for an offer of `lobby` with `lobbyToken`.
+	/** What the server answers Alice for an offer of `lobby` with `lobbyToken`. */
 	function offer(lobby: Lobby, lobbyToken: string | undefined) {
 		return client.send(
 			new OfferRematchCommand({

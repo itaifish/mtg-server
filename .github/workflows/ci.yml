@@ -2,10 +2,10 @@ name: CI
 
 on:
   pull_request:
-  # A pull request already runs on its head commit, so pushing only main avoids a
-  # second run of every job for the same commit.
+  # A pull request already runs on its head commit. Pushes run only for main and
+  # the autoloop branches, which take merges without a pull request.
   push:
-    branches: [main]
+    branches: [main, "autoloop/**"]
 
 permissions:
   contents: read
@@ -172,6 +172,12 @@ jobs:
       - name: Type-check the integration tests
         working-directory: integration-tests
         run: npm run typecheck
+      # The Postgres tests are ignored in the rust job, which has no database.
+      # Every other ignored test is a soak under a module path with "soak" in it.
+      - name: Rust tests that need Postgres
+        env:
+          MTG_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: cargo test -p mtg-server --locked -- --ignored --skip soak --test-threads 1
       - name: Build the server
         run: cargo build --bin mtg-server --locked
       - name: Start the server
@@ -254,6 +260,9 @@ jobs:
       - name: Install the frontend
         working-directory: frontend
         run: npm ci
+      - name: Type-check the browser tests
+        working-directory: frontend
+        run: npm run e2e:typecheck
       - name: Install Playwright Chromium
         working-directory: frontend
         run: npx playwright install --with-deps chromium

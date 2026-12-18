@@ -34,7 +34,7 @@ import { greedyGameTimeout, playGreedyGame, type GreedyOutcome } from './greedy-
 const TURN_CAP = 40;
 const MAIN_DECK_SIZE = 60;
 const SIDEBOARD_SIZE = 15;
-/// CR 104.3d
+/** CR 104.3d */
 const LETHAL_POISON = 10;
 const FIRST_TURN = 1;
 
@@ -74,9 +74,11 @@ interface Pairing {
 	second: Deck;
 }
 
-/// Each deck plays the next deck in the list and the last deck plays the
-/// first, so every deck takes the first turn in one game and the second turn
-/// in another.
+/**
+ * Each deck plays the next deck in the list and the last deck plays the
+ * first, so every deck takes the first turn in one game and the second turn
+ * in another.
+ */
 const PAIRINGS: Pairing[] = DECKS.map((first, index) => {
 	const second = DECKS[(index + 1) % DECKS.length];
 	return { title: `${first.name} versus ${second.name}`, first: first.deck, second: second.deck };
@@ -92,12 +94,14 @@ function playerOf(state: GetGameStateCommandOutput, playerId: string): PlayerInf
 	return (state.players ?? []).find((player) => player.playerId === playerId)!;
 }
 
-/// The reason the server logs when a card says its controller loses the game.
-const LOST_TO_EFFECT = 'lost the game: a card\'s effect';
+/** The reason the server logs when a card says its controller loses the game. */
+const LOST_TO_EFFECT = "lost the game: a card's effect";
 
-/// CR 104.3b, 104.3c, 104.3d: the ways a player loses without conceding.
-/// CR 104.3e: a card such as Summoner's Pact can also make its controller
-/// lose, and the log says so.
+/**
+ * CR 104.3b, 104.3c, 104.3d: the ways a player loses without conceding.
+ * CR 104.3e: a card such as Summoner's Pact can also make its controller
+ * lose, and the log says so.
+ */
 function hasReasonToLose(player: PlayerInfo, texts: readonly string[]): boolean {
 	return (
 		player.lifeTotal! <= 0 ||
@@ -131,8 +135,10 @@ describe('Frozen decks over HTTP', () => {
 		return { setup, outcome, millis: Date.now() - begun };
 	}
 
-	/// The game of a pairing. Throws what stopped the game when it did not
-	/// reach its end, so each test of that pairing fails with the cause.
+	/**
+	 * The game of a pairing. Throws what stopped the game when it did not
+	 * reach its end, so each test of that pairing fails with the cause.
+	 */
 	function gameOf(index: number): PlayedGame {
 		const game = games[index];
 		if (game.status === 'rejected') throw game.reason;

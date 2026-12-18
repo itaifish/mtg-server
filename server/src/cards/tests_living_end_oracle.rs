@@ -35,7 +35,7 @@ fn every_new_living_end_card_carries_its_scryfall_oracle_text() {
 /// its Scryfall oracle text.
 #[test]
 fn every_card_in_the_frozen_living_end_list_carries_its_oracle_text() {
-    for (name, _) in LIVING_END_MAIN.iter().chain(&LIVING_END_SIDEBOARD) {
+    for (name, _) in LIVING_END_MAIN.iter().chain(LIVING_END_SIDEBOARD.iter()) {
         let card = card_by_name(name).unwrap_or_else(|| panic!("{name} is not registered"));
         assert!(!card.oracle_id.is_empty(), "{name}");
     }

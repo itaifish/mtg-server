@@ -1,3 +1,4 @@
+use crate::engine::actions::legality::{LIFE_CANNOT_CHANGE, NOT_ENOUGH_LIFE};
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::LegalAction;
 use crate::game::ability::{AbilityCost, AbilityEffect, ActivatedAbility};
@@ -16,10 +17,11 @@ const SHORT_POOL_MANA: ManaType = ManaType::Colorless;
 /// the pool badly, or could not pay Phyrexian mana with life. The engine
 /// lists spells without checking their costs, so these are the bot's
 /// mistakes.
-const PAYMENT_REFUSALS: [&str; 3] = [
+const PAYMENT_REFUSALS: [&str; 4] = [
     "this mana cost needs an explicit manaPayment",
     "not enough mana",
-    "not enough life to pay",
+    NOT_ENOUGH_LIFE,
+    LIFE_CANNOT_CHANGE,
 ];
 
 pub(crate) const ALL_MANA_TYPES: [ManaType; 6] = [

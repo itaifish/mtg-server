@@ -31,7 +31,7 @@ function redSource(objectId: number): ManaSource {
 	return { objectId, abilityIndex: 0, produced: red(1) };
 }
 
-/// A spell that costs {R} and targets one artifact from each list.
+/** A spell that costs {R} and targets one artifact from each list. */
 function shatter(...legalTargets: SpellTarget[][]): LegalAction {
 	return {
 		actionType: 'CAST_SPELL',

@@ -9,7 +9,7 @@ function entries(list: [string, number][]): DecklistEntry[] {
 	return list.map(([cardName, count]) => ({ cardName, count }));
 }
 
-/// Boros Energy (caquaa) as frozen in DECKS.md.
+/** Boros Energy (caquaa) as frozen in DECKS.md. */
 export const BOROS_ENERGY: Deck = {
 	decklist: entries([
 		['Ajani, Nacatl Pariah', 4],
@@ -47,7 +47,7 @@ export const BOROS_ENERGY: Deck = {
 	]),
 };
 
-/// Eldrazi Tron (Jumba) as frozen in DECKS.md.
+/** Eldrazi Tron (Jumba) as frozen in DECKS.md. */
 export const ELDRAZI_TRON: Deck = {
 	decklist: entries([
 		['All Is Dust', 1],
@@ -87,8 +87,10 @@ export const ELDRAZI_TRON: Deck = {
 	]),
 };
 
-/// Pinnacle Affinity (mtgtop8 deck 923679) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Pinnacle Affinity (mtgtop8 deck 923679) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const PINNACLE_AFFINITY: Deck = {
 	decklist: entries([
 		['Arcbound Ravager', 1],
@@ -127,8 +129,10 @@ export const PINNACLE_AFFINITY: Deck = {
 	]),
 };
 
-/// Rakdos Delirium (mtgtop8 deck 923565) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Rakdos Delirium (mtgtop8 deck 923565) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const RAKDOS_DELIRIUM: Deck = {
 	decklist: entries([
 		['Street Wraith', 4],
@@ -166,8 +170,10 @@ export const RAKDOS_DELIRIUM: Deck = {
 	]),
 };
 
-/// Azorius Control (mtgtop8 deck 923678) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Azorius Control (mtgtop8 deck 923678) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const AZORIUS_CONTROL: Deck = {
 	decklist: entries([
 		['Preordain', 2],
@@ -206,8 +212,10 @@ export const AZORIUS_CONTROL: Deck = {
 	]),
 };
 
-/// Izzet Prowess (mtgtop8 deck 922813) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Izzet Prowess (mtgtop8 deck 922813) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const IZZET_PROWESS: Deck = {
 	decklist: entries([
 		['Scalding Tarn', 3],
@@ -240,8 +248,10 @@ export const IZZET_PROWESS: Deck = {
 	]),
 };
 
-/// Esper Blink (mtgtop8 deck 922814) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Esper Blink (mtgtop8 deck 922814) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const ESPER_BLINK: Deck = {
 	decklist: entries([
 		['Solitude', 4],
@@ -279,8 +289,10 @@ export const ESPER_BLINK: Deck = {
 	]),
 };
 
-/// Dimir Control (mtgtop8 deck 924234) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Dimir Control (mtgtop8 deck 924234) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const DIMIR_CONTROL: Deck = {
 	decklist: entries([
 		['Preordain', 1],
@@ -321,8 +333,10 @@ export const DIMIR_CONTROL: Deck = {
 	]),
 };
 
-/// Ruby Storm (mtgtop8 deck 924454) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Ruby Storm (mtgtop8 deck 924454) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const RUBY_STORM: Deck = {
 	decklist: entries([
 		['Scalding Tarn', 2],
@@ -359,8 +373,10 @@ export const RUBY_STORM: Deck = {
 	]),
 };
 
-/// Amulet Titan (mtgtop8 deck 924449) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Amulet Titan (mtgtop8 deck 924449) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const AMULET_TITAN: Deck = {
 	decklist: entries([
 		['Arboreal Grazer', 4],
@@ -402,8 +418,10 @@ export const AMULET_TITAN: Deck = {
 	]),
 };
 
-/// Living End (mtgtop8 deck 924330) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Living End (mtgtop8 deck 924330) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const LIVING_END: Deck = {
 	decklist: entries([
 		['Thundering Falls', 1],
@@ -448,8 +466,10 @@ export function cardCount(list: DecklistEntry[]): number {
 	return list.reduce((sum, entry) => sum + (entry.count ?? 0), 0);
 }
 
-/// Instant Reanimator (mtgtop8 deck 924447) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Instant Reanimator (mtgtop8 deck 924447) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const INSTANT_REANIMATOR: Deck = {
 	decklist: entries([
 		['Ephemerate', 4],
@@ -493,8 +513,10 @@ export const INSTANT_REANIMATOR: Deck = {
 	]),
 };
 
-/// Domain Zoo (mtgtop8 deck 921894) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Domain Zoo (mtgtop8 deck 921894) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const DOMAIN_ZOO: Deck = {
 	decklist: entries([
 		['Phelia, Exuberant Shepherd', 3],
@@ -534,8 +556,10 @@ export const DOMAIN_ZOO: Deck = {
 	]),
 };
 
-/// Chord Toolbox (mtgtop8 deck 923567) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Chord Toolbox (mtgtop8 deck 923567) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const CHORD_TOOLBOX: Deck = {
 	decklist: entries([
 		['Ajani, Nacatl Pariah', 4],
@@ -581,8 +605,10 @@ export const CHORD_TOOLBOX: Deck = {
 	]),
 };
 
-/// Esper Control (mtgtop8 deck 922340) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Esper Control (mtgtop8 deck 922340) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const ESPER_CONTROL: Deck = {
 	decklist: entries([
 		['Teferi, Time Raveler', 1],
@@ -625,8 +651,10 @@ export const ESPER_CONTROL: Deck = {
 	]),
 };
 
-/// Boros Ponza (mtgtop8 deck 924640) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Boros Ponza (mtgtop8 deck 924640) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const BOROS_PONZA: Deck = {
 	decklist: entries([
 		['Avengers Disassembled', 2],
@@ -661,8 +689,10 @@ export const BOROS_PONZA: Deck = {
 	]),
 };
 
-/// Allosaurus Combo (mtgtop8 deck 924328) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Allosaurus Combo (mtgtop8 deck 924328) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const ALLOSAURUS_COMBO: Deck = {
 	decklist: entries([
 		['Endurance', 1],
@@ -705,8 +735,10 @@ export const ALLOSAURUS_COMBO: Deck = {
 	]),
 };
 
-/// Landless Belcher (mtgtop8 deck 923687) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Landless Belcher (mtgtop8 deck 923687) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const LANDLESS_BELCHER: Deck = {
 	decklist: entries([
 		['Fallaji Archaeologist', 4],
@@ -737,8 +769,10 @@ export const LANDLESS_BELCHER: Deck = {
 	]),
 };
 
-/// Gruul Valakut (mtgtop8 deck 923551) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Gruul Valakut (mtgtop8 deck 923551) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const GRUUL_VALAKUT: Deck = {
 	decklist: entries([
 		['Genesis Device', 3],
@@ -777,8 +811,10 @@ export const GRUUL_VALAKUT: Deck = {
 	]),
 };
 
-/// Burn (mtgtop8 deck 924748) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Burn (mtgtop8 deck 924748) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const BURN: Deck = {
 	decklist: entries([
 		['Searing Blaze', 2],
@@ -814,8 +850,10 @@ export const BURN: Deck = {
 	]),
 };
 
-/// Grixis Reanimator (mtgtop8 deck 924938) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Grixis Reanimator (mtgtop8 deck 924938) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const GRIXIS_REANIMATOR: Deck = {
 	decklist: entries([
 		['Blood Crypt', 1],
@@ -855,8 +893,10 @@ export const GRIXIS_REANIMATOR: Deck = {
 	]),
 };
 
-/// Eldrazi Aggro (mtgtop8 deck 922805) as frozen in
-/// server/src/cards/tests_decklists.rs.
+/**
+ * Eldrazi Aggro (mtgtop8 deck 922805) as frozen in
+ * server/src/cards/tests_decklists.rs.
+ */
 export const ELDRAZI_AGGRO: Deck = {
 	decklist: entries([
 		['Thought-Knot Seer', 4],

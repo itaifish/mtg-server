@@ -18,12 +18,14 @@ const GAME_OPERATION = 'Game';
 const ABORT_REASON_LENGTH = 100;
 const FAILURE_EXIT_CODE = 1;
 const PROGRESS_INTERVAL_MS = 30_000;
-/// A slot whose game failed waits this long, so a server that refuses every
-/// game is not asked again in a tight loop.
+/**
+ * A slot whose game failed waits this long, so a server that refuses every
+ * game is not asked again in a tight loop.
+ */
 const ABORT_BACKOFF_MS = 1000;
 
 const DECKS: readonly Deck[] = [BOROS_ENERGY, ELDRAZI_TRON, PINNACLE_AFFINITY];
-/// Every ordered pair of decks, so each deck plays from both seats.
+/** Every ordered pair of decks, so each deck plays from both seats. */
 const MATCHUPS: readonly [Deck, Deck][] = DECKS.flatMap((first) =>
 	DECKS.map((second): [Deck, Deck] => [first, second]),
 );
@@ -33,8 +35,10 @@ function abortReason(error: unknown): string {
 	return `${name}: ${message.split('\n')[0].slice(0, ABORT_REASON_LENGTH)}`;
 }
 
-/// Plays games one after another in one slot until the deadline. A game the
-/// deadline interrupts is conceded and does not count as aborted.
+/**
+ * Plays games one after another in one slot until the deadline. A game the
+ * deadline interrupts is conceded and does not count as aborted.
+ */
 async function playSlot(slot: number, config: LoadConfig, deadline: number, stats: LoadStats) {
 	for (let game = slot; performance.now() < deadline; game += config.games) {
 		const [aliceDeck, bobDeck] = MATCHUPS[game % MATCHUPS.length];

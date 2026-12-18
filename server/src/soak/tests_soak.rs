@@ -58,7 +58,7 @@ fn soak_sample_plays_every_matchup_cleanly() {
         .into_iter()
         .map(|(first, second, seed)| (Matchup { first, second }, seed))
         .collect();
-    for matchup in MATCHUPS {
+    for &matchup in MATCHUPS.iter() {
         assert!(games.iter().any(|(sampled, _)| *sampled == matchup));
     }
 

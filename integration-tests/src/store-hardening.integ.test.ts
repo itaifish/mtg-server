@@ -12,7 +12,7 @@ const client = createClient();
 const LAND_DECK: DecklistEntry[] = [{ cardName: 'Island', count: 40 }];
 const TAG_BYTES = 4;
 const LIST_LIMIT = 20;
-/// The server stops waiting for a request body after 10 s.
+/** The server stops waiting for a request body after 10 s. */
 const BODY_READ_TIMEOUT_MS = 10_000;
 const STALLED_TEST_TIMEOUT_MS = BODY_READ_TIMEOUT_MS + 10_000;
 const REQUEST_TIMEOUT = 408;
@@ -37,8 +37,10 @@ async function namesMatching(search: string): Promise<string[]> {
 	return (listed.games ?? []).map((game) => game.name!).sort();
 }
 
-/// Sends the headers and part of the body, then waits, and resolves with
-/// the status code of the response.
+/**
+ * Sends the headers and part of the body, then waits, and resolves with
+ * the status code of the response.
+ */
 function statusOfStalledRequest(): Promise<number> {
 	const url = new URL(API_URL);
 	return new Promise((resolve, reject) => {

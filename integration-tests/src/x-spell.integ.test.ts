@@ -14,16 +14,20 @@ import { timeoutForRoundTrips } from './test-helpers';
 
 const CHALICE = 'Chalice of the Void';
 
-/// Every card is a Wastes or a Chalice of the Void ({X}{X}), so every draw is
-/// a land or the spell, and Alice has six lands for X=3 by her sixth turn.
+/**
+ * Every card is a Wastes or a Chalice of the Void ({X}{X}), so every draw is
+ * a land or the spell, and Alice has six lands for X=3 by her sixth turn.
+ */
 const DECK = [
 	{ cardName: 'Wastes', count: 40 },
 	{ cardName: CHALICE, count: 20 },
 ];
 
 const MAX_PRIORITY_STOPS = 5000;
-/// Alice's sixth land comes on turn 11 at the earliest. About twice the most
-/// a run has taken.
+/**
+ * Alice's sixth land comes on turn 11 at the earliest. About twice the most
+ * a run has taken.
+ */
 const TEST_TIMEOUT_MS = timeoutForRoundTrips(1200);
 const X = 3;
 const X_SYMBOLS = 2;
@@ -31,9 +35,11 @@ const MANA_NEEDED = X * X_SYMBOLS;
 const COLORLESS = 'COLORLESS' as const;
 const CHARGE_COUNTER = /charge/i;
 
-/// Plays a land each turn and passes until Alice has six untapped lands and a
-/// Chalice to cast, then taps them. Returns the Chalice id, or undefined if
-/// the game ends first.
+/**
+ * Plays a land each turn and passes until Alice has six untapped lands and a
+ * Chalice to cast, then taps them. Returns the Chalice id, or undefined if
+ * the game ends first.
+ */
 async function tapSixForChalice(gameId: string, aliceId: string): Promise<number | undefined> {
 	for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
 		const [state, options] = await Promise.all([
@@ -91,8 +97,10 @@ function chargeCounters(state: GetGameStateCommandOutput, objectId: number): num
 		.reduce((sum, counter) => sum + (counter.count ?? 0), 0);
 }
 
-/// Passes priority until the Chalice is on the battlefield, and returns its
-/// charge counters.
+/**
+ * Passes priority until the Chalice is on the battlefield, and returns its
+ * charge counters.
+ */
 async function resolveChalice(gameId: string, chaliceId: number): Promise<number | undefined> {
 	for (let stop = 0; stop < MAX_PRIORITY_STOPS; stop++) {
 		const state = await getState(gameId);

@@ -1,35 +1,12 @@
 /// How the bot plays and what the decks hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub(crate) enum Style {
-    /// The frozen lists and the bot of the first soak.
+    /// The frozen lists, and the bot without the extended or purposeful choices.
     Classic,
-    /// Half of the seats swap sideboard cards into the deck and half hold
-    /// the guest cards. The bot also reveals cards from the opening hand
-    /// and takes a card with most wishes.
+    /// Half of the seats swap in sideboard cards and half hold guest cards. The bot
+    /// also reveals cards from the opening hand and takes a card with most wishes.
     Extended,
-    /// The extended decks and bot, and the bot plays toward a win:
-    /// - It attacks with every creature when the defending player has no
-    ///   untapped creature.
-    /// - It aims the targets of a triggered ability at the opponent's
-    ///   side, and chooses no target when it can and the only legal
-    ///   targets are permanents it controls.
-    /// - It aims a target at a permanent that stops its creatures from
-    ///   attacking, such as Ensnaring Bridge, when that permanent is legal.
-    /// - It casts Ensnaring Bridge only when the Bridge stops more creature
-    ///   power of the opponents than of its side.
-    /// - It casts no spell while it has more creature power, one card fewer
-    ///   in hand makes its Ensnaring Bridge stop one of its creatures, and
-    ///   each creature of the opponent that the Bridge then stops has more
-    ///   power. It still plays its lands, and it does not wait for a
-    ///   creature with more power than its maximum hand size.
-    /// - It seldom casts a spell or activates an ability whose targets
-    ///   are all permanents it controls, when the targets could be an
-    ///   opponent's.
-    /// - It seldom casts a spell that hits the creatures of every player
-    ///   while it controls at least as many as the opponent.
-    /// - It seldom activates an ability that sacrifices another permanent.
-    /// - It pays the mana cost of a spell more often than an alternative
-    ///   cost.
+    /// The extended decks, and a bot that plays toward a win. `soak/bot.rs` holds the rules.
     #[default]
     Purposeful,
 }

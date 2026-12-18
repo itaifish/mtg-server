@@ -58,6 +58,7 @@ pub(crate) const NOT_A_MANA_ABILITY: &str = "not a mana ability";
 pub(crate) const ALREADY_TAPPED: &str = "permanent is already tapped";
 pub(crate) const SUMMONING_SICK: &str = "creature has summoning sickness";
 pub(crate) const NOT_ENOUGH_LIFE: &str = "not enough life to pay";
+pub(crate) const LIFE_CANNOT_CHANGE: &str = "your life total can't change, so you can't pay life";
 pub(crate) const ILLEGAL_TARGET: &str = "illegal target";
 pub(crate) const WRONG_CAST_TIME: &str = "this spell can't be cast at this time";
 pub(crate) const ACTIVATION_CONDITION_UNMET: &str =
@@ -70,6 +71,15 @@ pub(crate) const DECLARATIONS_FIRST: &str =
 
 pub(crate) fn illegal(message: &str) -> ActionError {
     ActionError::Illegal(message.into())
+}
+
+/// CR 119.4, 119.8: why a player who cannot pay an amount of life above 0 is refused.
+pub(crate) fn life_payment_refusal(state: &GameState, player_id: &str) -> &'static str {
+    if state.life_total_cant_change(player_id) {
+        LIFE_CANNOT_CHANGE
+    } else {
+        NOT_ENOUGH_LIFE
+    }
 }
 
 pub(crate) fn validate_player(state: &GameState, player_id: &str) -> Result<(), ActionError> {

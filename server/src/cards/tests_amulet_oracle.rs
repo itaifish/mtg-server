@@ -44,7 +44,7 @@ fn every_new_amulet_card_carries_its_scryfall_oracle_text() {
 
 #[test]
 fn every_card_in_the_frozen_amulet_list_is_registered() {
-    for (name, _) in AMULET_MAIN.iter().chain(&AMULET_SIDEBOARD) {
+    for (name, _) in AMULET_MAIN.iter().chain(AMULET_SIDEBOARD.iter()) {
         assert!(card_by_name(name).is_some(), "{name} is not registered");
     }
 }

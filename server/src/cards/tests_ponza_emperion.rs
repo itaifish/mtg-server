@@ -4,7 +4,7 @@ use super::tests_support::{
     add_mana, attack_bob, cast, custom_permanent, game, go_to_end_step, in_hand, in_library, life,
     object, permanent, player, resolve, ALICE, BOB,
 };
-use crate::engine::actions::legality::NOT_ENOUGH_LIFE;
+use crate::engine::actions::legality::{LIFE_CANNOT_CHANGE, NOT_ENOUGH_LIFE};
 use crate::engine::actions::tests_support::{assert_illegal, creature};
 use crate::engine::actions::{activate_ability, pass_priority, play_land};
 use crate::game::card::CardDefinition;
@@ -74,7 +74,7 @@ fn the_controller_of_platinum_emperion_cannot_pay_life_for_a_fetch_land() {
 
     assert_illegal(
         activate_ability(&mut state, ALICE, mesa, FETCH, vec![], &[]),
-        NOT_ENOUGH_LIFE,
+        LIFE_CANNOT_CHANGE,
     );
     assert!(is_on_battlefield(&state, mesa));
 }
@@ -121,4 +121,33 @@ fn platinum_emperion_is_an_eight_eight_artifact_creature_golem() {
     assert_eq!(card.subtypes, ["Golem"]);
     assert!(state.life_total_cant_change(ALICE));
     assert!(!state.life_total_cant_change(BOB));
+}
+
+// CR 119.8
+#[test]
+fn the_controller_of_platinum_emperion_is_told_their_life_cannot_change_when_paying_phyrexian_mana()
+{
+    let mut state = game();
+    permanent(&mut state, ALICE, EMPERION);
+    let bears = permanent(&mut state, ALICE, "Grizzly Bears");
+    let growth = in_hand(&mut state, ALICE, "Mutagenic Growth");
+
+    assert_illegal(
+        cast(&mut state, ALICE, growth, vec![object(bears)]),
+        LIFE_CANNOT_CHANGE,
+    );
+    assert_eq!(life(&state, ALICE), STARTING_LIFE);
+}
+
+#[test]
+fn a_player_short_of_life_is_told_there_is_not_enough_life() {
+    let mut state = game();
+    state.get_player_mut(ALICE).unwrap().life_total = 1;
+    let bears = permanent(&mut state, ALICE, "Grizzly Bears");
+    let growth = in_hand(&mut state, ALICE, "Mutagenic Growth");
+
+    assert_illegal(
+        cast(&mut state, ALICE, growth, vec![object(bears)]),
+        NOT_ENOUGH_LIFE,
+    );
 }

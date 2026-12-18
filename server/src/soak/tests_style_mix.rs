@@ -3,11 +3,10 @@
 
 use super::runner::play;
 use super::style::{Style, Styles, EXTENDED_SEED_PERIOD};
-use super::{soak_matchups, Matchup, MATCHUPS};
+use super::{soak_matchups, MATCHUPS};
 
 const FIRST_SEED: u64 = 34;
 const SEEDS: u64 = 6;
-const MATCHUP: Matchup = MATCHUPS[0];
 const THIRD: usize = 2;
 
 #[test]
@@ -47,8 +46,12 @@ fn a_soak_is_mixed_unless_a_style_is_named() {
 // with the extended style plays.
 #[test]
 fn a_mixed_soak_plays_its_third_seed_as_the_extended_style_does() {
-    let (summary, reports) =
-        soak_matchups(&[MATCHUP], FIRST_SEED, EXTENDED_SEED_PERIOD, Styles::Mixed);
+    let (summary, reports) = soak_matchups(
+        &[MATCHUPS[0]],
+        FIRST_SEED,
+        EXTENDED_SEED_PERIOD,
+        Styles::Mixed,
+    );
 
     assert_eq!(summary.failure_count(), 0, "{summary}");
     let styles: Vec<Style> = reports.iter().map(|report| report.style).collect();
@@ -57,7 +60,7 @@ fn a_mixed_soak_plays_its_third_seed_as_the_extended_style_does() {
         [Style::Purposeful, Style::Purposeful, Style::Extended]
     );
     let third = &reports[THIRD];
-    let extended = play(MATCHUP, third.seed, Style::Extended, None);
+    let extended = play(MATCHUPS[0], third.seed, Style::Extended, None);
     assert_eq!(
         (extended.steps, &extended.outcome, &extended.coverage),
         (third.steps, &third.outcome, &third.coverage)

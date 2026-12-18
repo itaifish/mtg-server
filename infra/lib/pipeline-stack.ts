@@ -21,6 +21,19 @@ const INSTALL_NODE_COMMANDS = [`n ${NODE_VERSION}`];
 const PIPELINE_STAGES: readonly StageName[] = ['test', 'beta'];
 
 /**
+ * The CI workflow pins Rust 1.100.0, so the pipeline tests with the same compiler. The image
+ * comes from the ECR Public mirror of Docker Hub, which has no anonymous pull limit for CodeBuild.
+ */
+const RUST_IMAGE = 'public.ecr.aws/docker/library/rust:1.100.0-bookworm';
+/** `./gradlew assemble` needs a JDK, and the Rust image has none. */
+const INSTALL_JDK_COMMANDS = [
+	'apt-get update',
+	'apt-get install -y --no-install-recommends openjdk-17-jdk-headless',
+];
+/** The pipeline does not wait for the GitHub Actions run, so the Rust tests run here before the first deploy. */
+const RUST_TEST_COMMANDS = ['cargo test -p mtg-server --locked'];
+
+/**
  * Generates the Rust server SDK and the TypeScript client from the Smithy model.
  * The GitHub source artifact is a zip with no submodules, so smithy-rs is cloned at the
  * release tag that `.gitmodules` names.
@@ -79,7 +92,17 @@ export class MtgPipelineStack extends cdk.Stack {
 			},
 		});
 
-		for (const stage of PIPELINE_STAGES) {
+		const rustTests = new pipelines.CodeBuildStep('RustTests', {
+			input: source,
+			installCommands: INSTALL_JDK_COMMANDS,
+			commands: [...GENERATE_SDK_COMMANDS, ...RUST_TEST_COMMANDS],
+			buildEnvironment: {
+				buildImage: codebuild.LinuxBuildImage.fromDockerRegistry(RUST_IMAGE),
+				computeType: codebuild.ComputeType.LARGE,
+			},
+		});
+
+		for (const [index, stage] of PIPELINE_STAGES.entries()) {
 			const appStage = new MtgServerStage(this, `Deploy-${stage}`, {
 				stage,
 				osPatchEpoch: props.osPatchEpoch,
@@ -89,6 +112,7 @@ export class MtgPipelineStack extends cdk.Stack {
 			});
 
 			pipeline.addStage(appStage, {
+				pre: index === 0 ? [rustTests] : [],
 				post: [
 					new pipelines.CodeBuildStep(`IntegTest-${stage}`, {
 						input: source,

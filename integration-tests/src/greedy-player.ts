@@ -25,15 +25,21 @@ const CREATURE = 'Creature';
 const PLANESWALKER = 'Planeswalker';
 const HASTE = 'Haste';
 const LOYALTY_COST = 'LOYALTY';
-/// The player whose turn it is not passes up to the next upkeep, which
-/// starts that player's turn.
+/**
+ * The player whose turn it is not passes up to the next upkeep, which
+ * starts that player's turn.
+ */
 const WAITING_STOP: GamePhase = 'UPKEEP';
-/// A player with nothing left to do in a turn passes up to the next draw
-/// step, which is the other player's. That passes the other player's upkeep
-/// too, where this player has nothing to do.
+/**
+ * A player with nothing left to do in a turn passes up to the next draw
+ * step, which is the other player's. That passes the other player's upkeep
+ * too, where this player has nothing to do.
+ */
 const TURN_END_STOP: GamePhase = 'DRAW';
-/// The phase where the active player next has something to do, by the phase
-/// that player passes in.
+/**
+ * The phase where the active player next has something to do, by the phase
+ * that player passes in.
+ */
 const NEXT_STOP = {
 	UNTAP: 'PRECOMBAT_MAIN',
 	UPKEEP: 'PRECOMBAT_MAIN',
@@ -50,19 +56,21 @@ const NEXT_STOP = {
 	CLEANUP: TURN_END_STOP,
 } as const satisfies Record<GamePhase, GamePhase>;
 const BEFORE_ATTACKS = new Set<GamePhase>(['PRECOMBAT_MAIN', 'BEGINNING_OF_COMBAT']);
-/// The most requests a game has sent was about 55 a turn. The cap is close
-/// to three times that, so a game that stops making progress fails instead
-/// of hanging.
+/**
+ * The most requests a game has sent was about 55 a turn. The cap is close
+ * to three times that, so a game that stops making progress fails instead
+ * of hanging.
+ */
 const REQUESTS_PER_TURN_CAP = 150;
-/// Each driver step reads the game in one round trip and acts in the next.
+/** Each driver step reads the game in one round trip and acts in the next. */
 const REQUESTS_PER_ROUND_TRIP = 2;
 
-/// The most requests a greedy game played to `turnCap` may send.
+/** The most requests a greedy game played to `turnCap` may send. */
 export function greedyRequestCap(turnCap: number): number {
 	return turnCap * REQUESTS_PER_TURN_CAP;
 }
 
-/// The timeout for a test that plays one greedy game to `turnCap`.
+/** The timeout for a test that plays one greedy game to `turnCap`. */
 export function greedyGameTimeout(turnCap: number): number {
 	return timeoutForRoundTrips(greedyRequestCap(turnCap) / REQUESTS_PER_ROUND_TRIP);
 }
@@ -71,11 +79,11 @@ export interface GreedyOutcome {
 	finalState: GetGameStateCommandOutput;
 	spellsCast: number;
 	attacks: number;
-	/// Every request the driver sent, reads included.
+	/** Every request the driver sent, reads included. */
 	requests: number;
-	/// The game log, joined from the state of every step.
+	/** The game log, joined from the state of every step. */
 	log: readonly GameLogEntry[];
-	/// Log entries that no step's state showed.
+	/** Log entries that no step's state showed. */
 	missedLogEntries: number;
 }
 
@@ -105,8 +113,10 @@ async function view(session: Session): Promise<GameView> {
 	return viewGame(session.gameId, session.players);
 }
 
-/// Runs a request that the server must accept. A refusal fails the game
-/// with the action in the message.
+/**
+ * Runs a request that the server must accept. A refusal fails the game
+ * with the action in the message.
+ */
 async function accepted<T>(action: unknown, request: () => Promise<T>): Promise<T> {
 	try {
 		return await request();
@@ -122,17 +132,19 @@ async function send(session: Session, player: string, action: ActionInput): Prom
 	await accepted(action, () => submitAction(session.gameId, player, action));
 }
 
-/// Plays both sides of a game with one simple policy until it ends or
-/// `turnCap` turns have started. In a main phase with an empty stack the
-/// active player plays a land, activates a loyalty ability without targets,
-/// and casts each spell the planner can pay for, with targets from the ones
-/// the server lists as legal. Every creature that the server lists as an
-/// attacker attacks the opponent, no creature blocks, and every decision
-/// gets the default answer.
-/// A player with nothing to do passes with the server's auto-pass up to the
-/// next phase where the driver acts. The driver sends only actions the
-/// server lists as legal, so any refused action fails the test, and so does
-/// a game that needs more than `greedyRequestCap(turnCap)` requests.
+/**
+ * Plays both sides of a game with one simple policy until it ends or
+ * `turnCap` turns have started. In a main phase with an empty stack the
+ * active player plays a land, activates a loyalty ability without targets,
+ * and casts each spell the planner can pay for, with targets from the ones
+ * the server lists as legal. Every creature that the server lists as an
+ * attacker attacks the opponent, no creature blocks, and every decision
+ * gets the default answer.
+ * A player with nothing to do passes with the server's auto-pass up to the
+ * next phase where the driver acts. The driver sends only actions the
+ * server lists as legal, so any refused action fails the test, and so does
+ * a game that needs more than `greedyRequestCap(turnCap)` requests.
+ */
 export async function playGreedyGame(
 	gameId: string,
 	players: [string, string],
@@ -199,9 +211,11 @@ export async function playGreedyGame(
 	}
 }
 
-/// The phase where the active player stops next. A turn with no creature
-/// that looks able to attack has nothing left for that player after the
-/// first main phase.
+/**
+ * The phase where the active player stops next. A turn with no creature
+ * that looks able to attack has nothing left for that player after the
+ * first main phase.
+ */
 function nextStop(turn: Turn): GamePhase {
 	const phase = turn.state.phase!;
 	const hasNoAttack =
@@ -209,12 +223,14 @@ function nextStop(turn: Turn): GamePhase {
 	return hasNoAttack ? TURN_END_STOP : NEXT_STOP[phase];
 }
 
-/// The active player passes one priority while the stack holds something,
-/// so that it resolves and the player can act again in the same phase. With
-/// an empty stack that player passes up to `nextStop`. The other player
-/// never responds, so that player passes up to `WAITING_STOP`. Auto-pass
-/// still stops for a decision, for blockers and for a creature that must
-/// attack.
+/**
+ * The active player passes one priority while the stack holds something,
+ * so that it resolves and the player can act again in the same phase. With
+ * an empty stack that player passes up to `nextStop`. The other player
+ * never responds, so that player passes up to `WAITING_STOP`. Auto-pass
+ * still stops for a decision, for blockers and for a creature that must
+ * attack.
+ */
 async function pass(session: Session, turn: Turn): Promise<void> {
 	const { state, player } = turn;
 	const isActive = state.activePlayerId === player;
@@ -270,8 +286,10 @@ async function activateLoyalty(session: Session, turn: Turn, used: Set<string>):
 	return true;
 }
 
-/// A cast can be abandoned by a decision on the way (CR 730.1), and the card
-/// stays in hand, so each card is tried once per turn.
+/**
+ * A cast can be abandoned by a decision on the way (CR 730.1), and the card
+ * stays in hand, so each card is tried once per turn.
+ */
 async function castSpell(session: Session, turn: Turn, tried: Set<string>): Promise<boolean> {
 	const me = (turn.state.players ?? []).find((player) => player.playerId === turn.player);
 	const pool = unrestrictedCounts(me?.manaPool);
@@ -293,10 +311,12 @@ async function castSpell(session: Session, turn: Turn, tried: Set<string>): Prom
 	return false;
 }
 
-/// Whether a permanent is an untapped creature of the player that is not
-/// summoning sick. The server lists the creatures that can attack only in
-/// the declare attackers step, so before that step the driver uses this to
-/// decide whether to stop there. An effect can still stop such a creature.
+/**
+ * Whether a permanent is an untapped creature of the player that is not
+ * summoning sick. The server lists the creatures that can attack only in
+ * the declare attackers step, so before that step the driver uses this to
+ * decide whether to stop there. An effect can still stop such a creature.
+ */
 function looksAbleToAttack(player: string): (card: PermanentInfo) => boolean {
 	return (card) =>
 		card.controller === player &&
@@ -305,7 +325,7 @@ function looksAbleToAttack(player: string): (card: PermanentInfo) => boolean {
 		(!card.summoningSick || (card.keywords ?? []).includes(HASTE));
 }
 
-/// Attacks the opponent with every creature that the action lists.
+/** Attacks the opponent with every creature that the action lists. */
 async function attackWithEverything(
 	session: Session,
 	turn: Turn,
