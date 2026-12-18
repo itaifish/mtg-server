@@ -4,6 +4,7 @@ use super::tests_support::{
     BOB,
 };
 use crate::engine::actions::activate_ability;
+use crate::engine::actions::tests_support::keep_trigger_order;
 use crate::game::casting::CastWay;
 use crate::game::counter::CounterType;
 use crate::game::mana::ManaType;
@@ -31,6 +32,7 @@ fn solitude_evoke_exiles_a_creature_and_sacrifices_itself() {
         DecisionAnswer::Objects(vec![object(lion)]),
     );
     resolve_all(&mut state);
+    keep_trigger_order(&mut state);
     // The enters ability exiles the bear and gives its controller life.
     answer(
         &mut state,

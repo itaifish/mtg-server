@@ -1,7 +1,7 @@
 use crate::engine::state_based::{answer_cleanup_discard, answer_legend_rule, check_new_step};
 use crate::engine::triggers::{
-    apply_trigger_modes, apply_trigger_order, is_target_decision, put_trigger_on_stack,
-    NOT_A_MODAL_TRIGGER,
+    apply_trigger_modes, apply_trigger_order, is_target_decision, place_trigger_first,
+    put_trigger_on_stack, NOT_A_MODAL_TRIGGER,
 };
 use crate::game::ability::AbilityCost;
 use crate::game::card::ObjectId;
@@ -195,6 +195,12 @@ fn apply_answer(
         (AnswerContinuation::TriggerOrder, DecisionAnswer::Order(order)) => {
             state.pending_decision = None;
             apply_trigger_order(state, &decision.player_id, &order);
+            finish_decision(state)
+        }
+        (AnswerContinuation::TriggerFirst { placed }, DecisionAnswer::Modes(chosen)) => {
+            state.pending_decision = None;
+            let option = chosen.first().map_or(0, |index| *index as usize);
+            place_trigger_first(state, &decision.player_id, *placed, option);
             finish_decision(state)
         }
         (

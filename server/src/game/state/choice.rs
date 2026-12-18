@@ -176,6 +176,12 @@ pub enum AnswerContinuation {
     /// CR 603.3b: the deciding player's pending abilities go on the stack
     /// in the order of their sources in the answer.
     TriggerOrder,
+    /// CR 603.3b: the chosen option is the ability of the deciding player
+    /// that goes on the stack next after the first `placed` of their
+    /// abilities. Option N is their ability at place `placed + N`.
+    TriggerFirst {
+        placed: usize,
+    },
     /// CR 700.2b: the trigger at this index has the chosen modes.
     TriggerModes {
         trigger_index: usize,

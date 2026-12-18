@@ -136,6 +136,7 @@ pub(crate) fn match_view(
             .flatten(),
         play_or_draw: state.play_or_draw.map(Into::into),
         winner_id: state.winner().cloned(),
+        conceded_by: state.conceded_by().cloned(),
         your_deck,
         sideboarding_deadline: state.running_sideboarding_deadline().map(api_time),
     })

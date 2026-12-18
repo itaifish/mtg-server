@@ -170,6 +170,10 @@ pub struct CardInstance {
     /// CR 122
     #[serde(default, skip_serializing_if = "omits_empty")]
     pub counters: Vec<CounterEntry>,
+    /// CR 608.2h: the counters the object had as it last left the
+    /// battlefield, for an effect that reads its last known information.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_battlefield_counters: Vec<CounterEntry>,
     /// CR 702: starts as a copy of the definition's keywords. Effects can
     /// change it.
     #[serde(
@@ -282,6 +286,7 @@ impl CardInstance {
             summoning_sick: true,
             damage_marked: 0,
             counters: vec![],
+            left_battlefield_counters: vec![],
             keywords,
             loyalty_counters,
             defense_counters,

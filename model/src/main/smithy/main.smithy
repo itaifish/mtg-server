@@ -166,6 +166,11 @@ structure PlayerInfo {
     /// CR 104.3: the player lost the game or conceded.
     @required
     hasLost: Boolean
+
+    /// CR 104.3a: true when the player conceded. A player whose time ran
+    /// out is treated as conceding and is also named in the clock's
+    /// timedOutPlayerId. Absent when the player did not concede.
+    conceded: Boolean
 }
 
 structure ManaPoolInfo {

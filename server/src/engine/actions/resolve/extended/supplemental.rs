@@ -2,7 +2,7 @@ use crate::engine::actions::etb::put_on_battlefield;
 use crate::engine::actions::mana_payment::{can_pay_with_sources, pay_with_sources};
 use crate::engine::actions::ActionError;
 use crate::game::card::{ObjectId, PlayerId};
-use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect, ObjectAction};
+use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect, ObjectAction, ObjectEpoch};
 use crate::game::effect::supplemental::{PermanentChoice, SupplementalEffect};
 use crate::game::effect::{Effect, PlayerSpec};
 use crate::game::event::object_matches_filters;
@@ -258,30 +258,33 @@ fn choose_permanent(
             .into(),
         );
     }
-    let mut options: Vec<(String, Effect)> = permanent_candidates(state, player_id, candidates)
+    let mut candidates: Vec<ObjectEpoch> = permanent_candidates(state, player_id, candidates)
         .into_iter()
-        .filter_map(|object_id| {
-            let name = state.objects.get(&object_id)?.definition.name.clone();
-            let object = state.object_epoch(object_id)?;
-            let act = ExtendedEffect::OnObjects {
+        .filter_map(|object_id| state.object_epoch(object_id))
+        .collect();
+    if candidates.len() <= ONE_CHOICE as usize {
+        work.extend(candidates.pop().map(|object| {
+            Effect::from(ExtendedEffect::OnObjects {
                 objects: vec![object],
                 action,
-            };
-            Some((name, act.into()))
-        })
-        .collect();
-    if options.len() <= ONE_CHOICE as usize {
-        work.extend(options.pop().map(|(_, act)| act));
+            })
+        }));
         return;
     }
-    let (labels, effects): (Vec<String>, Vec<Effect>) = options.into_iter().unzip();
-    let answer = AnswerContinuation::ChooseOptions { options: effects };
+    let legal = candidates
+        .iter()
+        .map(|object| SpellTarget::Object(object.object_id))
+        .collect();
+    let answer =
+        AnswerContinuation::Extended(ExtendedAnswer::OnChosenPermanent { action, candidates });
     state.pending_decision = Some(PendingDecision {
         player_id: player_id.clone(),
-        kind: DecisionKind::ChooseMode {
+        kind: DecisionKind::ChooseObjects {
             min: ONE_CHOICE,
             max: ONE_CHOICE,
-            options: labels,
+            legal,
+            reveal_hidden: false,
+            allow_repeats: false,
         },
         prompt: CHOOSE_PERMANENT_PROMPT.into(),
         continuation: continuation(context, work, completion, answer),

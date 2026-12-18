@@ -104,6 +104,7 @@ pub(super) fn unmodified_state(state: &GameState, format: Format) -> output::Get
         lands_played_this_turn: state.lands_played_this_turn as i32,
         combat: None,
         pending_decision: None,
+        awaiting_decision: None,
         recent_events: vec![],
         not_modified: Some(true),
         clock: None,

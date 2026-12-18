@@ -17,8 +17,8 @@ use crate::game::effect::belcher::BelcherEffect;
 use crate::game::effect::blink::BlinkEffect;
 use crate::game::effect::burn::BurnEffect;
 use crate::game::effect::control::ControlEffect;
-use crate::game::effect::extended::ObjectEpoch;
 use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
+use crate::game::effect::extended::{ExtendedEffect, ObjectEpoch};
 use crate::game::effect::ponza::PonzaEffect;
 use crate::game::effect::reanimator::ReanimatorEffect;
 use crate::game::effect::supplemental::SupplementalEffect;
@@ -360,6 +360,19 @@ pub(super) fn apply(
             }
             .into();
             resume_with_effects(state, continuation, decision, vec![effect])
+        }
+        (
+            ExtendedAnswer::OnChosenPermanent { action, candidates },
+            DecisionAnswer::Objects(targets),
+        ) => {
+            let chosen = object_targets(&targets)?;
+            let objects = candidates
+                .into_iter()
+                .filter(|object| chosen.contains(&object.object_id))
+                .collect();
+            state.pending_decision = None;
+            let act = ExtendedEffect::OnObjects { objects, action };
+            resume_with_effects(state, continuation, decision, vec![act.into()])
         }
         (ExtendedAnswer::StoneBrainExile { player }, DecisionAnswer::Objects(targets)) => {
             let act = |state: &mut GameState, objects: Vec<ObjectId>| {

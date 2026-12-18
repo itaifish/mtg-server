@@ -103,6 +103,11 @@ structure MatchView {
     /// Missing until the match ends, and when it ended in a draw.
     winnerId: String
 
+    /// CR 104.3a: the player who conceded the match. A player who still owes
+    /// a deck or the play or draw choice when sideboarding time runs out
+    /// concedes too. Missing when the match ended on games won or in a draw.
+    concededBy: String
+
     /// The deck of the player whose token came with the request.
     yourDeck: MatchDeck
 

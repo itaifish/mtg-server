@@ -1,4 +1,4 @@
-use super::tests_support::{answer, resolve};
+use super::tests_support::{answer, object_named, resolve};
 use crate::engine::actions::cast_spell_with;
 use crate::game::card::ObjectId;
 use crate::game::casting::{CastRequest, CastWay};
@@ -26,10 +26,16 @@ pub(super) fn option_index(state: &GameState, label: &str) -> u32 {
     }
 }
 
-/// Answers the pending mode choice with the option named `label`.
+/// Answers the pending mode choice with the option named `label`, or the
+/// pending object choice with the first object named `label`.
 pub(super) fn choose(state: &mut GameState, player_id: &str, label: &str) {
-    let index = option_index(state, label);
-    answer(state, player_id, DecisionAnswer::Modes(vec![index]));
+    let choice = match &state.pending_decision.as_ref().expect("a decision").kind {
+        DecisionKind::ChooseObjects { .. } => {
+            DecisionAnswer::Objects(vec![object_named(state, label)])
+        }
+        _ => DecisionAnswer::Modes(vec![option_index(state, label)]),
+    };
+    answer(state, player_id, choice);
 }
 
 pub(super) fn plus_one_counters(state: &GameState, object_id: ObjectId) -> u32 {

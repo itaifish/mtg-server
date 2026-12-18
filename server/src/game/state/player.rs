@@ -51,6 +51,9 @@ pub struct Player {
     /// loses at the next state-based action check.
     #[serde(default, skip_serializing_if = "is_false")]
     pub lost_to_effect: bool,
+    /// CR 104.3a
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub conceded: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -84,6 +87,7 @@ impl Player {
             maximum_hand_size: default_maximum_hand_size(),
             city_blessing: false,
             lost_to_effect: false,
+            conceded: false,
         }
     }
 }

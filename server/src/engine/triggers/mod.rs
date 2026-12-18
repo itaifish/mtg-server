@@ -11,7 +11,7 @@ mod modes;
 mod order;
 
 pub(crate) use modes::{apply_trigger_modes, mode_max, NOT_A_MODAL_TRIGGER};
-pub(crate) use order::apply_trigger_order;
+pub(crate) use order::{apply_trigger_order, place_trigger_first};
 
 /// CR 603.3b: puts the abilities that triggered on the stack in APNAP order.
 /// Each player chooses the order of the abilities they control.
@@ -107,6 +107,7 @@ pub(crate) fn is_trigger_decision(decision: &PendingDecision) -> bool {
         AnswerContinuation::TriggerTargets { .. }
             | AnswerContinuation::TriggerModes { .. }
             | AnswerContinuation::TriggerOrder
+            | AnswerContinuation::TriggerFirst { .. }
     )
 }
 

@@ -7,6 +7,7 @@ use super::tests_support::{
     add_mana, answer, game, graveyard, hand, in_hand, in_library, object, permanent, resolve,
     ALICE, BOB,
 };
+use crate::engine::actions::tests_support::keep_trigger_order;
 use crate::engine::actions::{cast_spell_with, check_state_and_triggers};
 use crate::game::card::ObjectId;
 use crate::game::casting::{CastRequest, CastWay};
@@ -47,6 +48,7 @@ fn evoke_wistfulness(state: &mut GameState, mana: ManaType, order: Order) -> Obj
     .unwrap();
     resolve(state);
     check_state_and_triggers(state);
+    keep_trigger_order(state);
     assert_eq!(state.stack.len(), TRIGGERS_WITH_ONE_COLOR);
     if order == Order::EntersAbilitiesFirst {
         let top = state.stack.pop().unwrap();

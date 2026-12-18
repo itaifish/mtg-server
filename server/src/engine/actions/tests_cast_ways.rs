@@ -1,8 +1,8 @@
 use super::cast::{INVALID_COST_OBJECTS, INVALID_MODES, WAY_NOT_AVAILABLE};
 use super::legality::{castable_ways, NOT_IN_HAND, WRONG_CAST_TIME};
 use super::tests_support::{
-    assert_illegal, creature, free_spell, graveyard, in_hand, life, main_phase_game,
-    object_targets, pass_all, with_trigger, ALICE, BOB,
+    assert_illegal, creature, free_spell, graveyard, in_hand, keep_trigger_order, life,
+    main_phase_game, object_targets, pass_all, with_trigger, ALICE, BOB,
 };
 use super::{cast_spell, cast_spell_with, pass_priority, resolve_choice, ActionError};
 use crate::game::card::{CardDefinition, CardType, ObjectId};
@@ -183,6 +183,7 @@ fn an_evoked_creature_is_sacrificed_when_it_enters_and_its_enters_ability_still_
 
     cast_way(&mut state, card, ALTERNATIVE).unwrap();
     pass_all(&mut state).unwrap();
+    keep_trigger_order(&mut state);
     assert_eq!(state.stack.len(), 2);
     pass_all(&mut state).unwrap();
     pass_all(&mut state).unwrap();

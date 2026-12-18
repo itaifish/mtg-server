@@ -207,10 +207,7 @@ fn destroy_nonland_with_mana_value_of_counters(
     context: &ResolutionContext,
     counter: &CounterType,
 ) {
-    let amount = state
-        .objects
-        .get(&context.source_id)
-        .map_or(0, |card| card.counter_count(counter));
+    let amount = state.last_known_counter_count(context.source_id, counter);
     let victims: Vec<ObjectId> = state
         .battlefield
         .iter()

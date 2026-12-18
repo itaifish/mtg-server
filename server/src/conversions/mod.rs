@@ -24,9 +24,13 @@ pub use lobby::{deck_entries, entry_parts, sideboard_entries};
 #[cfg(test)]
 mod tests_actions;
 #[cfg(test)]
+mod tests_awaiting_decision;
+#[cfg(test)]
 mod tests_card_sizes;
 #[cfg(test)]
 mod tests_cast_way;
+#[cfg(test)]
+mod tests_concession;
 #[cfg(test)]
 mod tests_counter_info;
 #[cfg(test)]

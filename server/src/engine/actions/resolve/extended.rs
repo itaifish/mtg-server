@@ -190,10 +190,9 @@ pub(super) fn eval(
         ExtendedValue::ColorsOfManaSpent => state
             .cast_record(context.source_id)
             .map_or(0, |record| count(record.colors_spent.len())),
-        ExtendedValue::CountersOnSource(counter) => state
-            .objects
-            .get(&context.source_id)
-            .map_or(0, |card| card.counter_count(counter)),
+        ExtendedValue::CountersOnSource(counter) => {
+            state.last_known_counter_count(context.source_id, counter)
+        }
         ExtendedValue::CardsInHandBelow(limit) => {
             limit.saturating_sub(count(state.hand_size(&context.controller)))
         }

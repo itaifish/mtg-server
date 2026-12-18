@@ -1,6 +1,6 @@
 use super::tests_support::{
     add_mana, answer, cast, definition, game, graveyard, hand, in_graveyard, in_hand, in_library,
-    object, permanent, power_toughness, resolve, ALICE, BOB,
+    object, object_named, permanent, power_toughness, resolve, ALICE, BOB,
 };
 use crate::engine::actions::{
     activate_ability, activate_mana_ability, check_state_and_triggers, play_land,
@@ -28,17 +28,24 @@ pub(super) fn paid(symbols: &[&[ManaType]]) -> Vec<SymbolPayment> {
         .collect()
 }
 
-/// Answers a choice of modes with the option labeled `label`.
+/// Answers a choice of modes with the option labeled `label`, or a choice
+/// of objects with the first object named `label`.
 pub(super) fn choose_named(state: &mut GameState, player_id: &str, label: &str) {
-    let Some(DecisionKind::ChooseMode { options, .. }) = state
+    let kind = state
         .pending_decision
         .as_ref()
-        .map(|decision| decision.kind.clone())
-    else {
-        panic!("a choice of modes is pending");
+        .map(|decision| decision.kind.clone());
+    let choice = match kind {
+        Some(DecisionKind::ChooseMode { options, .. }) => {
+            let index = options.iter().position(|option| option == label).unwrap();
+            DecisionAnswer::Modes(vec![index as u32])
+        }
+        Some(DecisionKind::ChooseObjects { .. }) => {
+            DecisionAnswer::Objects(vec![object_named(state, label)])
+        }
+        other => panic!("a choice of modes or objects is pending, got {other:?}"),
     };
-    let index = options.iter().position(|option| option == label).unwrap();
-    answer(state, player_id, DecisionAnswer::Modes(vec![index as u32]));
+    answer(state, player_id, choice);
 }
 
 fn choose_first(state: &mut GameState) {
