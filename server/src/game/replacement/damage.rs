@@ -271,6 +271,12 @@ impl GameState {
             return;
         };
         let shield = self.turn_trackers.deflections.remove(index);
+        self.log_damage_prevented(
+            shield.deflector,
+            damage.source,
+            &damage.target,
+            damage.amount,
+        );
         if let Some(controller) = &damage.source_controller {
             let reflected = DamageTarget::Player(controller.clone());
             self.deal_damage(shield.deflector, reflected, damage.amount, false);

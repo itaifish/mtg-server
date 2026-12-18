@@ -57,9 +57,11 @@ struct ListedAbility {
 pub(crate) struct ManaSource {
     pub(crate) object_id: ObjectId,
     pub(crate) ability_index: usize,
-    /// CR 305.6: a land with two basic land types has a mana ability for
-    /// each type.
+    /// Every mana ability the engine listed for the object.
     abilities: Vec<ListedAbility>,
+    /// Whether one of the abilities costs life or deals damage to the
+    /// player, such as Barbarian Ring's or Fiery Islet's.
+    hurts: bool,
 }
 
 impl ManaSource {
@@ -123,6 +125,7 @@ pub(crate) fn mana_sources(actions: &[LegalAction]) -> Vec<ManaSource> {
                 object_id: *object_id,
                 ability_index: *ability_index,
                 abilities: vec![ability],
+                hurts: false,
             }),
         }
     }
@@ -153,10 +156,14 @@ pub(crate) fn survivable_sources(
                 })
                 .collect();
             let ability_index = abilities.first()?.index;
+            let hurts = abilities
+                .iter()
+                .any(|ability| can_hurt(state, object_id, ability.index));
             Some(ManaSource {
                 object_id,
                 ability_index,
                 abilities,
+                hurts,
             })
         })
         .collect()
@@ -219,10 +226,11 @@ fn survives_tapping(
 
 /// A source for each colored or colorless symbol first, tapped for the
 /// ability that makes the mana of the symbol, then the rest. Sources that
-/// make fewer types of mana come first.
+/// cannot hurt the player come first, then those that make fewer types of
+/// mana.
 pub(crate) fn tapping_order(sources: &[ManaSource], cost: &ManaCost) -> Vec<ManaSource> {
     let mut by_fewest_types: Vec<&ManaSource> = sources.iter().collect();
-    by_fewest_types.sort_by_cached_key(|source| source.mana_types());
+    by_fewest_types.sort_by_cached_key(|source| (source.hurts, source.mana_types()));
     let wanted: Vec<Vec<ManaType>> = cost
         .symbols
         .iter()

@@ -127,7 +127,7 @@ fn return_with_haste(
 }
 
 /// CR 608.2b: a target card that left the graveyard is not returned.
-/// CR 614.1c: the counter goes on as the card enters, or once the choice
+/// CR 122.6a: the counter goes on right after the card enters, or once the choice
 /// its entry asks for is answered.
 fn return_with_counter(
     state: &mut GameState,

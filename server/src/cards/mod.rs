@@ -458,6 +458,8 @@ mod tests_event_log_exile_from_hand;
 #[cfg(test)]
 mod tests_event_log_playtest;
 #[cfg(test)]
+mod tests_event_log_playtest8;
+#[cfg(test)]
 mod tests_land_face_decision_source;
 #[cfg(test)]
 mod tests_lotus_bloom_suspend_view;

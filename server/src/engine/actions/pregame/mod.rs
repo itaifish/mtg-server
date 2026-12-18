@@ -128,6 +128,12 @@ pub fn mulligan(state: &mut GameState, player_id: &str) -> Result<(), ActionErro
         .ok_or_else(|| player_not_found(player_id))?
         .pregame
         .mulligan_count += 1;
+    let mulligans = state
+        .get_player(player_id)
+        .ok_or_else(|| player_not_found(player_id))?
+        .pregame
+        .mulligan_count;
+    state.log_mulligan(player_id, mulligans);
 
     draw_opening_hand(state, player_id);
 
@@ -182,6 +188,8 @@ pub fn keep_hand(
     }
 
     let opening_hand = zones.hand.clone();
+    let kept = opening_hand.len();
+    state.log_kept_hand(player_id, kept, cards_to_bottom.len());
     let pregame = &mut state
         .get_player_mut(player_id)
         .ok_or_else(|| player_not_found(player_id))?
@@ -391,6 +399,8 @@ fn ask_exile_from_hand(state: &mut GameState, player_id: &str) {
 mod tests;
 #[cfg(test)]
 mod tests_keep_hand;
+#[cfg(test)]
+mod tests_mulligan_log;
 #[cfg(test)]
 mod tests_reveal;
 #[cfg(test)]

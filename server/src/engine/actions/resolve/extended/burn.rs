@@ -138,6 +138,7 @@ pub(super) fn resolve(
             for target in chosen {
                 if let SpellTarget::Object(source) = target {
                     let stay = state.stay_as_source(*source);
+                    state.log_damage_source_chosen(&context.controller, *source, context.source_id);
                     state.turn_trackers.deflections.push(Deflection {
                         player: context.controller.clone(),
                         source: *source,

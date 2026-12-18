@@ -66,7 +66,7 @@ fn faithless_looting_draws_two_and_discards_two_then_flashes_back_into_exile() {
     assert!(state.get_player(ALICE).unwrap().mana_pool.is_empty());
 }
 
-// CR 614.1c
+// CR 122.6a
 #[test]
 fn persist_returns_a_creature_card_with_a_minus_one_minus_one_counter() {
     let mut state = game();

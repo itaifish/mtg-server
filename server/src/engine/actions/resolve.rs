@@ -154,10 +154,18 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
             }
             run_work(state, &context, &mut work, &completion)
         }
-        StackEntryKind::Ability { effect, .. } => {
+        StackEntryKind::Ability {
+            effect, triggered, ..
+        } => {
             let mut context = context;
             let mut work = vec![];
-            if let Some(targets) = resolution_targets(state, &entry, effect) {
+            let targets = resolution_targets(state, &entry, effect);
+            match (*triggered, targets.is_some()) {
+                (true, true) => state.log_ability_resolved(entry.source_id()),
+                (true, false) => state.log_ability_did_not_resolve(entry.source_id()),
+                (false, _) => {}
+            }
+            if let Some(targets) = targets {
                 context.targets = targets;
                 work.push(effect.as_ref().clone());
             }

@@ -80,7 +80,7 @@ fn faithless_looting() -> CardDefinition {
     }
 }
 
-/// CR 614.1c: the card enters with the counter on it.
+/// CR 122.6a: the card gets the counter right after it enters.
 fn persist() -> CardDefinition {
     let nonlegendary = not(filter(ExtendedFilter::Supertype(Supertype::Legendary)));
     CardDefinition {

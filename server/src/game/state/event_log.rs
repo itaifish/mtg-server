@@ -24,6 +24,7 @@ const LOSS_REASON_EMPTY_LIBRARY: &str = "drew from an empty library";
 const LOSS_REASON_POISON: &str = "ten or more poison counters";
 const LOSS_REASON_EFFECT: &str = "a card's effect";
 const ONE_COUNTER: u32 = 1;
+const ONE_CARD: usize = 1;
 const CARD_PLACEHOLDER: &str = "{card}";
 const OWNER_PLACEHOLDER: &str = "{owner}";
 const CONTROLLER_PLACEHOLDER: &str = "{controller}";
@@ -316,13 +317,11 @@ impl GameState {
         if counter.is_record() {
             return;
         }
-        let label = counter.display_label();
-        let counters = if count == ONE_COUNTER {
-            format!("{} counter", with_article(&label))
-        } else {
-            format!("{count} {label} counters")
-        };
-        let text = format!("{} got {counters}", self.object_name(object_id));
+        let text = format!(
+            "{} got {}",
+            self.object_name(object_id),
+            counters_text(counter, count)
+        );
         self.event_log.record(text);
     }
 
@@ -581,6 +580,23 @@ impl GameState {
     }
 }
 
+fn counters_text(counter: &CounterType, count: u32) -> String {
+    let label = counter.display_label();
+    if count == ONE_COUNTER {
+        format!("{} counter", with_article(&label))
+    } else {
+        format!("{count} {label} counters")
+    }
+}
+
+fn cards_text(count: usize) -> String {
+    if count == ONE_CARD {
+        format!("{count} card")
+    } else {
+        format!("{count} cards")
+    }
+}
+
 fn name_list(names: &[String]) -> String {
     let separator = if names.iter().any(|name| name.contains(',')) {
         NAME_WITH_COMMA_SEPARATOR
@@ -713,5 +729,106 @@ impl GameState {
             })
             .map(|entry| entry.targets.as_slice())
             .unwrap_or_default()
+    }
+}
+
+impl GameState {
+    /// CR 702.62a: the card was exiled from its owner's hand with time
+    /// counters on it.
+    pub(crate) fn log_suspended(
+        &mut self,
+        object_id: ObjectId,
+        player_id: &str,
+        counter: &CounterType,
+        count: u32,
+    ) {
+        let text = format!(
+            "{} suspended {} with {}",
+            self.player_name(player_id),
+            self.object_name(object_id),
+            counters_text(counter, count)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 608.2: a triggered ability resolved. The lines of what it did
+    /// follow this one.
+    pub(crate) fn log_ability_resolved(&mut self, source_id: ObjectId) {
+        let text = format!("{}'s ability resolved", self.object_name(source_id));
+        self.event_log.record(text);
+    }
+
+    /// CR 608.2b: every target of the triggered ability is illegal, so it
+    /// does not resolve.
+    pub(crate) fn log_ability_did_not_resolve(&mut self, source_id: ObjectId) {
+        let text = format!(
+            "{}'s ability did not resolve because all its targets are illegal",
+            self.object_name(source_id)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 609.7a: the player chose the source whose next damage the shield
+    /// of `deflector` prevents.
+    pub(crate) fn log_damage_source_chosen(
+        &mut self,
+        player_id: &str,
+        source: ObjectId,
+        deflector: ObjectId,
+    ) {
+        let text = format!(
+            "{} chose {} as the source for {}",
+            self.player_name(player_id),
+            self.object_name(source),
+            self.object_name(deflector)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 615.1a: the shield of `deflector` prevented the damage.
+    pub(crate) fn log_damage_prevented(
+        &mut self,
+        deflector: ObjectId,
+        source: ObjectId,
+        target: &DamageTarget,
+        amount: u32,
+    ) {
+        let target = match target {
+            DamageTarget::Player(player_id) => self.player_name(player_id),
+            DamageTarget::Object(object_id) => self.object_name(*object_id),
+        };
+        let text = format!(
+            "{} prevented {amount} damage that {} would deal to {target}",
+            self.object_name(deflector),
+            self.object_name(source)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 103.5: the player shuffled the hand into their library to draw a
+    /// new one. The cards are hidden, so the line names none of them.
+    pub(crate) fn log_mulligan(&mut self, player_id: &str, mulligans: u32) {
+        let text = format!(
+            "{} took a mulligan ({mulligans} this game)",
+            self.player_name(player_id)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 103.5: the player kept the hand and put one card on the bottom
+    /// of their library for each mulligan. The cards are hidden, so the
+    /// line gives only their count.
+    pub(crate) fn log_kept_hand(&mut self, player_id: &str, kept: usize, bottomed: usize) {
+        let player = self.player_name(player_id);
+        let text = if bottomed == 0 {
+            format!("{player} kept a hand of {}", cards_text(kept))
+        } else {
+            format!(
+                "{player} kept a hand of {} and put {} on the bottom of their library",
+                cards_text(kept),
+                cards_text(bottomed)
+            )
+        };
+        self.event_log.record(text);
     }
 }

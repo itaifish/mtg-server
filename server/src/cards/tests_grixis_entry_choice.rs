@@ -1,4 +1,4 @@
-//! CR 614.1c: the counter of "return to the battlefield with a counter"
+//! CR 122.6a: the counter of "return to the battlefield with a counter"
 //! goes on a permanent whose entry waits for a choice.
 
 use super::builders::{card_type, chosen, restricted, FIRST_TARGET};

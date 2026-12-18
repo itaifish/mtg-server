@@ -58,6 +58,12 @@ pub(super) fn resolve(
             if state.exile.contains(&context.source_id) {
                 if let Some(card) = state.objects.get_mut(&context.source_id) {
                     card.add_counters(time_counter(), *time_counters);
+                    state.log_suspended(
+                        context.source_id,
+                        controller,
+                        &time_counter(),
+                        *time_counters,
+                    );
                 }
             }
         }

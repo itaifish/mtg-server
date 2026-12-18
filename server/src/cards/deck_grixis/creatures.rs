@@ -24,7 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     vec![archon_of_cruelty()]
 }
 
-/// CR 701.21a, 608.2c: the opponent does each part in the order written,
+/// CR 608.2c, 101.3: the opponent does each part in the order written,
 /// and a part they cannot do is skipped.
 fn drain() -> Effect {
     let opponent = || PlayerSpec::TargetPlayer(FIRST_TARGET);

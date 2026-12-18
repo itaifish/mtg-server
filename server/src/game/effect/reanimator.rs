@@ -34,7 +34,7 @@ pub enum ReanimatorEffect {
     ReturnWithHasteUntilEndStep { target: TargetSpec },
     /// Internal: haste and the delayed exile for the card that came back.
     BindReturned { card_id: ObjectId },
-    /// CR 614.1c: "Return [target] from your graveyard to the battlefield
+    /// CR 122.6a: "Return [target] from your graveyard to the battlefield
     /// with a `counter` counter on it."
     ReturnWithCounter {
         target: TargetSpec,
