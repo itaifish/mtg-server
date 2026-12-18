@@ -144,11 +144,7 @@ fn tolaria_west() -> CardDefinition {
 
 fn crumbling_vestige() -> CardDefinition {
     let add_mana = enters(
-        ComboEffect::AddManaAnyColor {
-            remaining: ONE,
-            player: PlayerSpec::Controller,
-        }
-        .into(),
+        ComboEffect::mana_of_any_color(ONE, PlayerSpec::Controller).into(),
         VESTIGE_TRIGGER,
     );
     land(

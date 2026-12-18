@@ -1,3 +1,4 @@
+use crate::game::ability::AbilityEffect;
 use crate::game::card::CardType;
 use crate::game::continuous::{Duration, Modification};
 use crate::game::effect::blink::BlinkEffect;
@@ -18,9 +19,13 @@ mod nouns;
 mod objects;
 mod sentence;
 
-use nouns::{card_type_name, color_name};
+use nouns::{card_type_name, color_name, Quantity};
 use objects::token_noun;
 use sentence::{continuous_effects, Part, Writer, HAVE};
+
+const TIME_COUNTER: &str = "time counter";
+const TIME_COUNTERS: &str = "time counters";
+const DAMAGE: &str = "damage";
 
 /// What an effect does, for the effects whose sentence is always the
 /// same.
@@ -233,6 +238,17 @@ pub(crate) fn ability_effect_label(effect: &Effect) -> String {
         .unwrap_or_else(|| capitalized(&lower_words(effect.name())))
 }
 
+/// CR 605.1a: what a mana ability does besides adding mana, such as
+/// "This permanent deals 1 damage to you". `None` when it only adds mana.
+pub(crate) fn mana_side_effect_label(effect: &AbilityEffect) -> Option<String> {
+    match effect {
+        AbilityEffect::AddManaWithEffect { effect, .. } => Some(effect_label(effect)),
+        AbilityEffect::AddMana(_)
+        | AbilityEffect::AddManaConditional { .. }
+        | AbilityEffect::Effect(_) => None,
+    }
+}
+
 /// The effect as a sentence with no full stop. `None` when the effect, or
 /// an effect inside it, has no sentence.
 pub(crate) fn effect_sentence(effect: &Effect) -> Option<String> {
@@ -260,8 +276,13 @@ fn extended_part(writer: &mut Writer, extended: &ExtendedEffect) -> Option<Part>
             )
         }
         ExtendedEffect::LivingEnd(LivingEndEffect::Suspend { time_counters }) => format!(
-            "Suspend this card with {} time counters on it",
-            number_word(*time_counters)
+            "Suspend this card with {} on it",
+            counted(*time_counters, TIME_COUNTER, TIME_COUNTERS)
+        ),
+        ExtendedEffect::DamagePlayers { amount, player } => format!(
+            "This permanent deals {} to {}",
+            Quantity::of(amount)?.amount_of(DAMAGE),
+            writer.player_object(player)
         ),
         ExtendedEffect::ExileGraveyard { player } => {
             format!("Exile {} graveyard", graveyard_owner(player))
@@ -369,6 +390,13 @@ fn extended_part(writer: &mut Writer, extended: &ExtendedEffect) -> Option<Part>
         other => lookup(&EFFECT_LABELS, &other.name())?.to_string(),
     };
     Some(Part::clause(text))
+}
+
+/// "one time counter" for one, and "three time counters" and so on for
+/// more.
+fn counted(count: u32, singular: &str, plural: &str) -> String {
+    let noun = if count == 1 { singular } else { plural };
+    format!("{} {noun}", number_word(count))
 }
 
 /// "card" for one, and "two cards" and so on for more.

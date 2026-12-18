@@ -1,7 +1,8 @@
 use crate::game::ability::ActivatedAbility;
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{
-    AlternativeCost, AlternativeCostKind, CastTiming, CastWay, CastingRules, CostComponent,
+    AlternativeCost, AlternativeCostKind, CastTiming, CastWay, CastZone, CastingRules,
+    CostComponent,
 };
 use crate::game::mana::{Color, ManaSymbol};
 use crate::game::phases_and_steps::{CombatStep, Phase};
@@ -367,6 +368,12 @@ fn castable_ways_with_timing(
     if (allowed_from_zone && card.definition.mana_cost.is_some()) || free_from_exile {
         ways.push(CastWay::Normal);
     }
+    // CR 118.9a: a card cast without paying its mana cost has no other
+    // alternative cost to pay.
+    let zone_allows = |cost: &AlternativeCost| match cost.cast_from {
+        CastZone::Only(only) => only == zone,
+        CastZone::Any => allowed_from_zone && !free_from_exile,
+    };
     let alternatives = &card.definition.casting.alternative_costs;
     ways.extend(
         alternatives
@@ -386,7 +393,7 @@ fn castable_ways_with_timing(
                 timing_allows
                     && has_targets
                     && spectacle_allows
-                    && cost.from_zone == zone
+                    && zone_allows(cost)
                     && can_pay_components(state, player_id, object_id, cost)
             })
             .map(|(index, _)| CastWay::Alternative(index)),

@@ -12,6 +12,7 @@ use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
     ResolutionCompletion, ResolutionContext,
 };
+use crate::game::text::capitalized;
 use crate::game::zone::ZoneType;
 
 use super::super::etb::put_on_battlefield;
@@ -23,9 +24,14 @@ use super::tokens::token_definition_of_object;
 #[cfg(test)]
 mod tests_may_prompt;
 #[cfg(test)]
+mod tests_may_trigger_question;
+#[cfg(test)]
 mod tests_token_entry;
 
 const QUESTION_MARK: char = '?';
+const FULL_STOP: char = '.';
+const YOU_MAY: &str = "you may ";
+const SENTENCE_BREAK: &str = ". ";
 
 const CULL_TYPES: [CardType; 4] = [
     CardType::Artifact,
@@ -120,11 +126,24 @@ fn may(
 }
 
 /// The question for a "may" effect. A description that is already a
-/// question keeps one question mark.
+/// question keeps one question mark. A description that is the whole
+/// text of a trigger asks what follows "you may": "Whenever you cast a
+/// noncreature spell, you may discard a card. If you do, draw a card."
+/// asks "Discard a card? If you do, draw a card."
 fn may_prompt(description: &str) -> String {
+    let Some((_, choice)) = description.split_once(YOU_MAY) else {
+        return question(description);
+    };
+    match choice.split_once(SENTENCE_BREAK) {
+        Some((first, rest)) => format!("{} {rest}", question(&capitalized(first))),
+        None => question(&capitalized(choice)),
+    }
+}
+
+fn question(statement: &str) -> String {
     format!(
         "{}{QUESTION_MARK}",
-        description.trim_end_matches(QUESTION_MARK)
+        statement.trim_end_matches([QUESTION_MARK, FULL_STOP])
     )
 }
 

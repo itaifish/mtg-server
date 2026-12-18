@@ -62,6 +62,7 @@ fn dash(amount: u32) -> AlternativeWayCost {
     AlternativeWayCost {
         kind: AlternativeCostKind::Dash,
         mana_cost: generic(amount),
+        description: None,
     }
 }
 

@@ -75,6 +75,7 @@ fn the_cast_action_lists_spectacle_once_an_opponent_lost_life() {
         mana_cost: ManaCost {
             symbols: vec![red()],
         },
+        description: None,
     };
     assert_eq!(listed_costs(&state, skewer), (mana_cost, vec![spectacle]));
 }

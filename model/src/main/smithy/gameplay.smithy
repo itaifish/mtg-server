@@ -872,7 +872,10 @@ structure LegalAction {
     bestowTarget: TargetRequirement
 
     /// For CAST_SPELL and ACTIVATE_ABILITY: mana cost symbols in CR 107.4
-    /// notation (e.g., ["{1}", "{R}"]).
+    /// notation (e.g., ["{1}", "{R}"]). CR 118.7: for CAST_SPELL, a generic
+    /// symbol that a cost reduction lowers to nothing is left out next to
+    /// other symbols, and a cost reduced to nothing is ["{0}"]. A payment
+    /// may leave such a symbol out, or give it an entry with no mana.
     manaCost: StringList
 
     /// For CAST_SPELL: one entry for each alternative cost the card can be
@@ -923,7 +926,10 @@ structure LegalAction {
     /// the player chooses.
     sacrificeCandidates: ObjectIdList
 
-    /// Human-readable description of the action.
+    /// Human-readable description of the action. For
+    /// ACTIVATE_MANA_ABILITY, what the ability does besides adding mana,
+    /// such as "This land deals 1 damage to you", and absent when it only
+    /// adds mana.
     description: String
 }
 
@@ -959,9 +965,10 @@ structure TargetCost {
     @required
     targets: TargetList
 
-    /// Mana cost symbols in CR 107.4 notation. A generic symbol that the
-    /// targets reduce to nothing stays as "{0}", and the payment has one
-    /// entry for it like for every other symbol.
+    /// Mana cost symbols in CR 107.4 notation. CR 118.7: a generic symbol
+    /// that the targets reduce to nothing is left out next to other
+    /// symbols, and a cost reduced to nothing is ["{0}"]. A payment may
+    /// leave such a symbol out, or give it an entry with no mana.
     @required
     manaCost: StringList
 }
@@ -980,6 +987,10 @@ structure AlternativeCost {
     /// the cost has no mana, such as a card exiled from the hand.
     @required
     manaCost: StringList
+
+    /// The parts of the cost that are not mana, such as "Exile a white
+    /// card from your hand". Absent when the cost is only mana.
+    description: String
 }
 
 list OptionalCostList {

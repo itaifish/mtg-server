@@ -15,6 +15,7 @@ use crate::game::state::{
     AnswerContinuation, DecisionKind, GameState, PendingDecision, ResolutionCompletion,
     ResolutionContext,
 };
+use crate::game::text::number_word;
 use crate::game::zone::ZoneType;
 
 use super::continuation;
@@ -25,6 +26,7 @@ const ONE_CARD: u32 = 1;
 const ONE_LEVEL: u32 = 1;
 const ONE_MANA: u32 = 1;
 const ADD_MANA_PROMPT: &str = "Choose the color of one mana to add";
+const ORDINALS: [&str; 5] = ["first", "second", "third", "fourth", "fifth"];
 const ONE_COLOR: u32 = 1;
 const DIVIDED_DAMAGE_PROMPT: &str = "Divide the damage among one or two targets";
 /// CR 705.1: a coin has two sides, and each comes up as often as the other.
@@ -130,8 +132,16 @@ pub(super) fn resolve(
         ComboEffect::GainClassLevel => {
             state.put_counters(context.source_id, class_level_counter(), ONE_LEVEL);
         }
-        ComboEffect::AddManaAnyColor { remaining, player } => {
-            add_one_mana_of_any_color(state, context, work, completion, *remaining, player)?;
+        ComboEffect::AddManaAnyColor {
+            remaining,
+            player,
+            added,
+        } => {
+            let count = ManaCount {
+                remaining: *remaining,
+                added: *added,
+            };
+            add_one_mana_of_any_color(state, context, work, completion, count, player)?;
         }
         ComboEffect::DividedDamage {
             amount,
@@ -165,6 +175,29 @@ const MANA_COLORS: [(&str, ManaType); 5] = [
     ("Green", ManaType::Green),
 ];
 
+#[derive(Clone, Copy)]
+struct ManaCount {
+    remaining: u32,
+    added: u32,
+}
+
+/// "Choose the color of one mana to add", or "Choose the color of the
+/// second of two mana to add" when the effect adds more than one.
+fn add_mana_prompt(count: ManaCount) -> String {
+    let total = count.added + count.remaining;
+    if total == ONE_MANA {
+        return ADD_MANA_PROMPT.into();
+    }
+    let position = usize::try_from(count.added)
+        .ok()
+        .and_then(|index| ORDINALS.get(index))
+        .map_or_else(|| (count.added + 1).to_string(), |word| (*word).to_string());
+    format!(
+        "Choose the color of the {position} of {} mana to add",
+        number_word(total)
+    )
+}
+
 /// CR 106.1: one mana of a color the player chooses. With more than one
 /// mana to add, the next choice waits on the same effect.
 fn add_one_mana_of_any_color(
@@ -172,9 +205,10 @@ fn add_one_mana_of_any_color(
     context: &ResolutionContext,
     work: &[Effect],
     completion: &ResolutionCompletion,
-    remaining: u32,
+    count: ManaCount,
     player: &PlayerSpec,
 ) -> Result<(), ActionError> {
+    let ManaCount { remaining, added } = count;
     if remaining == 0 {
         return Ok(());
     }
@@ -191,6 +225,7 @@ fn add_one_mana_of_any_color(
                 ComboEffect::AddManaAnyColor {
                     remaining: remaining - 1,
                     player: player.clone(),
+                    added: added + 1,
                 }
                 .into(),
             );
@@ -205,7 +240,7 @@ fn add_one_mana_of_any_color(
             max: ONE_COLOR,
             options: labels,
         },
-        prompt: ADD_MANA_PROMPT.into(),
+        prompt: add_mana_prompt(count),
         continuation: continuation(
             context,
             work,

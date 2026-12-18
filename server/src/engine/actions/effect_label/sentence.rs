@@ -22,6 +22,7 @@ const THAT_PLAYER: &str = "that player";
 const TARGET_PLAYER: &str = "target player";
 const EACH_OPPONENT: &str = "each opponent";
 const EACH_PLAYER: &str = "each player";
+const YOU: &str = "you";
 const YOUR: &str = "your";
 const ENERGY_SYMBOL: &str = "{E}";
 const CLAUSE_SEPARATOR: &str = ", then ";
@@ -327,6 +328,11 @@ impl Writer {
                 }
             }
         })
+    }
+
+    /// "you", "each opponent" or "target player", as the object of a verb.
+    pub(super) fn player_object(&mut self, player: &PlayerSpec) -> String {
+        self.other_player(player).unwrap_or_else(|| YOU.to_string())
     }
 
     /// "Draw a card", "You gain 3 life" or "Target player draws a card".

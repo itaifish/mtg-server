@@ -4,7 +4,7 @@ use super::super::builders::{any_target, chosen, cost, instant, sorcery, M1, M2,
 use crate::cards::tokens::goblin;
 use crate::game::card::{CardDefinition, CardType};
 use crate::game::casting::{
-    AlternativeCost, AlternativeCostKind, CastingRules, CostComponent, Splice,
+    AlternativeCost, AlternativeCostKind, CastZone, CastingRules, CostComponent, Splice,
 };
 use crate::game::effect::combo::ComboEffect;
 use crate::game::effect::extended::{ExtendedEffect, ExtendedFilter, ExtendedValue};
@@ -118,11 +118,7 @@ fn manamorphose() -> CardDefinition {
             cost(&[M1, ManaSymbol::Hybrid(Color::Red, Color::Green)]),
             &[Color::Red, Color::Green],
             Effect::Sequence(vec![
-                ComboEffect::AddManaAnyColor {
-                    remaining: MANAMORPHOSE_MANA,
-                    player: PlayerSpec::Controller,
-                }
-                .into(),
+                ComboEffect::mana_of_any_color(MANAMORPHOSE_MANA, PlayerSpec::Controller).into(),
                 Effect::DrawCards {
                     count: Value::Constant(ONE_CARD),
                     player: PlayerSpec::Controller,
@@ -177,7 +173,7 @@ fn past_in_flames() -> CardDefinition {
             alternative_costs: vec![AlternativeCost {
                 kind: AlternativeCostKind::Flashback,
                 mana: cost(&PAST_IN_FLAMES_FLASHBACK),
-                from_zone: ZoneType::Graveyard,
+                cast_from: CastZone::Only(ZoneType::Graveyard),
                 components: vec![],
                 any_turn: false,
                 your_turn_only: false,
@@ -202,7 +198,7 @@ fn twinned_vision() -> CardDefinition {
     let flashback = AlternativeCost {
         kind: AlternativeCostKind::Flashback,
         mana: cost(&[M1, TWINNED_HYBRID, TWINNED_HYBRID]),
-        from_zone: ZoneType::Graveyard,
+        cast_from: CastZone::Only(ZoneType::Graveyard),
         components: vec![CostComponent::Discard(TWINNED_DISCARD)],
         any_turn: false,
         your_turn_only: false,
