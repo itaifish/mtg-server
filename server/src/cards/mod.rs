@@ -89,11 +89,15 @@ mod tests_belcher_artifacts;
 #[cfg(test)]
 mod tests_belcher_creatures;
 #[cfg(test)]
+mod tests_belcher_gaps;
+#[cfg(test)]
 mod tests_belcher_oracle;
 #[cfg(test)]
 mod tests_belcher_spells;
 #[cfg(test)]
 mod tests_belcher_support;
+#[cfg(test)]
+mod tests_belcher_tameshi_last_known;
 #[cfg(test)]
 mod tests_bestow_listed;
 #[cfg(test)]
@@ -266,6 +270,8 @@ mod tests_ponza_sideboard;
 mod tests_ponza_spells;
 #[cfg(test)]
 mod tests_ponza_support;
+#[cfg(test)]
+mod tests_prompt_wording;
 #[cfg(test)]
 mod tests_prowess_creatures;
 #[cfg(test)]

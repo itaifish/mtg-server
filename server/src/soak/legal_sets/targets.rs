@@ -426,11 +426,17 @@ pub(super) fn ability<'a>(
         requirements: requirements.to_vec(),
         source_id: object_id,
         cost,
-        x_values: vec![0],
+        x_values: x_values(state, object_id, &payment),
         sources: tapping_order(&apart_from(sources, &excluded), &payment),
         fewest,
-        act: Box::new(move |trial, targets, _| {
-            activate(trial, player, (object_id, ability_index), &payment, targets)
+        act: Box::new(move |trial, targets, x| {
+            activate(
+                trial,
+                player,
+                (object_id, ability_index),
+                (&payment, x),
+                targets,
+            )
         }),
     }
 }

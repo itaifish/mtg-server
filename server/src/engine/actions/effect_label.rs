@@ -106,7 +106,7 @@ const EFFECT_LABELS: [(&str, &str); 28] = [
     ),
     (
         "RevealUntilLandDealDamage",
-        "Reveal cards from the top of your library until you reveal a land card, and deal damage equal to the nonland cards revealed to any target",
+        "Reveal cards from the top of your library until you reveal a land card. Deal damage equal to the number of nonland cards revealed to any target, or double that damage if the land is a Mountain. Put the revealed cards on the bottom of your library in any order",
     ),
     (
         "SearchLandsForDamage",

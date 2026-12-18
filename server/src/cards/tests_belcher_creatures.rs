@@ -7,8 +7,8 @@ use super::tests_belcher_support::{
 use super::tests_living_end_support::{yes_or_no, YES};
 use super::tests_ponza_support::{bob_has_priority, library};
 use super::tests_support::{
-    add_mana, answer, game, graveyard, hand, in_graveyard, in_hand, in_library, object, permanent,
-    player, power_toughness, resolve, tokens_named, ALICE, BOB,
+    add_mana, answer, game, hand, in_graveyard, in_hand, in_library, object, permanent, player,
+    power_toughness, resolve, tokens_named, ALICE, BOB,
 };
 use crate::engine::actions::{
     activate_ability, cast_spell_with, check_state_and_triggers, play_land,
@@ -251,19 +251,6 @@ fn tameshi_returns_lotus_bloom_for_x_zero_and_draws_for_the_returned_land() {
     assert!(state.battlefield.contains(&bloom));
     assert!(hand(&state, ALICE).contains(&land));
     assert!(hand(&state, ALICE).contains(&drawn));
-}
-
-#[test]
-fn tameshi_with_too_small_an_x_leaves_charbelcher_in_the_graveyard() {
-    let mut state = game();
-    let tameshi = permanent(&mut state, ALICE, TAMESHI);
-    let land = played_land(&mut state);
-    let belcher = in_graveyard(&mut state, ALICE, BELCHER);
-
-    reanimate(&mut state, tameshi, land, belcher, 0);
-    resolve_all(&mut state);
-
-    assert!(graveyard(&state, ALICE).contains(&belcher));
 }
 
 // CR 107.3: the mana paid for {X} sets X.

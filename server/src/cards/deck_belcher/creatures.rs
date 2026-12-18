@@ -32,7 +32,8 @@ const TAMESHI_TOUGHNESS: i32 = 3;
 const ONE_CARD: u32 = 1;
 const KEYWORD_INSTANCE: u32 = 1;
 const TRAINER_TRIGGER: &str = "When this creature enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
-const OFFSPRING_TRIGGER: &str = "When this creature enters, create a 1/1 token copy of it.";
+const OFFSPRING_TRIGGER: &str =
+    "When this creature enters, if its offspring cost was paid, create a 1/1 token copy of it.";
 const SPECIMEN_TRIGGER: &str = "When this creature enters, you may change the target of target instant or sorcery spell with a single target to this creature.";
 const SPECIMEN_MAY: &str = "Change the target of that spell to this creature";
 const TAMESHI_TRIGGER: &str =
@@ -57,14 +58,8 @@ fn thundertrap_trainer() -> CardDefinition {
         .into(),
         TRAINER_TRIGGER,
     );
-    let offspring = enters(
-        ExtendedEffect::IfKicked {
-            then: BelcherEffect::OffspringCopy.into(),
-            otherwise: None,
-        }
-        .into(),
-        OFFSPRING_TRIGGER,
-    );
+    let mut offspring = enters(BelcherEffect::OffspringCopy.into(), OFFSPRING_TRIGGER);
+    offspring.filters.push(TriggerFilter::OptionalCostPaid);
     CardDefinition {
         rules_text: THUNDERTRAP_TRAINER_TEXT.into(),
         casting: CastingRules {
@@ -161,10 +156,13 @@ fn tameshi() -> CardDefinition {
     let artifact_or_enchantment_card = restricted(
         TargetKind::Extended(ExtendedTargetKind::CardInGraveyard),
         ControllerFilter::You,
-        vec![filter(ExtendedFilter::AnyOf(vec![
-            card_type(CardType::Artifact),
-            card_type(CardType::Enchantment),
-        ]))],
+        vec![
+            filter(ExtendedFilter::AnyOf(vec![
+                card_type(CardType::Artifact),
+                card_type(CardType::Enchantment),
+            ])),
+            filter(ExtendedFilter::ManaValueAtMostX),
+        ],
     );
     let reanimate = ActivatedAbility::on_stack(
         vec![

@@ -1,6 +1,7 @@
 use crate::game::card::ObjectId;
 use crate::game::phases_and_steps::{BeginningStep, Phase};
 use crate::game::state::{AttackTarget, GameState};
+use crate::game::zone::ZoneType;
 
 use super::matching::object_matches_filters;
 use super::{DamageTarget, GameEvent, TriggerEvent, TriggerFilter, TriggerPlayerRef};
@@ -142,14 +143,14 @@ pub(crate) fn check_filter(
             event_object_id(event).is_some_and(|object_id| {
                 state
                     .turn_trackers
-                    .permanents_left_battlefield
-                    .contains(&object_id)
-                    && !state
-                        .turn_trackers
-                        .creatures_left_battlefield
-                        .contains(&object_id)
+                    .left_battlefield_as_creature
+                    .get(&object_id)
+                    == Some(&false)
             })
         }
+        TriggerFilter::OptionalCostPaid => state
+            .entering_cast_record(source_id, entered_from_stack(event, source_id))
+            .is_some_and(|record| record.was_kicked()),
         TriggerFilter::SourceRevealedFromOpeningHand => {
             state.opening_hand_revealed.contains(&source_id)
         }
@@ -314,6 +315,18 @@ fn player_ref_matches(
         TriggerPlayerRef::Opponent => player.is_some_and(|id| id != source_controller),
         TriggerPlayerRef::Any => true,
     }
+}
+
+fn entered_from_stack(event: &GameEvent, source_id: ObjectId) -> bool {
+    matches!(
+        event,
+        GameEvent::ZoneChange {
+            object_id,
+            from: Some(ZoneType::Stack),
+            to: ZoneType::Battlefield,
+            ..
+        } if *object_id == source_id
+    )
 }
 
 pub(super) fn event_object_id(event: &GameEvent) -> Option<ObjectId> {

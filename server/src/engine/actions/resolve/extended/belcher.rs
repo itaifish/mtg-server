@@ -4,7 +4,6 @@ use crate::engine::actions::ActionError;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::counter::CounterType;
 use crate::game::effect::belcher::{BelcherEffect, BelcherStep};
-use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect, ExtendedValue, ObjectRef};
 use crate::game::effect::{target_requirements, Effect, TargetSpec, Value};
 use crate::game::stack::SpellTarget;
@@ -20,10 +19,13 @@ use super::{continuation, set_copy_targets};
 
 const MOUNTAIN: &str = "Mountain";
 const MOUNTAIN_MULTIPLIER: u32 = 2;
-/// CR 702.175a: "create a 1/1 token copy of it".
+/// CR 702.175a: "a copy of it, except it's 1/1".
 const OFFSPRING_SIZE: i32 = 1;
 const SINGLE_TARGET: usize = 1;
 const STUN_PROMPT: &str = "Choose creatures to put a stun counter on";
+const BOTTOM_ORDER_PROMPT: &str =
+    "Order the revealed cards for the bottom of your library. The first card ends up at the bottom";
+const ORDER_CHOICE_MINIMUM: usize = 2;
 const NONE: u32 = 0;
 
 pub(super) fn resolve(
@@ -86,8 +88,10 @@ pub(super) fn resolve(
                 ask_stun(state, context, work, completion, most, candidates);
             }
         }
+        // CR 608.2h: a creature that left the battlefield is copied as it
+        // last existed there.
         BelcherEffect::OffspringCopy => {
-            if state.battlefield.contains(&context.source_id) {
+            if state.objects.contains_key(&context.source_id) {
                 let mut definition = token_definition_of_object(state, context.source_id)?;
                 definition.power = Some(OFFSPRING_SIZE);
                 definition.toughness = Some(OFFSPRING_SIZE);
@@ -96,6 +100,13 @@ pub(super) fn resolve(
                     token.toughness = Some(OFFSPRING_SIZE);
                 }
                 create_token(state, &context.controller, definition);
+            }
+        }
+        BelcherEffect::BottomInChosenOrder { cards } => {
+            if cards.len() < ORDER_CHOICE_MINIMUM {
+                put_on_bottom(state, &context.controller, cards);
+            } else {
+                ask_bottom_order(state, context, work, completion, cards.clone());
             }
         }
         BelcherEffect::ReturnIfManaValueAtMostX { target } => {
@@ -115,13 +126,14 @@ pub(super) fn resolve(
         }
         BelcherEffect::Answered { step, chosen } => match step {
             BelcherStep::Stun => {
-                for target in chosen {
-                    if let SpellTarget::Object(object_id) = target {
-                        if let Some(card) = state.objects.get_mut(object_id) {
-                            card.add_counters(CounterType::Stun, 1);
-                        }
+                for object_id in chosen_objects(chosen) {
+                    if let Some(card) = state.objects.get_mut(&object_id) {
+                        card.add_counters(CounterType::Stun, 1);
                     }
                 }
+            }
+            BelcherStep::BottomOrder => {
+                put_on_bottom(state, &context.controller, &chosen_objects(chosen));
             }
         },
     }
@@ -163,7 +175,7 @@ fn reveal_until_land(
     } else {
         nonland
     };
-    work.push(ControlEffect::BottomInRandomOrder { cards: revealed }.into());
+    work.push(BelcherEffect::BottomInChosenOrder { cards: revealed }.into());
     work.push(Effect::DealDamage {
         amount: Value::Constant(damage),
         target: target.clone(),
@@ -259,6 +271,46 @@ fn ask_stun(
         prompt: STUN_PROMPT.into(),
         continuation: continuation(context, work, completion, answer),
     });
+}
+
+fn ask_bottom_order(
+    state: &mut GameState,
+    context: &ResolutionContext,
+    work: &[Effect],
+    completion: &ResolutionCompletion,
+    cards: Vec<ObjectId>,
+) {
+    let answer = AnswerContinuation::Extended(ExtendedAnswer::Belcher(BelcherStep::BottomOrder));
+    state.pending_decision = Some(PendingDecision {
+        player_id: context.controller.clone(),
+        kind: DecisionKind::OrderObjects { objects: cards },
+        prompt: BOTTOM_ORDER_PROMPT.into(),
+        continuation: continuation(context, work, completion, answer),
+    });
+}
+
+/// Puts `cards` on the bottom of the library of `player_id`, the first of
+/// them lowest.
+fn put_on_bottom(state: &mut GameState, player_id: &str, cards: &[ObjectId]) {
+    let Some(zones) = state.player_zones.get_mut(player_id) else {
+        return;
+    };
+    for card in cards.iter().rev() {
+        if let Some(position) = zones.library.iter().position(|id| id == card) {
+            zones.library.remove(position);
+            zones.library.insert(0, *card);
+        }
+    }
+}
+
+fn chosen_objects(chosen: &[SpellTarget]) -> Vec<ObjectId> {
+    chosen
+        .iter()
+        .filter_map(|target| match target {
+            SpellTarget::Object(object_id) => Some(*object_id),
+            SpellTarget::Player(_) => None,
+        })
+        .collect()
 }
 
 fn card_has_type(state: &GameState, object_id: ObjectId, card_type: CardType) -> bool {

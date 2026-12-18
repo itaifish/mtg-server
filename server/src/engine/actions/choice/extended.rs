@@ -373,6 +373,12 @@ pub(super) fn apply(
             let answered = BelcherEffect::Answered { step, chosen };
             resume_with_effects(state, continuation, decision, vec![answered.into()])
         }
+        (ExtendedAnswer::Belcher(step), DecisionAnswer::Order(order)) => {
+            state.pending_decision = None;
+            let chosen = order.into_iter().map(SpellTarget::Object).collect();
+            let answered = BelcherEffect::Answered { step, chosen };
+            resume_with_effects(state, continuation, decision, vec![answered.into()])
+        }
         (ExtendedAnswer::Cast { request, choice }, answer) => {
             state.pending_decision = None;
             let in_resolution = request.in_resolution;

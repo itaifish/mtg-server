@@ -205,10 +205,10 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | A spell that exiles itself as its last instruction (Eldritch Evolution) | CR 608.2n | `engine/actions/resolve/extended/allosaurus.rs` |
 | Spells that can't be countered this turn, and hexproof from colors for a player and their permanents (Veil of Summer) | CR 101.2, 702.11d | `game/continuous/rules/allosaurus.rs`, `engine/actions/legality/targets.rs`, `game/state/targeting.rs` |
 | A land that begins the game on the battlefield only for a player who is not the starting player, with a luck counter (Gemstone Caverns) | CR 103.6a | `engine/actions/pregame/mod.rs` |
-| An activated ability with {X} in its cost, where X is the mana paid for the {X} symbol (Tameshi, Reality Architect) | CR 107.3, 602.2b | `engine/actions/activate.rs` |
+| An activated ability with {X} in its cost, where X is the mana paid for the {X} symbol and its targets are checked against that X (Tameshi, Reality Architect) | CR 107.3, 601.2b, 601.2c, 602.2b | `engine/actions/activate.rs` |
 | A cost that returns a land you control to its owner's hand (Tameshi, Reality Architect) | CR 602.2b | `game/ability/cost.rs`, `engine/actions/ability_cost.rs` |
 | An alternative cost of a sacrificed nontoken creature of a color (Flare of Denial) | CR 118.9 | `game/casting/mod.rs`, `game/ability/cost.rs` |
-| Offspring: an optional additional cost, and a 1/1 token copy as the creature enters (Thundertrap Trainer) | CR 702.175a | `cards/deck_belcher/creatures.rs`, `engine/actions/resolve/extended/belcher.rs` |
+| Offspring: an optional additional cost, and a 1/1 token copy as the creature enters. The trigger exists only if the cost was paid, and the copy uses the creature as it last existed if it has left the battlefield (Thundertrap Trainer) | CR 702.175a, 603.4, 608.2h | `cards/deck_belcher/creatures.rs`, `game/event/filter.rs`, `engine/actions/resolve/extended/belcher.rs` |
 | An alternative cost that only works on the caster's turn (Mine Collapse) | CR 118.9 | `game/casting/mod.rs`, `engine/actions/legality.rs` |
 | Retrace from an emblem: an instant or sorcery card cast from the graveyard with the discard of a land card as an additional cost (Wrenn and Six) | CR 702.81a, 114.4 | `game/continuous/rules/ramp.rs`, `engine/actions/cast.rs`, `engine/actions/cast/discard.rs` |
 
@@ -271,8 +271,8 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Manifest dread: a face-down 2/2 that turns face up for its mana cost as a special action (Abhorrent Oculus) | CR 701.40, 701.62, 708 | `game/effect/allosaurus.rs`, `engine/actions/resolve/extended/allosaurus.rs` |
 | A power and toughness of a number plus a count (Allosaurus Rider) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | A card found by a search that enters with a counter (Neoform) | CR 614.1c | `engine/actions/resolve/search.rs` |
-| A triggered ability that triggers only once each turn, on a noncreature permanent returned to hand, including a land face whose card is a creature card in the hand (Tameshi, Reality Architect) | CR 603.2, 603.10a | `game/event/collect.rs`, `game/event/filter.rs`, `game/state/tracking.rs` |
-| Reveal cards from the top of a library until a land card, and deal damage for the nonland cards, double for a Mountain (Goblin Charbelcher) | CR 701.20 | `engine/actions/resolve/extended/belcher.rs` |
+| A triggered ability that triggers only once each turn, on a noncreature permanent returned to hand, including a land face whose card is a creature card in the hand. Each zone change records whether the object was a creature as it left (Tameshi, Reality Architect) | CR 603.10a | `game/event/collect.rs`, `game/event/filter.rs`, `game/state/tracking.rs`, `game/state/zones.rs` |
+| Reveal cards from the top of a library until a land card, and deal damage for the nonland cards, double for a Mountain. The controller orders the revealed cards on the bottom of the library (Goblin Charbelcher) | CR 701.20 | `engine/actions/resolve/extended/belcher.rs` |
 | Change the target of a spell with a single target to this creature (Hydroelectric Specimen) | CR 115.7 | `engine/actions/resolve/extended/belcher.rs` |
 | Counter a spell if its mana value is X, with X read from the exiled card (Disrupting Shoal) | CR 107.3, 118.9 | `engine/actions/resolve/extended/belcher.rs` |
 | Tap all creatures a player controls, then stun counters for the energy paid (Suppression Ray) | CR 701.26a, 122.1d | `engine/actions/resolve/extended/belcher.rs` |
@@ -449,11 +449,7 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Ureni, the Song Unending offers four target slots for "any number of target creatures and/or planeswalkers", and like Ral's -2 it splits the damage evenly among the targets, the first ones getting the remainder, in place of letting its controller divide it (CR 601.2d) (`server/src/cards/deck_allosaurus/creatures.rs`).
 - Neoform puts the +1/+1 counter on the creature right after it enters, so a replacement or static ability that reads the creature as it enters does not see the counter (CR 614.1c) (`server/src/engine/actions/resolve/search.rs`).
 - Gemstone Caverns has six mana abilities, one for {C} without a luck counter and one for each color with one. The printed card has one (`server/src/cards/deck_allosaurus/sideboard.rs`).
-- Goblin Charbelcher puts the revealed cards on the bottom of the library in a random order. Its controller does not choose the order (`server/src/engine/actions/resolve/extended/belcher.rs`).
-- Tameshi, Reality Architect checks "mana value X or less" as its ability resolves, not as it is activated. A target with a higher mana value can be chosen, and the ability then does nothing (CR 601.2c, 602.2b). The soak bot pays nothing for {X}, so it activates the ability with X of 0 (`server/src/engine/actions/resolve/extended/belcher.rs`).
 - Hydroelectric Specimen can target an instant or sorcery spell with more than one target. Its trigger then leaves the targets as they are (`server/src/cards/deck_belcher/creatures.rs`).
-- Thundertrap Trainer makes no offspring token when it left the battlefield before its trigger resolves. The rules copy it as it last existed (CR 702.175a, 608.2h) (`server/src/engine/actions/resolve/extended/belcher.rs`).
-- The soak bot counts only land cards when it decides to mulligan, so it mulligans every Landless Belcher hand to five cards. Its modal double-faced cards have land faces but are not land cards in the hand (`server/src/soak/pregame.rs`).
 - Wrenn and Six's emblem does not give retrace to a card with a printed graveyard cost, such as flashback or escape. That card is cast for the printed cost. No card in the Gruul Valakut 75 has one (CR 702.81a) (`server/src/engine/actions/cast.rs`).
 - A retrace cast shows in the legal actions with its mana cost only. The discard of a land card is asked during the cast (`server/src/engine/legal_actions/mod.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
