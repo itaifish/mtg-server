@@ -197,8 +197,11 @@ fn optional_cost_info(offer: OptionalCostOffer) -> api::OptionalCost {
 }
 
 /// CR 601.2b: `None` when the card has no optional additional cost.
-fn optional_costs_info(state: &GameState, object_id: ObjectId) -> Option<Vec<api::OptionalCost>> {
-    let caster = state.objects.get(&object_id)?.controller();
+fn optional_costs_info(
+    state: &GameState,
+    caster: &str,
+    object_id: ObjectId,
+) -> Option<Vec<api::OptionalCost>> {
     let infos: Vec<api::OptionalCost> = state
         .optional_cost_offers(caster, object_id)
         .into_iter()
@@ -214,11 +217,6 @@ fn target_cost_info(cost: &TargetedCost) -> api::TargetCost {
     }
 }
 
-/// `state` is the game the action was computed for. The cost of a spell is
-/// the total cost the engine worked out (CR 601.2f), in CR 107.4 notation.
-/// When only some of the legal targets lower it, `target_costs` has the
-/// lower cost with those targets, and the description says the same in
-/// words.
 fn block_option_info(option: &BlockOption) -> api::BlockOption {
     api::BlockOption {
         attacker_id: option.attacker as i64,
@@ -227,7 +225,23 @@ fn block_option_info(option: &BlockOption) -> api::BlockOption {
     }
 }
 
+/// CR 117.1: a player casts a spell while holding priority.
+#[cfg(test)]
 pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAction {
+    legal_action_info_for(action, state, &state.priority_player().id)
+}
+
+/// `state` is the game the action was computed for, and `player_id` the
+/// player it was computed for. The cost of a spell is the total cost the
+/// engine worked out for that player (CR 601.2f), in CR 107.4 notation.
+/// When only some of the legal targets lower it, `target_costs` has the
+/// lower cost with those targets, and the description says the same in
+/// words.
+pub fn legal_action_info_for(
+    action: LegalAction,
+    state: &GameState,
+    player_id: &str,
+) -> api::LegalAction {
     match action {
         LegalAction::PassPriority => base(api::LegalActionType::PassPriority),
         LegalAction::PlayLand { object_id } => api::LegalAction {
@@ -249,7 +263,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             bestow_target: bestow_target.map(Into::into),
             mana_cost: Some(mana_cost.symbol_strings()),
             alternative_costs: alternative_costs_info(&alternative_costs),
-            optional_costs: optional_costs_info(state, object_id),
+            optional_costs: optional_costs_info(state, player_id, object_id),
             target_costs: targeted_cost
                 .as_ref()
                 .map(|cost| vec![target_cost_info(cost)]),
@@ -347,6 +361,8 @@ mod tests_fewest_targets;
 mod tests_opening_hand;
 #[cfg(test)]
 mod tests_optional_costs;
+#[cfg(test)]
+mod tests_optional_costs_caster;
 #[cfg(test)]
 mod tests_target_costs;
 #[cfg(test)]

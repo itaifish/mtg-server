@@ -2,6 +2,10 @@ use super::check;
 use crate::engine::actions::tests_support::{on_battlefield, ALICE};
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::state::tests_helper::two_player_game;
+use crate::game::state::Player;
+
+const CAROL: &str = "carol";
+const CAROL_NAME: &str = "Carol";
 
 fn legendary(name: &str) -> CardDefinition {
     CardDefinition {
@@ -28,9 +32,11 @@ fn the_legend_rule_waits_for_one_choice_at_a_time() {
     assert_eq!(state.battlefield.len(), 2);
 }
 
+// CR 104.2a: with Bob and Carol left, the game goes on after Alice leaves.
 #[test]
 fn a_controller_who_left_the_game_keeps_the_oldest_legend() {
     let mut state = two_player_game();
+    state.add_player(Player::new(CAROL, CAROL_NAME));
     let oldest = on_battlefield(&mut state, ALICE, legendary("Ragavan"));
     let newest = on_battlefield(&mut state, ALICE, legendary("Ragavan"));
     state.objects.get_mut(&oldest).unwrap().zone_timestamp = 1;

@@ -22,7 +22,11 @@ pub fn check(state: &mut GameState) -> bool {
     let mut performed = false;
     // CR 616.1: an object that waits on a replacement choice is not moved
     // again, so the check stops until the choice is made.
-    while !state.has_waiting_zone_change() && check_once(state) {
+    // CR 104.1: a game that has ended checks nothing more.
+    while !state.has_waiting_zone_change()
+        && state.status != GameStatus::Finished
+        && check_once(state)
+    {
         performed = true;
     }
 
@@ -278,13 +282,9 @@ fn city_blessing(state: &mut GameState) -> bool {
     changed
 }
 
-/// CR 104.2a
+/// CR 104.1, 104.2a
 fn game_ends(state: &mut GameState) -> bool {
-    if state.alive_count() <= 1 && state.status != GameStatus::Finished {
-        state.status = GameStatus::Finished;
-        return true;
-    }
-    false
+    state.end_game_if_decided()
 }
 
 #[cfg(test)]
@@ -293,6 +293,8 @@ mod tests;
 mod tests_cleanup;
 #[cfg(test)]
 mod tests_cleanup_discard;
+#[cfg(test)]
+mod tests_game_end_decisions;
 #[cfg(test)]
 mod tests_legend;
 #[cfg(test)]
