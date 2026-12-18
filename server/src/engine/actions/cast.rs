@@ -33,6 +33,7 @@ mod payment;
 mod reduction_exile;
 mod resolution_mana;
 mod sacrifice;
+mod spectacle;
 mod splice;
 mod splice_targets;
 mod targets;
@@ -95,6 +96,7 @@ use payment::{
 use reduction_exile::{choose_reduction_exile, reduction_for};
 use resolution_mana::{tap_sources_for, Reach};
 use sacrifice::{choose_hand_exile, choose_sacrifice};
+use spectacle::{definition_as_requested, ways_as_requested};
 use splice::{add_splice_costs, choose_splice, with_spliced_effects};
 use splice_targets::ask_spliced_targets;
 use targets::mode_targets;
@@ -311,6 +313,7 @@ fn cast_steps(
         .get(&object_id)
         .map(|card| card.definition.clone())
         .unwrap_or_default();
+    definition_as_requested(&request, &mut definition);
     let ControlFlow::Continue(choices) = make_choices(state, player_id, &mut request, &definition)?
     else {
         return Ok(CastProgress::AwaitsChoice);
@@ -553,6 +556,7 @@ fn make_choices(
         castable_ways(state, player_id, object_id)?
     };
     let rules = &definition.casting;
+    let ways = ways_as_requested(request, rules, ways);
 
     let way = match request.way {
         Some(way) if ways.contains(&way) => way,

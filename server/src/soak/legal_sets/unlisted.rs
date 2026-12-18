@@ -52,6 +52,7 @@ fn spell_targets(
             TargetRequirement {
                 kinds,
                 legal_targets,
+                relation: None,
             }
         })
         .collect();

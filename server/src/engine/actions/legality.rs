@@ -20,6 +20,7 @@ use super::ActionError;
 
 mod bestow;
 mod modes;
+mod relations;
 mod target_count;
 mod targets;
 #[cfg(test)]
@@ -27,6 +28,10 @@ mod tests_priority_windows;
 
 pub(crate) use bestow::{bestow_target_kinds, bestow_targets, is_bestow};
 pub(crate) use modes::{check_enough_modes, choosable_modes, TOO_FEW_MODES, UNANNOUNCED_X};
+pub(crate) use relations::target_choices;
+pub use relations::RelatedTargets;
+#[cfg(test)]
+pub(crate) use relations::TargetChoices;
 #[cfg(test)]
 pub(crate) use target_count::VARIABLE_TARGET_COUNT;
 pub(crate) use target_count::{check_target_count, fewest_ability_targets, fewest_effect_targets};
@@ -375,8 +380,12 @@ fn castable_ways_with_timing(
                 // CR 601.2c: a bestowed spell needs a creature to target.
                 let has_targets = cost.kind != AlternativeCostKind::Bestow
                     || !bestow_targets(state, player_id, object_id).is_empty();
+                // CR 702.137a
+                let spectacle_allows = cost.kind != AlternativeCostKind::Spectacle
+                    || state.opponents_who_lost_life_this_turn(player_id) > 0;
                 timing_allows
                     && has_targets
+                    && spectacle_allows
                     && cost.from_zone == zone
                     && can_pay_components(state, player_id, object_id, cost)
             })

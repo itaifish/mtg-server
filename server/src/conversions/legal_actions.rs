@@ -3,7 +3,7 @@ use mtg_server_sdk::model as api;
 use super::actions::ALTERNATIVE_WAYS;
 use crate::engine::actions::cast::OptionalCostOffer;
 use crate::engine::legal_actions::{
-    AlternativeWayCost, BlockOption, LegalAction, TargetRequirement, TargetedCost,
+    AlternativeWayCost, BlockOption, LegalAction, RelatedTargets, TargetRequirement, TargetedCost,
 };
 use crate::game::ability::AbilityCost;
 use crate::game::card::ObjectId;
@@ -33,7 +33,10 @@ impl From<TargetKind> for api::TargetKind {
             // The API has no kind for a card in a graveyard. The engine
             // offers such targets through a decision, with the legal cards.
             TargetKind::Extended(ExtendedTargetKind::CardInGraveyard) => Self::Permanent,
-            TargetKind::Extended(ExtendedTargetKind::Restricted { kind, .. }) => (*kind).into(),
+            TargetKind::Extended(
+                ExtendedTargetKind::Restricted { kind, .. }
+                | ExtendedTargetKind::ControlledBy { kind, .. },
+            ) => (*kind).into(),
         }
     }
 }
@@ -43,7 +46,22 @@ impl From<TargetRequirement> for api::TargetRequirement {
         Self {
             valid_kinds: requirement.kinds.into_iter().map(Into::into).collect(),
             legal_targets: requirement.legal_targets.iter().map(Into::into).collect(),
+            relation: requirement.relation.as_ref().map(target_relation_info),
         }
+    }
+}
+
+fn target_relation_info(relation: &RelatedTargets) -> api::TargetRelation {
+    api::TargetRelation {
+        of_target: relation.of_target as i32,
+        choices: relation
+            .choices
+            .iter()
+            .map(|(earlier, related)| api::RelatedTargets {
+                earlier_target: earlier.into(),
+                legal_targets: related.iter().map(Into::into).collect(),
+            })
+            .collect(),
     }
 }
 
@@ -365,5 +383,7 @@ mod tests_optional_costs;
 mod tests_optional_costs_caster;
 #[cfg(test)]
 mod tests_target_costs;
+#[cfg(test)]
+mod tests_target_relation;
 #[cfg(test)]
 mod tests_targeted_cost;

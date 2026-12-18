@@ -126,9 +126,15 @@ mod tests_burn_permanents;
 #[cfg(test)]
 mod tests_burn_sideboard;
 #[cfg(test)]
+mod tests_burn_spectacle;
+#[cfg(test)]
+mod tests_burn_spectacle_stored;
+#[cfg(test)]
 mod tests_burn_spells;
 #[cfg(test)]
 mod tests_burn_support;
+#[cfg(test)]
+mod tests_burn_target_relation;
 #[cfg(test)]
 mod tests_burn_three_players;
 #[cfg(test)]

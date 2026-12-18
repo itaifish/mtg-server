@@ -18,6 +18,7 @@ use crate::game::stack::{SpellTarget, StackEntryKind};
 use crate::game::state::GameState;
 
 use super::super::mana::{tapping_order, ManaSource, ALL_MANA_TYPES};
+use super::super::related_targets::related_to;
 use super::subject::{card_name, of_target};
 use super::trial::{activate, cast as cast_trial, with_mana, CastPlan, Paid, Scratch, Verdict};
 use super::{Disagreement, Mismatch, Tally};
@@ -277,6 +278,7 @@ fn mode_requirements(
             TargetRequirement {
                 kinds,
                 legal_targets,
+                relation: None,
             }
         })
         .collect()
@@ -646,7 +648,35 @@ impl Targeted<'_> {
             };
             targets.push(filler?.clone());
         }
+        self.relate(index, &mut targets);
         Some(targets)
+    }
+
+    /// CR 115.1: a target that an earlier target restricts is legal only
+    /// with some choices of the earlier one. When the trial changes one of
+    /// the two, the other becomes a listed target that goes with it, if
+    /// there is one. An unlisted target keeps the first listed target.
+    fn relate(&self, index: usize, targets: &mut [SpellTarget]) {
+        for (slot, requirement) in self.requirements.iter().enumerate() {
+            let Some(relation) = &requirement.relation else {
+                continue;
+            };
+            let earlier_slot = relation.of_target;
+            if slot >= targets.len() || earlier_slot >= targets.len() {
+                continue;
+            }
+            if slot == index {
+                let earlier = relation
+                    .choices
+                    .iter()
+                    .find(|(_, related)| related.contains(&targets[slot]));
+                if let Some((earlier, _)) = earlier {
+                    targets[earlier_slot] = earlier.clone();
+                }
+            } else if let Some(related) = related_to(relation, &targets[earlier_slot]).first() {
+                targets[slot] = related.clone();
+            }
+        }
     }
 
     /// CR 601.2c: every listed target is accepted, and every other player

@@ -16,7 +16,7 @@ use super::actions::concede::check_concede;
 use super::actions::legality::{
     bestow_target_kinds, castable_ways, check_declare_attackers, check_declare_blockers,
     check_land_play, check_mana_ability, check_priority, fewest_ability_targets,
-    fewest_effect_targets, is_bestow, legal_targets_from,
+    fewest_effect_targets, is_bestow, legal_targets_from, target_choices,
 };
 use super::actions::mana_ability_sacrifice_candidates;
 use super::actions::pregame::revealable_opening_hand_cards;
@@ -25,6 +25,7 @@ mod ability_costs;
 mod costs;
 
 pub use super::actions::combat::BlockOption;
+pub use super::actions::legality::RelatedTargets;
 use ability_costs::can_pay_besides_mana;
 use costs::{alternative_costs, listed_cost};
 pub use costs::{AlternativeWayCost, TargetedCost};
@@ -34,11 +35,17 @@ pub use costs::{AlternativeWayCost, TargetedCost};
 pub struct TargetRequirement {
     pub kinds: Vec<TargetKind>,
     /// CR 115.1: every player and object that the player can choose for
-    /// this target now. The action handler accepts each of them.
+    /// this target now. The action handler accepts each of them. For a
+    /// target with `relation`, it accepts each with the earlier target
+    /// that `relation` lists it for.
     pub legal_targets: Vec<SpellTarget>,
+    /// CR 115.1: the choices for a target that an earlier target
+    /// restricts, such as "target creature that player controls".
+    pub relation: Option<RelatedTargets>,
 }
 
 impl TargetRequirement {
+    /// The requirement of a spell or ability with one target.
     fn new(
         state: &GameState,
         player_id: &str,
@@ -49,7 +56,28 @@ impl TargetRequirement {
         Self {
             kinds,
             legal_targets,
+            relation: None,
         }
+    }
+
+    /// CR 601.2c: the requirements of a spell or ability with these
+    /// targets, of which it takes at least `fewest`.
+    fn each(
+        state: &GameState,
+        (player_id, source_id): (&str, ObjectId),
+        requirements: Vec<Vec<TargetKind>>,
+        fewest: Option<usize>,
+    ) -> Vec<Self> {
+        let choices = target_choices(state, (player_id, Some(source_id)), &requirements, fewest);
+        requirements
+            .into_iter()
+            .zip(choices)
+            .map(|(kinds, choices)| Self {
+                kinds,
+                legal_targets: choices.legal,
+                relation: choices.relation,
+            })
+            .collect()
     }
 }
 
@@ -244,11 +272,10 @@ fn activated_abilities(state: &GameState, player_id: &str) -> Vec<LegalAction> {
             if !is_legal {
                 continue;
             }
-            let requirements: Vec<TargetRequirement> = target_kinds(&ability)
-                .into_iter()
-                .map(|kinds| TargetRequirement::new(state, player_id, object_id, kinds))
-                .collect();
-            let fewest_targets = fewest_ability_targets(&ability, requirements.len());
+            let kinds = target_kinds(&ability);
+            let fewest_targets = fewest_ability_targets(&ability, kinds.len());
+            let requirements =
+                TargetRequirement::each(state, (player_id, object_id), kinds, fewest_targets);
             if !has_enough_targets(&requirements, fewest_targets) {
                 continue;
             }
@@ -336,11 +363,10 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
         .filter_map(|object_id| {
             let ways = castable_ways(state, player_id, object_id).ok()?;
             let definition = &state.objects.get(&object_id)?.definition;
-            let target_requirements: Vec<TargetRequirement> = spell_target_requirements(definition)
-                .into_iter()
-                .map(|kinds| TargetRequirement::new(state, player_id, object_id, kinds))
-                .collect();
-            let fewest_targets = spell_fewest_targets(definition, target_requirements.len());
+            let kinds = spell_target_requirements(definition);
+            let fewest_targets = spell_fewest_targets(definition, kinds.len());
+            let target_requirements =
+                TargetRequirement::each(state, (player_id, object_id), kinds, fewest_targets);
             let has_targets = has_enough_targets(&target_requirements, fewest_targets);
             let listed = listed_cost(
                 state,

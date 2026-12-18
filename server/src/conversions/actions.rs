@@ -12,7 +12,7 @@ use crate::game::state::{
 };
 
 /// The alternative cost that each way of the API names.
-pub(crate) const ALTERNATIVE_WAYS: [(api::CastWayEnum, AlternativeCostKind); 9] = [
+pub(crate) const ALTERNATIVE_WAYS: [(api::CastWayEnum, AlternativeCostKind); 10] = [
     (api::CastWayEnum::Dash, AlternativeCostKind::Dash),
     (api::CastWayEnum::Escape, AlternativeCostKind::Escape),
     (api::CastWayEnum::Evoke, AlternativeCostKind::Evoke),
@@ -22,6 +22,7 @@ pub(crate) const ALTERNATIVE_WAYS: [(api::CastWayEnum, AlternativeCostKind); 9] 
     (api::CastWayEnum::Flashback, AlternativeCostKind::Flashback),
     (api::CastWayEnum::Impending, AlternativeCostKind::Impending),
     (api::CastWayEnum::Pitch, AlternativeCostKind::Pitch),
+    (api::CastWayEnum::Spectacle, AlternativeCostKind::Spectacle),
 ];
 
 /// The API carries object ids as signed 64-bit numbers. A negative one names
@@ -205,3 +206,6 @@ pub fn auto_pass_mode(action: &api::SetAutoPassAction, current_turn: u32) -> Aut
 #[cfg(test)]
 #[path = "tests_cast_way_flashback.rs"]
 mod tests_cast_way_flashback;
+#[cfg(test)]
+#[path = "tests_cast_way_spectacle.rs"]
+mod tests_cast_way_spectacle;

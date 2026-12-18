@@ -212,6 +212,12 @@ impl AlternativeCost {
     pub fn impending(mana: ManaCost) -> Self {
         Self::from_hand(AlternativeCostKind::Impending, mana)
     }
+
+    /// CR 702.137a
+    pub fn spectacle(mana: ManaCost) -> Self {
+        Self::from_hand(AlternativeCostKind::Spectacle, mana)
+    }
+
     /// CR 702.138a: cast from the graveyard for `mana` and by exiling
     /// `exiled_cards` other cards from that graveyard.
     pub fn escape(mana: ManaCost, exiled_cards: u32) -> Self {
@@ -346,6 +352,9 @@ pub enum AlternativeCostKind {
     Delve,
     /// CR 118.9: a card exiled from hand.
     Pitch,
+    /// CR 702.137a: a cost that can be paid if an opponent lost life this
+    /// turn.
+    Spectacle,
 }
 
 impl AlternativeCostKind {
@@ -368,6 +377,7 @@ impl AlternativeCostKind {
             Self::Impending => "Impending",
             Self::Delve => "Delve",
             Self::Pitch => "Pitch",
+            Self::Spectacle => "Spectacle",
         }
     }
 }
@@ -764,6 +774,29 @@ pub struct CastRequest {
     /// spell, in the order their effects follow the spell's.
     #[serde(default)]
     pub spliced: Option<Vec<ObjectId>>,
+    /// CR 702.137a: how the cast reads a spectacle cost. A request stored
+    /// without this field replays as it was cast, with the cost reduction.
+    #[serde(default = "SpectacleRule::of_stored_request")]
+    pub spectacle: SpectacleRule,
+}
+
+/// How a cast reads the spectacle cost of a card.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpectacleRule {
+    /// CR 702.137a, 118.9: an alternative cost, which is one of the ways
+    /// to cast the card while an opponent has lost life this turn.
+    #[default]
+    AlternativeCost,
+    /// The mana cost is lower by the mana the spectacle cost saves, for
+    /// each opponent who lost life this turn, and the card has no
+    /// spectacle way. Earlier builds cast the card like this.
+    CostReduction,
+}
+
+impl SpectacleRule {
+    fn of_stored_request() -> Self {
+        Self::CostReduction
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

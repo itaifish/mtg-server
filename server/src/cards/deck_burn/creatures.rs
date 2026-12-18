@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use super::super::builders::{
-    card_type, chosen, cost, not, on_battlefield, restricted, triggered, vanilla, FIRST_TARGET, M5,
-    R,
+    card_type, chosen, cost, not, on_battlefield, triggered, vanilla, FIRST_TARGET, M5, R,
 };
+use super::controlled_by;
 use super::texts::{
     CHANDRAS_INCINERATOR_ID, CHANDRAS_INCINERATOR_TEXT, EIDOLON_OF_THE_GREAT_REVEL_ID,
     EIDOLON_OF_THE_GREAT_REVEL_TEXT, GOBLIN_GUIDE_ID, GOBLIN_GUIDE_TEXT,
@@ -12,8 +12,8 @@ use crate::game::ability::Abilities;
 use crate::game::card::{CardDefinition, CardType};
 use crate::game::casting::CastingRules;
 use crate::game::effect::burn::{BurnAmount, BurnEffect};
-use crate::game::effect::extended::ExtendedValue;
-use crate::game::effect::{ControllerFilter, Filter, TargetKind, Value};
+use crate::game::effect::extended::{ExtendedValue, TargetController};
+use crate::game::effect::{Filter, TargetKind, Value};
 use crate::game::event::{TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
@@ -105,9 +105,10 @@ fn eidolon_of_the_great_revel() -> CardDefinition {
 
 /// CR 601.2f: the reduction counts the noncombat damage dealt to opponents
 /// so far this turn. CR 603.2: the trigger reads the damage of the event
-/// and the player it was dealt to.
+/// and the player it was dealt to. CR 603.3d: its target is a permanent
+/// that player controls.
 fn chandras_incinerator() -> CardDefinition {
-    let that_players = |kind: TargetKind| restricted(kind, ControllerFilter::Opponent, vec![]);
+    let that_players = |kind: TargetKind| controlled_by(kind, TargetController::EventPlayer);
     let redirect = triggered(
         TriggerEvent::DamageDealt,
         vec![

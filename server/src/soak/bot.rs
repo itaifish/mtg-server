@@ -5,7 +5,7 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
-use crate::engine::actions::legality::legal_targets_from;
+use crate::engine::actions::legality::{legal_targets_from, target_choices};
 use crate::engine::actions::pregame::revealable_opening_hand_cards;
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::{for_player, target_kinds_of, LegalAction, TargetedCost};
@@ -39,6 +39,8 @@ use super::mana::{
 };
 use super::modal_sources::protect_modal_targets;
 use super::pregame;
+use super::related_targets::legal_after;
+use super::spectacle::spectacle_cast;
 use super::style::Style;
 use super::sweepers::hits_every_side;
 
@@ -707,9 +709,14 @@ impl Bot {
             } else {
                 cost
             };
+            let (way, cost) = match spectacle_cast(state, actions, object_id) {
+                Some((way, cost)) => (Some(way), cost),
+                None => (None, cost),
+            };
             let request = CastRequest {
                 object_id,
                 targets: Some(targets),
+                way,
                 ..Default::default()
             };
             let mut attempts = vec![];
@@ -1001,8 +1008,9 @@ impl Bot {
         (requirements, fewest): (&[Vec<TargetKind>], Option<usize>),
     ) -> Option<Vec<SpellTarget>> {
         let mut chosen: Vec<SpellTarget> = vec![];
-        for kinds in requirements {
-            let legal = legal_targets_from(state, player, Some(source), kinds);
+        let choices = target_choices(state, (player, Some(source)), requirements, fewest);
+        for choices in &choices {
+            let legal = legal_after(choices, &chosen);
             let fresh: Vec<&SpellTarget> = legal
                 .iter()
                 .filter(|target| !chosen.contains(target))

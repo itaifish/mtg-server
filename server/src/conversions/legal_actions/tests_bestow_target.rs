@@ -25,6 +25,7 @@ fn a_cast_action_sends_the_target_of_the_bestowed_spell() {
         bestow_target: Some(TargetRequirement {
             kinds: vec![TargetKind::Creature],
             legal_targets: vec![SpellTarget::Object(bears)],
+            relation: None,
         }),
         alternative_costs: vec![],
     };
@@ -39,6 +40,7 @@ fn a_cast_action_sends_the_target_of_the_bestowed_spell() {
             legal_targets: vec![api::SpellTarget::Object(api::ObjectTarget {
                 object_id: bears as i64,
             })],
+            relation: None,
         })
     );
 }

@@ -1,4 +1,9 @@
-import type { LegalAction, PermanentInfo, SpellTarget } from '@mtg-server/client';
+import type {
+	LegalAction,
+	PermanentInfo,
+	SpellTarget,
+	TargetRequirement,
+} from '@mtg-server/client';
 
 /// What the driver reads of a permanent to choose a target.
 export type TargetedPermanent = Pick<PermanentInfo, 'objectId' | 'controller'>;
@@ -19,9 +24,30 @@ function rank(target: SpellTarget, opponent: string, battlefield: TargetedPerman
 
 const NO_OBJECTS: ReadonlySet<number> = new Set();
 
+function sameTarget(one: SpellTarget | undefined, other: SpellTarget): boolean {
+	return (
+		one?.player?.playerId === other.player?.playerId &&
+		one?.object?.objectId === other.object?.objectId
+	);
+}
+
+/// The targets the server lists for the requirement after the targets in
+/// `chosen`. A requirement with a relation lists them for the earlier
+/// target that was chosen (CR 115.1), such as Searing Blaze's "target
+/// creature that player controls".
+function listedAfter(requirement: TargetRequirement, chosen: SpellTarget[]): SpellTarget[] {
+	const relation = requirement.relation;
+	const earlier = relation?.ofTarget === undefined ? undefined : chosen[relation.ofTarget];
+	if (!relation || !earlier) return requirement.legalTargets ?? [];
+	const related = (relation.choices ?? []).find((choice) =>
+		sameTarget(choice.earlierTarget, earlier),
+	);
+	return related?.legalTargets ?? [];
+}
+
 /// One target for each target of the action. Each one comes from the
-/// targets the server lists as legal for it (`legalTargets`), so the server
-/// accepts it. The choice is the first listed target of the lowest rank
+/// targets the server lists as legal for it (`legalTargets`, or the list
+/// `relation` has for the earlier target), so the server accepts it. The choice is the first listed target of the lowest rank
 /// that is not an object in `excluded`. Undefined when no listed target is
 /// left for one of them.
 export function chooseTargets(
@@ -32,7 +58,7 @@ export function chooseTargets(
 ): SpellTarget[] | undefined {
 	const targets: SpellTarget[] = [];
 	for (const requirement of action.targetRequirements ?? []) {
-		const [first, ...others] = (requirement.legalTargets ?? []).filter(
+		const [first, ...others] = listedAfter(requirement, targets).filter(
 			(target) => target.object?.objectId === undefined || !excluded.has(target.object.objectId),
 		);
 		if (!first) return undefined;

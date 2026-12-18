@@ -551,6 +551,10 @@ enum CastWayEnum {
 
     /// CR 118.9: a card exiled from the hand in place of the mana cost.
     PITCH
+
+    /// CR 702.137: the spectacle cost, which can be paid if an opponent
+    /// lost life this turn.
+    SPECTACLE
 }
 
 /// No game makes 1000 mana, so no X is larger.
@@ -872,7 +876,8 @@ structure LegalAction {
     manaCost: StringList
 
     /// For CAST_SPELL: one entry for each alternative cost the card can be
-    /// cast for now (CR 118.9), such as bestow, dash, escape or flashback.
+    /// cast for now (CR 118.9), such as bestow, dash, escape, flashback or
+    /// spectacle.
     /// A client that casts the card for one of them sends its castWay with
     /// the action. Absent when the card has no alternative cost it can be
     /// cast for now.
@@ -1062,7 +1067,41 @@ structure TargetRequirement {
     /// CR 115.1: every player and object that can be this target now. One
     /// kind stands for several rules ("target creature" and "target creature
     /// you control" are both CREATURE), and hexproof and protection remove
-    /// choices, so a client chooses this target from this list.
+    /// choices, so a client chooses this target from this list. When
+    /// relation is present, the list has every target that some choice of
+    /// the earlier target allows.
+    @required
+    legalTargets: TargetList
+
+    /// CR 115.1, 601.2c: present when an earlier target restricts this one,
+    /// such as "target creature that player controls". A client offers the
+    /// targets that relation lists for the earlier target the player chose.
+    /// The server refuses any other pair.
+    relation: TargetRelation
+}
+
+/// CR 115.1: what a target can be for each choice of an earlier target.
+structure TargetRelation {
+    /// The index in targetRequirements of the earlier target.
+    @required
+    ofTarget: Integer
+
+    /// One entry for each legal choice of the earlier target.
+    @required
+    choices: RelatedTargetsList
+}
+
+list RelatedTargetsList {
+    member: RelatedTargets
+}
+
+structure RelatedTargets {
+    /// A legal choice of the earlier target.
+    @required
+    earlierTarget: SpellTarget
+
+    /// Every player and object that can be the later target when the
+    /// earlier target is earlierTarget.
     @required
     legalTargets: TargetList
 }

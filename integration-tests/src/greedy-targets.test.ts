@@ -86,6 +86,33 @@ describe('chooseTargets', () => {
 		]);
 	});
 
+	it('chooses a related target from the list of the earlier target it chose', () => {
+		const action: LegalAction = {
+			actionType: 'CAST_SPELL',
+			objectId: 1,
+			targetRequirements: [
+				{ validKinds: ['PLAYER'], legalTargets: [player(ME), player(OPPONENT)] },
+				{
+					validKinds: ['CREATURE'],
+					legalTargets: [object(MY_CREATURE), object(THEIR_CREATURE)],
+					relation: {
+						ofTarget: 0,
+						choices: [
+							{ earlierTarget: player(ME), legalTargets: [object(MY_CREATURE)] },
+							{ earlierTarget: player(OPPONENT), legalTargets: [object(THEIR_CREATURE)] },
+						],
+					},
+				},
+			],
+		};
+
+		expect(chooseTargets(action, OPPONENT, BATTLEFIELD)).toEqual([
+			player(OPPONENT),
+			object(THEIR_CREATURE),
+		]);
+		expect(chooseTargets(action, OPPONENT, BATTLEFIELD, new Set([THEIR_CREATURE]))).toBeUndefined();
+	});
+
 	it('chooses no targets for an action without targets', () => {
 		const action: LegalAction = { actionType: 'CAST_SPELL', objectId: 1 };
 

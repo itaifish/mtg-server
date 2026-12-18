@@ -70,6 +70,7 @@ fn a_card_with_bestow_lists_each_creature_the_bestowed_spell_can_target() {
         Some(TargetRequirement {
             kinds: vec![TargetKind::Creature],
             legal_targets: vec![object(mine), object(theirs)],
+            relation: None,
         })
     );
 }

@@ -30,6 +30,8 @@ const CONTROLLER_OF_ONE: [(ControllerFilter, &str); 3] = [
     (ControllerFilter::Any, ""),
 ];
 
+const THAT_PLAYER_CONTROLS: &str = " that player controls";
+
 const CONTROLLER_OF_EACH: [(ControllerFilter, &str); 3] = [
     (ControllerFilter::You, " you control"),
     (ControllerFilter::Opponent, " your opponents control"),
@@ -277,6 +279,10 @@ fn kind_noun(kind: &TargetKind) -> (String, &'static str) {
                 let controlled = lookup(&CONTROLLER_OF_ONE, controller).unwrap_or_default();
                 (format!("{}{noun}", adjectives(filters)), controlled)
             }
+        }
+        TargetKind::Extended(ExtendedTargetKind::ControlledBy { kind, .. }) => {
+            let (noun, _) = kind_noun(kind);
+            (noun, THAT_PLAYER_CONTROLS)
         }
         plain => (
             lookup(&KIND_NOUNS, plain).unwrap_or(PERMANENT).to_string(),

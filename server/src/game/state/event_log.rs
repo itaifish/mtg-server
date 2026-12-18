@@ -181,7 +181,7 @@ const ZONE_CHANGE_TEXT: [(Option<ZoneType>, ZoneType, Subject, &str); 17] = [
 ];
 
 /// CR 118.9: how the cast line names the alternative cost that was paid.
-const ALTERNATIVE_COST_TEXT: [(AlternativeCostKind, &str); 10] = [
+const ALTERNATIVE_COST_TEXT: [(AlternativeCostKind, &str); 11] = [
     (AlternativeCostKind::Dash, "for its dash cost"),
     (AlternativeCostKind::Escape, "with escape"),
     (AlternativeCostKind::Evoke, "for its evoke cost"),
@@ -192,6 +192,7 @@ const ALTERNATIVE_COST_TEXT: [(AlternativeCostKind, &str); 10] = [
     (AlternativeCostKind::Impending, "for its impending cost"),
     (AlternativeCostKind::Delve, "with delve"),
     (AlternativeCostKind::Pitch, "for its alternative cost"),
+    (AlternativeCostKind::Spectacle, "for its spectacle cost"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -11,7 +11,10 @@ use super::super::{
     target_requirements, visit_player_spec, visit_target_spec, Effect, Filter, PlayerSpec,
     TargetKind, TargetSpec, TokenSource,
 };
-use super::{ExtendedEffect, ExtendedFilter, ExtendedTargetKind, ObjectRef, PlayerRef};
+use super::relation::for_each_controller;
+use super::{
+    ExtendedEffect, ExtendedFilter, ExtendedTargetKind, ObjectRef, PlayerRef, TargetController,
+};
 
 /// CR 601.2b, 601.2c: the kinds that are legal for each target of a spell
 /// cast with an optional additional cost (`kicked`) or without one. The
@@ -262,8 +265,22 @@ pub enum TargetSlot<'a> {
 /// modes of one spell can share one list of targets.
 pub fn shift_target_indices(effect: &mut Effect, offset: usize) {
     for_each_target_slot(effect, &mut |slot| match slot {
-        TargetSlot::Object { index, .. } | TargetSlot::Player { index } => *index += offset,
+        TargetSlot::Object { index, kinds } => {
+            *index += offset;
+            for_each_controller_in(kinds, &mut |player| {
+                if let TargetController::OfTarget(related) = player {
+                    *related += offset;
+                }
+            });
+        }
+        TargetSlot::Player { index } => *index += offset,
     });
+}
+
+fn for_each_controller_in(kinds: &mut [TargetKind], visit: &mut impl FnMut(&mut TargetController)) {
+    for kind in kinds {
+        for_each_controller(kind, visit);
+    }
 }
 
 /// CR 107.3: writes the value of X into the target restrictions that read
@@ -284,6 +301,9 @@ pub fn bind_x_in_kinds(kinds: &mut [TargetKind], x: u32) {
 }
 
 fn bind_x_in_kind(kind: &mut TargetKind, x: u32) {
+    if let TargetKind::Extended(ExtendedTargetKind::ControlledBy { kind, .. }) = kind {
+        return bind_x_in_kind(kind, x);
+    }
     let TargetKind::Extended(ExtendedTargetKind::Restricted { kind, filters, .. }) = kind else {
         return;
     };
@@ -296,12 +316,30 @@ fn bind_x_in_kind(kind: &mut TargetKind, x: u32) {
 }
 
 /// CR 603.2: gives the effect of a triggered ability the object and the
-/// player of the event that triggered it.
+/// player of the event that triggered it. A target "that player controls"
+/// is then checked against that player as the ability goes on the stack
+/// (CR 603.3d).
 pub fn bind_event_subjects(effect: &mut Effect, object: Option<ObjectId>, player: Option<&str>) {
+    bind_event_refs(effect, object, player);
+    let Some(player_id) = player else {
+        return;
+    };
+    for_each_target_slot(effect, &mut |slot| {
+        if let TargetSlot::Object { kinds, .. } = slot {
+            for_each_controller_in(kinds, &mut |controller| {
+                if *controller == TargetController::EventPlayer {
+                    *controller = TargetController::Bound(player_id.to_string());
+                }
+            });
+        }
+    });
+}
+
+fn bind_event_refs(effect: &mut Effect, object: Option<ObjectId>, player: Option<&str>) {
     match effect {
         Effect::Sequence(children) => {
             for child in children {
-                bind_event_subjects(child, object, player);
+                bind_event_refs(child, object, player);
             }
         }
         Effect::Conditional {
@@ -309,9 +347,9 @@ pub fn bind_event_subjects(effect: &mut Effect, object: Option<ObjectId>, player
             else_effect,
             ..
         } => {
-            bind_event_subjects(then_effect, object, player);
+            bind_event_refs(then_effect, object, player);
             if let Some(child) = else_effect {
-                bind_event_subjects(child, object, player);
+                bind_event_refs(child, object, player);
             }
         }
         Effect::Extended(extended) => match extended.as_mut() {

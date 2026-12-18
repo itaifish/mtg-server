@@ -24,6 +24,8 @@ const BLAZE_MANA: u32 = 2;
 const BLAZE_DAMAGE: u32 = 1;
 const BLAZE_LANDFALL_DAMAGE: u32 = 3;
 const LIFE_LOST: u32 = 1;
+/// The second way the engine offers, after the mana cost.
+const SPECTACLE_WAY: u32 = 1;
 
 #[test]
 fn lava_spike_deals_three_damage_to_a_player_and_cannot_target_a_creature() {
@@ -119,6 +121,11 @@ fn skewer_the_critics_costs_one_red_after_an_opponent_lost_life() {
 
     state.lose_life(BOB, LIFE_LOST);
     cast_with_red(&mut state, ALICE, skewer, 0, vec![player(BOB)]).unwrap();
+    answer(
+        &mut state,
+        ALICE,
+        DecisionAnswer::Modes(vec![SPECTACLE_WAY]),
+    );
     resolve(&mut state);
 
     assert_eq!(

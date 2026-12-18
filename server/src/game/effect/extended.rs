@@ -31,8 +31,10 @@ use crate::game::stack::SpellTarget;
 use crate::game::state::Continuation;
 use crate::game::zone::ZoneType;
 
+mod relation;
 mod targets;
 
+pub use relation::{target_relations, TargetController};
 pub(super) use targets::for_each_target;
 pub use targets::target_requirements_as_cast;
 pub use targets::{bind_event_subjects, bind_x, bind_x_in_kinds, shift_target_indices};
@@ -548,6 +550,12 @@ pub enum ExtendedTargetKind {
         kind: Box<TargetKind>,
         controller: ControllerFilter,
         filters: Vec<Filter>,
+    },
+    /// CR 115.1: a target of `kind` that `player` controls, such as
+    /// "target creature that player controls".
+    ControlledBy {
+        kind: Box<TargetKind>,
+        player: TargetController,
     },
 }
 

@@ -27,6 +27,8 @@ mod tests_choices;
 #[cfg(test)]
 mod tests_modes;
 #[cfg(test)]
+mod tests_related_targets;
+#[cfg(test)]
 mod tests_unlisted;
 #[cfg(test)]
 mod tests_ways;

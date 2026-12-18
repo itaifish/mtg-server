@@ -489,7 +489,8 @@ fn apply_cast_riders(state: &mut GameState, object_id: ObjectId, was_spell: bool
             | AlternativeCostKind::Flashback
             | AlternativeCostKind::Impending
             | AlternativeCostKind::Delve
-            | AlternativeCostKind::Pitch,
+            | AlternativeCostKind::Pitch
+            | AlternativeCostKind::Spectacle,
         )
         | None => {}
     }

@@ -1,18 +1,17 @@
 use super::super::builders::{
-    any_target, chosen, cost, instant, restricted, sorcery, subtypes, FIRST_TARGET, M2, R,
+    any_target, chosen, cost, instant, sorcery, subtypes, FIRST_TARGET, M2, R,
 };
 use super::super::deck_living_end::spells::suspend;
+use super::controlled_by;
 use super::texts::{
     BOLTWAVE_ID, BOLTWAVE_TEXT, LAVA_SPIKE_ID, LAVA_SPIKE_TEXT, RIFT_BOLT_ID, RIFT_BOLT_TEXT,
     SEARING_BLAZE_ID, SEARING_BLAZE_TEXT, SKEWER_THE_CRITICS_ID, SKEWER_THE_CRITICS_TEXT,
 };
 use crate::game::card::CardDefinition;
-use crate::game::casting::CastingRules;
+use crate::game::casting::{AlternativeCost, CastingRules};
 use crate::game::effect::burn::BurnEffect;
-use crate::game::effect::extended::{
-    ExtendedCondition, ExtendedEffect, ExtendedTargetKind, ExtendedValue,
-};
-use crate::game::effect::{Condition, ControllerFilter, Effect, PlayerSpec, TargetKind, Value};
+use crate::game::effect::extended::{ExtendedCondition, ExtendedEffect, TargetController};
+use crate::game::effect::{Condition, Effect, PlayerSpec, TargetKind, Value};
 use crate::game::mana::Color;
 
 const SPELL_DAMAGE: u32 = 3;
@@ -20,9 +19,6 @@ const BLAZE_DAMAGE: u32 = 1;
 const BLAZE_LANDFALL_DAMAGE: u32 = 3;
 const BLAZE_CREATURE_TARGET: usize = 1;
 const RIFT_BOLT_TIME_COUNTERS: u32 = 1;
-/// CR 702.137a: the spectacle cost {R} is paid in place of the mana cost
-/// {2}{R}. The engine takes the difference off the mana cost.
-const SPECTACLE_SAVING: u32 = 2;
 const ARCANE: &str = "Arcane";
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -94,17 +90,12 @@ fn rift_bolt() -> CardDefinition {
     }
 }
 
-/// CR 702.137a, 118.9: spectacle is an alternative cost that may be paid
-/// if an opponent lost life this turn. The engine has no cast way for it
-/// and lowers the mana cost by `SPECTACLE_SAVING` in that turn.
+/// CR 702.137a: "Spectacle {R}".
 fn skewer_the_critics() -> CardDefinition {
     CardDefinition {
         rules_text: SKEWER_THE_CRITICS_TEXT.into(),
         casting: CastingRules {
-            generic_reduction: Some(Value::Extended(ExtendedValue::Times {
-                factor: SPECTACLE_SAVING,
-                value: Box::new(Value::Extended(ExtendedValue::OpponentsWhoLostLifeThisTurn)),
-            })),
+            alternative_costs: vec![AlternativeCost::spectacle(cost(&[R]))],
             ..Default::default()
         },
         ..sorcery(
@@ -117,27 +108,23 @@ fn skewer_the_critics() -> CardDefinition {
     }
 }
 
-/// CR 207.2c (landfall), 608.2b: each target is dealt damage if it is
-/// still legal. The targets are an opponent or a planeswalker an opponent
-/// controls, and a creature an opponent controls. As the spell resolves,
-/// the creature is legal only if the first target's player controls it.
+/// CR 207.2c (landfall), 115.1: the second target is a creature that the
+/// first target's player, or the controller of the first target's
+/// planeswalker, controls. CR 608.2b: each target is dealt damage if it is
+/// still legal as the spell resolves.
 fn searing_blaze() -> CardDefinition {
     let player_or_planeswalker = || {
         chosen(
             FIRST_TARGET,
-            vec![
-                TargetKind::Extended(ExtendedTargetKind::Opponent),
-                restricted(TargetKind::Planeswalker, ControllerFilter::Opponent, vec![]),
-            ],
+            vec![TargetKind::Player, TargetKind::Planeswalker],
         )
     };
     let creature = || {
         chosen(
             BLAZE_CREATURE_TARGET,
-            vec![restricted(
+            vec![controlled_by(
                 TargetKind::Creature,
-                ControllerFilter::Opponent,
-                vec![],
+                TargetController::OfTarget(FIRST_TARGET),
             )],
         )
     };
