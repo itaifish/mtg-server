@@ -158,8 +158,8 @@ pub struct GameState {
     #[serde(default)]
     pub pending_zone_changes: Vec<PendingZoneChange>,
     /// CR 616.1: damage that waits for the affected player to choose which
-    /// replacement or prevention effect applies. The first one is asked
-    /// next.
+    /// replacement or prevention effect applies. CR 101.4: the entry whose
+    /// player comes next in APNAP order is asked next.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_damage: Vec<PendingDamage>,
     /// CR 113.7a: the source of the spell or ability whose effect is being
