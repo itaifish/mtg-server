@@ -1,8 +1,6 @@
-use std::collections::BTreeSet;
-
 use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::LegalAction;
-use crate::game::ability::{AbilityCost, AbilityEffect};
+use crate::game::ability::{AbilityCost, AbilityEffect, ActivatedAbility};
 use crate::game::card::ObjectId;
 use crate::game::mana::{ManaCost, ManaPool, ManaProduction, ManaSymbol, ManaType, PaymentError};
 use crate::game::state::GameState;
@@ -50,45 +48,92 @@ pub(crate) fn is_payment_refusal(error: &ActionError) -> bool {
 /// A mana ability the engine listed, with no restriction on what the mana
 /// pays for.
 #[derive(Debug, Clone)]
-pub(crate) struct ManaSource {
-    pub(crate) object_id: ObjectId,
-    pub(crate) ability_index: usize,
+struct ListedAbility {
+    index: usize,
     produced: Vec<ManaProduction>,
 }
 
-/// One listed mana ability per object, so tapping one never makes another
-/// listed source illegal.
-pub(crate) fn mana_sources(actions: &[LegalAction]) -> Vec<ManaSource> {
-    let mut seen: BTreeSet<ObjectId> = BTreeSet::new();
-    actions
-        .iter()
-        .filter_map(|action| match action {
-            LegalAction::ActivateManaAbility {
-                object_id,
-                ability_index,
-                mana_produced,
-                ..
-            } if mana_produced
-                .iter()
-                .all(|production| production.restriction.is_none()) =>
-            {
-                Some(ManaSource {
-                    object_id: *object_id,
-                    ability_index: *ability_index,
-                    produced: mana_produced.clone(),
-                })
-            }
-            _ => None,
-        })
-        .filter(|source| seen.insert(source.object_id))
-        .collect()
+#[derive(Debug, Clone)]
+pub(crate) struct ManaSource {
+    pub(crate) object_id: ObjectId,
+    pub(crate) ability_index: usize,
+    /// CR 305.6: a land with two basic land types has a mana ability for
+    /// each type.
+    abilities: Vec<ListedAbility>,
 }
 
-/// The sources the player can tap and stay in the game. A mana ability
-/// that costs life or hurts its controller, such as Fiery Islet's "Pay 1
-/// life" at 1 life, makes the player lose as soon as state-based actions
-/// are checked (CR 704.5a), and then every object of theirs leaves the game
-/// (CR 800.4a).
+impl ManaSource {
+    fn ability_making(&self, wanted: &[ManaType]) -> Option<usize> {
+        self.abilities
+            .iter()
+            .find(|ability| {
+                ability
+                    .produced
+                    .iter()
+                    .any(|production| wanted.contains(&production.mana_type))
+            })
+            .map(|ability| ability.index)
+    }
+
+    fn tapped_for(&self, ability_index: usize) -> Self {
+        Self {
+            ability_index,
+            ..self.clone()
+        }
+    }
+
+    fn mana_types(&self) -> usize {
+        ALL_MANA_TYPES
+            .iter()
+            .filter(|mana_type| self.ability_making(&[**mana_type]).is_some())
+            .count()
+    }
+}
+
+/// One source per object, so tapping one never makes another listed
+/// source illegal.
+pub(crate) fn mana_sources(actions: &[LegalAction]) -> Vec<ManaSource> {
+    let mut sources: Vec<ManaSource> = vec![];
+    for action in actions {
+        let LegalAction::ActivateManaAbility {
+            object_id,
+            ability_index,
+            mana_produced,
+            ..
+        } = action
+        else {
+            continue;
+        };
+        if mana_produced
+            .iter()
+            .any(|production| production.restriction.is_some())
+        {
+            continue;
+        }
+        let ability = ListedAbility {
+            index: *ability_index,
+            produced: mana_produced.clone(),
+        };
+        match sources
+            .iter_mut()
+            .find(|source| source.object_id == *object_id)
+        {
+            Some(source) => source.abilities.push(ability),
+            None => sources.push(ManaSource {
+                object_id: *object_id,
+                ability_index: *ability_index,
+                abilities: vec![ability],
+            }),
+        }
+    }
+    sources
+}
+
+/// The sources the player can tap and stay in the game, each with the
+/// abilities that keep the player in it. A mana ability that costs life or
+/// hurts its controller, such as Fiery Islet's "Pay 1 life" at 1 life, makes
+/// the player lose as soon as state-based actions are checked (CR 704.5a),
+/// and then every object of theirs leaves the game (CR 800.4a).
 pub(crate) fn survivable_sources(
     state: &GameState,
     player: &str,
@@ -96,53 +141,72 @@ pub(crate) fn survivable_sources(
 ) -> Vec<ManaSource> {
     sources
         .into_iter()
-        .filter(|source| !spends_another_permanent(state, source))
-        .filter(|source| !can_hurt(state, source) || survives_tapping(state, player, source))
+        .filter_map(|source| {
+            let object_id = source.object_id;
+            let abilities: Vec<ListedAbility> = source
+                .abilities
+                .into_iter()
+                .filter(|ability| !spends_another_permanent(state, object_id, ability.index))
+                .filter(|ability| {
+                    !can_hurt(state, object_id, ability.index)
+                        || survives_tapping(state, player, object_id, ability.index)
+                })
+                .collect();
+            let ability_index = abilities.first()?.index;
+            Some(ManaSource {
+                object_id,
+                ability_index,
+                abilities,
+            })
+        })
         .collect()
+}
+
+fn listed_ability(
+    state: &GameState,
+    object_id: ObjectId,
+    ability_index: usize,
+) -> Option<ActivatedAbility> {
+    state.effective_card(object_id).and_then(|card| {
+        card.activated_abilities(ZoneType::Battlefield)
+            .into_iter()
+            .nth(ability_index)
+    })
 }
 
 /// A mana ability that sacrifices another permanent, such as Gilded
 /// Goose's "{T}, Sacrifice a Food", can take the permanent that another
 /// listed source needs. The bot leaves these alone, so tapping one source
 /// never makes another one illegal.
-fn spends_another_permanent(state: &GameState, source: &ManaSource) -> bool {
-    state
-        .effective_card(source.object_id)
-        .and_then(|card| {
-            card.activated_abilities(ZoneType::Battlefield)
-                .into_iter()
-                .nth(source.ability_index)
-        })
-        .is_some_and(|ability| {
-            ability
+fn spends_another_permanent(state: &GameState, object_id: ObjectId, ability_index: usize) -> bool {
+    listed_ability(state, object_id, ability_index).is_some_and(|ability| {
+        ability
+            .costs
+            .iter()
+            .any(|cost| matches!(cost, AbilityCost::Sacrifice { .. }))
+    })
+}
+
+fn can_hurt(state: &GameState, object_id: ObjectId, ability_index: usize) -> bool {
+    listed_ability(state, object_id, ability_index).is_some_and(|ability| {
+        matches!(ability.effect, AbilityEffect::AddManaWithEffect { .. })
+            || ability
                 .costs
                 .iter()
-                .any(|cost| matches!(cost, AbilityCost::Sacrifice { .. }))
-        })
+                .any(|cost| matches!(cost, AbilityCost::PayLife(_)))
+    })
 }
 
-fn can_hurt(state: &GameState, source: &ManaSource) -> bool {
-    state
-        .effective_card(source.object_id)
-        .and_then(|card| {
-            card.activated_abilities(ZoneType::Battlefield)
-                .into_iter()
-                .nth(source.ability_index)
-        })
-        .is_some_and(|ability| {
-            matches!(ability.effect, AbilityEffect::AddManaWithEffect { .. })
-                || ability
-                    .costs
-                    .iter()
-                    .any(|cost| matches!(cost, AbilityCost::PayLife(_)))
-        })
-}
-
-fn survives_tapping(state: &GameState, player: &str, source: &ManaSource) -> bool {
+fn survives_tapping(
+    state: &GameState,
+    player: &str,
+    object_id: ObjectId,
+    ability_index: usize,
+) -> bool {
     let mut trial = state.clone();
     let tap = GameAction::ActivateManaAbility {
-        object_id: source.object_id,
-        ability_index: source.ability_index,
+        object_id,
+        ability_index,
         chosen_permanent: None,
         paying_for: None,
     };
@@ -153,43 +217,88 @@ fn survives_tapping(state: &GameState, player: &str, source: &ManaSource) -> boo
             .any(|living| living == player)
 }
 
-/// A source for each colored or colorless symbol first, then the rest in
-/// the engine's order.
+/// A source for each colored or colorless symbol first, tapped for the
+/// ability that makes the mana of the symbol, then the rest. Sources that
+/// make fewer types of mana come first.
 pub(crate) fn tapping_order(sources: &[ManaSource], cost: &ManaCost) -> Vec<ManaSource> {
+    let mut by_fewest_types: Vec<&ManaSource> = sources.iter().collect();
+    by_fewest_types.sort_by_cached_key(|source| source.mana_types());
+    let wanted: Vec<Vec<ManaType>> = cost
+        .symbols
+        .iter()
+        .map(symbol_mana_types)
+        .filter(|types| !types.is_empty())
+        .collect();
+    let mut symbol_of: Vec<Option<usize>> = vec![None; by_fewest_types.len()];
+    for symbol in 0..wanted.len() {
+        let mut visited = vec![false; by_fewest_types.len()];
+        assign_source(
+            symbol,
+            &wanted,
+            &by_fewest_types,
+            &mut symbol_of,
+            &mut visited,
+        );
+    }
     let mut order: Vec<ManaSource> = vec![];
-    let mut used: BTreeSet<ObjectId> = BTreeSet::new();
-    for needed in cost.symbols.iter().filter_map(symbol_mana_type) {
-        let source = sources.iter().find(|source| {
-            !used.contains(&source.object_id)
-                && source
-                    .produced
-                    .iter()
-                    .any(|production| production.mana_type == needed)
+    for (symbol, types) in wanted.iter().enumerate() {
+        let assigned = symbol_of.iter().position(|taken| *taken == Some(symbol));
+        let tapped = assigned.and_then(|position| {
+            let source = by_fewest_types[position];
+            Some(source.tapped_for(source.ability_making(types)?))
         });
-        if let Some(source) = source {
-            used.insert(source.object_id);
-            order.push(source.clone());
-        }
+        order.extend(tapped);
     }
     order.extend(
-        sources
+        by_fewest_types
             .iter()
-            .filter(|source| used.insert(source.object_id))
-            .cloned(),
+            .zip(&symbol_of)
+            .filter(|(_, taken)| taken.is_none())
+            .map(|(source, _)| (*source).clone()),
     );
     order
 }
 
-fn symbol_mana_type(symbol: &ManaSymbol) -> Option<ManaType> {
+fn assign_source(
+    symbol: usize,
+    wanted: &[Vec<ManaType>],
+    sources: &[&ManaSource],
+    symbol_of: &mut [Option<usize>],
+    visited: &mut [bool],
+) -> bool {
+    for (position, source) in sources.iter().enumerate() {
+        if visited[position] || source.ability_making(&wanted[symbol]).is_none() {
+            continue;
+        }
+        visited[position] = true;
+        let is_free = match symbol_of[position] {
+            None => true,
+            Some(holder) => assign_source(holder, wanted, sources, symbol_of, visited),
+        };
+        if is_free {
+            symbol_of[position] = Some(symbol);
+            return true;
+        }
+    }
+    false
+}
+
+fn symbol_mana_types(symbol: &ManaSymbol) -> Vec<ManaType> {
     match symbol {
         ManaSymbol::Colored(color)
         | ManaSymbol::Phyrexian(color)
         | ManaSymbol::MonocoloredHybrid(color)
-        | ManaSymbol::Hybrid(color, _)
-        | ManaSymbol::HybridPhyrexian(color, _) => Some(ManaType::from(*color)),
-        ManaSymbol::Colorless | ManaSymbol::ColorlessHybrid(_) => Some(ManaType::Colorless),
-        ManaSymbol::Generic(_) | ManaSymbol::Snow | ManaSymbol::X => None,
+        | ManaSymbol::HybridPhyrexian(color, _) => vec![ManaType::from(*color)],
+        ManaSymbol::Hybrid(first, second) => {
+            vec![ManaType::from(*first), ManaType::from(*second)]
+        }
+        ManaSymbol::Colorless | ManaSymbol::ColorlessHybrid(_) => vec![ManaType::Colorless],
+        ManaSymbol::Generic(_) | ManaSymbol::Snow | ManaSymbol::X => vec![],
     }
+}
+
+fn symbol_mana_type(symbol: &ManaSymbol) -> Option<ManaType> {
+    symbol_mana_types(symbol).first().copied()
 }
 
 /// The payment of `cost` from `pool` with each {X} paid as `x` mana, which

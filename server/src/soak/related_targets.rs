@@ -2,6 +2,8 @@
 //! Blaze's "target creature that player controls".
 
 use crate::engine::actions::legality::{RelatedTargets, TargetChoices};
+use crate::game::effect::extended::target_relations;
+use crate::game::effect::TargetKind;
 use crate::game::stack::SpellTarget;
 
 /// The legal choices of a target when the earlier target is `earlier`.
@@ -27,4 +29,29 @@ pub(super) fn legal_after<'a>(
         Some(related_to(relation, earlier))
     });
     related.unwrap_or(&choices.legal)
+}
+
+/// CR 115.1: whether a later target depends on the target at `index`.
+pub(super) fn restricts_a_later_target(choices: &[TargetChoices], index: usize) -> bool {
+    choices
+        .iter()
+        .filter_map(|later| later.relation.as_ref())
+        .any(|relation| relation.of_target == index)
+}
+
+/// CR 115.1: whether a target depends on an earlier target that is
+/// `player`, such as Searing Blaze's creature when the player aims the
+/// spell at themselves.
+pub(super) fn follows_the_caster(
+    player: &str,
+    requirements: &[Vec<TargetKind>],
+    targets: &[SpellTarget],
+) -> bool {
+    target_relations(requirements).iter().any(|relation| {
+        targets.get(relation.target).is_some()
+            && matches!(
+                targets.get(relation.of_target),
+                Some(SpellTarget::Player(earlier)) if earlier == player
+            )
+    })
 }

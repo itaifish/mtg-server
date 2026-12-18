@@ -7,7 +7,12 @@ use crate::game::card::CardDefinition;
 const ALICE: &str = "alice";
 const LOOTING: &str = "Faithless Looting";
 const ARCHON: &str = "Archon of Cruelty";
-const BASIC_RED_SOURCE: &str = "Mountain";
+const RED_SOURCES: [&str; 4] = [
+    "Blood Crypt",
+    "Steam Vents",
+    "Raucous Theater",
+    "Thundering Falls",
+];
 const SEEDS: u64 = 6;
 const STEP_LIMIT: usize = 12;
 const LIBRARY_CARDS: usize = 4;
@@ -26,11 +31,12 @@ fn the_bot_casts_faithless_looting_and_discards_two_cards() {
     for style in STYLES {
         for seed in 1..=SEEDS {
             let mut state = main_phase_game();
+            let land = RED_SOURCES[usize::try_from(seed).unwrap() % RED_SOURCES.len()];
             let looting = in_hand(&mut state, ALICE, card(LOOTING));
             in_hand(&mut state, ALICE, card(ARCHON));
             in_hand(&mut state, ALICE, card(ARCHON));
             in_library(&mut state, ALICE, LIBRARY_CARDS);
-            on_battlefield(&mut state, ALICE, card(BASIC_RED_SOURCE));
+            on_battlefield(&mut state, ALICE, card(land));
             let mut bot = Bot::new(seed, style);
 
             for _ in 0..STEP_LIMIT {

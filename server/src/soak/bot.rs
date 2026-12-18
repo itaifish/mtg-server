@@ -39,7 +39,7 @@ use super::mana::{
 };
 use super::modal_sources::protect_modal_targets;
 use super::pregame;
-use super::related_targets::legal_after;
+use super::related_targets::{follows_the_caster, legal_after, restricts_a_later_target};
 use super::spectacle::spectacle_cast;
 use super::style::Style;
 use super::sweepers::hits_every_side;
@@ -1009,8 +1009,8 @@ impl Bot {
     ) -> Option<Vec<SpellTarget>> {
         let mut chosen: Vec<SpellTarget> = vec![];
         let choices = target_choices(state, (player, Some(source)), requirements, fewest);
-        for choices in &choices {
-            let legal = legal_after(choices, &chosen);
+        for (index, target) in choices.iter().enumerate() {
+            let legal = legal_after(target, &chosen);
             let fresh: Vec<&SpellTarget> = legal
                 .iter()
                 .filter(|target| !chosen.contains(target))
@@ -1033,9 +1033,12 @@ impl Bot {
             } else {
                 vec![]
             };
+            let aims_at_opponent = !opposing.is_empty()
+                && (restricts_a_later_target(&choices, index)
+                    || self.rng.gen_bool(AIM_AT_OPPONENT));
             let pool = if !locks.is_empty() {
                 locks
-            } else if !opposing.is_empty() && self.rng.gen_bool(AIM_AT_OPPONENT) {
+            } else if aims_at_opponent {
                 opposing
             } else {
                 candidates
@@ -1047,9 +1050,10 @@ impl Bot {
 }
 
 /// Whether the targets are all permanents the player controls although a
-/// requirement takes a permanent of any player. Equip and other targets
-/// "you control" help the player and do not count.
-fn harms_the_caster(
+/// requirement takes a permanent of any player, or a target follows the
+/// player as an earlier target (CR 115.1). Equip and other targets "you
+/// control" help the player and do not count.
+pub(super) fn harms_the_caster(
     state: &GameState,
     player: &str,
     requirements: &[Vec<TargetKind>],
@@ -1064,7 +1068,9 @@ fn harms_the_caster(
             })
         )
     });
-    takes_any_side && aims_at_nothing_but_the_caster(state, player, targets)
+    takes_any_side
+        && (aims_at_nothing_but_the_caster(state, player, targets)
+            || follows_the_caster(player, requirements, targets))
 }
 
 /// Whether there are targets and each is a permanent the player controls.
