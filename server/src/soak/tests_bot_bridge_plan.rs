@@ -180,6 +180,45 @@ fn a_creature_too_large_for_any_hand_does_not_put_a_player_ahead_on_board() {
     assert!(!holds_cards_for_bridge(&state, ALICE));
 }
 
+// CR 514.1: cleanup keeps the hand at seven cards, so the Bridge stops the
+// opposing creature at every hand size.
+#[test]
+fn a_player_holds_cards_beside_an_opposing_creature_too_large_for_any_hand() {
+    let maximum = maximum_hand_size();
+    let holds = |hand: usize| {
+        let state = bridge_in_play(&[maximum as i32], &[TOO_LARGE], hand);
+        holds_cards_for_bridge(&state, ALICE)
+    };
+
+    for hand in HANDS_BELOW_THE_MAXIMUM.into_iter().chain([maximum]) {
+        assert!(holds(hand), "hand {hand}");
+    }
+    assert!(!holds(maximum + 1));
+}
+
+#[test]
+fn an_opposing_creature_too_large_for_any_hand_does_not_put_the_opponent_ahead_on_board() {
+    let state = bridge_in_play(&[SMALL; 4], &[TOO_LARGE, LARGE], 1);
+
+    assert!(holds_cards_for_bridge(&state, ALICE));
+}
+
+#[test]
+fn a_player_does_not_hold_cards_that_free_the_smaller_creature_beside_one_too_large() {
+    let state = bridge_in_play(&[LARGE, LARGE], &[TOO_LARGE, SMALL], 1);
+
+    assert!(!holds_cards_for_bridge(&state, ALICE));
+}
+
+// CR 402.2
+#[test]
+fn a_player_with_no_maximum_hand_size_counts_every_opposing_creature() {
+    let mut state = bridge_in_play(&[LARGE], &[TOO_LARGE], 1);
+    state.get_player_mut(ALICE).unwrap().maximum_hand_size = None;
+
+    assert!(!holds_cards_for_bridge(&state, ALICE));
+}
+
 // CR 402.2
 #[test]
 fn a_player_with_no_maximum_hand_size_holds_cards_for_any_creature() {
@@ -191,8 +230,9 @@ fn a_player_with_no_maximum_hand_size_holds_cards_for_any_creature() {
 
 /// The first two actions of a bot for Alice, who controls Ensnaring Bridge
 /// and a creature with `power` and holds a land card and a creature card.
-fn first_two_actions(style: Style, power: i32) -> [Option<BotAction>; 2] {
-    let mut state = bridge_in_play(&[power], &[], 0);
+/// Bob controls creatures with `bob_powers`.
+fn first_two_actions(style: Style, power: i32, bob_powers: &[i32]) -> [Option<BotAction>; 2] {
+    let mut state = bridge_in_play(&[power], bob_powers, 0);
     in_hand(&mut state, ALICE, land());
     in_hand(&mut state, ALICE, creature(SMALL, SMALL));
     let mut bot = Bot::new(0, style);
@@ -201,7 +241,7 @@ fn first_two_actions(style: Style, power: i32) -> [Option<BotAction>; 2] {
 
 #[test]
 fn a_purposeful_bot_plays_its_land_and_keeps_its_spell_in_hand_for_the_bridge() {
-    let [land, spell] = first_two_actions(Style::Purposeful, LARGE);
+    let [land, spell] = first_two_actions(Style::Purposeful, LARGE, &[]);
 
     assert!(matches!(land, Some(BotAction::PlayLand { .. })));
     assert!(matches!(spell, Some(BotAction::Pass { .. })));
@@ -209,7 +249,7 @@ fn a_purposeful_bot_plays_its_land_and_keeps_its_spell_in_hand_for_the_bridge() 
 
 #[test]
 fn an_extended_bot_does_not_keep_its_spell_in_hand_for_the_bridge() {
-    let [land, spell] = first_two_actions(Style::Extended, LARGE);
+    let [land, spell] = first_two_actions(Style::Extended, LARGE, &[]);
 
     assert!(matches!(land, Some(BotAction::PlayLand { .. })));
     assert!(matches!(spell, Some(BotAction::Cast { .. })));
@@ -217,10 +257,18 @@ fn an_extended_bot_does_not_keep_its_spell_in_hand_for_the_bridge() {
 
 #[test]
 fn a_purposeful_bot_keeps_playing_under_a_bridge_that_no_hand_lifts() {
-    let [land, spell] = first_two_actions(Style::Purposeful, TOO_LARGE);
+    let [land, spell] = first_two_actions(Style::Purposeful, TOO_LARGE, &[]);
 
     assert!(matches!(land, Some(BotAction::PlayLand { .. })));
     assert!(matches!(spell, Some(BotAction::Cast { .. })));
+}
+
+#[test]
+fn a_purposeful_bot_keeps_its_spell_in_hand_beside_an_opposing_creature_no_hand_frees() {
+    let [land, spell] = first_two_actions(Style::Purposeful, LARGE, &[TOO_LARGE]);
+
+    assert!(matches!(land, Some(BotAction::PlayLand { .. })));
+    assert!(matches!(spell, Some(BotAction::Pass { .. })));
 }
 
 #[test]
