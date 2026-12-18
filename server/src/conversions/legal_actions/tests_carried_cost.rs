@@ -58,7 +58,7 @@ fn the_target_costs_are_those_of_the_action() {
             targets: vec![api::SpellTarget::Player(api::PlayerTarget {
                 player_id: ALICE.to_string(),
             })],
-            mana_cost: vec!["{0}".to_string(), "{U}".to_string()],
+            mana_cost: vec!["{U}".to_string()],
         }])
     );
     assert_eq!(

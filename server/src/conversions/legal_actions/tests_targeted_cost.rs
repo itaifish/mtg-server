@@ -53,7 +53,7 @@ fn a_cost_that_every_target_lowers_is_sent_as_the_cost() {
 
     let action = cast_action(&state, dispute);
 
-    assert_eq!(action.mana_cost, strings(&["{0}", "{U}"]));
+    assert_eq!(action.mana_cost, strings(&["{U}"]));
     assert_eq!(action.description, None);
 }
 

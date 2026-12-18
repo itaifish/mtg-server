@@ -27,6 +27,7 @@ pub use cast::cast_spell;
 pub use cast::cast_spell_with;
 pub use choice::{choose_trigger_targets, resolve_choice};
 pub use concede::concede;
+pub(crate) use effect_label::mana_side_effect_label;
 pub use land::play_land;
 pub(crate) use legality::validate_player;
 #[cfg(test)]

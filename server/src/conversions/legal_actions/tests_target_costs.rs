@@ -90,7 +90,7 @@ fn a_cost_that_some_targets_lower_is_listed_with_those_targets() {
         action.target_costs,
         Some(vec![api::TargetCost {
             targets: vec![object_target(game.blue)],
-            mana_cost: vec![NO_MANA_SYMBOL.to_string(), "{U}".to_string()],
+            mana_cost: vec!["{U}".to_string()],
         }])
     );
 }

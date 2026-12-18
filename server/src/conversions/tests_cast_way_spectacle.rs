@@ -52,6 +52,7 @@ fn the_cast_action_sends_the_spectacle_cost_once_an_opponent_lost_life() {
         Some(vec![api::AlternativeCost {
             cast_way: api::CastWayEnum::Spectacle,
             mana_cost: vec![SPECTACLE_COST.to_string()],
+            description: None,
         }])
     );
 }

@@ -4,7 +4,7 @@ use crate::engine::actions::cast::WAY_NOT_AVAILABLE;
 use crate::engine::actions::legality::illegal;
 use crate::engine::actions::ActionError;
 use crate::game::card::ObjectId;
-use crate::game::casting::{AlternativeCostKind, CastWay};
+use crate::game::casting::{AlternativeCostKind, CastWay, CastZone};
 use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
@@ -116,7 +116,7 @@ pub fn cast_way(
     }
     of_kind
         .iter()
-        .find(|index| Some(costs[**index].from_zone) == zone)
+        .find(|index| zone.is_some_and(|zone| costs[**index].cast_from == CastZone::Only(zone)))
         .or_else(|| of_kind.first())
         .copied()
         .map(CastWay::Alternative)

@@ -17,6 +17,7 @@ pub(crate) const UNEQUAL_X: &str = "every {X} in a cost takes the same amount of
 pub(crate) const NOT_ENOUGH_MANA: &str = "not enough mana in the pool to pay the cost";
 pub(crate) const X_NOT_PAID: &str = "the mana paid for {X} does not match the announced X";
 const SNOW_PAYMENT: &str = "paying {S} from the mana pool without a choice";
+const NO_MANA: ManaSymbol = ManaSymbol::Generic(0);
 
 /// CR 107.4f: the life that pays for one Phyrexian mana symbol.
 pub(super) const PHYREXIAN_LIFE: u32 = 2;
@@ -255,6 +256,36 @@ pub(super) fn life_paid_symbols(cost: &ManaCost, payments: &[SymbolPayment]) -> 
         .filter(|(symbol, payment)| is_phyrexian(symbol) && payment.paid_with.is_empty())
         .count();
     u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+/// CR 118.7: a payment for the cost as the legal actions list it has no
+/// entry for a `{0}` that a reduction left next to other symbols. Such a
+/// payment gets an empty entry for each `{0}` of `total`, so that each
+/// entry lines up with its symbol. Any other payment stays as it is.
+pub(super) fn with_entries_for_zero_symbols(
+    total: &ManaCost,
+    payments: Vec<SymbolPayment>,
+) -> Vec<SymbolPayment> {
+    let zeros = total
+        .symbols
+        .iter()
+        .filter(|symbol| **symbol == NO_MANA)
+        .count();
+    if zeros == 0 || payments.len() + zeros != total.symbols.len() {
+        return payments;
+    }
+    let mut given = payments.into_iter();
+    total
+        .symbols
+        .iter()
+        .map(|symbol| {
+            if *symbol == NO_MANA {
+                SymbolPayment { paid_with: vec![] }
+            } else {
+                given.next().unwrap_or(SymbolPayment { paid_with: vec![] })
+            }
+        })
+        .collect()
 }
 
 /// The cost and the payments without the Phyrexian symbols that life pays

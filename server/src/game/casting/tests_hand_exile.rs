@@ -1,6 +1,5 @@
-use super::{AlternativeCost, AlternativeCostKind, CostComponent};
+use super::{AlternativeCost, AlternativeCostKind, CastZone, CostComponent};
 use crate::game::mana::Color;
-use crate::game::zone::ZoneType;
 
 #[test]
 fn evoke_by_exiling_costs_no_mana_and_one_card_from_the_hand() {
@@ -8,7 +7,7 @@ fn evoke_by_exiling_costs_no_mana_and_one_card_from_the_hand() {
 
     assert_eq!(cost.kind, AlternativeCostKind::Evoke);
     assert!(cost.mana.symbols.is_empty());
-    assert_eq!(cost.from_zone, ZoneType::Hand);
+    assert_eq!(cost.cast_from, CastZone::Any);
     assert_eq!(
         cost.components,
         vec![CostComponent::ExileFromHand {

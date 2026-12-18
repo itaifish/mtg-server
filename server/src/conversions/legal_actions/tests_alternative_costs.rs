@@ -33,6 +33,7 @@ fn a_cast_action_sends_each_alternative_cost_with_its_way() {
     let info = cast_with(vec![AlternativeWayCost {
         kind: AlternativeCostKind::Bestow,
         mana_cost: bestow,
+        description: None,
     }]);
 
     assert_eq!(
@@ -40,6 +41,7 @@ fn a_cast_action_sends_each_alternative_cost_with_its_way() {
         Some(vec![api::AlternativeCost {
             cast_way: api::CastWayEnum::Bestow,
             mana_cost: vec!["{R}".to_string()],
+            description: None,
         }])
     );
 }
@@ -50,6 +52,7 @@ fn an_alternative_cost_with_no_mana_sends_an_empty_cost() {
     let info = cast_with(vec![AlternativeWayCost {
         kind: AlternativeCostKind::Pitch,
         mana_cost: ManaCost { symbols: vec![] },
+        description: None,
     }]);
 
     assert_eq!(
@@ -57,6 +60,7 @@ fn an_alternative_cost_with_no_mana_sends_an_empty_cost() {
         Some(vec![api::AlternativeCost {
             cast_way: api::CastWayEnum::Pitch,
             mana_cost: vec![],
+            description: None,
         }])
     );
 }
@@ -72,6 +76,7 @@ fn a_kind_the_api_has_no_way_for_is_left_out() {
     let info = cast_with(vec![AlternativeWayCost {
         kind: AlternativeCostKind::Delve,
         mana_cost: ManaCost { symbols: vec![] },
+        description: None,
     }]);
 
     assert_eq!(info.alternative_costs, None);

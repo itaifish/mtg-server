@@ -25,6 +25,9 @@ pub struct TargetedCost {
 pub struct AlternativeWayCost {
     pub kind: AlternativeCostKind,
     pub mana_cost: ManaCost,
+    /// The parts of the cost that are not mana, such as "Exile a white
+    /// card from your hand". `None` when the cost is only mana.
+    pub description: Option<String>,
 }
 
 /// The cost of a cast action.
@@ -121,6 +124,7 @@ pub(super) fn alternative_costs(
             listed.push(AlternativeWayCost {
                 kind: cost.kind,
                 mana_cost,
+                description: cost.components_text(),
             });
         }
     }

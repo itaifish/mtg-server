@@ -12,6 +12,10 @@ use crate::game::stack::SpellTarget;
 use crate::game::text::{number_word, with_article};
 use crate::game::zone::ZoneType;
 
+mod cast_zone;
+
+pub use cast_zone::CastZone;
+
 const LABEL_SEPARATOR: &str = " ";
 const CLAUSE_SEPARATOR: &str = ", ";
 const NO_MANA_SEPARATOR: &str = ": ";
@@ -142,8 +146,8 @@ impl CastingRules {
 pub struct AlternativeCost {
     pub kind: AlternativeCostKind,
     pub mana: ManaCost,
-    /// The zone the card is cast from for this cost.
-    pub from_zone: ZoneType,
+    #[serde(flatten)]
+    pub cast_from: CastZone,
     pub components: Vec<CostComponent>,
     /// A pitch cost without "If it's not your turn", such as Allosaurus
     /// Rider's.
@@ -158,12 +162,12 @@ pub struct AlternativeCost {
 impl AlternativeCost {
     /// CR 702.109a
     pub fn dash(mana: ManaCost) -> Self {
-        Self::from_hand(AlternativeCostKind::Dash, mana)
+        Self::from_any_zone(AlternativeCostKind::Dash, mana)
     }
 
     /// CR 702.74a
     pub fn evoke(mana: ManaCost) -> Self {
-        Self::from_hand(AlternativeCostKind::Evoke, mana)
+        Self::from_any_zone(AlternativeCostKind::Evoke, mana)
     }
 
     /// CR 702.74a: evoke whose cost is a card with one of `colors` exiled
@@ -172,7 +176,7 @@ impl AlternativeCost {
         Self {
             kind: AlternativeCostKind::Evoke,
             mana: ManaCost { symbols: vec![] },
-            from_zone: ZoneType::Hand,
+            cast_from: CastZone::Any,
             components: vec![CostComponent::ExileFromHand { colors }],
             any_turn: false,
             your_turn_only: false,
@@ -185,7 +189,7 @@ impl AlternativeCost {
         Self {
             kind: AlternativeCostKind::Pitch,
             mana: ManaCost { symbols: vec![] },
-            from_zone: ZoneType::Hand,
+            cast_from: CastZone::Any,
             components: vec![CostComponent::ExileFromHand { colors }],
             any_turn: false,
             your_turn_only: false,
@@ -210,12 +214,12 @@ impl AlternativeCost {
     /// CR 702.176a: the permanent enters with time counters and isn't a
     /// creature until the last is removed. The card's abilities say so.
     pub fn impending(mana: ManaCost) -> Self {
-        Self::from_hand(AlternativeCostKind::Impending, mana)
+        Self::from_any_zone(AlternativeCostKind::Impending, mana)
     }
 
     /// CR 702.137a
     pub fn spectacle(mana: ManaCost) -> Self {
-        Self::from_hand(AlternativeCostKind::Spectacle, mana)
+        Self::from_any_zone(AlternativeCostKind::Spectacle, mana)
     }
 
     /// CR 702.138a: cast from the graveyard for `mana` and by exiling
@@ -224,7 +228,7 @@ impl AlternativeCost {
         Self {
             kind: AlternativeCostKind::Escape,
             mana,
-            from_zone: ZoneType::Graveyard,
+            cast_from: CastZone::Only(ZoneType::Graveyard),
             components: vec![CostComponent::ExileOtherCardsFromGraveyard(exiled_cards)],
             any_turn: false,
             your_turn_only: false,
@@ -237,7 +241,7 @@ impl AlternativeCost {
         Self {
             kind: AlternativeCostKind::Bestow,
             mana,
-            from_zone,
+            cast_from: CastZone::Only(from_zone),
             components: vec![CostComponent::CollectEvidence(evidence)],
             any_turn: false,
             your_turn_only: false,
@@ -250,7 +254,7 @@ impl AlternativeCost {
         Self {
             kind: AlternativeCostKind::Escape,
             mana,
-            from_zone: ZoneType::Graveyard,
+            cast_from: CastZone::Only(ZoneType::Graveyard),
             components: vec![CostComponent::ExileOtherCardsWithCardTypes(card_types)],
             any_turn: false,
             your_turn_only: false,
@@ -263,7 +267,7 @@ impl AlternativeCost {
         Self {
             kind: AlternativeCostKind::Flashback,
             mana: ManaCost { symbols: vec![] },
-            from_zone: ZoneType::Graveyard,
+            cast_from: CastZone::Only(ZoneType::Graveyard),
             components: vec![CostComponent::Sacrifice { count, filters }],
             any_turn: false,
             your_turn_only: false,
@@ -276,7 +280,7 @@ impl AlternativeCost {
         Self {
             kind: AlternativeCostKind::Sacrifice,
             mana: ManaCost { symbols: vec![] },
-            from_zone: ZoneType::Hand,
+            cast_from: CastZone::Any,
             components: vec![CostComponent::Sacrifice { count, filters }],
             any_turn: false,
             your_turn_only: false,
@@ -316,11 +320,25 @@ impl AlternativeCost {
         }
     }
 
+    /// The parts of the cost that are not mana, such as "Exile a white
+    /// card from your hand". `None` when the cost is only mana.
+    pub fn components_text(&self) -> Option<String> {
+        let clauses = component_clauses(&self.components);
+        (!clauses.is_empty()).then(|| clauses.join(CLAUSE_SEPARATOR))
+    }
+
     fn from_hand(kind: AlternativeCostKind, mana: ManaCost) -> Self {
+        Self {
+            cast_from: CastZone::Only(ZoneType::Hand),
+            ..Self::from_any_zone(kind, mana)
+        }
+    }
+
+    fn from_any_zone(kind: AlternativeCostKind, mana: ManaCost) -> Self {
         Self {
             kind,
             mana,
-            from_zone: ZoneType::Hand,
+            cast_from: CastZone::Any,
             components: vec![],
             any_turn: false,
             your_turn_only: false,
@@ -831,6 +849,8 @@ pub enum CastChoice {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_cast_zone;
 #[cfg(test)]
 mod tests_hand_exile;
 #[cfg(test)]

@@ -12,8 +12,8 @@ use crate::game::zone::ZoneType;
 use super::super::legality::{illegal, NO_MANA_COST};
 use super::super::ActionError;
 use super::cost::{
-    automatic_payment, life_paid_symbols, reduce_generic, total_cost, without_life_paid_symbols,
-    x_as_generic, PHYREXIAN_LIFE,
+    automatic_payment, life_paid_symbols, reduce_generic, total_cost,
+    with_entries_for_zero_symbols, without_life_paid_symbols, x_as_generic, PHYREXIAN_LIFE,
 };
 
 const NO_LIFE_SYMBOLS: u32 = 0;
@@ -318,6 +318,7 @@ pub(super) fn plan_payment(
         )
     };
     if let Some(payments) = explicit {
+        let payments = with_entries_for_zero_symbols(&total_with_life(NO_LIFE_SYMBOLS), payments);
         let life_symbols = life_paid_symbols(base, &payments);
         let total = total_with_life(life_symbols);
         // A payment made for the cost before the reduction for the targets

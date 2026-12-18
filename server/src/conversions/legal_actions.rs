@@ -2,6 +2,7 @@ use mtg_server_sdk::model as api;
 
 use super::actions::ALTERNATIVE_WAYS;
 use crate::engine::actions::cast::OptionalCostOffer;
+use crate::engine::actions::mana_side_effect_label;
 use crate::engine::legal_actions::{
     AlternativeWayCost, BlockOption, LegalAction, RelatedTargets, TargetRequirement, TargetedCost,
 };
@@ -12,6 +13,7 @@ use crate::game::effect::TargetKind;
 use crate::game::mana::{ManaCost, ManaPool, ManaSymbol};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{AttackTarget, GameState};
+use crate::game::zone::ZoneType;
 
 const NO_MANA: ManaSymbol = ManaSymbol::Generic(0);
 const TARGET_SEPARATOR: &str = ", ";
@@ -147,15 +149,25 @@ fn attack_target_info(target: &AttackTarget, state: &GameState) -> api::AttackTa
     }
 }
 
-/// The cost as a player reads it. A `{0}` that a cost reduction left in
-/// place of generic mana is dropped next to other symbols.
-fn cost_text(cost: &ManaCost) -> String {
+/// The cost as a player reads it, one CR 107.4 string per symbol. CR 118.7:
+/// a `{0}` that a cost reduction left in place of generic mana is dropped
+/// next to other symbols, and a mana cost reduced to nothing is `{0}`.
+fn listed_symbols(cost: &ManaCost) -> Vec<String> {
     let symbols: Vec<String> = cost
         .symbols
         .iter()
         .filter(|symbol| **symbol != NO_MANA)
         .map(ToString::to_string)
         .collect();
+    if symbols.is_empty() && !cost.symbols.is_empty() {
+        vec![NO_MANA.to_string()]
+    } else {
+        symbols
+    }
+}
+
+fn cost_text(cost: &ManaCost) -> String {
+    let symbols = listed_symbols(cost);
     if symbols.is_empty() {
         NO_MANA.to_string()
     } else {
@@ -195,7 +207,8 @@ fn alternative_cost_info(cost: &AlternativeWayCost) -> Option<api::AlternativeCo
         .find(|(_, kind)| *kind == cost.kind)?;
     Some(api::AlternativeCost {
         cast_way: cast_way.clone(),
-        mana_cost: cost.mana_cost.symbol_strings(),
+        mana_cost: listed_symbols(&cost.mana_cost),
+        description: cost.description.clone(),
     })
 }
 
@@ -209,8 +222,8 @@ fn optional_cost_info(offer: OptionalCostOffer) -> api::OptionalCost {
     api::OptionalCost {
         index: offer.index as i32,
         label: offer.label,
-        mana_cost: offer.mana.symbol_strings(),
-        total_mana_cost: offer.total.symbol_strings(),
+        mana_cost: listed_symbols(&offer.mana),
+        total_mana_cost: listed_symbols(&offer.total),
     }
 }
 
@@ -231,7 +244,7 @@ fn optional_costs_info(
 fn target_cost_info(cost: &TargetedCost) -> api::TargetCost {
     api::TargetCost {
         targets: cost.targets.iter().map(Into::into).collect(),
-        mana_cost: cost.mana_cost.symbol_strings(),
+        mana_cost: listed_symbols(&cost.mana_cost),
     }
 }
 
@@ -279,7 +292,7 @@ pub fn legal_action_info_for(
             target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
             fewest_targets: fewest_targets.map(|fewest| fewest as i32),
             bestow_target: bestow_target.map(Into::into),
-            mana_cost: Some(mana_cost.symbol_strings()),
+            mana_cost: Some(listed_symbols(&mana_cost)),
             alternative_costs: alternative_costs_info(&alternative_costs),
             optional_costs: optional_costs_info(state, player_id, object_id),
             target_costs: targeted_cost
@@ -307,6 +320,7 @@ pub fn legal_action_info_for(
                     .map(|object_id| *object_id as i64)
                     .collect()
             }),
+            description: mana_side_effect(state, object_id, ability_index),
             ..base(api::LegalActionType::ActivateManaAbility)
         },
         LegalAction::ActivateAbility {
@@ -354,6 +368,20 @@ pub fn legal_action_info_for(
     }
 }
 
+/// CR 605.1a: what the mana ability does besides adding mana, such as
+/// Barbarian Ring's damage to its controller.
+fn mana_side_effect(
+    state: &GameState,
+    object_id: ObjectId,
+    ability_index: usize,
+) -> Option<String> {
+    state
+        .effective_card(object_id)?
+        .activated_abilities(ZoneType::Battlefield)
+        .get(ability_index)
+        .and_then(|ability| mana_side_effect_label(&ability.effect))
+}
+
 /// CR 103.6a, 103.6b: what the opening hand action does with the card.
 fn opening_hand_text(state: &GameState, object_id: ObjectId) -> String {
     let card = state.objects.get(&object_id).map(|card| &card.definition);
@@ -375,6 +403,8 @@ mod tests_bestow_target;
 mod tests_carried_cost;
 #[cfg(test)]
 mod tests_fewest_targets;
+#[cfg(test)]
+mod tests_listed_cost_labels;
 #[cfg(test)]
 mod tests_opening_hand;
 #[cfg(test)]

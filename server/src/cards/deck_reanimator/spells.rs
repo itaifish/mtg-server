@@ -5,7 +5,8 @@ use super::super::builders::{
 use super::texts::*;
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::casting::{
-    AdditionalCost, AlternativeCost, AlternativeCostKind, CastingRules, CostComponent, Splice,
+    AdditionalCost, AlternativeCost, AlternativeCostKind, CastZone, CastingRules, CostComponent,
+    Splice,
 };
 use crate::game::effect::extended::{ExtendedEffect, ExtendedFilter, ExtendedTargetKind};
 use crate::game::effect::reanimator::ReanimatorEffect;
@@ -36,7 +37,7 @@ pub(in crate::cards) fn flashback(mana: ManaCost) -> CastingRules {
         alternative_costs: vec![AlternativeCost {
             kind: AlternativeCostKind::Flashback,
             mana,
-            from_zone: ZoneType::Graveyard,
+            cast_from: CastZone::Only(ZoneType::Graveyard),
             components: vec![],
             any_turn: false,
             your_turn_only: false,

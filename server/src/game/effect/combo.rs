@@ -6,6 +6,8 @@ use super::Effect;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::effect::{PlayerSpec, TargetSpec};
 
+const NONE_ADDED: u32 = 0;
+
 /// Effects of the storm decks: cards exiled to play later, flashback given
 /// to a graveyard, a card from outside the game, and a coin flip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,8 +50,14 @@ pub enum ComboEffect {
     },
     /// CR 716.2a: the source Class gains its next level.
     GainClassLevel,
-    /// "Add one mana of any color" `remaining` times.
-    AddManaAnyColor { remaining: u32, player: PlayerSpec },
+    /// "Add one mana of any color" `remaining` times, after `added` mana
+    /// of the same effect.
+    AddManaAnyColor {
+        remaining: u32,
+        player: PlayerSpec,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        added: u32,
+    },
     /// "This deals `amount` damage divided as you choose among one or two
     /// targets." The targets are chosen as the effect resolves. A game
     /// saved with this effect on the stack still resolves it.
@@ -103,8 +111,23 @@ pub fn fewest_targets(effect: &Effect) -> Option<usize> {
     }
 }
 
+impl ComboEffect {
+    /// "Add `count` mana of any color", one mana at a time.
+    pub fn mana_of_any_color(count: u32, player: PlayerSpec) -> Self {
+        Self::AddManaAnyColor {
+            remaining: count,
+            player,
+            added: NONE_ADDED,
+        }
+    }
+}
+
 impl From<ComboEffect> for Effect {
     fn from(effect: ComboEffect) -> Self {
         ExtendedEffect::Combo(effect).into()
     }
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
