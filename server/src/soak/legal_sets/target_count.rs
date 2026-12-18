@@ -47,7 +47,7 @@ impl Targeted<'_> {
         self.fewest?;
         let mut refusal = None;
         let mut unsettled = false;
-        for &x in &self.x_values {
+        for x in self.trial_x() {
             match self.listed_at(targets, None, x).0 {
                 Verdict::Accepted => return None,
                 Verdict::Unpaid => {
@@ -76,7 +76,7 @@ impl Targeted<'_> {
     /// fewest listed. The engine checks the targets before it pays, so an
     /// unpaid trial also accepted them.
     fn fewer_accepted(&self, targets: &[SpellTarget]) -> Option<Disagreement> {
-        let accepted = self.x_values.iter().any(|&x| {
+        let accepted = self.trial_x().into_iter().any(|x| {
             let verdict = (self.act)(&mut self.state.clone(), targets, x);
             matches!(verdict, Verdict::Accepted | Verdict::Unpaid)
         });
@@ -90,7 +90,7 @@ impl Targeted<'_> {
     /// to try.
     pub(in super::super) fn unlisted_accepted(&self) -> Option<Disagreement> {
         let targets = self.first_targets(self.least())?;
-        let accepted = self.x_values.iter().any(|&x| {
+        let accepted = self.trial_x().into_iter().any(|x| {
             let verdict = (self.act)(&mut self.state.clone(), &targets, x);
             matches!(verdict, Verdict::Accepted | Verdict::Unpaid)
         });

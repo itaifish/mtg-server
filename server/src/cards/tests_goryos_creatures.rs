@@ -1,6 +1,7 @@
 use super::tests_blink_support::cast_way;
 use super::tests_goryos_support::{
-    on_battlefield, settle_choosing, stock_library, ATRAXA, GORYOS, GORYOS_MANA, GRISELBRAND,
+    on_battlefield, settle_choosing, stock_library, ATRAXA, EPHEMERATE, FROG, GORYOS, GORYOS_MANA,
+    GRISELBRAND, ISLAND, PLAINS, RIDDLER, SOLITUDE, TEFERI, THOUGHTSEIZE,
 };
 use super::tests_support::{
     add_mana, answer, attack_bob, cast, game, graveyard, hand, in_graveyard, in_hand, in_library,
@@ -14,8 +15,9 @@ use crate::game::mana::ManaType;
 use crate::game::phases_and_steps::{CombatStep, EndingStep, Phase};
 use crate::game::state::{DecisionAnswer, DecisionKind, GameState};
 
-const FROG: &str = "Psychic Frog";
-const RIDDLER: &str = "Quantum Riddler";
+const NIHIL_SPELLBOMB: &str = "Nihil Spellbomb";
+const HIGH_NOON: &str = "High Noon";
+const SPELL_SNARE: &str = "Spell Snare";
 const FROG_DISCARD_ABILITY: usize = 0;
 const WARP: CastWay = CastWay::Alternative(0);
 const WARP_MANA: u32 = 2;
@@ -23,15 +25,15 @@ const RIDDLER_GENERIC: u32 = 3;
 const RIDDLER_BLUE: u32 = 2;
 /// The revealed cards hold one card of each of these seven types.
 const SEVEN_TYPES: [&str; 7] = [
-    "Nihil Spellbomb",
-    "Psychic Frog",
-    "High Noon",
-    "Ephemerate",
-    "Island",
-    "Teferi, Time Raveler",
-    "Thoughtseize",
+    NIHIL_SPELLBOMB,
+    FROG,
+    HIGH_NOON,
+    EPHEMERATE,
+    ISLAND,
+    TEFERI,
+    THOUGHTSEIZE,
 ];
-const REVEAL_FILLER: [&str; 3] = ["Plains", "Spell Snare", "Solitude"];
+const REVEAL_FILLER: [&str; 3] = [PLAINS, SPELL_SNARE, SOLITUDE];
 const STEP_GUARD: usize = 200;
 const LEGEND_RULE_KEEPS: usize = 1;
 const LEGEND_RULE_DISCARDS: usize = 1;
@@ -109,8 +111,8 @@ fn psychic_frog_discards_griselbrand_for_goryos_vengeance() {
 fn psychic_frog_draws_a_card_when_it_deals_combat_damage_to_a_player() {
     let mut state = game();
     let frog = permanent(&mut state, ALICE, FROG);
-    let drawn = in_library(&mut state, ALICE, &["Island"])[0];
-    in_library(&mut state, BOB, &["Island"]);
+    let drawn = in_library(&mut state, ALICE, &[ISLAND])[0];
+    in_library(&mut state, BOB, &[ISLAND]);
 
     attack_bob(&mut state, &[frog]);
     pass_until(&mut state, |state| {

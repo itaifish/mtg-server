@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use super::tests_control_support::is_tapped;
+use super::tests_goryos_support::{ISLAND, PLAINS, SWAMP};
 use super::tests_support::{
-    answer, definition, game, in_hand, in_library, life, permanent, resolve, ALICE,
+    answer, definition, game, graveyard, in_hand, in_library, life, permanent, resolve, ALICE,
 };
 use crate::engine::actions::{activate_ability, play_land};
 use crate::game::ability::{all_activated, AbilityEffect};
@@ -15,25 +16,28 @@ const STARTING_LIFE: i32 = 20;
 const FETCH_LIFE: i32 = 1;
 const SHOCK_LIFE: i32 = 2;
 const FETCH_ABILITY: usize = 0;
+const BREEDING_POOL: &str = "Breeding Pool";
+const GODLESS_SHRINE: &str = "Godless Shrine";
+const HALLOWED_FOUNTAIN: &str = "Hallowed Fountain";
+const METICULOUS_ARCHIVE: &str = "Meticulous Archive";
+const SHADOWY_BACKSTREET: &str = "Shadowy Backstreet";
+const UNDERCITY_SEWERS: &str = "Undercity Sewers";
+const WATERY_GRAVE: &str = "Watery Grave";
 
 /// The deck's lands other than its fetch lands, with the mana each one makes.
 const MANA_LANDS: [(&str, &[ManaType]); 10] = [
-    ("Breeding Pool", &[ManaType::Green, ManaType::Blue]),
-    ("Godless Shrine", &[ManaType::White, ManaType::Black]),
-    ("Hallowed Fountain", &[ManaType::White, ManaType::Blue]),
-    ("Island", &[ManaType::Blue]),
-    ("Meticulous Archive", &[ManaType::White, ManaType::Blue]),
-    ("Plains", &[ManaType::White]),
-    ("Shadowy Backstreet", &[ManaType::White, ManaType::Black]),
-    ("Swamp", &[ManaType::Black]),
-    ("Undercity Sewers", &[ManaType::Blue, ManaType::Black]),
-    ("Watery Grave", &[ManaType::Blue, ManaType::Black]),
+    (BREEDING_POOL, &[ManaType::Green, ManaType::Blue]),
+    (GODLESS_SHRINE, &[ManaType::White, ManaType::Black]),
+    (HALLOWED_FOUNTAIN, &[ManaType::White, ManaType::Blue]),
+    (ISLAND, &[ManaType::Blue]),
+    (METICULOUS_ARCHIVE, &[ManaType::White, ManaType::Blue]),
+    (PLAINS, &[ManaType::White]),
+    (SHADOWY_BACKSTREET, &[ManaType::White, ManaType::Black]),
+    (SWAMP, &[ManaType::Black]),
+    (UNDERCITY_SEWERS, &[ManaType::Blue, ManaType::Black]),
+    (WATERY_GRAVE, &[ManaType::Blue, ManaType::Black]),
 ];
-const SURVEIL_LANDS: [&str; 3] = [
-    "Meticulous Archive",
-    "Shadowy Backstreet",
-    "Undercity Sewers",
-];
+const SURVEIL_LANDS: [&str; 3] = [METICULOUS_ARCHIVE, SHADOWY_BACKSTREET, UNDERCITY_SEWERS];
 const FLOODED_STRAND: &str = "Flooded Strand";
 const MARSH_FLATS: &str = "Marsh Flats";
 const POLLUTED_DELTA: &str = "Polluted Delta";
@@ -43,42 +47,42 @@ const FETCHABLE: [(&str, &[&str]); 3] = [
     (
         FLOODED_STRAND,
         &[
-            "Breeding Pool",
-            "Godless Shrine",
-            "Hallowed Fountain",
-            "Island",
-            "Meticulous Archive",
-            "Plains",
-            "Shadowy Backstreet",
-            "Undercity Sewers",
-            "Watery Grave",
+            BREEDING_POOL,
+            GODLESS_SHRINE,
+            HALLOWED_FOUNTAIN,
+            ISLAND,
+            METICULOUS_ARCHIVE,
+            PLAINS,
+            SHADOWY_BACKSTREET,
+            UNDERCITY_SEWERS,
+            WATERY_GRAVE,
         ],
     ),
     (
         MARSH_FLATS,
         &[
-            "Godless Shrine",
-            "Hallowed Fountain",
-            "Meticulous Archive",
-            "Plains",
-            "Shadowy Backstreet",
-            "Swamp",
-            "Undercity Sewers",
-            "Watery Grave",
+            GODLESS_SHRINE,
+            HALLOWED_FOUNTAIN,
+            METICULOUS_ARCHIVE,
+            PLAINS,
+            SHADOWY_BACKSTREET,
+            SWAMP,
+            UNDERCITY_SEWERS,
+            WATERY_GRAVE,
         ],
     ),
     (
         POLLUTED_DELTA,
         &[
-            "Breeding Pool",
-            "Godless Shrine",
-            "Hallowed Fountain",
-            "Island",
-            "Meticulous Archive",
-            "Shadowy Backstreet",
-            "Swamp",
-            "Undercity Sewers",
-            "Watery Grave",
+            BREEDING_POOL,
+            GODLESS_SHRINE,
+            HALLOWED_FOUNTAIN,
+            ISLAND,
+            METICULOUS_ARCHIVE,
+            SHADOWY_BACKSTREET,
+            SWAMP,
+            UNDERCITY_SEWERS,
+            WATERY_GRAVE,
         ],
     ),
 ];
@@ -168,51 +172,88 @@ fn each_goryos_fetch_land_offers_the_lands_with_its_basic_types() {
 #[test]
 fn a_fetched_surveil_land_enters_tapped_and_surveils_one() {
     let mut state = game();
-    fetch_land(&mut state, POLLUTED_DELTA, "Undercity Sewers");
-    while state.pending_decision.is_none() && !state.stack.is_empty() {
-        resolve(&mut state);
-    }
+    fetch_land(&mut state, POLLUTED_DELTA, UNDERCITY_SEWERS);
+    let top = surveil_prompt_for_top_card(&mut state);
+    let below = library(&state).len() - 1;
 
-    assert!(is_tapped(&state, fetched(&state, "Undercity Sewers")));
-    assert_eq!(
-        state
-            .pending_decision
-            .as_ref()
-            .map(|decision| &decision.kind),
-        Some(&DecisionKind::YesNo)
+    answer(&mut state, ALICE, DecisionAnswer::YesNo(true));
+
+    assert!(is_tapped(&state, fetched(&state, UNDERCITY_SEWERS)));
+    assert!(graveyard(&state, ALICE).contains(&top));
+    assert_eq!(library(&state).len(), below);
+    assert!(
+        state.pending_decision.is_none(),
+        "surveil 1 looks at one card"
     );
 }
 
 #[test]
 fn a_fetched_shock_land_enters_untapped_for_two_life() {
     let mut state = game();
-    fetch_land(&mut state, MARSH_FLATS, "Godless Shrine");
+    fetch_land(&mut state, MARSH_FLATS, GODLESS_SHRINE);
     answer(&mut state, ALICE, DecisionAnswer::YesNo(true));
 
-    assert!(!is_tapped(&state, fetched(&state, "Godless Shrine")));
+    assert!(!is_tapped(&state, fetched(&state, GODLESS_SHRINE)));
     assert_eq!(life(&state, ALICE), STARTING_LIFE - FETCH_LIFE - SHOCK_LIFE);
 }
 
 #[test]
+fn a_fetched_shock_land_enters_tapped_when_the_life_is_not_paid() {
+    let mut state = game();
+    fetch_land(&mut state, MARSH_FLATS, GODLESS_SHRINE);
+    answer(&mut state, ALICE, DecisionAnswer::YesNo(false));
+
+    assert!(is_tapped(&state, fetched(&state, GODLESS_SHRINE)));
+    assert_eq!(life(&state, ALICE), STARTING_LIFE - FETCH_LIFE);
+}
+
+/// CR 701.25a: surveil 1 looks at the top card, then puts it into the
+/// graveyard or leaves it on top.
+#[test]
 fn a_played_goryos_surveil_land_enters_tapped_and_surveils_one() {
     for name in SURVEIL_LANDS {
-        let mut state = game();
-        let land = in_hand(&mut state, ALICE, name);
-        in_library(&mut state, ALICE, &["Swamp"]);
+        for to_graveyard in [true, false] {
+            let mut state = game();
+            let land = in_hand(&mut state, ALICE, name);
+            let [bottom, top] = in_library(&mut state, ALICE, &[PLAINS, SWAMP])[..] else {
+                unreachable!("two cards were put in the library");
+            };
 
-        play_land(&mut state, ALICE, land).unwrap();
-        while state.pending_decision.is_none() && !state.stack.is_empty() {
-            resolve(&mut state);
+            play_land(&mut state, ALICE, land).unwrap();
+            assert_eq!(surveil_prompt_for_top_card(&mut state), top, "{name}");
+            answer(&mut state, ALICE, DecisionAnswer::YesNo(to_graveyard));
+
+            assert!(is_tapped(&state, land), "{name}");
+            assert!(state.pending_decision.is_none(), "{name} surveils 1");
+            let expected = if to_graveyard {
+                vec![bottom]
+            } else {
+                vec![bottom, top]
+            };
+            assert_eq!(library(&state), expected, "{name}");
+            assert_eq!(
+                graveyard(&state, ALICE).contains(&top),
+                to_graveyard,
+                "{name}"
+            );
         }
-
-        assert!(is_tapped(&state, land), "{name}");
-        assert_eq!(
-            state
-                .pending_decision
-                .as_ref()
-                .map(|decision| &decision.kind),
-            Some(&DecisionKind::YesNo),
-            "{name} surveils"
-        );
     }
+}
+
+fn library(state: &GameState) -> Vec<ObjectId> {
+    state.player_zones[ALICE].library.clone()
+}
+
+/// Resolves until the surveil question is asked, checks that it names the
+/// top card of the library, and returns that card.
+fn surveil_prompt_for_top_card(state: &mut GameState) -> ObjectId {
+    while state.pending_decision.is_none() && !state.stack.is_empty() {
+        resolve(state);
+    }
+    let top = *library(state).last().expect("the library has a card");
+    let name = state.objects[&top].definition.name.clone();
+    let decision = state.pending_decision.as_ref().expect("the land surveils");
+    assert_eq!(decision.kind, DecisionKind::YesNo);
+    assert!(decision.prompt.contains(&name), "{}", decision.prompt);
+    top
 }

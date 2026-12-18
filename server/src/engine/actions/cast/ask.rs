@@ -9,9 +9,7 @@ use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
 
-use super::super::legality::{
-    choosable_modes, illegal, retrace_applies, TOO_FEW_MODES, UNANNOUNCED_X,
-};
+use super::super::legality::{choosable_modes, illegal, retrace_applies, ANY_X, TOO_FEW_MODES};
 use super::super::ActionError;
 use super::convoke::convoke_creatures;
 use super::cost::pool_total;
@@ -84,7 +82,7 @@ pub(super) fn ask_modes(
     request: CastRequest,
     modes: &Modes,
 ) -> Result<(), ActionError> {
-    let x = request.x.unwrap_or(UNANNOUNCED_X);
+    let x = request.x.unwrap_or(ANY_X);
     let offered = choosable_modes(state, player_id, modes, x);
     let offered_count = u32::try_from(offered.len()).unwrap_or(u32::MAX);
     if offered_count < modes.min {

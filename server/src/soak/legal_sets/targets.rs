@@ -4,8 +4,8 @@ use std::slice;
 use crate::engine::actions::ability_cost::mana_costs;
 use crate::engine::actions::cast::cost_to_cast;
 use crate::engine::actions::legality::{
-    castable_ways, check_targets_from, choosable_modes, is_bestow, legal_targets_from,
-    ILLEGAL_TARGET, UNANNOUNCED_X,
+    castable_ways, check_targets_from, choosable_modes, is_bestow, legal_targets_from, XCost,
+    ILLEGAL_TARGET, NO_X,
 };
 use crate::engine::legal_actions::TargetRequirement;
 use crate::game::ability::AbilityCost;
@@ -26,12 +26,8 @@ use super::{Disagreement, Mismatch, Tally};
 /// The id of no player.
 const NOBODY: &str = "nobody";
 const ACCEPTED: &str = "accepted";
-/// The X values a trial tries for a spell or ability whose cost or effect
-/// depends on X. One of them is enough to prove a target.
+/// The largest X a trial tries by default for a spell or ability with X.
 const MAX_TRIAL_X: u32 = 8;
-const NO_X_VALUE: u32 = 0;
-/// The X values of an action with no X.
-const NO_X: [u32; 1] = [NO_X_VALUE];
 /// A life total the clone can pay a life cost from. The engine checks the
 /// targets before the costs, and the clone must reach the payment.
 const TRIAL_LIFE: i32 = 1_000;
@@ -50,9 +46,7 @@ pub(super) struct Targeted<'a> {
     source_id: ObjectId,
     /// The mana of the action.
     cost: ManaCost,
-    /// CR 107.3: the X values to try, or one zero for an action that has
-    /// no X.
-    x_values: Vec<u32>,
+    x_cost: XCost,
     /// The mana abilities the action can be paid with, in tapping order.
     sources: Vec<ManaSource>,
     /// CR 601.2c, 115.3: the fewest targets of an action that takes a
@@ -72,15 +66,12 @@ fn apart_from(sources: &[ManaSource], excluded: &[ObjectId]) -> Vec<ManaSource> 
         .collect()
 }
 
-fn x_values(state: &GameState, object_id: ObjectId, cost: &ManaCost) -> Vec<u32> {
+fn x_cost(state: &GameState, object_id: ObjectId, cost: &ManaCost) -> XCost {
     let announces_x = state
         .objects
         .get(&object_id)
         .is_some_and(|card| card.definition.casting.announces_x);
-    if announces_x || cost.symbols.contains(&ManaSymbol::X) {
-        return (0..=MAX_TRIAL_X).collect();
-    }
-    NO_X.to_vec()
+    XCost::of_mana(Some(cost), announces_x)
 }
 
 /// The ways the player can cast the spell now, in the engine's order.
@@ -169,7 +160,7 @@ fn spell<'a>(
         label,
         requirements,
         source_id: object_id,
-        x_values: x_values(state, object_id, &cost),
+        x_cost: x_cost(state, object_id, &cost),
         sources: tapping_order(&apart_from(sources, &[object_id]), &cost),
         cost,
         fewest,
@@ -310,11 +301,7 @@ pub(super) fn modal<'a>(
     let Some(modes) = &rules.modes else {
         return vec![];
     };
-    let x = if x_values(state, object_id, cost) == NO_X {
-        NO_X_VALUE
-    } else {
-        UNANNOUNCED_X
-    };
+    let x = x_cost(state, object_id, cost).unannounced();
     // CR 702.102c: a fused split spell is cast only from the hand.
     let in_hand = state.is_in_hand(player, object_id);
     let choosable: Vec<u32> = choosable_modes(state, player, modes, x)
@@ -433,7 +420,7 @@ pub(super) fn ability<'a>(
         requirements: requirements.to_vec(),
         source_id: object_id,
         cost,
-        x_values: x_values(state, object_id, &payment),
+        x_cost: x_cost(state, object_id, &payment),
         sources: tapping_order(&apart_from(sources, &excluded), &payment),
         fewest,
         act: Box::new(move |trial, targets, x| {
@@ -504,15 +491,24 @@ fn object_ids(targets: &[SpellTarget]) -> Vec<ObjectId> {
 }
 
 impl Targeted<'_> {
+    /// CR 107.3: the X values to try. One of them is enough to prove a
+    /// target.
+    pub(super) fn trial_x(&self) -> Vec<u32> {
+        match self.x_cost {
+            XCost::Without => vec![NO_X],
+            XCost::With => (0..=MAX_TRIAL_X).collect(),
+        }
+    }
+
     /// The X values to try with `targets`. An action with X also tries the
     /// mana value of each object it targets. A target with "mana value X or
     /// less" can be above the trial values: Ulamog, the Ceaseless Hunger has
     /// mana value 10.
     fn x_values_for(&self, targets: &[SpellTarget]) -> Vec<u32> {
-        if self.x_values == NO_X {
-            return self.x_values.clone();
+        let mut values = self.trial_x();
+        if self.x_cost == XCost::Without {
+            return values;
         }
-        let mut values = self.x_values.clone();
         values.extend(
             object_ids(targets)
                 .into_iter()

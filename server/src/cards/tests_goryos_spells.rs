@@ -1,5 +1,5 @@
 use super::tests_control_support::choose_objects;
-use super::tests_goryos_support::{settle_choosing, BEARS, SOLITUDE};
+use super::tests_goryos_support::{settle_choosing, BEARS, FROG, SOLITUDE, TEFERI, THOUGHTSEIZE};
 use super::tests_support::{
     add_mana, cast, game, graveyard, in_hand, life, object, permanent, player, ALICE, BOB,
 };
@@ -61,11 +61,11 @@ fn force_of_negation_pitches_a_psychic_frog_on_an_opponents_turn() {
     let mut state = game();
     let thoughtseize = bob_casts(
         &mut state,
-        "Thoughtseize",
+        THOUGHTSEIZE,
         (ManaType::Black, THOUGHTSEIZE_MANA),
         vec![player(ALICE)],
     );
-    let frog = in_hand(&mut state, ALICE, "Psychic Frog");
+    let frog = in_hand(&mut state, ALICE, FROG);
 
     pitch_force(&mut state, thoughtseize, frog).unwrap();
     settle_choosing(&mut state, None);
@@ -80,7 +80,7 @@ fn force_of_negation_cannot_pitch_a_card_that_is_not_blue() {
     let mut state = game();
     let thoughtseize = bob_casts(
         &mut state,
-        "Thoughtseize",
+        THOUGHTSEIZE,
         (ManaType::Black, THOUGHTSEIZE_MANA),
         vec![player(ALICE)],
     );
@@ -93,7 +93,7 @@ fn force_of_negation_cannot_pitch_a_card_that_is_not_blue() {
 fn force_of_negation_cannot_target_a_creature_spell() {
     let mut state = game();
     let bears = bob_casts(&mut state, BEARS, (ManaType::Green, BEARS_MANA), vec![]);
-    let frog = in_hand(&mut state, ALICE, "Psychic Frog");
+    let frog = in_hand(&mut state, ALICE, FROG);
 
     assert!(pitch_force(&mut state, bears, frog).is_err());
 }
@@ -104,7 +104,7 @@ fn solitude_is_evoked_by_exiling_teferi() {
     let mut state = game();
     let bears = permanent(&mut state, BOB, BEARS);
     let solitude = in_hand(&mut state, ALICE, SOLITUDE);
-    let teferi = in_hand(&mut state, ALICE, "Teferi, Time Raveler");
+    let teferi = in_hand(&mut state, ALICE, TEFERI);
 
     cast_spell_with(
         &mut state,

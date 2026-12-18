@@ -3,12 +3,9 @@ use crate::game::effect::extended::bind_x_in_kinds;
 use crate::game::effect::target_requirements;
 use crate::game::state::GameState;
 
-use super::{illegal, legal_targets};
+use super::{illegal, legal_targets, ANY_X};
 use crate::engine::actions::ActionError;
 
-/// Before X is announced, a target restricted by X is checked with the
-/// largest X, so the mode is offered when some X makes it legal.
-pub(crate) const UNANNOUNCED_X: u32 = u32::MAX;
 pub(crate) const TOO_FEW_MODES: &str = "too few modes of this spell have a legal target";
 
 /// CR 700.2a: the indexes of the modes the caster can choose. A mode that
@@ -33,7 +30,7 @@ pub(crate) fn check_enough_modes(
     player_id: &str,
     modes: &Modes,
 ) -> Result<(), ActionError> {
-    let choosable = choosable_modes(state, player_id, modes, UNANNOUNCED_X).len();
+    let choosable = choosable_modes(state, player_id, modes, ANY_X).len();
     if u32::try_from(choosable).unwrap_or(u32::MAX) < modes.min {
         return Err(illegal(TOO_FEW_MODES));
     }

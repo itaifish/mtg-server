@@ -25,6 +25,8 @@ mod tests_blockers;
 #[cfg(test)]
 mod tests_choices;
 #[cfg(test)]
+mod tests_modal_x_above_trial;
+#[cfg(test)]
 mod tests_modes;
 #[cfg(test)]
 mod tests_related_targets;

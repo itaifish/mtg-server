@@ -19,7 +19,7 @@ use super::ability_cost::{
 use super::effect_label::{ability_effect_label, effect_label};
 use super::legality::{
     check_activation_condition, check_priority_action, check_sorcery_speed, check_target_count,
-    fewest_ability_targets, illegal, validate_player, NOT_YOUR_PERMANENT,
+    fewest_ability_targets, illegal, validate_player, XCost, NOT_YOUR_PERMANENT,
 };
 use super::resolve::resolve_without_stack;
 use super::selector::condition_holds;
@@ -41,8 +41,6 @@ const TAP_CREATURE_PROMPT: &str = "Choose another creature you control to tap";
 const RETURN_ATTACKER_PROMPT: &str = "Choose an unblocked attacker to return to its owner's hand";
 const RETURN_LAND_PROMPT: &str = "Choose a land you control to return to its owner's hand";
 const OTHER_COST_PROMPT: &str = "Choose what pays this cost";
-const NO_X: u32 = 0;
-const ANY_X: u32 = u32::MAX;
 const CREATURE_TYPE: &str = "creature";
 #[cfg(test)]
 pub(crate) use super::legality::VARIABLE_TARGET_COUNT;
@@ -563,8 +561,10 @@ fn source_has_imprint(state: &GameState, source_id: ObjectId) -> bool {
 /// them. The legal actions come before X is announced, so a target that
 /// needs a larger X is listed too.
 pub(crate) fn target_kinds(ability: &ActivatedAbility) -> Vec<Vec<TargetKind>> {
-    let x = if has_x(&ability.costs) { ANY_X } else { NO_X };
-    kinds_with_x(&ability.effect, x)
+    kinds_with_x(
+        &ability.effect,
+        XCost::of_ability(&ability.costs).unannounced(),
+    )
 }
 
 /// CR 601.2b, 601.2c, 602.2b: X is announced before the targets are
@@ -580,13 +580,6 @@ fn kinds_with_x(effect: &AbilityEffect, x: u32) -> Vec<Vec<TargetKind>> {
         bind_x_in_kinds(kinds, x);
     }
     requirements
-}
-
-fn has_x(costs: &[AbilityCost]) -> bool {
-    costs.iter().any(|cost| match cost {
-        AbilityCost::Mana(mana) => mana.symbols.contains(&ManaSymbol::X),
-        _ => false,
-    })
 }
 
 /// The player whose object this is: the controller on the battlefield, the

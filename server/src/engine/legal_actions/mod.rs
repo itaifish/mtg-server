@@ -17,7 +17,7 @@ use super::actions::concede::check_concede;
 use super::actions::legality::{
     bestow_target_kinds, castable_ways, check_declare_attackers, check_declare_blockers,
     check_land_play, check_mana_ability, check_priority, fewest_ability_targets,
-    fewest_effect_targets, is_bestow, legal_targets_from, target_choices, UNANNOUNCED_X,
+    fewest_effect_targets, is_bestow, legal_targets_from, target_choices, XCost,
 };
 use super::actions::mana_ability_sacrifice_candidates;
 use super::actions::pregame::revealable_opening_hand_cards;
@@ -399,10 +399,11 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
 
 /// One list of kinds for each target of the spell. Empty for a modal
 /// spell, whose targets depend on the modes (CR 601.2c). The legal actions
-/// come before X is announced, so a target that needs a larger X is listed
-/// too (CR 601.2b). Without this, March of Otherworldly Light ("mana value
-/// X or less") is never listed, because an unknown X matches no permanent.
+/// come before X is announced (CR 601.2b). A spell with X is listed with
+/// the targets of its largest X, such as March of Otherworldly Light ("mana
+/// value X or less"). A spell with no X has X = 0 (CR 107.3).
 fn spell_target_requirements(definition: &CardDefinition) -> Vec<Vec<TargetKind>> {
+    let x = XCost::of_spell(definition).unannounced();
     match &definition.casting.modes {
         Some(_) => vec![],
         None => definition
@@ -412,7 +413,7 @@ fn spell_target_requirements(definition: &CardDefinition) -> Vec<Vec<TargetKind>
             .unwrap_or_default()
             .into_iter()
             .map(|mut kinds| {
-                bind_x_in_kinds(&mut kinds, UNANNOUNCED_X);
+                bind_x_in_kinds(&mut kinds, x);
                 kinds
             })
             .collect(),
@@ -488,5 +489,7 @@ mod tests_pending_choice;
 mod tests_protection;
 #[cfg(test)]
 mod tests_x_targets;
+#[cfg(test)]
+mod tests_x_targets_without_x;
 #[cfg(test)]
 mod tests_zero_targets;

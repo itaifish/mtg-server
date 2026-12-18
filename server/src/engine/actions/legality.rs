@@ -26,9 +26,10 @@ mod target_count;
 mod targets;
 #[cfg(test)]
 mod tests_priority_windows;
+mod x_cost;
 
 pub(crate) use bestow::{bestow_target_kinds, bestow_targets, is_bestow};
-pub(crate) use modes::{check_enough_modes, choosable_modes, TOO_FEW_MODES, UNANNOUNCED_X};
+pub(crate) use modes::{check_enough_modes, choosable_modes, TOO_FEW_MODES};
 pub use relations::RelatedTargets;
 #[cfg(test)]
 pub(crate) use relations::TargetChoices;
@@ -41,6 +42,9 @@ pub(crate) use targets::is_legal_target;
 pub(crate) use targets::{
     check_targets_from, is_legal_target_from, legal_targets, legal_targets_from,
 };
+#[cfg(test)]
+pub(crate) use x_cost::NO_X;
+pub(crate) use x_cost::{XCost, ANY_X};
 
 pub(crate) const CHOICE_PENDING: &str = "a choice must be answered first";
 pub(crate) const NOT_SORCERY_SPEED: &str =

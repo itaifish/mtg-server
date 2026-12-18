@@ -4,8 +4,8 @@
 
 use super::tests_control_support::choose_objects;
 use super::tests_goryos_support::{
-    answer_choosing, on_battlefield, settle_choosing, stock_library, ATRAXA, BEARS, EPHEMERATE,
-    GORYOS, GORYOS_MANA, GRISELBRAND, SOLITUDE,
+    answer_choosing, on_battlefield, settle_choosing, stock_library, ATRAXA, BEARS, CONSIGN,
+    EPHEMERATE, GORYOS, GORYOS_MANA, GRISELBRAND, RIDDLER, SOLITUDE,
 };
 use super::tests_support::{
     add_mana, cast, game, go_to_end_step, graveyard, hand, in_graveyard, in_hand, life, object,
@@ -99,7 +99,7 @@ fn consign_to_memory_on_the_end_step_trigger_keeps_the_reanimated_creature() {
     stock_library(&mut state, ALICE);
     let griselbrand = in_graveyard(&mut state, ALICE, GRISELBRAND);
     let goryos = in_hand(&mut state, ALICE, GORYOS);
-    let consign = in_hand(&mut state, ALICE, "Consign to Memory");
+    let consign = in_hand(&mut state, ALICE, CONSIGN);
     add_mana(&mut state, ALICE, ManaType::Black, GORYOS_MANA);
     cast(&mut state, ALICE, goryos, vec![object(griselbrand)]).unwrap();
     settle_choosing(&mut state, None);
@@ -143,7 +143,7 @@ fn consign_to_memory_on_the_end_step_trigger_keeps_the_reanimated_creature() {
 fn a_reanimated_griselbrand_draws_eight_beside_quantum_riddler_with_an_empty_hand() {
     let mut state = game();
     stock_library(&mut state, ALICE);
-    permanent(&mut state, ALICE, "Quantum Riddler");
+    permanent(&mut state, ALICE, RIDDLER);
     let griselbrand = in_graveyard(&mut state, ALICE, GRISELBRAND);
     let goryos = in_hand(&mut state, ALICE, GORYOS);
     add_mana(&mut state, ALICE, ManaType::Black, GORYOS_MANA);
