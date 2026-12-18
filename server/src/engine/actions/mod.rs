@@ -9,6 +9,7 @@ pub(crate) mod cast;
 mod choice;
 pub mod combat;
 pub(crate) mod concede;
+mod creature_type;
 mod effect_label;
 pub(crate) mod etb;
 mod land;

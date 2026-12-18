@@ -4,6 +4,7 @@ const CREATURE_SPELL: SpendPurpose = SpendPurpose::Spell {
     is_creature: true,
     is_colorless_eldrazi: false,
     is_legendary: false,
+    creature_types: Vec::new(),
 };
 
 fn one_red() -> (ManaCost, Vec<SymbolPayment>) {

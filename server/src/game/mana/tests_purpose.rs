@@ -4,24 +4,29 @@ const CREATURE_SPELL: SpendPurpose = SpendPurpose::Spell {
     is_creature: true,
     is_colorless_eldrazi: false,
     is_legendary: false,
+    creature_types: Vec::new(),
 };
 const SORCERY: SpendPurpose = SpendPurpose::Spell {
     is_creature: false,
     is_colorless_eldrazi: false,
     is_legendary: false,
+    creature_types: Vec::new(),
 };
 const ELDRAZI_SPELL: SpendPurpose = SpendPurpose::Spell {
     is_creature: true,
     is_colorless_eldrazi: true,
     is_legendary: false,
+    creature_types: Vec::new(),
 };
 const ELDRAZI_ABILITY: SpendPurpose = SpendPurpose::Ability {
     of_colorless_eldrazi: true,
     of_land: false,
+    creature_types: Vec::new(),
 };
 const OTHER_ABILITY: SpendPurpose = SpendPurpose::Ability {
     of_colorless_eldrazi: false,
     of_land: false,
+    creature_types: Vec::new(),
 };
 
 fn one(mana_type: ManaType) -> (ManaCost, Vec<SymbolPayment>) {

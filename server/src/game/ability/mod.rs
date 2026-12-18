@@ -54,6 +54,16 @@ pub fn chosen_color_counter(color: Color) -> CounterType {
     CounterType::Named(format!("{CHOSEN_COLOR_COUNTER_PREFIX}{color:?}"))
 }
 
+pub const CHOSEN_CREATURE_TYPE_COUNTER_PREFIX: &str = "creature-type:";
+
+/// CR 205.3m: the named counter that records the creature type chosen as
+/// the permanent entered.
+pub fn chosen_creature_type_counter(creature_type: &str) -> CounterType {
+    CounterType::Named(format!(
+        "{CHOSEN_CREATURE_TYPE_COUNTER_PREFIX}{creature_type}"
+    ))
+}
+
 /// CR 105.1
 pub const COLORS: [Color; 5] = [
     Color::White,

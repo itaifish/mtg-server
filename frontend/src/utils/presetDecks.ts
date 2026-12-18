@@ -703,6 +703,34 @@ Sideboard
 1 Engineered Explosives`;
 
 /** The Modern decks the server plays in full, as their plain text exports. */
+const ELDRAZI_AGGRO = `4 Thought-Knot Seer
+4 Devourer of Destiny
+4 Glaring Fleshraker
+4 It That Heralds the End
+2 Wastescape Battlemage
+4 Eldrazi Linebreaker
+4 Sire of Seven Deaths
+4 Chalice of the Void
+4 Kozilek's Command
+2 Dismember
+1 Forest
+4 Unclaimed Territory
+4 Cavern of Souls
+2 Wastes
+4 Eldrazi Temple
+4 Secluded Courtyard
+4 Ugin's Labyrinth
+1 Gemstone Caverns
+Sideboard
+2 Wastescape Battlemage
+2 Dismember
+2 Trinisphere
+2 Warping Wail
+2 Disruptor Flute
+1 Vexing Bauble
+2 Relic of Progenitus
+2 The Stone Brain`;
+
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
   { id: 'eldrazi-tron', name: 'Eldrazi Tron (Jumba)', text: ELDRAZI_TRON },
@@ -725,4 +753,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'gruul-valakut', name: 'Gruul Valakut', text: GRUUL_VALAKUT },
   { id: 'burn', name: 'Burn', text: BURN },
   { id: 'grixis-reanimator', name: 'Grixis Reanimator', text: GRIXIS_REANIMATOR },
+  { id: 'eldrazi-aggro', name: 'Eldrazi Aggro', text: ELDRAZI_AGGRO },
 ];

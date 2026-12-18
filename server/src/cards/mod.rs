@@ -12,6 +12,7 @@ mod deck_burn;
 mod deck_control;
 mod deck_dimir;
 mod deck_domain;
+mod deck_eldrazi;
 mod deck_esper;
 mod deck_grixis;
 mod deck_living_end;
@@ -197,6 +198,8 @@ mod tests_decklist_dimir;
 #[cfg(test)]
 mod tests_decklist_domain;
 #[cfg(test)]
+mod tests_decklist_eldrazi;
+#[cfg(test)]
 mod tests_decklist_esper;
 #[cfg(test)]
 mod tests_decklist_grixis;
@@ -240,6 +243,16 @@ mod tests_domain_oracle;
 mod tests_domain_spells;
 #[cfg(test)]
 mod tests_domain_value;
+#[cfg(test)]
+mod tests_eldrazi_creatures;
+#[cfg(test)]
+mod tests_eldrazi_lands;
+#[cfg(test)]
+mod tests_eldrazi_oracle;
+#[cfg(test)]
+mod tests_eldrazi_spells;
+#[cfg(test)]
+mod tests_eldrazi_support;
 #[cfg(test)]
 mod tests_esper_bestow_target;
 #[cfg(test)]

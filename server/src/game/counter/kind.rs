@@ -1,7 +1,7 @@
 use super::CounterType;
 use crate::game::ability::{
-    CARD_NAME_COUNTER_PREFIX, CHOSEN_COLOR_COUNTER_PREFIX, EXILED_WITH_COUNTER_PREFIX,
-    IMPRINT_COUNTER_PREFIX,
+    CARD_NAME_COUNTER_PREFIX, CHOSEN_COLOR_COUNTER_PREFIX, CHOSEN_CREATURE_TYPE_COUNTER_PREFIX,
+    EXILED_WITH_COUNTER_PREFIX, IMPRINT_COUNTER_PREFIX,
 };
 use crate::game::continuous::CHOSEN_NUMBER_COUNTER_PREFIX;
 use crate::game::mana::Color;
@@ -35,13 +35,19 @@ pub enum CounterKind {
     Named,
     /// CR 105.4: the color chosen as the permanent entered.
     ChosenColor,
+    /// CR 205.3m: the creature type chosen as the permanent entered.
+    ChosenCreatureType,
     ChosenName,
     ChosenNumber,
     LinkedCard,
 }
 
-const RECORD_PREFIXES: [(&str, CounterKind); 5] = [
+const RECORD_PREFIXES: [(&str, CounterKind); 6] = [
     (CHOSEN_COLOR_COUNTER_PREFIX, CounterKind::ChosenColor),
+    (
+        CHOSEN_CREATURE_TYPE_COUNTER_PREFIX,
+        CounterKind::ChosenCreatureType,
+    ),
     (CARD_NAME_COUNTER_PREFIX, CounterKind::ChosenName),
     (CHOSEN_NUMBER_COUNTER_PREFIX, CounterKind::ChosenNumber),
     (IMPRINT_COUNTER_PREFIX, CounterKind::LinkedCard),
@@ -82,6 +88,14 @@ impl CounterType {
         COLORS
             .into_iter()
             .find(|color| format!("{color:?}") == value)
+    }
+
+    /// CR 205.3m: the creature type a chosen-creature-type counter records.
+    pub fn chosen_creature_type(&self) -> Option<&str> {
+        let Self::Named(name) = self else {
+            return None;
+        };
+        name.strip_prefix(CHOSEN_CREATURE_TYPE_COUNTER_PREFIX)
     }
 
     pub fn is_record(&self) -> bool {

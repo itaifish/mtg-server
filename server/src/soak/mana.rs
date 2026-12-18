@@ -2,7 +2,10 @@ use crate::engine::actions::ActionError;
 use crate::engine::legal_actions::LegalAction;
 use crate::game::ability::{AbilityCost, AbilityEffect, ActivatedAbility};
 use crate::game::card::ObjectId;
-use crate::game::mana::{ManaCost, ManaPool, ManaProduction, ManaSymbol, ManaType, PaymentError};
+use crate::game::mana::{
+    ManaCost, ManaPool, ManaProduction, ManaRestriction, ManaSymbol, ManaType, PaymentError,
+    SpendPurpose,
+};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 use crate::store::action::GameAction;
@@ -45,8 +48,8 @@ pub(crate) fn is_payment_refusal(error: &ActionError) -> bool {
             .any(|refusal| message.starts_with(refusal.as_str()))
 }
 
-/// A mana ability the engine listed, with no restriction on what the mana
-/// pays for.
+/// A mana ability the engine listed, whose mana can pay for what the bot
+/// is paying for.
 #[derive(Debug, Clone)]
 struct ListedAbility {
     index: usize,
@@ -95,6 +98,29 @@ impl ManaSource {
 /// One source per object, so tapping one never makes another listed
 /// source illegal.
 pub(crate) fn mana_sources(actions: &[LegalAction]) -> Vec<ManaSource> {
+    sources_keeping(actions, |production| production.restriction.is_none())
+}
+
+/// The sources of `mana_sources`, with the abilities whose mana can be
+/// spent only on a creature spell of a chosen type when it can pay for the
+/// spell (CR 106.6), such as Cavern of Souls tapped for an Eldrazi.
+pub(crate) fn mana_sources_for_spell(
+    actions: &[LegalAction],
+    purpose: &SpendPurpose,
+) -> Vec<ManaSource> {
+    sources_keeping(actions, |production| match &production.restriction {
+        None => true,
+        Some(restriction @ ManaRestriction::CreatureOfChosenType { .. }) => {
+            restriction.allows(purpose)
+        }
+        Some(_) => false,
+    })
+}
+
+fn sources_keeping(
+    actions: &[LegalAction],
+    keeps: impl Fn(&ManaProduction) -> bool,
+) -> Vec<ManaSource> {
     let mut sources: Vec<ManaSource> = vec![];
     for action in actions {
         let LegalAction::ActivateManaAbility {
@@ -106,10 +132,7 @@ pub(crate) fn mana_sources(actions: &[LegalAction]) -> Vec<ManaSource> {
         else {
             continue;
         };
-        if mana_produced
-            .iter()
-            .any(|production| production.restriction.is_some())
-        {
+        if !mana_produced.iter().all(&keeps) {
             continue;
         }
         let ability = ListedAbility {

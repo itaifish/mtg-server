@@ -173,6 +173,16 @@ pub struct SpellFilter {
     /// every spell.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub colors: Vec<Color>,
+    /// CR 105.2c: the spell must have no color.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub colorless: bool,
+    /// CR 202.3: the spell must have at least this mana value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_mana_value: Option<u32>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl SpellFilter {
@@ -182,6 +192,8 @@ impl SpellFilter {
             card_types: vec![],
             excluded_card_types: vec![],
             colors: vec![],
+            colorless: false,
+            min_mana_value: None,
         }
     }
 
@@ -208,8 +220,20 @@ impl SpellFilter {
         self
     }
 
-    fn matches_colors(&self, spell_colors: &[Color]) -> bool {
-        self.colors.is_empty() || self.colors.iter().any(|color| spell_colors.contains(color))
+    pub fn colorless_with_mana_value_at_least(mut self, minimum: u32) -> Self {
+        self.colorless = true;
+        self.min_mana_value = Some(minimum);
+        self
+    }
+
+    fn matches_qualities(&self, spell_colors: &[Color], mana_value: Option<u32>) -> bool {
+        let color_matches =
+            self.colors.is_empty() || self.colors.iter().any(|color| spell_colors.contains(color));
+        let colorless_matches = !self.colorless || spell_colors.is_empty();
+        let mana_value_matches = self
+            .min_mana_value
+            .is_none_or(|minimum| mana_value.is_some_and(|value| value >= minimum));
+        color_matches && colorless_matches && mana_value_matches
     }
 
     fn matches(&self, spell_types: &[CardType], caster: &str, source_controller: &str) -> bool {

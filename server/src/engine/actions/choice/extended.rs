@@ -9,7 +9,9 @@ use crate::engine::actions::resolve::deck::{
 };
 use crate::engine::actions::resolve::set_copy_targets;
 use crate::engine::actions::ActionError;
-use crate::game::ability::{chosen_color_counter, chosen_name_counter, COLORS};
+use crate::game::ability::{
+    chosen_color_counter, chosen_creature_type_counter, chosen_name_counter, COLORS,
+};
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::continuous::chosen_number_counter;
 use crate::game::effect::allosaurus::AllosaurusEffect;
@@ -38,6 +40,7 @@ use super::{
 
 const NOT_ENOUGH_ENERGY: &str = "not enough {E} to pay";
 const NO_COLOR_CHOSEN: &str = "choose one of the five colors";
+const NO_CREATURE_TYPE_CHOSEN: &str = "choose one of the offered creature types";
 /// Stone Brain exiles up to four cards with the chosen name.
 const STONE_BRAIN_MAX: u32 = 4;
 
@@ -145,6 +148,32 @@ pub(super) fn apply(
             enter_after_choice(state, entry, decision, |state| {
                 if let Some(card) = state.objects.get_mut(&object_id) {
                     card.add_counters(chosen_color_counter(color), 1);
+                }
+            })
+        }
+        (
+            ExtendedAnswer::CreatureTypeAsEnters {
+                object_id,
+                options,
+                tapped,
+                then,
+            },
+            DecisionAnswer::Modes(indices),
+        ) => {
+            let creature_type = indices
+                .first()
+                .and_then(|index| options.get(*index as usize))
+                .cloned()
+                .ok_or_else(|| illegal(NO_CREATURE_TYPE_CHOSEN))?;
+            state.pending_decision = None;
+            let entry = WaitingEntry {
+                object_id,
+                tapped,
+                then: then.map(|then| *then),
+            };
+            enter_after_choice(state, entry, decision, |state| {
+                if let Some(card) = state.objects.get_mut(&object_id) {
+                    card.add_counters(chosen_creature_type_counter(&creature_type), 1);
                 }
             })
         }

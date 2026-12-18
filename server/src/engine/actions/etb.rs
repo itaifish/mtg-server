@@ -19,6 +19,7 @@ use crate::game::zone::ZoneType;
 
 use super::ability_cost::can_pay_costs;
 use super::card_name::ask_card_name;
+use super::creature_type::{ask_creature_type, creature_type_options};
 use super::legality::{illegal, OBJECT_NOT_FOUND};
 use super::selector::condition_holds;
 use super::ActionError;
@@ -41,6 +42,8 @@ const COLOR_PROMPT: &str = "Choose a color";
 const ONE_COLOR: u32 = 1;
 const COLOR_AND_PAYMENT: &str =
     "a permanent that chooses a color and offers a payment as it enters";
+const CREATURE_TYPE_AND_PAYMENT: &str =
+    "a permanent that chooses a creature type and offers a payment as it enters";
 const NUMBER_AND_PAYMENT: &str =
     "a permanent that chooses a number and offers a payment as it enters";
 const NAME_AND_PAYMENT: &str =
@@ -134,12 +137,14 @@ fn enter_battlefield_with_tapped(
     let mut chooses_name = false;
     let mut chooses_number = false;
     let mut chooses_color = false;
+    let mut chooses_creature_type = false;
     let mut copy = None;
     for modification in state.entry_modifications(object_id) {
         match modification {
             EventModification::ChooseCardName => chooses_name = true,
             EventModification::ChooseNumber => chooses_number = true,
             EventModification::ChooseColor => chooses_color = true,
+            EventModification::ChooseCreatureType => chooses_creature_type = true,
             EventModification::EntersTapped => tapped = true,
             EventModification::EntersTappedUnless(condition) => {
                 if !condition_holds(state, &condition, &controller)? {
@@ -243,6 +248,17 @@ fn enter_battlefield_with_tapped(
             )),
         });
         return Ok(Entry::AwaitsChoice);
+    }
+
+    if chooses_creature_type {
+        if payment.is_some() {
+            return Err(ActionError::Unimplemented(CREATURE_TYPE_AND_PAYMENT.into()));
+        }
+        let options = creature_type_options(state, &controller);
+        if !options.is_empty() {
+            ask_creature_type(state, controller, object_id, options, tapped, resume);
+            return Ok(Entry::AwaitsChoice);
+        }
     }
 
     let Some(costs) = payment else {

@@ -21,6 +21,7 @@ impl GameState {
             is_creature,
             is_colorless_eldrazi: self.is_colorless_eldrazi(object_id),
             is_legendary,
+            creature_types: self.creature_types(object_id),
         }
     }
 
@@ -32,7 +33,17 @@ impl GameState {
             of_land: self
                 .effective_card(source_id)
                 .is_some_and(|card| card.card_types.contains(&CardType::Land)),
+            creature_types: self.creature_types(source_id),
         }
+    }
+
+    /// CR 205.3m: the creature types of the object, or none when it is not
+    /// a creature.
+    fn creature_types(&self, object_id: ObjectId) -> Vec<String> {
+        self.effective_card(object_id)
+            .filter(|card| card.card_types.contains(&CardType::Creature))
+            .map(|card| card.subtypes)
+            .unwrap_or_default()
     }
 
     fn is_colorless_eldrazi(&self, object_id: ObjectId) -> bool {

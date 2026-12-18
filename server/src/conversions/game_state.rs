@@ -28,7 +28,7 @@ const CARD_COLORS: [(Color, api::CardColor); 5] = [
     (Color::Green, api::CardColor::Green),
 ];
 
-const COUNTER_KINDS: [(CounterKind, api::CounterKind); 12] = [
+const COUNTER_KINDS: [(CounterKind, api::CounterKind); 13] = [
     (
         CounterKind::PowerToughness,
         api::CounterKind::PowerToughness,
@@ -42,6 +42,10 @@ const COUNTER_KINDS: [(CounterKind, api::CounterKind); 12] = [
     (CounterKind::Named, api::CounterKind::Named),
     (CounterKind::ChosenColor, api::CounterKind::ChosenColor),
     (CounterKind::ChosenName, api::CounterKind::ChosenName),
+    (
+        CounterKind::ChosenCreatureType,
+        api::CounterKind::ChosenName,
+    ),
     (CounterKind::ChosenNumber, api::CounterKind::ChosenNumber),
     (CounterKind::LinkedCard, api::CounterKind::LinkedCard),
 ];
@@ -193,6 +197,7 @@ fn decision_source(state: &GameState, decision: &PendingDecision) -> Option<Obje
         | AnswerContinuation::Extended(
             ExtendedAnswer::NumberAsEnters { object_id, .. }
             | ExtendedAnswer::ColorAsEnters { object_id, .. }
+            | ExtendedAnswer::CreatureTypeAsEnters { object_id, .. }
             | ExtendedAnswer::CopyAsEnters { object_id, .. }
             | ExtendedAnswer::NameChoice {
                 purpose: NameChoicePurpose::AsEnters { object_id, .. },

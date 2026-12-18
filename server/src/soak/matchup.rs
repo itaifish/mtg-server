@@ -7,11 +7,11 @@ use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, ALLOSAURUS_MAIN, ALLOSAURUS_SIDEBOARD, AMULET_MAIN,
     AMULET_SIDEBOARD, BELCHER_MAIN, BELCHER_SIDEBOARD, BLINK_MAIN, BLINK_SIDEBOARD, BOROS_MAIN,
     BOROS_SIDEBOARD, BURN_MAIN, BURN_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
-    DIMIR_SIDEBOARD, DOMAIN_MAIN, DOMAIN_SIDEBOARD, ESPER_MAIN, ESPER_SIDEBOARD, GRIXIS_MAIN,
-    GRIXIS_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD, PONZA_MAIN, PONZA_SIDEBOARD,
-    PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN,
-    REANIMATOR_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TOOLBOX_MAIN, TOOLBOX_SIDEBOARD, TRON_MAIN,
-    TRON_SIDEBOARD, VALAKUT_MAIN, VALAKUT_SIDEBOARD,
+    DIMIR_SIDEBOARD, DOMAIN_MAIN, DOMAIN_SIDEBOARD, ELDRAZI_MAIN, ELDRAZI_SIDEBOARD, ESPER_MAIN,
+    ESPER_SIDEBOARD, GRIXIS_MAIN, GRIXIS_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD,
+    PONZA_MAIN, PONZA_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD,
+    REANIMATOR_MAIN, REANIMATOR_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TOOLBOX_MAIN,
+    TOOLBOX_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD, VALAKUT_MAIN, VALAKUT_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -57,10 +57,11 @@ pub(crate) enum Deck {
     GruulValakut,
     Burn,
     GrixisReanimator,
+    EldraziAggro,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 21] = [
+const DECK_NAMES: [(&str, Deck); 22] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -82,6 +83,7 @@ const DECK_NAMES: [(&str, Deck); 21] = [
     ("valakut", Deck::GruulValakut),
     ("burn", Deck::Burn),
     ("grixis", Deck::GrixisReanimator),
+    ("eldrazi", Deck::EldraziAggro),
 ];
 
 impl Deck {
@@ -132,6 +134,7 @@ impl Deck {
             Deck::GruulValakut => (&VALAKUT_MAIN, &VALAKUT_SIDEBOARD),
             Deck::Burn => (&BURN_MAIN, &BURN_SIDEBOARD),
             Deck::GrixisReanimator => (&GRIXIS_MAIN, &GRIXIS_SIDEBOARD),
+            Deck::EldraziAggro => (&ELDRAZI_MAIN, &ELDRAZI_SIDEBOARD),
         }
     }
 }
@@ -1863,6 +1866,183 @@ pub(crate) const BURN_MATCHUPS: [Matchup; 39] = [
     },
 ];
 
+/// The matchups the Eldrazi Aggro deck adds: each other deck from both
+/// seats, and the mirror.
+pub(crate) const ELDRAZI_MATCHUPS: [Matchup; 43] = [
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::EsperControl,
+    },
+    Matchup {
+        first: Deck::EsperControl,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::AllosaurusCombo,
+    },
+    Matchup {
+        first: Deck::AllosaurusCombo,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::LandlessBelcher,
+    },
+    Matchup {
+        first: Deck::LandlessBelcher,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::GruulValakut,
+    },
+    Matchup {
+        first: Deck::GruulValakut,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::EldraziAggro,
+    },
+    Matchup {
+        first: Deck::EldraziAggro,
+        second: Deck::EldraziAggro,
+    },
+];
+
 /// The matchups the Grixis Reanimator deck adds: each other deck from both
 /// seats, and the mirror.
 pub(crate) const GRIXIS_MATCHUPS: [Matchup; 41] = [
@@ -2167,6 +2347,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &BURN_SIDEBOARD[..],
         &GRIXIS_MAIN[..],
         &GRIXIS_SIDEBOARD[..],
+        &ELDRAZI_MAIN[..],
+        &ELDRAZI_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

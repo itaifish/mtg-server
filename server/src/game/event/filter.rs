@@ -183,6 +183,14 @@ pub(crate) fn check_filter(
                 .cast_record(*object_id)
                 .is_some_and(|record| record.mana_spent == 0)
         }
+        TriggerFilter::CastWithOptionalCost(index) => {
+            let GameEvent::SpellCast { object_id, .. } = event else {
+                return false;
+            };
+            state
+                .cast_record(*object_id)
+                .is_some_and(|record| record.optional_costs.contains(index))
+        }
         TriggerFilter::OwnedBy(player_ref) => {
             let owner = match event {
                 GameEvent::ZoneChange { owner, .. } => Some(owner.as_str()),

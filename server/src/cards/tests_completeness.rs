@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use super::registry::{all_cards, CARD_SETS};
 use super::{all_card_names, card_by_name, card_by_oracle_id};
 
-const REGISTERED_CARDS: [&str; 372] = [
+const REGISTERED_CARDS: [&str; 380] = [
     "Abhorrent Oculus",
     "Abrupt Decay",
     "Ajani's Pridemate",
@@ -36,6 +36,7 @@ const REGISTERED_CARDS: [&str; 372] = [
     "Carrion Feeder",
     "Castle Ardenvale",
     "Cauldron Familiar",
+    "Cavern of Souls",
     "Celestial Colonnade",
     "Celestial Purge",
     "Centaur Courser",
@@ -82,6 +83,7 @@ const REGISTERED_CARDS: [&str; 372] = [
     "Dryad of the Ilysian Grove",
     "Echoing Deeps",
     "Eidolon of the Great Revel",
+    "Eldrazi Linebreaker",
     "Eldrazi Temple",
     "Eldritch Evolution",
     "Elegant Parlor",
@@ -162,6 +164,7 @@ const REGISTERED_CARDS: [&str; 372] = [
     "Into the Flood Maw",
     "Island",
     "Isochron Scepter",
+    "It That Heralds the End",
     "Jwari Disruption",
     "Kaito, Bane of Nightmares",
     "Kappa Cannoneer",
@@ -270,6 +273,7 @@ const REGISTERED_CARDS: [&str; 372] = [
     "Searing Blaze",
     "Seasoned Cryomancer",
     "Seasoned Pyromancer",
+    "Secluded Courtyard",
     "Shadowspear",
     "Shadowy Backstreet",
     "Shardless Agent",
@@ -280,6 +284,7 @@ const REGISTERED_CARDS: [&str; 372] = [
     "Silence",
     "Simic Growth Chamber",
     "Sink into Stupor",
+    "Sire of Seven Deaths",
     "Skateboard",
     "Skewer the Critics",
     "Skyclave Apparition",
@@ -335,6 +340,7 @@ const REGISTERED_CARDS: [&str; 372] = [
     "Ugin's Labyrinth",
     "Ugin, Eye of the Storms",
     "Ulamog, the Ceaseless Hunger",
+    "Unclaimed Territory",
     "Undercity Sewers",
     "Unearth",
     "Unholy Heat",
@@ -355,7 +361,9 @@ const REGISTERED_CARDS: [&str; 372] = [
     "Waker of Waves",
     "Walking Ballista",
     "Walking Corpse",
+    "Warping Wail",
     "Wastes",
+    "Wastescape Battlemage",
     "Waterlogged Teachings",
     "Watery Grave",
     "Weapons Manufacturing",

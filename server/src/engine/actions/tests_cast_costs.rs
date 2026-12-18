@@ -104,6 +104,8 @@ fn tax(state: &mut GameState) {
                 card_types: vec![],
                 excluded_card_types: vec![CardType::Creature],
                 colors: vec![],
+                colorless: false,
+                min_mana_value: None,
             },
             amount: 1,
         },

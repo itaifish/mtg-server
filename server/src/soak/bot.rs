@@ -29,13 +29,13 @@ use super::bot_locks::{attack_locks, holds_cards_for_bridge, lock_helps};
 use super::combat::{attack, block};
 use super::coverage::{Coverage, Line};
 use super::decisions::{
-    breaks_unstated_rule, is_wish, minimal_answer, random_answer, repeated_first_answer, submit,
-    wish_answer,
+    breaks_unstated_rule, creature_type_answer, is_wish, minimal_answer, random_answer,
+    repeated_first_answer, submit, wish_answer,
 };
 use super::failure::{Failure, FailureKind};
 use super::mana::{
-    is_payment_refusal, mana_sources, payment_with_x, survivable_sources, tapping_order,
-    with_x_paid, ManaSource,
+    is_payment_refusal, mana_sources, mana_sources_for_spell, payment_with_x, survivable_sources,
+    tapping_order, with_x_paid, ManaSource,
 };
 use super::modal_sources::protect_modal_targets;
 use super::pregame;
@@ -473,6 +473,7 @@ impl Bot {
         let wish = is_wish(&decision);
         let mut answers: Vec<DecisionAnswer> = vec![];
         if self.style.is_extended() {
+            answers.extend(creature_type_answer(&decision));
             answers.extend(plan_answer(state, &decision));
             if wish && self.rng.gen_bool(WISH_CHANCE) {
                 answers.extend(wish_answer(&mut self.rng, &decision));
@@ -665,8 +666,10 @@ impl Bot {
         } else {
             spells.truncate(1);
         }
-        let sources = survivable_sources(state, player, mana_sources(actions));
         for (object_id, (requirements, fewest), cost, targeted_cost) in spells {
+            let purpose = state.spell_purpose(object_id);
+            let sources =
+                survivable_sources(state, player, mana_sources_for_spell(actions, &purpose));
             if self.style.is_extended() && holds_back(state, player, object_id) {
                 continue;
             }

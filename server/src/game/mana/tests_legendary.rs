@@ -4,15 +4,18 @@ const LEGENDARY_SPELL: SpendPurpose = SpendPurpose::Spell {
     is_creature: true,
     is_colorless_eldrazi: false,
     is_legendary: true,
+    creature_types: Vec::new(),
 };
 const PLAIN_SPELL: SpendPurpose = SpendPurpose::Spell {
     is_creature: true,
     is_colorless_eldrazi: false,
     is_legendary: false,
+    creature_types: Vec::new(),
 };
 const ABILITY: SpendPurpose = SpendPurpose::Ability {
     of_colorless_eldrazi: false,
     of_land: false,
+    creature_types: Vec::new(),
 };
 
 // CR 106.6: "Spend this mana only to cast a legendary spell".

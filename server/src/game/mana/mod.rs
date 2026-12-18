@@ -234,10 +234,26 @@ pub enum ManaRestriction {
     /// Sunken Citadel: "Spend this mana only to activate abilities of land
     /// sources."
     LandAbility,
+    /// CR 106.6, 205.3m: "Spend this mana only to cast a creature spell of
+    /// the chosen type". The printed ability names no type, and the mana it
+    /// adds carries the type chosen as the land entered.
+    CreatureOfChosenType {
+        creature_type: Option<String>,
+        rider: ChosenTypeRider,
+    },
+}
+
+/// CR 106.6: what a creature-type restriction adds to "spend this mana only
+/// to cast a creature spell of the chosen type".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChosenTypeRider {
+    None,
+    CantBeCountered,
+    OrCreatureAbility,
 }
 
 /// CR 106.6: what mana is spent on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpendPurpose {
     /// A cost that no restriction names.
     Other,
@@ -245,10 +261,14 @@ pub enum SpendPurpose {
         is_creature: bool,
         is_colorless_eldrazi: bool,
         is_legendary: bool,
+        /// CR 205.3m: the creature types of a creature spell.
+        creature_types: Vec<String>,
     },
     Ability {
         of_colorless_eldrazi: bool,
         of_land: bool,
+        /// CR 205.3m: the creature types of a creature source.
+        creature_types: Vec<String>,
     },
 }
 
@@ -269,7 +289,15 @@ impl ManaRestriction {
     /// CR 106.6: whether the mana stops what it pays for from being
     /// countered.
     pub fn makes_uncounterable(&self, purpose: &SpendPurpose) -> bool {
-        *self == Self::LegendarySpell && self.is_meant_for(purpose)
+        let uncounterable = matches!(
+            self,
+            Self::LegendarySpell
+                | Self::CreatureOfChosenType {
+                    rider: ChosenTypeRider::CantBeCountered,
+                    ..
+                }
+        );
+        uncounterable && self.is_meant_for(purpose)
     }
 
     /// Whether `purpose` is what the restriction names. Such mana is spent
@@ -293,6 +321,24 @@ impl ManaRestriction {
             ) => *is_eldrazi,
             (Self::LandAbility, SpendPurpose::Ability { of_land, .. }) => *of_land,
             (Self::LegendarySpell, SpendPurpose::Spell { is_legendary, .. }) => *is_legendary,
+            (
+                Self::CreatureOfChosenType {
+                    creature_type: Some(chosen),
+                    ..
+                },
+                SpendPurpose::Spell {
+                    is_creature: true,
+                    creature_types,
+                    ..
+                },
+            )
+            | (
+                Self::CreatureOfChosenType {
+                    creature_type: Some(chosen),
+                    rider: ChosenTypeRider::OrCreatureAbility,
+                },
+                SpendPurpose::Ability { creature_types, .. },
+            ) => creature_types.contains(chosen),
             _ => false,
         }
     }
@@ -300,6 +346,8 @@ impl ManaRestriction {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_chosen_type;
 #[cfg(test)]
 mod tests_cost_colors;
 #[cfg(test)]

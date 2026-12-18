@@ -854,3 +854,38 @@ export const GRIXIS_REANIMATOR: Deck = {
 		['Engineered Explosives', 1],
 	]),
 };
+
+/// Eldrazi Aggro (mtgtop8 deck 922805) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const ELDRAZI_AGGRO: Deck = {
+	decklist: entries([
+		['Thought-Knot Seer', 4],
+		['Devourer of Destiny', 4],
+		['Glaring Fleshraker', 4],
+		['It That Heralds the End', 4],
+		['Wastescape Battlemage', 2],
+		['Eldrazi Linebreaker', 4],
+		['Sire of Seven Deaths', 4],
+		['Chalice of the Void', 4],
+		["Kozilek's Command", 4],
+		['Dismember', 2],
+		['Forest', 1],
+		['Unclaimed Territory', 4],
+		['Cavern of Souls', 4],
+		['Wastes', 2],
+		['Eldrazi Temple', 4],
+		['Secluded Courtyard', 4],
+		["Ugin's Labyrinth", 4],
+		['Gemstone Caverns', 1],
+	]),
+	sideboard: entries([
+		['Wastescape Battlemage', 2],
+		['Dismember', 2],
+		['Trinisphere', 2],
+		['Warping Wail', 2],
+		['Disruptor Flute', 2],
+		['Vexing Bauble', 1],
+		['Relic of Progenitus', 2],
+		['The Stone Brain', 2],
+	]),
+};

@@ -27,6 +27,7 @@ const RUST_DECK_BY_PRESET: Record<string, string> = {
   'gruul-valakut': 'VALAKUT',
   burn: 'BURN',
   'grixis-reanimator': 'GRIXIS',
+  'eldrazi-aggro': 'ELDRAZI',
 };
 
 const RUST_LIST_END = '];';
