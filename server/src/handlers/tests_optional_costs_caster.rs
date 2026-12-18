@@ -16,6 +16,9 @@ const SPHERE: &str = "Damping Sphere";
 const TRAINER: &str = "Thundertrap Trainer";
 const BAUBLE: &str = "Mishra's Bauble";
 const PLAINS: &str = "Plains";
+const ISLAND: &str = "Island";
+/// {2}{U} and offspring {4}.
+const ISLANDS_FOR_THE_TAXED_TOTAL: usize = 7;
 const OFFSPRING_LABEL: &str = "Offspring";
 const OFFSPRING_COST: &str = "{4}";
 const TRAINER_WITH_OFFSPRING: [&str; 3] = ["{1}", "{U}", "{4}"];
@@ -39,6 +42,14 @@ fn ragavan_exiles_bobs_top_card(state: &mut GameState, top: &str) -> ObjectId {
     }
     assert!(state.exile.contains(&exiled));
     exiled
+}
+
+/// Only a payable optional cost is listed, so Alice gets the Islands for the
+/// taxed total with offspring.
+fn give_alice_islands(state: &mut GameState) {
+    for _ in 0..ISLANDS_FOR_THE_TAXED_TOTAL {
+        on_battlefield(state, ALICE, registered(ISLAND));
+    }
 }
 
 fn optional_costs(
@@ -68,6 +79,7 @@ fn symbols(texts: &[&str]) -> Vec<String> {
 #[test]
 fn the_total_with_an_optional_cost_is_the_total_for_the_caster() {
     let mut state = main_phase_game();
+    give_alice_islands(&mut state);
     on_battlefield(&mut state, BOB, registered(SPHERE));
     let bauble = in_hand(&mut state, ALICE, registered(BAUBLE));
     cast_spell(&mut state, ALICE, bauble, &[], vec![]).unwrap();
@@ -91,6 +103,7 @@ fn the_total_with_an_optional_cost_is_the_total_for_the_caster() {
 #[test]
 fn the_total_for_an_exiled_card_has_no_tax_without_a_cost_change() {
     let mut state = main_phase_game();
+    give_alice_islands(&mut state);
     let trainer = ragavan_exiles_bobs_top_card(&mut state, TRAINER);
 
     let offers = optional_costs(&state, ALICE, trainer);

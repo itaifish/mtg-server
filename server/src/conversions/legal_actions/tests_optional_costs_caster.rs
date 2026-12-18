@@ -14,6 +14,9 @@ use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
 const TRAINER: &str = "Thundertrap Trainer";
+const ISLAND: &str = "Island";
+/// {2}{U} and offspring {4}.
+const ISLANDS_FOR_THE_TAXED_TOTAL: usize = 7;
 const TAX: u32 = 1;
 const TEST_POWER: i32 = 1;
 const TRAINER_WITH_OFFSPRING: [&str; 3] = ["{1}", "{U}", "{4}"];
@@ -35,8 +38,15 @@ fn opponents_pay_more() -> CardDefinition {
 }
 
 /// Bob controls the cost change, and his Thundertrap Trainer is in exile.
+/// Each player has the Islands to pay the taxed total with offspring, since
+/// only a payable optional cost is listed.
 fn bobs_exiled_trainer() -> (GameState, ObjectId) {
     let mut state = main_phase_game();
+    for player in [ALICE, BOB] {
+        for _ in 0..ISLANDS_FOR_THE_TAXED_TOTAL {
+            on_battlefield(&mut state, player, registered(ISLAND));
+        }
+    }
     on_battlefield(&mut state, BOB, opponents_pay_more());
     let trainer = add_object(&mut state, BOB, registered(TRAINER));
     state.exile.insert(trainer);
