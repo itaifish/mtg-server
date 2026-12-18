@@ -344,20 +344,19 @@ fn a_spell_that_is_not_kicked_pays_its_mana_cost_only() {
     assert_eq!(life(&state, ALICE), STARTING_LIFE + 1);
 }
 
+// CR 601.2b, 601.2h: kicked, the spell costs {1}{2}, and the pool holds
+// one mana, so the kicker is not offered.
 #[test]
-fn a_cast_that_cannot_be_paid_after_a_decision_is_dropped() {
+fn a_kicker_nothing_can_pay_is_not_offered() {
     let mut state = main_phase_game();
     let card = in_hand(&mut state, ALICE, kicker_spell());
     add_mana(&mut state, ALICE, 1);
+
     cast_spell(&mut state, ALICE, card, &[], vec![]).unwrap();
 
-    // Kicked, the spell costs {1}{2}, and the pool holds one mana.
-    resolve_choice(&mut state, ALICE, DecisionAnswer::Modes(vec![0])).unwrap();
-
     assert!(state.pending_decision.is_none());
-    assert!(state.stack.is_empty());
-    assert!(state.is_in_hand(ALICE, card));
-    assert_eq!(mana(&state, ALICE), 1);
+    assert!(state.stack.contains(&card));
+    assert_eq!(mana(&state, ALICE), 0);
 }
 
 fn modal_spell() -> CardDefinition {

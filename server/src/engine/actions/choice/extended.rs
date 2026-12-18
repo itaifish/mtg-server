@@ -564,6 +564,7 @@ fn finish_cast_answer<T>(
         Err(ActionError::Illegal(reason)) => {
             tracing::info!(player_id = decision.player_id, reason, "cast abandoned");
             state.pending_decision = None;
+            state.log_cast_undone(&decision.player_id, &reason);
             finish_decision(state)
         }
         Err(error) => {
@@ -600,6 +601,7 @@ fn resume_after_cast(
         Err(ActionError::Illegal(reason)) => {
             tracing::info!(player_id = decision.player_id, reason, "cast abandoned");
             state.pending_decision = None;
+            state.log_cast_undone(&decision.player_id, &reason);
             state.revoke_free_cast(card_id);
             // CR 707.12, 704.5e: a copy that was not cast ceases to exist.
             if state.objects.get(&card_id).is_some_and(|card| card.is_copy) {

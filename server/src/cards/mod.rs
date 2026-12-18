@@ -390,10 +390,18 @@ mod tests_event_log_exile_from_hand;
 #[cfg(test)]
 mod tests_event_log_playtest;
 #[cfg(test)]
+mod tests_lotus_bloom_suspend_view;
+#[cfg(test)]
+mod tests_offspring_before_payment;
+#[cfg(test)]
 mod tests_pact_zero_mana_cost;
 #[cfg(test)]
 mod tests_player_loss_zones;
 #[cfg(test)]
 mod tests_rakdos_thoughtseize_reveal;
 #[cfg(test)]
+mod tests_shoal_exiled_mana_value;
+#[cfg(test)]
 mod tests_shoal_mana_value_on_stack;
+#[cfg(test)]
+mod tests_shoal_prelate;

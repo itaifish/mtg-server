@@ -3,7 +3,7 @@ use crate::game::card::{CardType, ObjectId};
 use crate::game::counter::CounterType;
 use crate::game::event::{object_matches_filters, object_matches_filters_from};
 use crate::game::keyword::Keyword;
-use crate::game::mana::{ManaCost, SymbolPayment};
+use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
@@ -16,6 +16,7 @@ use super::ActionError;
 pub(crate) const NOT_ENOUGH_OBJECTS: &str = "not enough objects to pay this cost";
 pub(crate) const NO_LOYALTY_LEFT: &str = "not enough loyalty counters";
 pub(crate) const MANA_PAYMENT_REQUIRED: &str = "this mana cost needs an explicit manaPayment";
+const ZERO_MANA: ManaSymbol = ManaSymbol::Generic(0);
 pub(crate) const NOT_ENOUGH_ENERGY: &str = "not enough energy";
 pub(crate) const NOT_ENOUGH_COUNTERS: &str = "not enough counters";
 
@@ -118,7 +119,7 @@ fn check_mana(
     source_id: ObjectId,
     cost: &ManaCost,
 ) -> Result<(), ActionError> {
-    let Some(payment) = only_payment(cost) else {
+    let Some(payment) = implied_payment(cost) else {
         return Ok(());
     };
     let purpose = state.ability_purpose(source_id);
@@ -405,7 +406,7 @@ pub(crate) fn check_mana_payment(
         };
         let payment = mana_payment
             .map(<[SymbolPayment]>::to_vec)
-            .or_else(|| only_payment(cost))
+            .or_else(|| implied_payment(cost))
             .ok_or_else(|| illegal(MANA_PAYMENT_REQUIRED))?;
         pool.try_pay_for(cost, &payment, &purpose)
             .map_err(|error| illegal(&error.to_string()))?;
@@ -423,7 +424,7 @@ fn pay_mana(
     let purpose = state.ability_purpose(source_id);
     let payment = payment
         .map(<[SymbolPayment]>::to_vec)
-        .or_else(|| only_payment(cost))
+        .or_else(|| implied_payment(cost))
         .ok_or_else(|| illegal(MANA_PAYMENT_REQUIRED))?;
     state
         .get_player_mut(player_id)
@@ -453,4 +454,14 @@ fn counters_among(state: &GameState, player_id: &str, counter: &CounterType) -> 
         .filter(|card| card.controller() == player_id)
         .map(|card| card.counter_count(counter))
         .sum()
+}
+
+/// The payment of a cost that can be paid only one way. A {0}, such as
+/// Lotus Bloom's suspend cost, is paid with no mana (CR 107.4d, 118.5).
+fn implied_payment(cost: &ManaCost) -> Option<Vec<SymbolPayment>> {
+    if !cost.symbols.is_empty() && cost.symbols.iter().all(|symbol| *symbol == ZERO_MANA) {
+        let nothing = SymbolPayment { paid_with: vec![] };
+        return Some(vec![nothing; cost.symbols.len()]);
+    }
+    only_payment(cost)
 }

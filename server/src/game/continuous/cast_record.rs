@@ -246,17 +246,24 @@ impl GameState {
         cost.mana_value() + x * u32::try_from(x_symbols).unwrap_or(u32::MAX)
     }
 
-    /// CR 107.3a: X of a spell on the stack. A spell cast by exiling a card
-    /// with mana value X from the hand has the exiled card's mana value.
+    /// CR 107.3a: X of a spell on the stack.
     fn spell_x(&self, record: &CastRecord) -> u32 {
-        if record.alternative != Some(AlternativeCostKind::Pitch) {
-            return record.x;
+        self.pitched_x(record.alternative, record.x, &record.exiled_cost_cards)
+    }
+
+    /// CR 107.3a: X of a spell cast with `x` announced. A spell cast by
+    /// exiling a card with mana value X from the hand has the exiled card's
+    /// mana value.
+    pub(crate) fn pitched_x(
+        &self,
+        alternative: Option<AlternativeCostKind>,
+        x: u32,
+        exiled: &[ObjectId],
+    ) -> u32 {
+        if alternative != Some(AlternativeCostKind::Pitch) {
+            return x;
         }
-        let exiled: u32 = record
-            .exiled_cost_cards
-            .iter()
-            .map(|card_id| self.mana_value(*card_id))
-            .sum();
-        record.x + exiled
+        let exiled: u32 = exiled.iter().map(|card_id| self.mana_value(*card_id)).sum();
+        x + exiled
     }
 }

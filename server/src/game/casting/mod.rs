@@ -735,7 +735,8 @@ pub struct CastRequest {
     pub x: Option<u32>,
     /// Targets collected by decisions, one list per chosen mode.
     pub mode_targets: Vec<Vec<SpellTarget>>,
-    /// A decision was asked, so the cost is paid from the mana pool.
+    /// A decision was asked, so the cost is paid from the mana pool and the
+    /// mana abilities the engine activates for the caster.
     pub asked: bool,
     /// CR 702.126a: the untapped artifacts tapped to pay for {1} each.
     #[serde(default)]

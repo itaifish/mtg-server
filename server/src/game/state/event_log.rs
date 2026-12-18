@@ -548,3 +548,31 @@ fn subject_matches(subject: Subject, card: Option<&CardInstance>) -> bool {
         Subject::Land => has_type(CardType::Land),
     }
 }
+
+impl GameState {
+    /// CR 732.1: a cast that turned out to be illegal was undone. The card
+    /// is not named, since it may have stayed in a hidden zone.
+    pub(crate) fn log_cast_undone(&mut self, player_id: &str, reason: &str) {
+        let text = format!(
+            "{}'s spell was not cast: {reason}",
+            self.player_name(player_id)
+        );
+        self.event_log.record(text);
+    }
+
+    /// A counter was removed from an object, such as the time counter
+    /// suspend removes each upkeep (CR 702.62a).
+    pub(crate) fn log_counter_removed(
+        &mut self,
+        object_id: ObjectId,
+        counter: &CounterType,
+        remaining: u32,
+    ) {
+        let text = format!(
+            "{} lost {} counter and has {remaining} left",
+            self.object_name(object_id),
+            with_article(&counter.display_label())
+        );
+        self.event_log.record(text);
+    }
+}

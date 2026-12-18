@@ -278,6 +278,11 @@ structure CardInfo {
     /// CR 604.3: the toughness of a card with a toughness, after the
     /// abilities that define it in every zone.
     effectiveToughness: Integer
+
+    /// CR 122.1: the counters on a card outside the battlefield, such as
+    /// the time counters on a suspended card in exile (CR 702.62b). Absent
+    /// when the card has none.
+    counters: CounterList
 }
 
 list PermanentList {
