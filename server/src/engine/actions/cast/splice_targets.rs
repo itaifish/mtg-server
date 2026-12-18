@@ -5,7 +5,7 @@ use crate::game::effect::extended::bind_x_in_kinds;
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::state::{DecisionKind, GameState};
 
-use super::super::legality::{illegal, legal_targets, ILLEGAL_TARGET};
+use super::super::legality::{illegal, next_repeatable_target_choices, ILLEGAL_TARGET};
 use super::ask::ask;
 use super::Step;
 
@@ -30,14 +30,19 @@ pub(super) fn ask_spliced_targets(
     let Some(effect) = effect else {
         return Ok(ControlFlow::Continue(()));
     };
-    let requirements = target_requirements(effect);
-    let given = request.targets.as_ref().map_or(0, Vec::len);
-    let Some(kinds) = requirements.get(given) else {
+    let mut requirements = target_requirements(effect);
+    let chosen = request.targets.as_deref().unwrap_or_default();
+    let given = chosen.len();
+    if given >= requirements.len() {
         return Ok(ControlFlow::Continue(()));
-    };
-    let mut kinds = kinds.clone();
-    bind_x_in_kinds(&mut kinds, x);
-    let legal = legal_targets(state, player_id, &kinds);
+    }
+    for kinds in &mut requirements {
+        bind_x_in_kinds(kinds, x);
+    }
+    let caster = (player_id, Some(request.object_id));
+    // CR 601.2c, 115.1: a target is offered when it is legal with the
+    // targets chosen before it and leaves a legal choice for each later one.
+    let legal = next_repeatable_target_choices(state, caster, &requirements, chosen);
     if legal.is_empty() {
         return Err(illegal(ILLEGAL_TARGET));
     }
@@ -63,3 +68,7 @@ pub(super) fn ask_spliced_targets(
     );
     Ok(ControlFlow::Break(()))
 }
+
+#[cfg(test)]
+#[path = "tests_splice_relation.rs"]
+mod tests_splice_relation;

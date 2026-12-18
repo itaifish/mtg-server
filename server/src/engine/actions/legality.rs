@@ -31,7 +31,7 @@ pub(crate) use modes::{check_enough_modes, choosable_modes, TOO_FEW_MODES, UNANN
 pub use relations::RelatedTargets;
 #[cfg(test)]
 pub(crate) use relations::TargetChoices;
-pub(crate) use relations::{next_target_choices, target_choices};
+pub(crate) use relations::{next_repeatable_target_choices, next_target_choices, target_choices};
 #[cfg(test)]
 pub(crate) use target_count::VARIABLE_TARGET_COUNT;
 pub(crate) use target_count::{check_target_count, fewest_ability_targets, fewest_effect_targets};

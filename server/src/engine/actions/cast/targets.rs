@@ -1,10 +1,11 @@
+use crate::game::card::ObjectId;
 use crate::game::casting::{CastChoice, CastRequest, ModeEffect, Modes};
-use crate::game::effect::extended::bind_x_in_kinds;
-use crate::game::effect::target_requirements;
+use crate::game::effect::extended::{bind_x_in_kinds, target_relations};
+use crate::game::effect::{target_requirements, Effect, TargetKind};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{DecisionKind, GameState};
 
-use super::super::legality::{illegal, legal_targets, ILLEGAL_TARGET};
+use super::super::legality::{check_targets_from, illegal, target_choices, ILLEGAL_TARGET};
 use super::super::target_prompt::target_count_prompt;
 use super::super::ActionError;
 use super::ask::ask;
@@ -40,9 +41,20 @@ pub(super) fn mode_targets(
     let per_mode = match given {
         Some(targets) => modes.split_targets(chosen, targets).map_err(illegal)?,
         None => {
+            let caster = (player_id, Some(request.object_id));
+            // CR 601.2c, 115.1: targets that are not legal together are
+            // not chosen, so the mode asks for its targets again.
+            let refused = request
+                .mode_targets
+                .iter()
+                .zip(&chosen_modes)
+                .position(|(targets, mode)| !related_targets_fit(state, caster, mode, x, targets));
+            if let Some(index) = refused {
+                request.mode_targets.truncate(index);
+            }
             while request.mode_targets.len() < chosen_modes.len() {
                 let mode = chosen_modes[request.mode_targets.len()];
-                match mode_target_decision(state, player_id, mode, x)? {
+                match mode_target_decision(state, caster, mode, x)? {
                     Some((kind, prompt)) => {
                         let choice = CastChoice::ModeTargets;
                         ask(state, player_id, request.clone(), choice, kind, prompt);
@@ -73,7 +85,7 @@ pub(super) fn mode_targets(
 /// cannot be cast (CR 601.2c).
 fn mode_target_decision(
     state: &GameState,
-    player_id: &str,
+    caster: (&str, Option<ObjectId>),
     mode: &ModeEffect,
     x: u32,
 ) -> Result<Option<(DecisionKind, String)>, ActionError> {
@@ -83,9 +95,9 @@ fn mode_target_decision(
     };
     let mut legal: Vec<SpellTarget> = vec![];
     let mut required = 0;
-    for mut kinds in target_requirements(effect) {
-        bind_x_in_kinds(&mut kinds, x);
-        let candidates = legal_targets(state, player_id, &kinds);
+    let requirements = requirements_with_x(effect, x);
+    for choices in target_choices(state, caster, &requirements, None) {
+        let candidates = choices.legal;
         if candidates.is_empty() && limit.is_none() {
             return Err(illegal(ILLEGAL_TARGET));
         }
@@ -117,3 +129,35 @@ fn mode_target_decision(
         target_count_prompt(min, max),
     )))
 }
+
+fn requirements_with_x(effect: &Effect, x: u32) -> Vec<Vec<TargetKind>> {
+    let mut requirements = target_requirements(effect);
+    for kinds in &mut requirements {
+        bind_x_in_kinds(kinds, x);
+    }
+    requirements
+}
+
+/// CR 115.1: whether `targets` are legal together for a mode with a target
+/// that depends on another of its targets. Any other mode passes.
+fn related_targets_fit(
+    state: &GameState,
+    (controller, source_id): (&str, Option<ObjectId>),
+    mode: &ModeEffect,
+    x: u32,
+    targets: &[SpellTarget],
+) -> bool {
+    let ModeEffect::Fixed(effect) = mode else {
+        return true;
+    };
+    let requirements = requirements_with_x(effect, x);
+    target_relations(&requirements).is_empty()
+        || check_targets_from(state, controller, source_id, &requirements, targets).is_ok()
+}
+
+#[cfg(test)]
+#[path = "tests_mode_relation.rs"]
+mod tests_mode_relation;
+#[cfg(test)]
+#[path = "tests_relation_support.rs"]
+pub(super) mod tests_relation_support;

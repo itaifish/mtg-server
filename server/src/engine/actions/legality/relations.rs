@@ -277,18 +277,41 @@ pub(crate) fn next_target_choices(
     requirements: &[Vec<TargetKind>],
     chosen: &[SpellTarget],
 ) -> Vec<SpellTarget> {
+    next_choices(state, who, requirements, chosen, true)
+}
+
+/// CR 115.3: `next_target_choices` for a spell that uses the word "target"
+/// once for each of `requirements`, so one player or object can be two of
+/// its targets.
+pub(crate) fn next_repeatable_target_choices(
+    state: &GameState,
+    who: (&str, Option<ObjectId>),
+    requirements: &[Vec<TargetKind>],
+    chosen: &[SpellTarget],
+) -> Vec<SpellTarget> {
+    next_choices(state, who, requirements, chosen, false)
+}
+
+fn next_choices(
+    state: &GameState,
+    who: (&str, Option<ObjectId>),
+    requirements: &[Vec<TargetKind>],
+    chosen: &[SpellTarget],
+    different: bool,
+) -> Vec<SpellTarget> {
+    let count = requirements.len();
     let index = chosen.len();
-    if index >= requirements.len() {
+    if index >= count {
         return vec![];
     }
-    let choosing = Choosing::new(state, who, requirements, true);
-    let later: Vec<usize> = (index + 1..requirements.len()).collect();
+    let choosing = Choosing::new(state, who, requirements, different);
+    let later: Vec<usize> = (index + 1..count).collect();
     let mut trial: Vec<Option<SpellTarget>> = chosen.iter().cloned().map(Some).collect();
-    trial.resize(requirements.len(), None);
+    trial.resize(count, None);
     choosing.alone[index]
         .iter()
         .filter(|candidate| {
-            if chosen.contains(candidate) {
+            if different && chosen.contains(candidate) {
                 return false;
             }
             trial[index] = Some((*candidate).clone());
@@ -306,6 +329,9 @@ pub(crate) fn next_target_choices(
 #[cfg(test)]
 #[path = "tests_relations.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "tests_next_repeatable_target.rs"]
+mod tests_next_repeatable_target;
 #[cfg(test)]
 #[path = "tests_next_target.rs"]
 mod tests_next_target;
