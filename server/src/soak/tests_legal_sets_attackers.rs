@@ -12,14 +12,14 @@ const WIDE: [Deck; 3] = [Deck::BorosEnergy, Deck::AzoriusControl, Deck::EldraziT
 /// than on others, and these seeds play games that a debug build checks in
 /// seconds.
 const SAMPLE_SEEDS: [(Deck, Deck, u64); 9] = [
-    (Deck::BorosEnergy, Deck::BorosEnergy, 3),
-    (Deck::BorosEnergy, Deck::AzoriusControl, 4),
-    (Deck::BorosEnergy, Deck::EldraziTron, 8),
-    (Deck::AzoriusControl, Deck::BorosEnergy, 7),
-    (Deck::AzoriusControl, Deck::AzoriusControl, 8),
-    (Deck::AzoriusControl, Deck::EldraziTron, 6),
-    (Deck::EldraziTron, Deck::BorosEnergy, 10),
-    (Deck::EldraziTron, Deck::AzoriusControl, 12),
+    (Deck::BorosEnergy, Deck::BorosEnergy, 20),
+    (Deck::BorosEnergy, Deck::AzoriusControl, 15),
+    (Deck::BorosEnergy, Deck::EldraziTron, 19),
+    (Deck::AzoriusControl, Deck::BorosEnergy, 20),
+    (Deck::AzoriusControl, Deck::AzoriusControl, 18),
+    (Deck::AzoriusControl, Deck::EldraziTron, 10),
+    (Deck::EldraziTron, Deck::BorosEnergy, 12),
+    (Deck::EldraziTron, Deck::AzoriusControl, 20),
     (Deck::EldraziTron, Deck::EldraziTron, 20),
 ];
 

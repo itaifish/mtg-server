@@ -1,12 +1,51 @@
 use super::env;
+use super::matchup::{Deck, Matchup};
+use super::runner::Limits;
 use super::style::Styles;
-use super::summary::print_anomaly_seeds;
-use super::{soak, soak_matchups, RAKDOS_MATCHUPS};
+use super::summary::{print_anomaly_seeds, Summary};
+use super::{play_games, soak, soak_matchups, MATCHUPS, RAKDOS_MATCHUPS};
 
-/// Seeds per matchup in the test that runs on every build: 36 games in all.
-const SAMPLE_SEEDS_PER_MATCHUP: u64 = 1;
-/// The sample seed's games are shorter than those of the first seed.
-const SAMPLE_SEED: u64 = 79;
+/// One purposeful-style seed for each of the 36 sample matchups. The games
+/// cost more on some states than on others, so each pairing uses a seed
+/// that a debug build plays in seconds.
+const SAMPLE_GAMES: [(Deck, Deck, u64); 36] = [
+    (Deck::BorosEnergy, Deck::EldraziTron, 10),
+    (Deck::EldraziTron, Deck::BorosEnergy, 20),
+    (Deck::BorosEnergy, Deck::BorosEnergy, 16),
+    (Deck::EldraziTron, Deck::EldraziTron, 20),
+    (Deck::PinnacleAffinity, Deck::BorosEnergy, 14),
+    (Deck::BorosEnergy, Deck::PinnacleAffinity, 19),
+    (Deck::PinnacleAffinity, Deck::EldraziTron, 20),
+    (Deck::EldraziTron, Deck::PinnacleAffinity, 19),
+    (Deck::PinnacleAffinity, Deck::PinnacleAffinity, 20),
+    (Deck::RakdosDelirium, Deck::BorosEnergy, 8),
+    (Deck::BorosEnergy, Deck::RakdosDelirium, 4),
+    (Deck::RakdosDelirium, Deck::EldraziTron, 11),
+    (Deck::EldraziTron, Deck::RakdosDelirium, 16),
+    (Deck::RakdosDelirium, Deck::PinnacleAffinity, 20),
+    (Deck::PinnacleAffinity, Deck::RakdosDelirium, 19),
+    (Deck::RakdosDelirium, Deck::RakdosDelirium, 5),
+    (Deck::AzoriusControl, Deck::BorosEnergy, 20),
+    (Deck::BorosEnergy, Deck::AzoriusControl, 14),
+    (Deck::AzoriusControl, Deck::EldraziTron, 10),
+    (Deck::EldraziTron, Deck::AzoriusControl, 20),
+    (Deck::AzoriusControl, Deck::PinnacleAffinity, 2),
+    (Deck::PinnacleAffinity, Deck::AzoriusControl, 13),
+    (Deck::AzoriusControl, Deck::RakdosDelirium, 1),
+    (Deck::RakdosDelirium, Deck::AzoriusControl, 19),
+    (Deck::AzoriusControl, Deck::AzoriusControl, 17),
+    (Deck::IzzetProwess, Deck::BorosEnergy, 17),
+    (Deck::BorosEnergy, Deck::IzzetProwess, 19),
+    (Deck::IzzetProwess, Deck::EldraziTron, 19),
+    (Deck::EldraziTron, Deck::IzzetProwess, 16),
+    (Deck::IzzetProwess, Deck::PinnacleAffinity, 20),
+    (Deck::PinnacleAffinity, Deck::IzzetProwess, 19),
+    (Deck::IzzetProwess, Deck::RakdosDelirium, 1),
+    (Deck::RakdosDelirium, Deck::IzzetProwess, 1),
+    (Deck::IzzetProwess, Deck::AzoriusControl, 10),
+    (Deck::AzoriusControl, Deck::IzzetProwess, 4),
+    (Deck::IzzetProwess, Deck::IzzetProwess, 14),
+];
 /// Seeds per matchup in the ignored soak: 9000 games in all.
 const FULL_SEEDS_PER_MATCHUP: u64 = 250;
 const FIRST_SEED: u64 = 1;
@@ -15,7 +54,19 @@ const RAKDOS_SEEDS_PER_MATCHUP: u64 = 500;
 
 #[test]
 fn soak_sample_plays_every_matchup_cleanly() {
-    let (summary, _) = soak(SAMPLE_SEED, SAMPLE_SEEDS_PER_MATCHUP, Styles::default());
+    let games: Vec<(Matchup, u64)> = SAMPLE_GAMES
+        .into_iter()
+        .map(|(first, second, seed)| (Matchup { first, second }, seed))
+        .collect();
+    for matchup in MATCHUPS {
+        assert!(games.iter().any(|(sampled, _)| *sampled == matchup));
+    }
+
+    let reports = play_games(&games, Styles::default(), Limits::default());
+    let mut summary = Summary::default();
+    for report in &reports {
+        summary.add(report);
+    }
     println!("{summary}");
     assert_eq!(summary.failure_count(), 0, "{summary}");
 }
