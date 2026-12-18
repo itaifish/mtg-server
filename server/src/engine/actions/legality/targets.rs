@@ -29,7 +29,7 @@ enum Chosen<'a> {
     /// A relation to another target is not checked.
     Unknown,
     All(&'a [SpellTarget]),
-    One(usize, &'a SpellTarget),
+    Each(&'a [Option<SpellTarget>]),
 }
 
 impl<'a> Chosen<'a> {
@@ -37,7 +37,7 @@ impl<'a> Chosen<'a> {
         match self {
             Self::Unknown => None,
             Self::All(targets) => targets.get(index),
-            Self::One(position, target) => (position == index).then_some(target),
+            Self::Each(targets) => targets.get(index).and_then(Option::as_ref),
         }
     }
 }
@@ -117,20 +117,21 @@ pub(crate) fn is_legal_target_from(
     targeting.allows(kinds, target)
 }
 
-/// CR 115.1: `is_legal_target_from` for a target whose kinds can name the
-/// target at index `of_target`, when that target is `earlier`.
-pub(super) fn is_legal_target_after(
+/// CR 601.2c, 115.1: `is_legal_target_from` for a target whose kinds can
+/// name the targets in `chosen`, which holds the target of each
+/// requirement that has one.
+pub(super) fn is_legal_target_among(
     state: &GameState,
     (controller, source_id): (&str, Option<ObjectId>),
     kinds: &[TargetKind],
     target: &SpellTarget,
-    (of_target, earlier): (usize, &SpellTarget),
+    chosen: &[Option<SpellTarget>],
 ) -> bool {
     let targeting = Targeting {
         state,
         controller,
         source_id,
-        chosen: Chosen::One(of_target, earlier),
+        chosen: Chosen::Each(chosen),
     };
     targeting.allows(kinds, target)
 }

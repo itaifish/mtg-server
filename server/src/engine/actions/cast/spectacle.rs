@@ -7,7 +7,8 @@ use crate::game::effect::Value;
 
 use super::cost::generic_mana;
 
-/// Neither cost of a card with spectacle has {X}.
+/// Skewer the Critics, the one card that earlier builds cast with the
+/// reduction, has no {X} in its mana cost or its spectacle cost.
 const NO_X: u32 = 0;
 
 fn is_spectacle(rules: &CastingRules, way: CastWay) -> bool {
