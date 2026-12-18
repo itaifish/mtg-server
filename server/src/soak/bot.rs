@@ -24,7 +24,7 @@ use crate::game::state::{
 use crate::store::action::{GameAction, LoggedAction};
 
 use super::allosaurus::{holds_back, plan_answer};
-use super::bot_locks::attack_locks;
+use super::bot_locks::{attack_locks, holds_cards_for_bridge, lock_helps};
 use super::combat::{attack, block};
 use super::coverage::{Coverage, Line};
 use super::decisions::{
@@ -429,13 +429,26 @@ impl Bot {
                 && !self.rng.gen_bool(SELF_HARM_CHANCE);
             return spares_the_player.then(|| DecisionAnswer::Objects(vec![]));
         }
-        if !self.rng.gen_bool(AIM_AT_OPPONENT) {
+        let count = usize::try_from(*max).unwrap_or(usize::MAX);
+        let locks = attack_locks(state, player, &opposing);
+        if locks.is_empty() && !self.rng.gen_bool(AIM_AT_OPPONENT) {
             return None;
         }
-        let count = usize::try_from(*max).unwrap_or(usize::MAX);
-        let picks = opposing
-            .choose_multiple(&mut self.rng, count)
-            .map(|target| (*target).clone())
+        let others: Vec<&SpellTarget> = opposing
+            .iter()
+            .copied()
+            .filter(|target| !locks.contains(target))
+            .collect();
+        let picks = locks
+            .iter()
+            .copied()
+            .take(count)
+            .chain(
+                others
+                    .choose_multiple(&mut self.rng, count.saturating_sub(locks.len()))
+                    .copied(),
+            )
+            .cloned()
             .collect();
         Some(DecisionAnswer::Objects(picks))
     }
@@ -524,14 +537,15 @@ impl Bot {
     ) -> Result<BotAction, Failure> {
         let sorcery_speed =
             is_main_phase(state) && state.active_player().id == player && state.stack.is_empty();
-        if sorcery_speed {
+        let holds_cards = self.style.plays_to_win() && holds_cards_for_bridge(state, player);
+        if sorcery_speed && !holds_cards {
             if let Some(action) = self.play_a_land(state, player, actions)? {
                 return Ok(action);
             }
             if let Some(action) = self.cast_a_spell(state, player, actions, true)? {
                 return Ok(action);
             }
-        } else if self.rng.gen_bool(INSTANT_CHANCE) {
+        } else if !sorcery_speed && !holds_cards && self.rng.gen_bool(INSTANT_CHANCE) {
             if let Some(action) = self.cast_a_spell(state, player, actions, false)? {
                 return Ok(action);
             }
@@ -649,6 +663,9 @@ impl Bot {
         let sources = survivable_sources(state, player, mana_sources(actions));
         for (object_id, (requirements, fewest), cost, targeted_cost) in spells {
             if self.style.is_extended() && holds_back(state, player, object_id) {
+                continue;
+            }
+            if self.style.plays_to_win() && !lock_helps(state, player, object_id) {
                 continue;
             }
             let card = card_name(state, object_id);

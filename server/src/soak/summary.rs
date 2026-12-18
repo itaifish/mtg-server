@@ -6,7 +6,7 @@ use super::coverage_totals::CoverageTotals;
 use super::deck_stats::DeckStats;
 use super::failure::FailureKind;
 use super::matchup::{Matchup, FIRST_SEAT};
-use super::runner::{GameReport, Outcome};
+use super::runner::{EndCause, GameReport, Outcome};
 use super::style::Style;
 
 /// Game lengths are grouped into buckets of this many turns.
@@ -27,6 +27,19 @@ struct Results {
     /// on until a player came closer to losing.
     played_on: u32,
     failures: u32,
+    turns: u32,
+    /// CR 104.3c: the games a player lost by drawing from an empty library.
+    decked: u32,
+}
+
+impl Results {
+    fn games(&self) -> u32 {
+        self.first_seat_wins + self.second_seat_wins + self.draws + self.capped + self.failures
+    }
+
+    fn mean_turns(&self) -> f64 {
+        f64::from(self.turns) / f64::from(self.games().max(1))
+    }
 }
 
 /// The totals of a soak run.
@@ -67,6 +80,28 @@ pub(crate) fn print_capped_seeds(reports: &[GameReport]) {
     }
 }
 
+/// CR 104.3c: the seeds of the games a player lost by drawing from an
+/// empty library, by matchup.
+pub(crate) fn print_decked_seeds(reports: &[GameReport]) {
+    let mut decked: BTreeMap<Matchup, Vec<(u64, Style)>> = BTreeMap::new();
+    for report in reports {
+        if report.end == Some(EndCause::EmptyLibrary) {
+            decked
+                .entry(report.matchup)
+                .or_default()
+                .push((report.seed, report.style));
+        }
+    }
+    for (matchup, seeds) in decked {
+        println!(
+            "DECKED {} vs {}: {} games, seeds {seeds:?}",
+            matchup.first.name(),
+            matchup.second.name(),
+            seeds.len()
+        );
+    }
+}
+
 /// The games in which the bot saw something odd, with the last actions of
 /// each.
 pub(crate) fn print_anomaly_seeds(reports: &[GameReport]) {
@@ -86,6 +121,8 @@ impl Summary {
         self.games += 1;
         *self.styles.entry(report.style).or_default() += 1;
         let results = self.results.entry(report.matchup).or_default();
+        results.turns += report.turns;
+        results.decked += u32::from(report.end == Some(EndCause::EmptyLibrary));
         match &report.outcome {
             Outcome::Won { seat } if seat == FIRST_SEAT => results.first_seat_wins += 1,
             Outcome::Won { .. } => results.second_seat_wins += 1,
@@ -140,7 +177,8 @@ impl fmt::Display for Summary {
             writeln!(
                 out,
                 "  {:?} vs {:?}: first seat {} wins, second seat {} wins, {} draws, {} at the \
-                 turn cap ({} of them played on past a stall), {} failures",
+                 turn cap ({} of them played on past a stall), {} failures, {:.1} turns a game, \
+                 {} decked",
                 matchup.first,
                 matchup.second,
                 results.first_seat_wins,
@@ -148,7 +186,9 @@ impl fmt::Display for Summary {
                 results.draws,
                 results.capped,
                 results.played_on,
-                results.failures
+                results.failures,
+                results.mean_turns(),
+                results.decked
             )?;
         }
         write!(out, "{}", self.decks)?;
