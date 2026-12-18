@@ -33,6 +33,7 @@ import { useCardOracles } from './useCardOracles';
 import { aboveGameControls } from '@/hooks/useHeightVariable';
 import {
   ALTERNATIVE_COST_LABELS,
+  alternativeCostCondition,
   alternativeCostOf,
   freeAlternativeXLimit,
   optionalCostsOf,
@@ -40,9 +41,10 @@ import {
 } from './alternativeCost';
 import { costForTargets, isTargetSelected, targetLabel } from './targeting';
 import { candidatesFor } from './targetCandidates';
+import { targetRelationHint } from './targetRelationHint';
 import { fewestTargetsFor, targetCountHint } from './targetCount';
 import { limitTargetsToX, smallestTargetX, targetsLimitedByX, X_TARGET_NOTE, xTargetHint } from './xTargetLimit';
-import { legalTargetLists } from '@/utils/targetLegality';
+import { legalTargetLists, targetRelations } from '@/utils/targetLegality';
 import { displayCost } from '@/utils/displayCost';
 import { convokeCreatures, hasConvoke } from '@/utils/convoke';
 import type { SpellTarget } from '@/types/actions';
@@ -435,6 +437,7 @@ export function CastingOverlay() {
       actionType: LegalActionType.CAST_SPELL,
       requiredTargets: offeredReqs.length,
       legalTargets: legalTargetLists(offeredReqs),
+      relations: targetRelations(offeredReqs),
     });
   }, [offeredReqs, enterTargetingMode]);
 
@@ -711,8 +714,11 @@ export function CastingOverlay() {
     const allChosen = selected.length >= targetReqs.length;
     const enoughChosen = selected.length >= fewestTargets;
     const candidates = gameState && !allChosen
-      ? candidatesFor(gameState, offeredReqs[selected.length])
+      ? candidatesFor(gameState, offeredReqs[selected.length], selected)
       : [];
+    const relationHint = allChosen
+      ? undefined
+      : targetRelationHint(offeredReqs[selected.length].relation, selected, selected.length, gameState);
     const firstOpen = candidates.findIndex((target) => !isTargetSelected(selected, target));
     const confirmFocused = allChosen || (enoughChosen && firstOpen === -1);
     return (
@@ -732,6 +738,9 @@ export function CastingOverlay() {
           </div>
           {xLimitsTargets && (
             <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{xTargetHint(choices.x)}</div>
+          )}
+          {relationHint && (
+            <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{relationHint}</div>
           )}
           {awaitingTargets && (
             <>
@@ -801,6 +810,9 @@ export function CastingOverlay() {
     );
   }
 
+  const costConditions = (alternative ? [alternative] : otherCosts)
+    .flatMap((cost) => alternativeCostCondition(cost.castWay) ?? []);
+
   return (
     <CastingFrame label={heading} stage={`${CastStage.PAY}-${alternative?.castWay ?? CastWay.NORMAL}`}>
       <div className="casting-panel" style={{
@@ -822,6 +834,9 @@ export function CastingOverlay() {
             {skippedOptional}: {NOT_ENOUGH_MANA_HINT}
           </div>
         )}
+        {costConditions.map((condition) => (
+          <div key={condition} style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{condition}</div>
+        ))}
         {autoTapLands && !canCast && (
           <div role="status" style={{ fontSize: '0.8rem', color: 'var(--color-danger-text, var(--color-danger))' }}>
             {AUTO_TAP_BLOCKED_MESSAGE}
@@ -842,6 +857,7 @@ export function CastingOverlay() {
             <Button
               key={cost.castWay}
               variant="secondary"
+              title={alternativeCostCondition(cost.castWay)}
               onClick={() => setAlternativeChoice({ cast: pendingCast, cost })}
               {...(index === 0 && !canCast && !autoPayFound ? AUTOFOCUS : {})}
               style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}

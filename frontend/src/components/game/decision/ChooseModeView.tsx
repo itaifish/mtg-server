@@ -4,6 +4,7 @@ import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import type { ChooseModeDecision } from '@/types/api';
 import { ManaCost } from '../ManaCost';
 import { ConfirmBar } from './ConfirmBar';
+import { APPLIES_FIRST, APPLIES_LATER, orderedEffect } from './effectOrder';
 import { labelParts, optionRows } from './modeOptions';
 import { modeRulesText } from './modeRulesText';
 import { useCardOracle } from '../useCardOracle';
@@ -16,6 +17,8 @@ interface ChooseModeViewProps {
   onAnswer: (indices: number[]) => void;
   /** The card whose modes these are, which gives each named mode its rules text. */
   sourceName?: string;
+  /** CR 616.1: each option is a replacement or prevention effect, and the chosen one applies first. */
+  effectOrder?: boolean;
 }
 
 function OptionLabel({ label }: { label: string }) {
@@ -28,7 +31,7 @@ function OptionLabel({ label }: { label: string }) {
   );
 }
 
-export function ChooseModeView({ decision, submitting, onAnswer, sourceName }: ChooseModeViewProps) {
+export function ChooseModeView({ decision, submitting, onAnswer, sourceName, effectOrder = false }: ChooseModeViewProps) {
   const { data: source } = useCardOracle(sourceName);
   const [selected, setSelected] = useState<number[]>([]);
   const rows = useMemo(() => optionRows(decision.options, decision.max), [decision.options, decision.max]);
@@ -56,7 +59,8 @@ export function ChooseModeView({ decision, submitting, onAnswer, sourceName }: C
         {rows.map((row, position) => {
           const index = row.indices[0];
           const chosen = selected.includes(index);
-          const rulesText = modeRulesText(source?.oracleText, row.label);
+          const effect = effectOrder ? orderedEffect(row.label) : undefined;
+          const rulesText = effect ? effect.detail : modeRulesText(source?.oracleText, row.label);
           return (
             <WithShortcut key={`${row.label}-${index}`} shortcut={shortcutFor(position)}>
               <Button
@@ -70,10 +74,15 @@ export function ChooseModeView({ decision, submitting, onAnswer, sourceName }: C
                 <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
                   <span>
                     {chosen ? '✓ ' : ''}
-                    <OptionLabel label={row.label} />
+                    <OptionLabel label={effect?.title ?? row.label} />
                     {row.indices.length > 1 ? ` (x${row.indices.length})` : ''}
                   </span>
                   {rulesText && <span style={{ fontWeight: 400, fontSize: '0.8rem' }}>{rulesText}</span>}
+                  {effect && selected.length > 0 && (
+                    <span style={{ fontWeight: 400, fontSize: '0.8rem', fontStyle: 'italic' }}>
+                      {chosen ? APPLIES_FIRST : APPLIES_LATER}
+                    </span>
+                  )}
                 </span>
               </Button>
             </WithShortcut>

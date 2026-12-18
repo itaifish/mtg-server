@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { AutoPassMode, LegalActionType } from '../types/enums';
 import type { GamePhase } from '../types/enums';
 import type { SpellTarget } from '../types/actions';
-import type { AbilityCostInfo, LegalAction, TargetCost, TargetRequirement } from '../types/models';
+import type { AbilityCostInfo, LegalAction, TargetCost, TargetRelation, TargetRequirement } from '../types/models';
 import { PHASE_ORDER, loadPhaseStops, savePhaseStops } from '../utils/phaseStops';
 import { canChooseTarget, isSameTarget, legalPrefix } from '../utils/targetLegality';
 import { useGameStore } from './gameStore';
@@ -17,6 +17,8 @@ export interface TargetingMode {
    * them a target outside the list for its place is not added.
    */
   legalTargets?: SpellTarget[][];
+  /** CR 115.1, 601.2c: for each target in order, the relation to an earlier target that restricts it. */
+  relations?: (TargetRelation | undefined)[];
 }
 
 export interface ChatMessage {
@@ -184,6 +186,7 @@ export const useUiStore = create<UiState & UiActions>()((set, get) => ({
         selectedTargets: legalPrefix(
           targetingMode.selectedTargets.filter((chosen) => !isSameTarget(chosen, target)),
           targetingMode.legalTargets,
+          targetingMode.relations,
         ),
       },
     });

@@ -60,6 +60,20 @@ export interface TargetRequirement {
    * `validKinds`.
    */
   legalTargets?: SpellTarget[];
+  /** CR 115.1, 601.2c: present when an earlier target restricts this one, such as "target creature that player controls". */
+  relation?: TargetRelation;
+}
+
+/** CR 115.1: what a target can be for each choice of an earlier target. */
+export interface TargetRelation {
+  ofTarget: number;
+  choices: RelatedTargets[];
+}
+
+/** CR 115.1: the legal choices of the later target when the earlier target is `earlierTarget`. */
+export interface RelatedTargets {
+  earlierTarget: SpellTarget;
+  legalTargets: SpellTarget[];
 }
 
 /** CR 601.2f: what a spell costs when at least one of its chosen targets is in `targets`. */

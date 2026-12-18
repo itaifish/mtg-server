@@ -128,6 +128,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
           <ChooseModeView
             decision={decision.chooseMode}
             sourceName={mine.sourceName}
+            effectOrder={help.effectOrder}
             submitting={submitting}
             onAnswer={(indices) => answer({ chooseMode: { indices } })}
           />

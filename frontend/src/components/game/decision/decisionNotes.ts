@@ -11,11 +11,21 @@ export const SPLICE_POOL_NOTE =
   'You can splice because your mana pool holds enough for a splice cost on top of the spell. '
   + 'The splice cost is paid from that mana. To splice another time, tap the extra lands before you cast.';
 
+/** CR 616.1: the prompt of the order choice for damage, as `CHOOSE_DAMAGE_EFFECT` in server/src/game/replacement/damage.rs sends it. */
+export const DAMAGE_EFFECT_ORDER_PROMPT = 'Choose the effect to apply first to the damage';
+
+/** CR 616.1: the prompt of the order choice for a zone change, as `CHOOSE_REPLACEMENT` in server/src/game/replacement/zone_change.rs sends it. */
+export const ZONE_EFFECT_ORDER_PROMPT = 'Choose the replacement effect to apply first';
+
+const APPLIES_FIRST_NOTE = 'The effect you choose applies first. Each other effect then applies to the result, if it still can.';
+
 /** What the dialog adds to a server prompt: a line under it, and words for the yes and no buttons. */
 export interface DecisionHelp {
   note?: string;
   yesLabel?: string;
   noLabel?: string;
+  /** CR 616.1: each option is a replacement or prevention effect, and the chosen one applies first. */
+  effectOrder?: boolean;
 }
 
 interface PromptRule {
@@ -31,6 +41,14 @@ interface PromptRule {
  */
 const PROMPT_RULES: readonly PromptRule[] = [
   { prompt: new RegExp(`^${SPLICE_PROMPT}$`), help: { note: SPLICE_POOL_NOTE } },
+  {
+    prompt: new RegExp(`^${DAMAGE_EFFECT_ORDER_PROMPT}$`),
+    help: { note: `More than one effect changes this damage. ${APPLIES_FIRST_NOTE}`, effectOrder: true },
+  },
+  {
+    prompt: new RegExp(`^${ZONE_EFFECT_ORDER_PROMPT}$`),
+    help: { note: `More than one replacement effect applies to this event. ${APPLIES_FIRST_NOTE}`, effectOrder: true },
+  },
   {
     prompt: /^Put .+ on the bottom of your library\?$/,
     help: {

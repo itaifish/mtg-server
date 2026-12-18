@@ -2,6 +2,7 @@ import { TargetKind } from '@/types/enums';
 import type { SpellTarget } from '@/types/actions';
 import type { GetGameStateResponse, PermanentInfo } from '@/types/api';
 import type { TargetRequirement } from '@/types/models';
+import { withRelatedOnly } from '@/utils/targetLegality';
 
 /** The card type a permanent needs for each kind of target that names one. */
 const CARD_TYPE_BY_KIND: Partial<Record<TargetKind, string>> = {
@@ -21,12 +22,21 @@ function permanentMatches(permanent: PermanentInfo, kinds: readonly TargetKind[]
   });
 }
 
+const NONE_CHOSEN: readonly SpellTarget[] = [];
+
 /**
  * What the player can choose for one target: the server's legal targets, or
- * everything of the right kinds when an older server sent none.
+ * everything of the right kinds when an older server sent none. CR 115.1,
+ * 601.2c: a target that an earlier target in `chosen` restricts keeps only
+ * the choices that go with that earlier target.
  */
-export function candidatesFor(gameState: GetGameStateResponse, requirement: TargetRequirement): SpellTarget[] {
-  return requirement.legalTargets ?? targetCandidates(gameState, requirement.validKinds);
+export function candidatesFor(
+  gameState: GetGameStateResponse,
+  requirement: TargetRequirement,
+  chosen: readonly SpellTarget[] = NONE_CHOSEN,
+): SpellTarget[] {
+  const candidates = requirement.legalTargets ?? targetCandidates(gameState, requirement.validKinds);
+  return withRelatedOnly(candidates, requirement.relation, chosen);
 }
 
 /**

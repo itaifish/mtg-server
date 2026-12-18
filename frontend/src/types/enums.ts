@@ -89,6 +89,7 @@ export const CastWay = {
   FLASHBACK: 'FLASHBACK',
   IMPENDING: 'IMPENDING',
   PITCH: 'PITCH',
+  SPECTACLE: 'SPECTACLE',
 } as const;
 export type CastWay = (typeof CastWay)[keyof typeof CastWay];
 

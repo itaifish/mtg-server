@@ -25,7 +25,17 @@ export const ALTERNATIVE_COST_LABELS = {
   FLASHBACK: 'Flashback',
   IMPENDING: 'Impending',
   PITCH: 'Exile cards from hand',
+  SPECTACLE: 'Spectacle',
 } as const satisfies Record<CastWay, string>;
+
+const COST_CONDITIONS: Partial<Record<CastWay, string>> = {
+  // CR 702.137a
+  SPECTACLE: 'You can pay the spectacle cost because an opponent lost life this turn.',
+};
+
+export function alternativeCostCondition(way: CastWay): string | undefined {
+  return COST_CONDITIONS[way];
+}
 
 /**
  * CR 118.9: the costs other than the mana cost and bestow that the server
