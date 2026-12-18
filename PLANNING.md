@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Twenty-two frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Twenty-three frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -174,6 +174,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 |---|---|---|
 | Casting steps: modes, targets, costs, payment | CR 601.2 | `engine/actions/cast.rs`, `engine/actions/cast/` |
 | X costs, announced or read from the payment | CR 107.3 | `engine/actions/cast/cost.rs` |
+| A spell target restricted by X, listed with every mana value before X is announced and checked against the X paid (March of Otherworldly Light) | CR 107.3, 601.2b, 601.2c | `engine/legal_actions/mod.rs`, `engine/actions/cast/targets.rs` |
 | Costs that depend on the targets | CR 601.2f | `engine/actions/cast/cost.rs`, `conversions/legal_actions.rs` |
 | Cost increases and reductions, Trinisphere, Chalice of the Void | CR 601.2f | `game/continuous/rules.rs` |
 | Phyrexian, hybrid, colorless and restricted mana | CR 107.4 | `engine/actions/cast/cost.rs`, `game/mana/` |
@@ -400,7 +401,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 22 rows of this table is one deck.
+Each deck is frozen from one mtgtop8 or mtggoldfish list. The lists are in `frontend/src/utils/presetDecks.json`, which the server tests read through `server/src/cards/tests_decklists.rs` and the frontend presets read through `frontend/src/utils/presetDecks.ts`. Every list has 60 main deck cards and 15 sideboard cards. Each of the 23 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -426,6 +427,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Burn | quinniac, 2nd at MTGO Challenge 32 on 16/12/26, mtgtop8 deck 924748 | 21 / 7 | `cards/deck_burn/` |
 | Grixis Reanimator | JPA93, 5-8 at MTGO Challenge 32 on 17/12/26, mtgtop8 deck 924938 | 22 / 10 | `cards/deck_grixis/` |
 | Eldrazi Aggro | Oigres991, 5-8 at FNM Shambles - Forgotten_woods @ Endstep on 11/12/26, mtgtop8 deck 922805 | 18 / 8 | `cards/deck_eldrazi/` |
+| Esper Goryo's | zbogames, 15th (4-2) at Modern Challenge 32 on 02/12/26, mtggoldfish deck 8062128 | 27 / 8 | No new card: `cards/deck_reanimator/`, `cards/deck_blink/`, `cards/deck_control/`, `cards/deck_dimir/`, `cards/deck_rakdos/`, `cards/deck_affinity/`, `cards/deck_living_end/lands.rs`, `cards/deck_boros.rs`, `cards/spells/hate.rs`, `cards/lands.rs` |
 
 Paths are under `server/src/`.
 
@@ -437,7 +439,7 @@ Paths are under `server/src/`.
 
 [README.md](README.md#tests) has every test command. The layers:
 
-1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 253 pairings of the 22 decks.
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 276 pairings of the 23 decks.
 2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.

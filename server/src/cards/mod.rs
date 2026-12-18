@@ -208,6 +208,8 @@ mod tests_decklist_eldrazi;
 #[cfg(test)]
 mod tests_decklist_esper;
 #[cfg(test)]
+mod tests_decklist_goryos;
+#[cfg(test)]
 mod tests_decklist_grixis;
 #[cfg(test)]
 mod tests_decklist_living_end;
@@ -277,6 +279,18 @@ mod tests_flute_as_enters;
 mod tests_food_token;
 #[cfg(test)]
 mod tests_force_of_vigor_targets;
+#[cfg(test)]
+mod tests_goryos_combo;
+#[cfg(test)]
+mod tests_goryos_creatures;
+#[cfg(test)]
+mod tests_goryos_lands;
+#[cfg(test)]
+mod tests_goryos_oracle;
+#[cfg(test)]
+mod tests_goryos_spells;
+#[cfg(test)]
+mod tests_goryos_support;
 #[cfg(test)]
 mod tests_greedy_player;
 #[cfg(test)]

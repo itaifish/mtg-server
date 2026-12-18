@@ -1,5 +1,6 @@
 use crate::game::ability::AbilityCost;
 use crate::game::card::{CardDefinition, CardType, ObjectId};
+use crate::game::effect::extended::bind_x_in_kinds;
 use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, ManaProduction};
 use crate::game::stack::SpellTarget;
@@ -16,7 +17,7 @@ use super::actions::concede::check_concede;
 use super::actions::legality::{
     bestow_target_kinds, castable_ways, check_declare_attackers, check_declare_blockers,
     check_land_play, check_mana_ability, check_priority, fewest_ability_targets,
-    fewest_effect_targets, is_bestow, legal_targets_from, target_choices,
+    fewest_effect_targets, is_bestow, legal_targets_from, target_choices, UNANNOUNCED_X,
 };
 use super::actions::mana_ability_sacrifice_candidates;
 use super::actions::pregame::revealable_opening_hand_cards;
@@ -397,7 +398,10 @@ fn castable_spells(state: &GameState, player_id: &str) -> Vec<LegalAction> {
 }
 
 /// One list of kinds for each target of the spell. Empty for a modal
-/// spell, whose targets depend on the modes (CR 601.2c).
+/// spell, whose targets depend on the modes (CR 601.2c). The legal actions
+/// come before X is announced, so a target that needs a larger X is listed
+/// too (CR 601.2b). Without this, March of Otherworldly Light ("mana value
+/// X or less") is never listed, because an unknown X matches no permanent.
 fn spell_target_requirements(definition: &CardDefinition) -> Vec<Vec<TargetKind>> {
     match &definition.casting.modes {
         Some(_) => vec![],
@@ -405,7 +409,13 @@ fn spell_target_requirements(definition: &CardDefinition) -> Vec<Vec<TargetKind>
             .spell_effect
             .as_ref()
             .map(target_requirements)
-            .unwrap_or_default(),
+            .unwrap_or_default()
+            .into_iter()
+            .map(|mut kinds| {
+                bind_x_in_kinds(&mut kinds, UNANNOUNCED_X);
+                kinds
+            })
+            .collect(),
     }
 }
 
@@ -476,5 +486,7 @@ mod tests_opening_hand;
 mod tests_pending_choice;
 #[cfg(test)]
 mod tests_protection;
+#[cfg(test)]
+mod tests_x_targets;
 #[cfg(test)]
 mod tests_zero_targets;

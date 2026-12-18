@@ -929,3 +929,49 @@ export const ELDRAZI_AGGRO: Deck = {
 		['The Stone Brain', 2],
 	]),
 };
+
+/**
+ * Esper Goryo's (mtggoldfish deck 8062128) as frozen in
+ * frontend/src/utils/presetDecks.json.
+ */
+export const ESPER_GORYOS: Deck = {
+	decklist: entries([
+		['Atraxa, Grand Unifier', 4],
+		['Breeding Pool', 1],
+		['Ephemerate', 4],
+		['Faithful Mending', 3],
+		['Flooded Strand', 4],
+		['Force of Negation', 2],
+		['Godless Shrine', 1],
+		["Goryo's Vengeance", 4],
+		['Griselbrand', 1],
+		['Hallowed Fountain', 1],
+		['Island', 1],
+		['March of Otherworldly Light', 1],
+		['Marsh Flats', 4],
+		['Meticulous Archive', 1],
+		['Plains', 1],
+		['Polluted Delta', 4],
+		['Prismatic Ending', 2],
+		['Psychic Frog', 4],
+		['Quantum Riddler', 4],
+		['Shadowy Backstreet', 1],
+		['Solitude', 4],
+		['Swamp', 1],
+		['Teferi, Time Raveler', 1],
+		['Thoughtseize', 3],
+		['Undercity Sewers', 1],
+		['Watery Grave', 1],
+		['Wrath of the Skies', 1],
+	]),
+	sideboard: entries([
+		['Celestial Purge', 1],
+		['Consign to Memory', 4],
+		['High Noon', 1],
+		['Mystical Dispute', 3],
+		['Nihil Spellbomb', 2],
+		['Spell Snare', 1],
+		['Teferi, Time Raveler', 1],
+		['Wrath of the Skies', 2],
+	]),
+};

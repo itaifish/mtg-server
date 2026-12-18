@@ -48,10 +48,11 @@ pub(crate) enum Deck {
     Burn,
     GrixisReanimator,
     EldraziAggro,
+    EsperGoryos,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 22] = [
+const DECK_NAMES: [(&str, Deck); 23] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -74,6 +75,7 @@ const DECK_NAMES: [(&str, Deck); 22] = [
     ("burn", Deck::Burn),
     ("grixis", Deck::GrixisReanimator),
     ("eldrazi", Deck::EldraziAggro),
+    ("goryos", Deck::EsperGoryos),
 ];
 
 impl Deck {
@@ -126,6 +128,7 @@ impl Deck {
             Deck::Burn => "burn",
             Deck::GrixisReanimator => "grixis-reanimator",
             Deck::EldraziAggro => "eldrazi-aggro",
+            Deck::EsperGoryos => "esper-goryos",
         }
     }
 
@@ -254,6 +257,7 @@ deck_matchups! {
     BURN_MATCHUPS: Burn,
     GRIXIS_MATCHUPS: GrixisReanimator,
     ELDRAZI_MATCHUPS: EldraziAggro,
+    GORYOS_MATCHUPS: EsperGoryos,
 }
 
 /// Every card name the soak plays from the frozen lists, sideboards

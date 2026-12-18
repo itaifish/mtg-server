@@ -60,6 +60,7 @@ preset_lists!(VALAKUT_MAIN, VALAKUT_SIDEBOARD, "gruul-valakut");
 preset_lists!(BURN_MAIN, BURN_SIDEBOARD, "burn");
 preset_lists!(GRIXIS_MAIN, GRIXIS_SIDEBOARD, "grixis-reanimator");
 preset_lists!(ELDRAZI_MAIN, ELDRAZI_SIDEBOARD, "eldrazi-aggro");
+preset_lists!(GORYOS_MAIN, GORYOS_SIDEBOARD, "esper-goryos");
 
 pub(crate) fn entries(deck: &[(&str, u32)]) -> Vec<DeckEntry> {
     deck.iter()

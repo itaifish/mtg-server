@@ -2,7 +2,7 @@
 
 A Rust server that implements the rules of Magic: The Gathering. The API is defined in Smithy and the server SDK is generated with [smithy-rs](https://github.com/smithy-lang/smithy-rs). A React frontend plays games through the same API.
 
-Twenty-two frozen Modern decks are playable card for card, sideboards included: Boros Energy, Eldrazi Tron, Pinnacle Affinity, Rakdos Delirium, Azorius Control, Izzet Prowess, Esper Blink, Dimir Control, Ruby Storm, Amulet Titan, Living End, Instant Reanimator, Domain Zoo, Chord Toolbox, Esper Control, Boros Ponza, Allosaurus Combo, Landless Belcher, Gruul Valakut, Burn, Grixis Reanimator and Eldrazi Aggro. The deck table in [PLANNING.md](PLANNING.md#target-decks) lists them with their sources. Any two of them play full games against each other, in unit tests, over HTTP and in the browser. [PLANNING.md](PLANNING.md) also has the design, every rules system in the engine, the API and the known gaps.
+Twenty-three frozen Modern decks are playable card for card, sideboards included: Boros Energy, Eldrazi Tron, Pinnacle Affinity, Rakdos Delirium, Azorius Control, Izzet Prowess, Esper Blink, Dimir Control, Ruby Storm, Amulet Titan, Living End, Instant Reanimator, Domain Zoo, Chord Toolbox, Esper Control, Boros Ponza, Allosaurus Combo, Landless Belcher, Gruul Valakut, Burn, Grixis Reanimator, Eldrazi Aggro and Esper Goryo's. The deck table in [PLANNING.md](PLANNING.md#target-decks) lists them with their sources. Any two of them play full games against each other, in unit tests, over HTTP and in the browser. [PLANNING.md](PLANNING.md) also has the design, every rules system in the engine, the API and the known gaps.
 
 ## Prerequisites
 
@@ -103,7 +103,7 @@ The tests run in layers, from the fastest to the slowest. Run each layer from th
 | Sample | What it plays | Full run |
 |---|---|---|
 | `soak_sample_plays_every_matchup_cleanly` | One game of each of the 36 matchups of the first six decks | `soak_full_plays_every_matchup_cleanly` |
-| `soak_sample_plays_every_deck_pairing_once_cleanly` | One game of each of the 253 pairings of the 22 decks, mirrors included, to turn 6. Each deck takes the first seat in 10 or 11 of its 21 games against other decks | The newer deck's soak, such as `soak_ponza_matchups_play_cleanly` |
+| `soak_sample_plays_every_deck_pairing_once_cleanly` | One game of each of the 276 pairings of the 23 decks, mirrors included, to turn 6. Each deck takes the first seat in 11 of its 22 games against other decks | The newer deck's soak, such as `soak_ponza_matchups_play_cleanly` |
 | `sample_soak_games_replay_from_the_starting_state_and_log` | The first 400 steps of one game of each of the 36 matchups, in all three bot styles | `full_soak_games_replay_from_the_starting_state_and_log` |
 | `the_target_checks_find_no_disagreement_in_sample`, `the_attack_checks_cover_each_attack_target_and_attacker` | Nine games each, checking the legal sets on one step in seven | `soak_legal_sets_match_the_action_functions` |
 
@@ -141,10 +141,11 @@ cargo test --release -p mtg-server -- --ignored soak_full_plays_every_matchup_cl
 | `soak_burn_matchups_play_cleanly` | 4680: 120 seeds of the 39 matchups with Burn |
 | `soak_grixis_matchups_play_cleanly` | 4920: 120 seeds of the 41 matchups with Grixis Reanimator |
 | `soak_eldrazi_matchups_play_cleanly` | 5160: 120 seeds of the 43 matchups with Eldrazi Aggro |
+| `soak_goryos_matchups_play_cleanly` | 5400: 120 seeds of the 45 matchups with Esper Goryo's |
 | `soak_lock_matchups_play_cleanly` | 4560: 60 seeds of the 76 ordered pairs with Eldrazi Tron or Azorius Control |
 | `soak_capped_games_end_when_they_are_played_on` | 2700, and it replays the games that hit the turn cap |
 | `soak_one_matchup_plays_cleanly` | 250 games of the matchup the deck variables name |
-| `soak_legal_sets_match_the_action_functions` | 96800: 200 seeds of all 484 ordered deck pairs, the number of decks squared |
+| `soak_legal_sets_match_the_action_functions` | 105800: 200 seeds of all 529 ordered deck pairs, the number of decks squared |
 | `soak_legal_sets_living_end_pairs_match_the_action_functions` | 1050: 50 seeds of the 21 pairs with Living End |
 | `soak_legal_sets_reanimator_pairs_match_the_action_functions` | 1150: 50 seeds of the 23 pairs with Instant Reanimator |
 | `soak_legal_sets_domain_pairs_match_the_action_functions` | 1000: 40 seeds of the 25 pairs with Domain Zoo |
@@ -157,6 +158,7 @@ cargo test --release -p mtg-server -- --ignored soak_full_plays_every_matchup_cl
 | `soak_legal_sets_burn_pairs_match_the_action_functions` | 1560: 40 seeds of the 39 pairs with Burn |
 | `soak_legal_sets_grixis_pairs_match_the_action_functions` | 1640: 40 seeds of the 41 pairs with Grixis Reanimator |
 | `soak_legal_sets_eldrazi_pairs_match_the_action_functions` | 1720: 40 seeds of the 43 pairs with Eldrazi Aggro |
+| `soak_legal_sets_goryos_pairs_match_the_action_functions` | 1800: 40 seeds of the 45 pairs with Esper Goryo's |
 | `soak_trace_one_game` | One game, printed turn by turn |
 
 The legal-sets soak checks that the server accepts every target, attacker and blocker that the legal actions list, and refuses every one they leave out (`server/src/soak/legal_sets.rs`). Each newer deck has a soak against every deck before it; the matchup lists are in `server/src/soak/matchup.rs`.
@@ -182,6 +184,7 @@ The replay soaks play games, then replay each action log from the starting state
 | `the_burn_matchups_replay_from_the_starting_state_and_log` | 195 | `server/src/soak/tests_soak_burn.rs` |
 | `the_grixis_matchups_replay_from_the_starting_state_and_log` | 205 | `server/src/soak/tests_soak_grixis.rs` |
 | `the_eldrazi_matchups_replay_from_the_starting_state_and_log` | 215 | `server/src/soak/tests_soak_eldrazi.rs` |
+| `the_goryos_matchups_replay_from_the_starting_state_and_log` | 225 | `server/src/soak/tests_soak_goryos.rs` |
 
 The soaks read these variables (`server/src/soak/env.rs`):
 
@@ -190,7 +193,7 @@ The soaks read these variables (`server/src/soak/env.rs`):
 | `MTG_SOAK_SEEDS` | Seeds per matchup. Each test has a default. |
 | `MTG_SOAK_FIRST_SEED` | The first seed. The default is 1, and 11 for a traced game. |
 | `MTG_SOAK_STYLE` | `classic`, `extended` or `purposeful` plays every seed in that bot style. Without it the soak mixes styles. |
-| `MTG_SOAK_FIRST_DECK`, `MTG_SOAK_SECOND_DECK` | The decks of a one-matchup soak or a traced game: `boros`, `tron`, `affinity`, `rakdos`, `control`, `prowess`, `blink`, `dimir`, `storm`, `amulet`, `living-end`, `reanimator`, `domain`, `toolbox`, `esper`, `ponza`, `allosaurus`, `belcher`, `valakut`, `burn`, `grixis` or `eldrazi` (`server/src/soak/matchup.rs`). Both default to `control`. Any other name stops the test. |
+| `MTG_SOAK_FIRST_DECK`, `MTG_SOAK_SECOND_DECK` | The decks of a one-matchup soak or a traced game: `boros`, `tron`, `affinity`, `rakdos`, `control`, `prowess`, `blink`, `dimir`, `storm`, `amulet`, `living-end`, `reanimator`, `domain`, `toolbox`, `esper`, `ponza`, `allosaurus`, `belcher`, `valakut`, `burn`, `grixis`, `eldrazi` or `goryos` (`server/src/soak/matchup.rs`). Both default to `control`. Any other name stops the test. |
 | `MTG_SOAK_TURN_CAP` | The turn a traced game stops after. |
 | `MTG_SOAK_LEGAL_SETS_PERIOD` | The legal-sets soak checks one step in this many. The default is 7. |
 

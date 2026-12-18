@@ -13,6 +13,7 @@ import {
 	DOMAIN_ZOO,
 	ELDRAZI_TRON,
 	ELDRAZI_AGGRO,
+	ESPER_GORYOS,
 	ESPER_CONTROL,
 	ESPER_BLINK,
 	GRIXIS_REANIMATOR,
@@ -66,6 +67,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Burn', deck: BURN },
 	{ name: 'Grixis Reanimator', deck: GRIXIS_REANIMATOR },
 	{ name: 'Eldrazi Aggro', deck: ELDRAZI_AGGRO },
+	{ name: "Esper Goryo's", deck: ESPER_GORYOS },
 ];
 
 interface Pairing {
