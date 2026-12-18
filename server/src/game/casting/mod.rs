@@ -789,7 +789,8 @@ pub enum SpectacleRule {
     AlternativeCost,
     /// The mana cost is lower by the mana the spectacle cost saves, for
     /// each opponent who lost life this turn, and the card has no
-    /// spectacle way. Earlier builds cast the card like this.
+    /// spectacle way. Earlier builds cast the card like this from every
+    /// zone, such as from exile with Ragavan, Nimble Pilferer.
     CostReduction,
 }
 

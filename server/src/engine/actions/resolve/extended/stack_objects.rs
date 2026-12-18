@@ -1,4 +1,4 @@
-use crate::engine::actions::legality::legal_targets_from;
+use crate::engine::actions::legality::next_target_choices;
 use crate::engine::actions::mana_payment::{can_pay_with_sources, pay_with_sources};
 use crate::engine::actions::ActionError;
 use crate::game::card::{CardInstance, ObjectId, PlayerId};
@@ -188,11 +188,12 @@ fn copy_spell(
         .entry(copy_id)
         .map(|entry| entry.targets.clone())
         .unwrap_or_default();
-    let ([kinds], [kept]) = (requirements.as_slice(), current.as_slice()) else {
+    let ([_], [kept]) = (requirements.as_slice(), current.as_slice()) else {
         state.announce_targets(copy_id);
         return;
     };
-    let mut legal = legal_targets_from(state, &context.controller, Some(copy_id), kinds);
+    let copier = (context.controller.as_str(), Some(copy_id));
+    let mut legal = next_target_choices(state, copier, &requirements, &[]);
     if !legal.contains(kept) {
         legal.push(kept.clone());
     }

@@ -45,7 +45,6 @@ pub struct TargetRequirement {
 }
 
 impl TargetRequirement {
-    /// The requirement of a spell or ability with one target.
     fn new(
         state: &GameState,
         player_id: &str,

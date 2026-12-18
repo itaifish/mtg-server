@@ -5,7 +5,7 @@ use super::super::targets::{check_targets_from, is_legal_target_from};
 use super::{target_choices, RelatedTargets};
 use crate::cards::card_by_name;
 use crate::engine::actions::tests_support::{main_phase_game, ALICE, BOB};
-use crate::game::card::ObjectId;
+use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::effect::extended::{ExtendedTargetKind, TargetController};
 use crate::game::effect::TargetKind;
 use crate::game::stack::SpellTarget;
@@ -17,6 +17,9 @@ const CAROL_NAME: &str = "Carol";
 const PLANESWALKER: &str = "Liliana of the Veil";
 const SIZE: i32 = 2;
 const FIRST: usize = 0;
+const SECOND: usize = 1;
+const THIRD: usize = 2;
+const TWO_TARGETS: usize = 2;
 const ONE_TARGET: usize = 1;
 
 fn three_player_game() -> GameState {
@@ -35,6 +38,16 @@ fn planeswalker(state: &mut GameState, owner: &str) -> ObjectId {
     id
 }
 
+fn artifact(state: &mut GameState, owner: &str) -> ObjectId {
+    let definition = CardDefinition {
+        card_types: vec![CardType::Artifact],
+        ..Default::default()
+    };
+    let id = add_object(state, owner, definition);
+    state.battlefield.insert(id);
+    id
+}
+
 fn player(id: &str) -> SpellTarget {
     SpellTarget::Player(id.to_string())
 }
@@ -44,10 +57,69 @@ fn object(id: ObjectId) -> SpellTarget {
 }
 
 fn creature_of(player: TargetController) -> Vec<TargetKind> {
-    vec![TargetKind::Extended(ExtendedTargetKind::ControlledBy {
-        kind: Box::new(TargetKind::Creature),
+    vec![controlled_by(TargetKind::Creature, player)]
+}
+
+fn controlled_by(kind: TargetKind, player: TargetController) -> TargetKind {
+    TargetKind::Extended(ExtendedTargetKind::ControlledBy {
+        kind: Box::new(kind),
         player,
-    })]
+    })
+}
+
+/// Each choice of a player or permanent for every requirement that the
+/// check of the cast accepts.
+fn accepted(state: &GameState, requirements: &[Vec<TargetKind>]) -> Vec<Vec<SpellTarget>> {
+    let players = state.living_turn_order.iter().map(|id| player(id));
+    let permanents = state.battlefield.iter().copied().map(object);
+    let everything: Vec<SpellTarget> = players.chain(permanents).collect();
+    let mut choices: Vec<Vec<SpellTarget>> = vec![vec![]];
+    for _ in requirements {
+        choices = choices
+            .iter()
+            .flat_map(|chosen| {
+                everything
+                    .iter()
+                    .map(|target| [chosen.as_slice(), std::slice::from_ref(target)].concat())
+            })
+            .collect();
+    }
+    choices.retain(|targets| check_targets_from(state, ALICE, None, requirements, targets).is_ok());
+    choices
+}
+
+/// The choices list a target when an accepted choice of every target has
+/// it, and list two related targets together when one has both.
+fn assert_lists_what_the_check_accepts(state: &GameState, requirements: &[Vec<TargetKind>]) {
+    let accepted = accepted(state, requirements);
+    let choices = target_choices(state, (ALICE, None), requirements, None);
+    for (index, listed) in choices.iter().enumerate() {
+        for candidate in accepted.iter().map(|targets| &targets[index]) {
+            assert!(listed.legal.contains(candidate), "{index}: {candidate:?}");
+        }
+        for target in &listed.legal {
+            let is_accepted = accepted.iter().any(|targets| targets[index] == *target);
+            assert!(is_accepted, "{index}: {target:?}");
+        }
+        let Some(relation) = &listed.relation else {
+            continue;
+        };
+        let earlier_targets: Vec<&SpellTarget> = relation
+            .choices
+            .iter()
+            .map(|(earlier, _)| earlier)
+            .collect();
+        let earlier_legal: Vec<&SpellTarget> = choices[relation.of_target].legal.iter().collect();
+        assert_eq!(earlier_targets, earlier_legal);
+        for (earlier, related) in &relation.choices {
+            for later in &listed.legal {
+                let together = accepted.iter().any(|targets| {
+                    targets[relation.of_target] == *earlier && targets[index] == *later
+                });
+                assert_eq!(related.contains(later), together, "{earlier:?} {later:?}");
+            }
+        }
+    }
 }
 
 /// "Target player or planeswalker and target creature that player or that
@@ -212,4 +284,169 @@ fn a_target_of_an_event_player_that_is_not_bound_has_no_legal_choice() {
         &kinds,
         &object(bobs)
     ));
+}
+
+// CR 601.2c: "target player, target planeswalker, and target creature that
+// both that player and that planeswalker's controller control."
+#[test]
+fn a_target_that_two_earlier_targets_restrict_is_legal_with_both() {
+    let mut state = three_player_game();
+    let bobs_walker = planeswalker(&mut state, BOB);
+    let carols_walker = planeswalker(&mut state, CAROL);
+    creature(&mut state, ALICE);
+    let bobs = [creature(&mut state, BOB), creature(&mut state, BOB)];
+    let carols = creature(&mut state, CAROL);
+    let of_both = controlled_by(
+        controlled_by(TargetKind::Creature, TargetController::OfTarget(SECOND)),
+        TargetController::OfTarget(FIRST),
+    );
+    let requirements = vec![
+        vec![TargetKind::Player],
+        vec![TargetKind::Planeswalker],
+        vec![of_both],
+    ];
+
+    let choices = target_choices(&state, (ALICE, None), &requirements, None);
+
+    assert_eq!(choices[FIRST].legal, vec![player(BOB), player(CAROL)]);
+    assert_eq!(
+        choices[SECOND].legal,
+        vec![object(bobs_walker), object(carols_walker)]
+    );
+    assert_eq!(choices[SECOND].relation, None);
+    assert_eq!(
+        choices[THIRD].legal,
+        vec![object(bobs[0]), object(bobs[1]), object(carols)]
+    );
+    assert_eq!(
+        choices[THIRD].relation,
+        Some(RelatedTargets {
+            of_target: FIRST,
+            choices: vec![
+                (player(BOB), vec![object(bobs[0]), object(bobs[1])]),
+                (player(CAROL), vec![object(carols)]),
+            ],
+        })
+    );
+    assert_lists_what_the_check_accepts(&state, &requirements);
+}
+
+#[test]
+fn a_target_with_kinds_that_name_different_targets_is_legal_as_either() {
+    let mut state = three_player_game();
+    let bobs = creature(&mut state, BOB);
+    let carols = artifact(&mut state, CAROL);
+    let requirements = vec![
+        vec![TargetKind::Player],
+        vec![TargetKind::Player],
+        vec![
+            controlled_by(TargetKind::Creature, TargetController::OfTarget(FIRST)),
+            controlled_by(TargetKind::Artifact, TargetController::OfTarget(SECOND)),
+        ],
+    ];
+
+    let choices = target_choices(&state, (ALICE, None), &requirements, None);
+
+    assert_eq!(
+        choices[THIRD].relation,
+        Some(RelatedTargets {
+            of_target: FIRST,
+            choices: vec![
+                (player(ALICE), vec![object(carols)]),
+                (player(BOB), vec![object(bobs), object(carols)]),
+                (player(CAROL), vec![object(carols)]),
+            ],
+        })
+    );
+    assert_lists_what_the_check_accepts(&state, &requirements);
+}
+
+// CR 601.2c: "target player, target planeswalker that player controls, and
+// target creature that planeswalker's controller controls."
+#[test]
+fn a_relation_to_a_related_target_leaves_only_choices_that_fit_all_three() {
+    let mut state = three_player_game();
+    planeswalker(&mut state, BOB);
+    let carols_walker = planeswalker(&mut state, CAROL);
+    let carols = creature(&mut state, CAROL);
+    let requirements = vec![
+        vec![TargetKind::Player],
+        vec![controlled_by(
+            TargetKind::Planeswalker,
+            TargetController::OfTarget(FIRST),
+        )],
+        creature_of(TargetController::OfTarget(SECOND)),
+    ];
+
+    let choices = target_choices(&state, (ALICE, None), &requirements, None);
+
+    assert_eq!(choices[FIRST].legal, vec![player(CAROL)]);
+    assert_eq!(choices[SECOND].legal, vec![object(carols_walker)]);
+    assert_eq!(choices[THIRD].legal, vec![object(carols)]);
+    assert_lists_what_the_check_accepts(&state, &requirements);
+}
+
+#[test]
+fn a_target_that_names_a_later_target_is_listed_with_the_later_one() {
+    let mut state = three_player_game();
+    let bobs = creature(&mut state, BOB);
+    let carols = creature(&mut state, CAROL);
+    let requirements = vec![
+        creature_of(TargetController::OfTarget(SECOND)),
+        vec![TargetKind::Player],
+    ];
+
+    let choices = target_choices(&state, (ALICE, None), &requirements, None);
+
+    assert_eq!(choices[FIRST].legal, vec![object(bobs), object(carols)]);
+    assert_eq!(choices[FIRST].relation, None);
+    assert_eq!(choices[SECOND].legal, vec![player(BOB), player(CAROL)]);
+    assert_eq!(
+        choices[SECOND].relation,
+        Some(RelatedTargets {
+            of_target: FIRST,
+            choices: vec![
+                (object(bobs), vec![player(BOB)]),
+                (object(carols), vec![player(CAROL)]),
+            ],
+        })
+    );
+    assert_lists_what_the_check_accepts(&state, &requirements);
+}
+
+// CR 601.2c: with "up to", the last target can be left out, so the two
+// before it need only fit each other.
+#[test]
+fn an_optional_last_target_does_not_limit_the_related_targets_before_it() {
+    let mut state = three_player_game();
+    let bobs_walker = planeswalker(&mut state, BOB);
+    let carols_walker = planeswalker(&mut state, CAROL);
+    let carols = creature(&mut state, CAROL);
+    let requirements = vec![
+        vec![TargetKind::Player],
+        vec![controlled_by(
+            TargetKind::Planeswalker,
+            TargetController::OfTarget(FIRST),
+        )],
+        creature_of(TargetController::OfTarget(SECOND)),
+    ];
+
+    let choices = target_choices(&state, (ALICE, None), &requirements, Some(TWO_TARGETS));
+
+    assert_eq!(choices[FIRST].legal, vec![player(BOB), player(CAROL)]);
+    assert_eq!(
+        choices[SECOND].legal,
+        vec![object(bobs_walker), object(carols_walker)]
+    );
+    assert_eq!(choices[THIRD].legal, vec![object(carols)]);
+    assert_eq!(
+        choices[THIRD].relation,
+        Some(RelatedTargets {
+            of_target: SECOND,
+            choices: vec![
+                (object(bobs_walker), vec![]),
+                (object(carols_walker), vec![object(carols)]),
+            ],
+        })
+    );
 }

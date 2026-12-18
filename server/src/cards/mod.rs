@@ -127,6 +127,8 @@ mod tests_burn_palm_sources;
 #[cfg(test)]
 mod tests_burn_permanents;
 #[cfg(test)]
+mod tests_burn_resolution_relation;
+#[cfg(test)]
 mod tests_burn_sideboard;
 #[cfg(test)]
 mod tests_burn_spectacle;

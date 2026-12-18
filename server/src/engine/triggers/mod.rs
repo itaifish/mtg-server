@@ -1,4 +1,4 @@
-use crate::engine::actions::legality::{fewest_effect_targets, legal_targets_from};
+use crate::engine::actions::legality::{fewest_effect_targets, target_choices};
 use crate::game::card::PlayerId;
 use crate::game::effect::target_requirements;
 use crate::game::event::PendingTrigger;
@@ -36,12 +36,14 @@ pub fn process_pending_triggers(state: &mut GameState) {
             return;
         }
         let trigger = &state.pending_triggers[index];
-        let candidates: Vec<Vec<SpellTarget>> = target_requirements(&trigger.effect)
-            .iter()
-            .map(|kinds| {
-                legal_targets_from(state, &trigger.controller, Some(trigger.source_id), kinds)
-            })
-            .collect();
+        let requirements = target_requirements(&trigger.effect);
+        let fewest = fewest_effect_targets(&trigger.effect, requirements.len());
+        let controller = (trigger.controller.as_str(), Some(trigger.source_id));
+        let candidates: Vec<Vec<SpellTarget>> =
+            target_choices(state, controller, &requirements, fewest)
+                .into_iter()
+                .map(|choices| choices.legal)
+                .collect();
 
         if candidates.iter().any(Vec::is_empty) {
             if trigger.target_optional {
@@ -153,6 +155,8 @@ mod tests_modes;
 mod tests_order;
 #[cfg(test)]
 mod tests_order_choice;
+#[cfg(test)]
+mod tests_related_targets;
 #[cfg(test)]
 mod tests_targetless_mode;
 #[cfg(test)]

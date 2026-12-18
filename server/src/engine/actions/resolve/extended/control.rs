@@ -1,7 +1,7 @@
 use rand::seq::SliceRandom;
 
 use crate::engine::actions::cast::{advance_cast, CastProgress};
-use crate::engine::actions::legality::legal_targets_from;
+use crate::engine::actions::legality::next_target_choices;
 use crate::engine::actions::ActionError;
 use crate::engine::state_based;
 use crate::game::ability::IMPRINT_COUNTER_PREFIX;
@@ -294,11 +294,9 @@ fn cast_imprinted_copy(
         }
         _ => vec![],
     };
-    if let Some(kinds) = requirements.get(targets.len()) {
-        let legal: Vec<SpellTarget> = legal_targets_from(state, &controller, Some(card_id), kinds)
-            .into_iter()
-            .filter(|target| !targets.contains(target))
-            .collect();
+    if targets.len() < requirements.len() {
+        let caster = (controller.as_str(), Some(card_id));
+        let legal = next_target_choices(state, caster, &requirements, targets);
         if legal.is_empty() {
             return Ok(());
         }

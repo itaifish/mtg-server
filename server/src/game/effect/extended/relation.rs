@@ -25,31 +25,43 @@ pub struct TargetRelation {
     pub of_target: usize,
 }
 
-/// The relation of each requirement that names another target. A
-/// requirement with kinds that name two other targets gets the first one.
+/// CR 601.2c: each relation of a requirement to another target that its
+/// kinds name.
 pub fn target_relations(requirements: &[Vec<TargetKind>]) -> Vec<TargetRelation> {
-    requirements
-        .iter()
-        .enumerate()
-        .filter_map(|(target, kinds)| {
-            let of_target = kinds.iter().find_map(related_target)?;
-            Some(TargetRelation { target, of_target })
-        })
-        .collect()
+    let mut relations = vec![];
+    for (target, kinds) in requirements.iter().enumerate() {
+        let mut named = vec![];
+        for kind in kinds {
+            named_targets(kind, &mut named);
+        }
+        for of_target in named {
+            let relation = TargetRelation { target, of_target };
+            if of_target != target
+                && of_target < requirements.len()
+                && !relations.contains(&relation)
+            {
+                relations.push(relation);
+            }
+        }
+    }
+    relations
 }
 
-fn related_target(kind: &TargetKind) -> Option<usize> {
+fn named_targets(kind: &TargetKind, named: &mut Vec<usize>) {
     match kind {
-        TargetKind::Extended(ExtendedTargetKind::ControlledBy { kind, player }) => match player {
-            TargetController::OfTarget(index) => Some(*index),
-            TargetController::EventPlayer | TargetController::Bound(_) => related_target(kind),
-        },
-        TargetKind::Extended(ExtendedTargetKind::Restricted { kind, .. }) => related_target(kind),
-        _ => None,
+        TargetKind::Extended(ExtendedTargetKind::ControlledBy { kind, player }) => {
+            if let TargetController::OfTarget(index) = player {
+                named.push(*index);
+            }
+            named_targets(kind, named);
+        }
+        TargetKind::Extended(ExtendedTargetKind::Restricted { kind, .. }) => {
+            named_targets(kind, named);
+        }
+        _ => {}
     }
 }
 
-/// Calls `visit` with each `TargetController` in `kind`.
 pub(super) fn for_each_controller(
     kind: &mut TargetKind,
     visit: &mut impl FnMut(&mut TargetController),
@@ -69,3 +81,6 @@ pub(super) fn for_each_controller(
 #[cfg(test)]
 #[path = "tests_relation.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "tests_relation_each.rs"]
+mod tests_each;

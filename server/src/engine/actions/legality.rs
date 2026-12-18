@@ -28,10 +28,10 @@ mod tests_priority_windows;
 
 pub(crate) use bestow::{bestow_target_kinds, bestow_targets, is_bestow};
 pub(crate) use modes::{check_enough_modes, choosable_modes, TOO_FEW_MODES, UNANNOUNCED_X};
-pub(crate) use relations::target_choices;
 pub use relations::RelatedTargets;
 #[cfg(test)]
 pub(crate) use relations::TargetChoices;
+pub(crate) use relations::{next_target_choices, target_choices};
 #[cfg(test)]
 pub(crate) use target_count::VARIABLE_TARGET_COUNT;
 pub(crate) use target_count::{check_target_count, fewest_ability_targets, fewest_effect_targets};
