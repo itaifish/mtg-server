@@ -102,7 +102,6 @@ export function possibleCosts(manaCost: readonly string[], targetCosts: readonly
   return [[...manaCost], ...targetCosts.map((cost) => cost.manaCost)];
 }
 
-/** The choices a caster makes before paying (CR 601.2b) that change the payment. */
 /**
  * CR 601.2b, 601.2f: the cost with the chosen optional additional costs.
  * One cost chosen on top of the listed mana cost takes the server's total,
@@ -120,6 +119,7 @@ export function costWithOptionalCosts(
   return [...manaCost, ...chosen.flatMap((cost) => cost.manaCost)];
 }
 
+/** The choices a caster makes before paying (CR 601.2b) that change the payment. */
 export interface CastChoices {
   /** CR 107.3a: the announced X. Each {X} in the cost takes this much mana. */
   x: number;
