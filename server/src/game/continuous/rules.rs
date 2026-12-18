@@ -551,20 +551,21 @@ impl GameState {
                 .map_or(0, |card| card.counter_count(&class_level_counter()))
     }
 
-    /// CR 614.1a: the damage a noncombat source that `controller` controls
-    /// adds when it deals damage to an opponent or to an opponent's
-    /// permanent.
-    pub fn noncombat_damage_bonus(&self, controller: &str) -> u32 {
+    /// CR 614.1a: each replacement effect that adds to the noncombat damage
+    /// that a source of `controller` deals to an opponent or to an
+    /// opponent's permanent, as the permanent it is on and the damage it
+    /// adds.
+    pub(crate) fn noncombat_damage_bonuses(&self, controller: &str) -> Vec<(ObjectId, u32)> {
         self.rule_abilities()
             .into_iter()
             .filter_map(|(source_id, rule)| match rule {
                 RuleAbility::NoncombatDamageBonus { amount } => self
                     .controller_of(source_id)
                     .is_some_and(|source_controller| source_controller == controller)
-                    .then_some(amount),
+                    .then_some((source_id, amount)),
                 _ => None,
             })
-            .sum()
+            .collect()
     }
 
     /// CR 400.11b: the cards that came from outside the game and are still

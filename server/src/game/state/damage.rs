@@ -1,6 +1,7 @@
 use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::event::{DamageTarget, GameEvent};
 use crate::game::keyword::Keyword;
+use crate::game::replacement::PendingDamage;
 
 use super::GameState;
 
@@ -25,10 +26,10 @@ impl GameState {
 
     /// CR 120: `source` deals `amount` damage to `target`. Damage to an
     /// object that is not on the battlefield, or to a player who is not in
-    /// the game, is not dealt. The effects that change the damage are
-    /// protection (CR 702.16e), the noncombat damage bonus (CR 614.1a) and
-    /// the shield of a chosen source (CR 615.8), in that order: the
-    /// affected player is not asked to order them (CR 616.1). Infect
+    /// the game, is not dealt. Protection prevents the damage first
+    /// (CR 702.16e). CR 616.1: when the noncombat damage bonus (CR 614.1a)
+    /// and the shield of a chosen source (CR 615.8) both apply, the damage
+    /// waits until the affected player chooses which applies first. Infect
     /// (CR 702.90b) is not implemented.
     pub fn deal_damage(
         &mut self,
@@ -65,26 +66,32 @@ impl GameState {
                 return None;
             }
         }
+        let source_controller = self
+            .objects
+            .get(&source)
+            .map(|card| card.controller().clone());
+        self.deal_after_replacements(PendingDamage {
+            source,
+            dealt_as: self.damage_source_stay(source),
+            source_controller,
+            target,
+            amount,
+            is_combat,
+            applied: vec![],
+        })
+    }
 
-        let source_card = self.objects.get(&source);
-        let source_controller = source_card.map(|card| card.controller().clone());
-        let amount = amount
-            + source_controller
-                .as_ref()
-                .filter(|_| !is_combat)
-                .filter(|controller| self.damages_an_opponent_of(controller, &target))
-                .map_or(0, |controller| self.noncombat_damage_bonus(controller));
-        // CR 615.5, 615.8: a prevention effect that names this source stops
-        // the damage, and its spell then deals that much to the source's
-        // controller.
+    /// CR 120.4b: deals the damage that its replacement effects left.
+    pub(crate) fn deal_replaced_damage(&mut self, damage: PendingDamage) -> Option<LifelinkGain> {
+        let PendingDamage {
+            source,
+            source_controller,
+            target,
+            amount,
+            is_combat,
+            ..
+        } = damage;
         if let DamageTarget::Player(player_id) = &target {
-            if let Some(shield) = self.take_deflection(player_id, source) {
-                if let Some(controller) = source_controller {
-                    let reflected = DamageTarget::Player(controller);
-                    self.deal_damage(shield.deflector, reflected, amount, false);
-                }
-                return None;
-            }
             if !is_combat {
                 self.turn_trackers
                     .record_noncombat_damage(player_id, amount);
@@ -117,7 +124,7 @@ impl GameState {
 
     /// The damage goes to an opponent of `controller` or to a permanent an
     /// opponent of `controller` controls.
-    fn damages_an_opponent_of(&self, controller: &str, target: &DamageTarget) -> bool {
+    pub(crate) fn damages_an_opponent_of(&self, controller: &str, target: &DamageTarget) -> bool {
         match target {
             DamageTarget::Player(player_id) => player_id != controller,
             DamageTarget::Object(object_id) => self

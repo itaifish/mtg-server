@@ -193,6 +193,7 @@ pub(crate) fn push_ability(
         mode_choices: vec![],
         x: 0,
         id: 0,
+        source_stay: None,
     };
     entry.target_epochs = state.target_epochs(&entry.targets);
     state.stack.push(entry);

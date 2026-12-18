@@ -130,6 +130,7 @@ pub(crate) fn continue_activation(
                 source_id: activation.source_id,
                 targets: activation.targets.iter().cloned().map(Some).collect(),
                 x: 0,
+                source_stay: None,
             },
             vec![],
             ResolutionCompletion::Nothing,
@@ -236,6 +237,9 @@ fn finish_activation(
         | AbilityEffect::AddManaWithEffect { .. } => return Err(illegal(MANA_ABILITY_ACTION)),
     };
 
+    // CR 113.7a: the source of the ability is the object that is there
+    // before a cost moves it.
+    let source_stay = state.zone_stay(activation.source_id);
     pay_costs(
         state,
         player_id,
@@ -267,6 +271,7 @@ fn finish_activation(
             source_id,
             targets: vec![],
             x: 0,
+            source_stay,
         };
         resolve_without_stack(state, &effect, &context)?;
         state.record_action();
@@ -286,6 +291,7 @@ fn finish_activation(
         mode_choices: vec![],
         x,
         id: 0,
+        source_stay,
     });
     state.announce_targets(entry_id);
     // CR 117.3c: the activator receives priority and a new round starts.

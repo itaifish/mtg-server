@@ -4,8 +4,12 @@ use crate::game::ability::AbilityCost;
 use crate::game::card::{ObjectId, PlayerId};
 use crate::game::effect::extended::ExtendedAnswer;
 use crate::game::effect::Effect;
-use crate::game::replacement::{PendingZoneChange, ReplacementId};
+use crate::game::replacement::{
+    DamageReplacementId, PendingDamage, PendingZoneChange, ReplacementId,
+};
 use crate::game::stack::SpellTarget;
+
+use super::tracking::ZoneStay;
 
 /// A decision the game waits on before it continues. The continuation is
 /// serializable so a game saved while a player decides resumes where it
@@ -68,6 +72,11 @@ pub struct ResolutionContext {
     /// By target index. `None` for a target that is no longer legal.
     pub targets: Vec<Option<SpellTarget>>,
     pub x: u32,
+    /// CR 113.7a, 400.7: the object the source was as the spell or ability
+    /// went on the stack. A resolution that did not come from the stack
+    /// has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_stay: Option<ZoneStay>,
 }
 
 /// The work that resumes after a decision is answered. `remaining` is a
@@ -201,5 +210,12 @@ pub enum AnswerContinuation {
     ZoneReplacement {
         change: PendingZoneChange,
         options: Vec<ReplacementId>,
+    },
+    /// CR 616.1: the chosen replacement or prevention effect applies to
+    /// `damage`. `options` holds the effects in the order of the
+    /// decision's options.
+    DamageReplacement {
+        damage: PendingDamage,
+        options: Vec<DamageReplacementId>,
     },
 }

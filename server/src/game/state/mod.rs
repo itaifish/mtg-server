@@ -10,7 +10,7 @@ use super::event::PendingTrigger;
 use super::keyword::Keyword;
 use super::map_as_pairs;
 use super::phases_and_steps::{BeginningStep, Phase};
-use super::replacement::PendingZoneChange;
+use super::replacement::{PendingDamage, PendingZoneChange};
 use super::stack::Stack;
 
 mod attachments;
@@ -52,6 +52,7 @@ pub use choice::{
 };
 pub use clock::{GameClock, TimeBank, Timestamp, Timing, LOBBY_IDLE_LIMIT};
 pub use combat::{AttackTarget, AttackerInfo, BlockerInfo, CombatState};
+pub(crate) use damage::LifelinkGain;
 #[cfg(test)]
 pub(crate) use damage_division::TRAMPLE_NEEDS_LETHAL_DAMAGE;
 pub use event_log::{EventLog, LogEntry};
@@ -65,7 +66,7 @@ pub use simultaneous_entry::SimultaneousEntry;
 pub use toolbox::ToolboxState;
 #[cfg(test)]
 pub(crate) use toolbox::RING_NAME;
-pub use tracking::{Deflection, TurnTrackers};
+pub use tracking::{Deflection, TurnTrackers, ZoneStay};
 pub use zones::{PlayerZones, ZoneMove};
 
 const FIRST_OBJECT_ID: ObjectId = 1;
@@ -156,6 +157,16 @@ pub struct GameState {
     /// replacement effect applies. The first one is asked next.
     #[serde(default)]
     pub pending_zone_changes: Vec<PendingZoneChange>,
+    /// CR 616.1: damage that waits for the affected player to choose which
+    /// replacement or prevention effect applies. The first one is asked
+    /// next.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_damage: Vec<PendingDamage>,
+    /// CR 113.7a: the source of the spell or ability whose effect is being
+    /// applied, with the object that source was as the spell or ability
+    /// went on the stack. Empty between effects.
+    #[serde(skip)]
+    pub(crate) resolving_source: Option<(ObjectId, ZoneStay)>,
     /// CR 610.3: cards exiled "until [a permanent] leaves the battlefield".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exiled_until_leaves: Vec<LinkedExile>,
@@ -223,6 +234,8 @@ impl GameState {
             timing: Timing::default(),
             additional_combat_phases: 0,
             pending_zone_changes: vec![],
+            pending_damage: vec![],
+            resolving_source: None,
             exiled_until_leaves: vec![],
             toolbox: ToolboxState::default(),
             card_registry: RegistryStamp::default(),
