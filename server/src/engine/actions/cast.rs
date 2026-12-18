@@ -6,7 +6,7 @@ use crate::game::casting::{
     ExileRequirement, Modes,
 };
 use crate::game::continuous::CastRecord;
-use crate::game::effect::extended::ExtendedEffect;
+use crate::game::effect::extended::{target_requirements_as_cast, ExtendedEffect};
 use crate::game::effect::living_end::LivingEndEffect;
 use crate::game::effect::{target_requirements, Effect};
 use crate::game::event::{object_matches_filters, GameEvent, PendingTrigger};
@@ -45,7 +45,11 @@ mod tests_march_floor;
 #[cfg(test)]
 mod tests_optional_cost_announced;
 #[cfg(test)]
+mod tests_optional_cost_repeats;
+#[cfg(test)]
 mod tests_resolution_mana;
+#[cfg(test)]
+mod tests_resolution_optional_cost;
 #[cfg(test)]
 mod tests_review9_delve;
 #[cfg(test)]
@@ -83,12 +87,13 @@ use cost::{
 use delve::{choose_delve, delve_applies};
 use discard::choose_discard;
 use improvise::choose_improvise;
+use optional_cost::CastShape;
 use payment::{
     add_replicate_costs, base_cost, pay_cost, plan_payment, total_from_pool, ChosenCosts,
     CostObjects, GenericOff, Payment,
 };
 use reduction_exile::{choose_reduction_exile, reduction_for};
-use resolution_mana::{can_pay_with_any_mana_ability, tap_sources_for};
+use resolution_mana::{tap_sources_for, Reach};
 use sacrifice::{choose_hand_exile, choose_sacrifice};
 use splice::{add_splice_costs, choose_splice, with_spliced_effects};
 use splice_targets::ask_spliced_targets;
@@ -97,6 +102,7 @@ use targets::mode_targets;
 pub(crate) const WAY_NOT_AVAILABLE: &str = "the card can't be cast that way now";
 pub(crate) const INVALID_MODES: &str = "the chosen modes are not a legal choice for this spell";
 pub(crate) const INVALID_OPTIONAL_COST: &str = "the card has no such optional cost";
+pub(crate) const REPEATED_OPTIONAL_COST: &str = "an optional cost can be chosen only once";
 pub(crate) const OPTIONAL_COSTS_UNPAID: &str =
     "not enough mana to pay the cost with the chosen optional costs";
 pub(crate) const INVALID_COST_OBJECTS: &str = "the cards chosen for the cost can't pay it";
@@ -107,8 +113,6 @@ pub(crate) const INVALID_CONVOKE: &str =
     "convoke taps untapped creatures you control, each for one generic mana or one mana of its color";
 pub(crate) const INVALID_SACRIFICE: &str =
     "the cost sacrifices that many different permanents you control that it allows";
-/// CR 107.3: an optional cost has no {X} to announce.
-const NO_X: u32 = 0;
 pub(crate) const FREE_CAST_MANA_VALUE_TOO_HIGH: &str =
     "the spell's mana value is not less than the free cast allows";
 pub(crate) const INVALID_HAND_EXILE: &str =
@@ -368,6 +372,7 @@ fn cast_steps(
             modes,
             x,
             way: choices.way,
+            kicked: !choices.optional_costs.is_empty(),
             spliced: &spliced,
         },
     )?;
@@ -574,20 +579,20 @@ fn make_choices(
     };
 
     let optional_costs = match &request.optional_costs {
-        Some(chosen) => {
-            check_optional_costs(rules, chosen)?;
-            chosen.clone()
-        }
+        Some(chosen) => check_optional_costs(rules, chosen)?,
         None => {
-            let payable: Vec<u32> = (0..)
-                .zip(&rules.additional_costs)
-                .filter(|(_, cost)| cost.optional)
-                .filter(|(index, cost)| {
-                    payable_by_mana_abilities(
-                        state, player_id, object_id, way, &modes, *index, cost,
-                    )
-                })
-                .map(|(index, _)| index)
+            // CR 608.2g: the engine activates the mana abilities for a cast
+            // in a resolution. The offer reads the same abilities.
+            let reach = if request.in_resolution {
+                Reach::Automatic
+            } else {
+                Reach::Any
+            };
+            let shape = CastShape { way, modes: &modes };
+            let payable: Vec<u32> = state
+                .payable_optional_costs(player_id, object_id, shape, reach)
+                .into_iter()
+                .map(|offer| offer.index)
                 .collect();
             if !payable.is_empty() {
                 ask_optional_costs(state, player_id, request.clone(), rules, payable);
@@ -625,7 +630,6 @@ fn make_choices(
     }))
 }
 
-/// A cast that chose optional costs it cannot pay names them in the error.
 fn optional_costs_unpaid(error: ActionError, optional_costs: &[u32]) -> ActionError {
     match error {
         ActionError::Illegal(reason) if reason == NOT_ENOUGH_MANA && !optional_costs.is_empty() => {
@@ -635,61 +639,26 @@ fn optional_costs_unpaid(error: ActionError, optional_costs: &[u32]) -> ActionEr
     }
 }
 
-/// CR 601.2b: every index names an optional additional cost of the card.
+/// CR 601.2b: every index names an optional additional cost of the card,
+/// and no cost is named twice. Returns the costs in the order of the card.
 /// The payment sent with the cast pays for the announced costs, so they
 /// are not checked against the mana sources here.
-fn check_optional_costs(rules: &CastingRules, chosen: &[u32]) -> Result<(), ActionError> {
+fn check_optional_costs(rules: &CastingRules, chosen: &[u32]) -> Result<Vec<u32>, ActionError> {
     let optional = |index: &u32| {
         rules
             .additional_costs
             .get(*index as usize)
             .is_some_and(|cost| cost.optional)
     };
-    if chosen.iter().all(optional) {
-        Ok(())
-    } else {
-        Err(illegal(INVALID_OPTIONAL_COST))
+    if !chosen.iter().all(optional) {
+        return Err(illegal(INVALID_OPTIONAL_COST));
     }
-}
-
-/// CR 601.2b, 601.2g: an optional cost is offered when the mana pool and
-/// every mana ability the caster could activate pay the whole cost with it,
-/// including a tax or a cost floor. A cast that asks a decision pays only
-/// from the pool and the sources `tap_sources_for` taps, so an offered cost
-/// that needs another source leaves the card where it was (CR 732.1).
-fn payable_by_mana_abilities(
-    state: &GameState,
-    player_id: &str,
-    object_id: ObjectId,
-    way: CastWay,
-    modes: &[u32],
-    index: u32,
-    cost: &AdditionalCost,
-) -> bool {
-    if cost.mana.is_none() {
-        return true;
+    let mut ordered = chosen.to_vec();
+    ordered.sort_unstable();
+    if ordered.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(illegal(REPEATED_OPTIONAL_COST));
     }
-    let Some(definition) = state
-        .objects
-        .get(&object_id)
-        .map(|card| card.definition.clone())
-    else {
-        return false;
-    };
-    let costs = ChosenCosts::new(&definition.casting, way, &[index]);
-    let Ok(base) = base_cost(state, player_id, &definition, object_id, &costs, modes) else {
-        return false;
-    };
-    let total = total_from_pool(
-        state,
-        player_id,
-        &definition,
-        &base,
-        NO_X,
-        GenericOff::default(),
-    );
-    let purpose = state.spell_purpose(object_id);
-    can_pay_with_any_mana_ability(state, player_id, &total, NO_X, &purpose)
+    Ok(ordered)
 }
 
 /// CR 601.2h: the cards the caster exiles for the chosen costs. The cards
@@ -777,6 +746,8 @@ struct SpellShape<'a> {
     modes: &'a [u32],
     x: u32,
     way: CastWay,
+    /// CR 702.33d
+    kicked: bool,
     /// CR 702.47a
     spliced: &'a [ObjectId],
 }
@@ -793,6 +764,7 @@ fn spell_effect_and_targets(
         modes: chosen_modes,
         x,
         way,
+        kicked,
         spliced,
     } = shape;
     let Some(modes) = &definition.casting.modes else {
@@ -802,7 +774,10 @@ fn spell_effect_and_targets(
         let fewest = effect
             .as_ref()
             .filter(|_| spliced.is_empty())
-            .and_then(|effect| fewest_effect_targets(effect, target_requirements(effect).len()));
+            .and_then(|effect| {
+                let slots = target_requirements_as_cast(effect, kicked).len();
+                fewest_effect_targets(effect, slots)
+            });
         let spell_targets = effect
             .as_ref()
             .map_or(0, |effect| target_requirements(effect).len());
@@ -835,7 +810,12 @@ fn spell_effect_and_targets(
         } else {
             targets
         };
-        return checked_targets(state, player_id, request.object_id, effect, fewest, targets);
+        let spell = CastSpell {
+            caster: player_id,
+            object_id: request.object_id,
+            kicked,
+        };
+        return checked_targets(state, spell, effect, fewest, targets);
     };
     let Some(per_mode) = mode_targets(state, player_id, request, modes, chosen_modes, x)? else {
         return Ok(ControlFlow::Break(()));
@@ -843,29 +823,38 @@ fn spell_effect_and_targets(
     let counts: Vec<usize> = per_mode.iter().map(Vec::len).collect();
     let effect = effect_as_cast(None, Some(modes), chosen_modes, &counts, x);
     let effect = with_spliced_effects(state, effect, spliced);
-    checked_targets(
-        state,
-        player_id,
-        request.object_id,
-        effect,
-        None,
-        per_mode.concat(),
-    )
+    let spell = CastSpell {
+        caster: player_id,
+        object_id: request.object_id,
+        kicked,
+    };
+    checked_targets(state, spell, effect, None, per_mode.concat())
+}
+
+/// CR 601.2c: the spell whose targets are checked.
+#[derive(Clone, Copy)]
+struct CastSpell<'a> {
+    caster: &'a str,
+    object_id: ObjectId,
+    /// CR 702.33d
+    kicked: bool,
 }
 
 fn checked_targets(
     state: &GameState,
-    player_id: &str,
-    object_id: ObjectId,
+    spell: CastSpell,
     effect: Option<Effect>,
     fewest: Option<usize>,
     targets: Vec<SpellTarget>,
 ) -> Step<(Option<Effect>, Vec<SpellTarget>)> {
-    let requirements = effect.as_ref().map(target_requirements).unwrap_or_default();
+    let requirements = effect
+        .as_ref()
+        .map(|effect| target_requirements_as_cast(effect, spell.kicked))
+        .unwrap_or_default();
     check_target_count(
         state,
-        player_id,
-        Some(object_id),
+        spell.caster,
+        Some(spell.object_id),
         &requirements,
         fewest,
         &targets,
@@ -964,6 +953,7 @@ fn finish_cast(
         object_id,
         controller: player_id.to_string(),
     });
+    state.log_optional_costs_paid(object_id, player_id);
     state.announce_targets(object_id);
     if cast.has_storm {
         state.turn_trackers.record_storm_count(spells_before);

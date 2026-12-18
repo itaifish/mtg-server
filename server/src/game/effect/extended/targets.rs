@@ -8,10 +8,55 @@ use super::super::supplemental::SupplementalSlot;
 use super::super::targets::for_each_target as for_each_effect_target;
 use super::super::toolbox::ToolboxEffect;
 use super::super::{
-    visit_player_spec, visit_target_spec, Effect, Filter, PlayerSpec, TargetKind, TargetSpec,
-    TokenSource,
+    target_requirements, visit_player_spec, visit_target_spec, Effect, Filter, PlayerSpec,
+    TargetKind, TargetSpec, TokenSource,
 };
 use super::{ExtendedEffect, ExtendedFilter, ExtendedTargetKind, ObjectRef, PlayerRef};
+
+/// CR 601.2b, 601.2c: the kinds that are legal for each target of a spell
+/// cast with an optional additional cost (`kicked`) or without one. The
+/// costs are announced before the targets, so the spell has the targets of
+/// the branch of each `IfKicked` that applies. Dewdrop Cure cast without
+/// its gift has two targets, and three with it (CR 702.174m).
+pub fn target_requirements_as_cast(effect: &Effect, kicked: bool) -> Vec<Vec<TargetKind>> {
+    target_requirements(&with_kick_decided(effect, kicked))
+}
+
+/// CR 702.33d: `effect` with each `IfKicked` replaced by the branch that
+/// applies. It reads the effects that hold the `IfKicked` of a spell: a
+/// sequence and "up to N targets".
+fn with_kick_decided(effect: &Effect, kicked: bool) -> Effect {
+    match effect {
+        Effect::Sequence(effects) => Effect::Sequence(
+            effects
+                .iter()
+                .map(|child| with_kick_decided(child, kicked))
+                .collect(),
+        ),
+        Effect::Extended(extended) => match extended.as_ref() {
+            ExtendedEffect::IfKicked { then, otherwise } => {
+                let branch = if kicked {
+                    Some(then)
+                } else {
+                    otherwise.as_ref()
+                };
+                branch.map_or_else(
+                    || Effect::Sequence(vec![]),
+                    |branch| with_kick_decided(branch, kicked),
+                )
+            }
+            ExtendedEffect::Ramp(RampEffect::UpToTargets { fewest, effect }) => {
+                RampEffect::UpToTargets {
+                    fewest: *fewest,
+                    effect: Box::new(with_kick_decided(effect, kicked)),
+                }
+                .into()
+            }
+            _ => effect.clone(),
+        },
+        _ => effect.clone(),
+    }
+}
 
 /// CR 115.1: the targets of an extended effect. A delayed or reflexive
 /// trigger chooses its targets when it goes on the stack, so the effect it

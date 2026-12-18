@@ -9,7 +9,9 @@ use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
 
-use super::super::legality::{choosable_modes, illegal, TOO_FEW_MODES, UNANNOUNCED_X};
+use super::super::legality::{
+    choosable_modes, illegal, retrace_applies, TOO_FEW_MODES, UNANNOUNCED_X,
+};
 use super::super::ActionError;
 use super::convoke::convoke_creatures;
 use super::cost::pool_total;
@@ -21,6 +23,10 @@ const ONE_WAY: u32 = 1;
 const ONE_CARD: u32 = 1;
 const HAND_EXILE_PROMPT: &str = "Choose a card to exile from your hand for the cost";
 const MANA_COST_LABEL: &str = "Mana cost";
+/// CR 702.81a: "You may cast this card from your graveyard by discarding a
+/// land card as an additional cost to cast it."
+const RETRACE_WAY: &str = "Retrace {cost}, cast from your graveyard by discarding a land card";
+const COST_PLACEHOLDER: &str = "{cost}";
 const WAY_PROMPT: &str = "Choose how to cast the spell";
 const MODE_PROMPT: &str = "Choose the modes of the spell";
 const OPTIONAL_COST_PROMPT: &str = "Choose the optional costs to pay";
@@ -43,9 +49,14 @@ pub(super) fn ask_way(
     definition: &CardDefinition,
     ways: Vec<CastWay>,
 ) {
+    let by_retrace = retrace_applies(state, player_id, request.object_id);
     let options = ways
         .iter()
         .filter_map(|way| match way {
+            CastWay::Normal if by_retrace => definition
+                .mana_cost
+                .as_ref()
+                .map(|cost| RETRACE_WAY.replace(COST_PLACEHOLDER, &cost.to_string())),
             CastWay::Normal => definition
                 .mana_cost
                 .as_ref()

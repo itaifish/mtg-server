@@ -366,6 +366,8 @@ mod tests_toolbox_chord;
 #[cfg(test)]
 mod tests_toolbox_creatures;
 #[cfg(test)]
+mod tests_toolbox_dewdrop_targets;
+#[cfg(test)]
 mod tests_toolbox_grist;
 #[cfg(test)]
 mod tests_toolbox_halfling;
@@ -400,6 +402,8 @@ mod tests_valakut_retrace;
 #[cfg(test)]
 mod tests_valakut_retrace_printed_cost;
 #[cfg(test)]
+mod tests_valakut_retrace_way_prompt;
+#[cfg(test)]
 mod tests_valakut_sideboard;
 #[cfg(test)]
 mod tests_valakut_spells;
@@ -425,7 +429,11 @@ mod tests_lotus_bloom_suspend_view;
 #[cfg(test)]
 mod tests_offspring_before_payment;
 #[cfg(test)]
+mod tests_offspring_unpayable;
+#[cfg(test)]
 mod tests_offspring_with_lotus_bloom;
+#[cfg(test)]
+mod tests_optional_cost_log;
 #[cfg(test)]
 mod tests_pact_zero_mana_cost;
 #[cfg(test)]

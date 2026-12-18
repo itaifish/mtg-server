@@ -631,3 +631,86 @@ impl GameState {
         self.event_log.record(text);
     }
 }
+
+const WITH_OPTIONAL_COSTS: &str = "with";
+const NO_TEXT: &str = "";
+const TOKEN_COPY_ENTERED: &str = "A token copy of {card} entered the battlefield";
+
+impl EventLog {
+    fn amend_newest(&mut self, from: &str, text: String) {
+        if let Some(entry) = self.entries.back_mut().filter(|entry| entry.text == from) {
+            entry.text = text;
+        }
+    }
+}
+
+impl GameState {
+    /// CR 601.2b: the line of the cast names the optional additional costs
+    /// that were paid, such as kicker and offspring: "Bob cast Orim's Chant
+    /// with kicker targeting Alice".
+    pub(crate) fn log_optional_costs_paid(&mut self, object_id: ObjectId, controller: &str) {
+        let labels = self.paid_optional_cost_labels(object_id);
+        if labels.is_empty() {
+            return;
+        }
+        let cast = self.describe_spell_cast(object_id, controller);
+        let targets = self.with_targets(NO_TEXT.into(), self.spell_targets(object_id));
+        let head = cast.strip_suffix(targets.as_str()).unwrap_or(&cast);
+        let text = format!(
+            "{head} {WITH_OPTIONAL_COSTS} {}{targets}",
+            name_list(&labels)
+        );
+        self.event_log.amend_newest(&cast, text);
+    }
+
+    /// CR 707.2, 111.1: the token that entered last is a copy of
+    /// `original` and has its name. The line of its entry says that it is
+    /// the token: "A token copy of Thundertrap Trainer entered the
+    /// battlefield".
+    pub(crate) fn log_token_copy_entered(&mut self, original: ObjectId) {
+        let Some(card) = self.objects.get(&original) else {
+            return;
+        };
+        let entered = self.describe_zone_change(
+            original,
+            None,
+            ZoneType::Battlefield,
+            &card.owner,
+            card.controller(),
+        );
+        let Some(entered) = entered else {
+            return;
+        };
+        let text = TOKEN_COPY_ENTERED.replace(CARD_PLACEHOLDER, &self.object_name(original));
+        self.event_log.amend_newest(&entered, text);
+    }
+
+    fn paid_optional_cost_labels(&self, object_id: ObjectId) -> Vec<String> {
+        let Some(card) = self.objects.get(&object_id) else {
+            return vec![];
+        };
+        let costs = &card.definition.casting.additional_costs;
+        self.cast_record(object_id)
+            .map(|record| {
+                record
+                    .optional_costs
+                    .iter()
+                    .filter_map(|index| costs.get(*index as usize))
+                    .map(|cost| cost.label.to_lowercase())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn spell_targets(&self, object_id: ObjectId) -> &[SpellTarget] {
+        self.stack
+            .entries()
+            .iter()
+            .rev()
+            .find(|entry| {
+                matches!(&entry.kind, StackEntryKind::Spell { object_id: spell } if *spell == object_id)
+            })
+            .map(|entry| entry.targets.as_slice())
+            .unwrap_or_default()
+    }
+}

@@ -13,7 +13,7 @@ use super::super::ActionError;
 use super::ask::ask_splice;
 use super::cost::automatic_payment;
 use super::payment::{total_from_pool, GenericOff};
-use super::resolution_mana::can_pay_with_sources;
+use super::resolution_mana::{can_pay_within, Reach};
 use super::Step;
 
 pub(crate) const INVALID_SPLICE: &str =
@@ -123,7 +123,7 @@ fn payable_splices(
             GenericOff::default(),
         );
         if request.in_resolution {
-            return can_pay_with_sources(state, player_id, &total, NO_X, &purpose);
+            return can_pay_within(state, player_id, &total, NO_X, &purpose, Reach::Automatic);
         }
         state.get_player(player_id).is_some_and(|player| {
             automatic_payment(&player.mana_pool, &total, NO_X, &purpose).is_ok()

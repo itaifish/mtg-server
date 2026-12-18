@@ -9,12 +9,12 @@ use crate::engine::actions::tests_support::{
     in_hand, main_phase_game, on_battlefield, pass_all, registered, ALICE, BOB,
 };
 use crate::engine::actions::{activate_ability, cast_spell_with, resolve_choice, ActionError};
-use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility, StaticAbility};
+use crate::game::ability::{Abilities, StaticAbility};
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{CastRequest, CastingRules};
 use crate::game::continuous::{RuleAbility, SpellFilter};
 use crate::game::effect::ControllerFilter;
-use crate::game::mana::{Color, ManaCost, ManaProduction, ManaSymbol, ManaType, SymbolPayment};
+use crate::game::mana::{Color, ManaCost, ManaSymbol, ManaType, SymbolPayment};
 use crate::game::stack::SpellTarget;
 use crate::game::state::{DecisionAnswer, DecisionKind, GameState};
 use crate::game::zone::ZoneType;
@@ -34,12 +34,12 @@ const SCEPTER_COPY: usize = 0;
 const KICKER: u32 = 0;
 const FIRST_OPTION: u32 = 0;
 
-fn add_mana(state: &mut GameState, mana_type: ManaType, amount: u32) {
+pub(super) fn add_mana(state: &mut GameState, mana_type: ManaType, amount: u32) {
     let pool = &mut state.get_player_mut(ALICE).unwrap().mana_pool;
     pool.add(mana_type, amount);
 }
 
-fn white_in_pool(state: &GameState) -> u32 {
+pub(super) fn white_in_pool(state: &GameState) -> u32 {
     let pool = &state.get_player(ALICE).unwrap().mana_pool;
     pool.available(ManaType::White)
 }
@@ -48,12 +48,12 @@ fn is_tapped(state: &GameState, object_id: ObjectId) -> bool {
     state.objects[&object_id].tapped
 }
 
-fn answer(state: &mut GameState, answer: DecisionAnswer) {
+pub(super) fn answer(state: &mut GameState, answer: DecisionAnswer) {
     resolve_choice(state, ALICE, answer).unwrap();
 }
 
 /// Alice controls Isochron Scepter with Orim's Chant exiled with it.
-fn scepter_with_chant() -> (GameState, ObjectId) {
+pub(super) fn scepter_with_chant() -> (GameState, ObjectId) {
     let mut state = main_phase_game();
     let scepter = in_hand(&mut state, ALICE, registered(SCEPTER));
     in_hand(&mut state, ALICE, registered(CHANT));
@@ -72,7 +72,7 @@ fn scepter_with_chant() -> (GameState, ObjectId) {
 
 /// Alice activates the Scepter with mana that is spent on it, copies the
 /// Chant and targets Bob with the copy.
-fn cast_the_copy(state: &mut GameState, scepter: ObjectId) {
+pub(super) fn cast_the_copy(state: &mut GameState, scepter: ObjectId) {
     add_mana(state, ManaType::Colorless, SCEPTER_MANA);
     let payment = [SymbolPayment {
         paid_with: vec![ManaType::Colorless; SCEPTER_MANA as usize],
@@ -110,19 +110,19 @@ fn tax_noncreature_spells(state: &mut GameState) {
     on_battlefield(state, BOB, tax);
 }
 
-fn kicker_is_offered(state: &GameState) -> bool {
+pub(super) fn kicker_is_offered(state: &GameState) -> bool {
     state
         .pending_decision
         .as_ref()
         .is_some_and(|decision| matches!(decision.kind, DecisionKind::ChooseMode { .. }))
 }
 
-fn kick(state: &mut GameState) {
+pub(super) fn kick(state: &mut GameState) {
     answer(state, DecisionAnswer::Modes(vec![KICKER]));
 }
 
 /// Whether the copy on the stack was kicked.
-fn copy_was_kicked(state: &GameState) -> bool {
+pub(super) fn copy_was_kicked(state: &GameState) -> bool {
     let copy = state.stack.entries().last().unwrap().source_id();
     assert!(state.objects[&copy].is_copy);
     state.cast_record(copy).unwrap().was_kicked()
@@ -240,42 +240,6 @@ fn a_land_that_adds_either_of_two_colors_is_tapped_for_the_color_of_the_kicker()
     assert!(is_tapped(&state, foundry));
     let pool = &state.get_player(ALICE).unwrap().mana_pool;
     assert_eq!(pool.available(ManaType::Red), 0);
-}
-
-/// An artifact with "{T}, Sacrifice this artifact: Add {W}."
-fn sacrificed_for_white() -> CardDefinition {
-    let ability = ActivatedAbility::mana(
-        vec![AbilityCost::TapSelf, AbilityCost::SacrificeSelf],
-        vec![ManaProduction::new(ManaType::White, 1)],
-    );
-    CardDefinition {
-        name: "Test Petal".into(),
-        card_types: vec![CardType::Artifact],
-        abilities: Abilities {
-            activated: HashMap::from([(ZoneType::Battlefield, vec![ability])]),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
-// CR 601.2b: Alice could sacrifice the artifact for the kicker, so it is
-// offered. CR 732.1: the engine does not sacrifice it for her, so the
-// kicked copy is not cast.
-#[test]
-fn a_source_that_is_sacrificed_for_its_mana_is_not_used() {
-    let (mut state, scepter) = scepter_with_chant();
-    let petal = on_battlefield(&mut state, ALICE, sacrificed_for_white());
-
-    cast_the_copy(&mut state, scepter);
-    assert!(kicker_is_offered(&state));
-    kick(&mut state);
-
-    assert!(state.battlefield.contains(&petal));
-    assert!(state.stack.entries().iter().all(|entry| !state
-        .objects
-        .get(&entry.source_id())
-        .is_some_and(|card| card.is_copy)));
 }
 
 // CR 601.2f: Trinisphere makes the copy cost three mana, and CR 601.2g

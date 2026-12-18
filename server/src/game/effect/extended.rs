@@ -34,6 +34,7 @@ use crate::game::zone::ZoneType;
 mod targets;
 
 pub(super) use targets::for_each_target;
+pub use targets::target_requirements_as_cast;
 pub use targets::{bind_event_subjects, bind_x, bind_x_in_kinds, shift_target_indices};
 
 /// Effects that last, wait, or ask: continuous effects, delayed and

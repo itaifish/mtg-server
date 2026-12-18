@@ -4,12 +4,14 @@ use super::legal_action_info;
 use crate::engine::actions::tests_support::{in_hand, main_phase_game, registered, ALICE};
 use crate::engine::legal_actions::LegalAction;
 use crate::game::card::ObjectId;
-use crate::game::mana::ManaCost;
+use crate::game::mana::{ManaCost, ManaType};
 use crate::game::state::GameState;
 
 const TRAINER: &str = "Thundertrap Trainer";
 const BEARS: &str = "Grizzly Bears";
 const OFFSPRING_LABEL: &str = "Offspring";
+/// {1}{U} and offspring {4}.
+const MANA_WITH_OFFSPRING: u32 = 6;
 
 fn cast_action(state: &GameState, object_id: ObjectId) -> api::LegalAction {
     let action = LegalAction::CastSpell {
@@ -34,6 +36,8 @@ fn symbols(texts: &[&str]) -> Vec<String> {
 fn a_cast_action_lists_each_optional_additional_cost() {
     let mut state = main_phase_game();
     let trainer = in_hand(&mut state, ALICE, registered(TRAINER));
+    let pool = &mut state.get_player_mut(ALICE).unwrap().mana_pool;
+    pool.add(ManaType::Blue, MANA_WITH_OFFSPRING);
 
     let info = cast_action(&state, trainer);
 

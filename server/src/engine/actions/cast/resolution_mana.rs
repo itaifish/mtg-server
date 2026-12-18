@@ -10,9 +10,11 @@
 //!   mana abilities before one with more, so a land that adds one color is
 //!   tapped before a land that adds either of two.
 //!
-//! Whether an optional cost is offered reads every mana ability on the
-//! battlefield that the player can activate, such as one that sacrifices
-//! its source or adds mana that pays only for some spells.
+//! A cast that is not in a resolution offers an optional cost that any
+//! mana ability on the battlefield could pay, such as one that sacrifices
+//! its source or adds mana that pays only for some spells. A cast in a
+//! resolution offers only what the abilities above pay, since no other
+//! ability is activated for it.
 
 use crate::engine::actions::ability_cost::can_pay_costs;
 use crate::engine::actions::activate::mana_produced;
@@ -52,7 +54,7 @@ type Activation = (ObjectId, ActivatedAbility);
 
 /// The mana abilities a plan may use.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Reach {
+pub(super) enum Reach {
     /// The abilities the engine activates for the caster.
     Automatic,
     /// Every mana ability the caster could activate whose cost is not mana.
@@ -217,28 +219,17 @@ fn plan(
     (1..=most).find_map(|count| tap_exactly(pool, &sources, count, &payable))
 }
 
-/// Whether the mana pool, with the mana abilities the engine can activate
-/// for the player, pays `cost`.
-pub(super) fn can_pay_with_sources(
+/// CR 601.2g: whether the mana pool, with the mana abilities in `reach`
+/// that the player can activate, pays `cost`.
+pub(super) fn can_pay_within(
     state: &GameState,
     player_id: &str,
     cost: &ManaCost,
     x: u32,
     purpose: &SpendPurpose,
+    reach: Reach,
 ) -> bool {
-    plan(state, player_id, cost, x, purpose, Reach::Automatic).is_some()
-}
-
-/// Whether the mana pool, with every mana ability on the battlefield that
-/// the player could activate for mana, pays `cost`.
-pub(super) fn can_pay_with_any_mana_ability(
-    state: &GameState,
-    player_id: &str,
-    cost: &ManaCost,
-    x: u32,
-    purpose: &SpendPurpose,
-) -> bool {
-    plan(state, player_id, cost, x, purpose, Reach::Any).is_some()
+    plan(state, player_id, cost, x, purpose, reach).is_some()
 }
 
 /// Activates the mana abilities the pool needs to pay `cost`. Returns the

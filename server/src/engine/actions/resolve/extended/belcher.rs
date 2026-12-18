@@ -100,6 +100,7 @@ pub(super) fn resolve(
                     token.toughness = Some(OFFSPRING_SIZE);
                 }
                 create_token(state, &context.controller, definition);
+                state.log_token_copy_entered(context.source_id);
             }
         }
         BelcherEffect::BottomInChosenOrder { cards } => {
