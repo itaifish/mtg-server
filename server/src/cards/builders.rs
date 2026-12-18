@@ -3,12 +3,13 @@ use std::collections::HashMap;
 use crate::game::ability::{Abilities, ActivatedAbility, StaticAbility, TriggeredAbility};
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::counter::CounterType;
-use crate::game::effect::extended::{ExtendedFilter, ExtendedTargetKind};
+use crate::game::effect::extended::{ExtendedFilter, ExtendedTargetKind, ObjectRef};
+use crate::game::effect::ponza::PonzaEffect;
 use crate::game::effect::{
     target_requirements, ControllerFilter, TargetKind, TargetSpec, Value, ANY_TARGET,
 };
 use crate::game::effect::{Effect, Filter};
-use crate::game::event::{EventModification, TriggerEvent, TriggerFilter};
+use crate::game::event::{EventModification, TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::mana::{Color, ManaCost, ManaSymbol, ManaType};
 use crate::game::zone::ZoneType;
 
@@ -298,5 +299,21 @@ pub(super) fn enters_with(counter: CounterType, count: Value) -> StaticAbility {
         filters: vec![TriggerFilter::IsSelf],
         modification: EventModification::EntersWithValue { counter, count },
         is_self_replacement: true,
+    }
+}
+
+/// CR 702.21a: "Ward\u{2014}Pay `life` life."
+pub(super) fn ward_pay_life(life: u32, description: &str) -> TriggeredAbility {
+    TriggeredAbility {
+        trigger: TriggerEvent::BecomesTarget,
+        filters: vec![TriggerFilter::ControlledBy(TriggerPlayerRef::Opponent)],
+        effect: PonzaEffect::CounterUnlessPaysLife {
+            entry: ObjectRef::EventObject,
+            life,
+        }
+        .into(),
+        needs_targets: false,
+        target_optional: false,
+        description: description.into(),
     }
 }

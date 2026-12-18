@@ -5,7 +5,7 @@ use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::counter::CounterType;
 use crate::game::effect::extended::{bind_x, bind_x_in_kinds, ExtendedFilter};
 use crate::game::effect::{target_requirements, Condition, Effect, Filter, TargetKind, Value};
-use crate::game::mana::{ManaProduction, ManaSymbol, SymbolPayment};
+use crate::game::mana::{ManaProduction, ManaRestriction, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
@@ -482,8 +482,37 @@ pub(crate) fn mana_produced(
     source_id: ObjectId,
     effect: &AbilityEffect,
 ) -> Vec<ManaProduction> {
-    let produced = printed_mana(state, player_id, source_id, effect);
+    let produced = with_chosen_type(
+        state,
+        source_id,
+        printed_mana(state, player_id, source_id, effect),
+    );
     state.replaced_mana(source_id, produced)
+}
+
+/// CR 106.6: mana that can be spent only on a creature spell of the chosen
+/// type names the type chosen as its source entered.
+fn with_chosen_type(
+    state: &GameState,
+    source_id: ObjectId,
+    mut produced: Vec<ManaProduction>,
+) -> Vec<ManaProduction> {
+    let chosen = state.objects.get(&source_id).and_then(|source| {
+        source
+            .counters
+            .iter()
+            .find_map(|entry| entry.counter_type.chosen_creature_type().map(String::from))
+    });
+    for production in &mut produced {
+        if let Some(ManaRestriction::CreatureOfChosenType { creature_type, .. }) =
+            &mut production.restriction
+        {
+            if creature_type.is_none() {
+                creature_type.clone_from(&chosen);
+            }
+        }
+    }
+    produced
 }
 
 fn printed_mana(

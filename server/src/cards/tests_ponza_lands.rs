@@ -31,6 +31,7 @@ const RED_OPTION: &str = "Red";
 const LAND_ABILITY: SpendPurpose = SpendPurpose::Ability {
     of_colorless_eldrazi: false,
     of_land: true,
+    creature_types: Vec::new(),
 };
 
 fn monastery_payment() -> [SymbolPayment; 2] {

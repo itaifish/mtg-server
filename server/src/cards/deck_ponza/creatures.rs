@@ -1,21 +1,21 @@
 use std::collections::BTreeMap;
 
-use super::super::builders::{cost, enters, on_battlefield, vanilla, M1, M2, M8, R, W};
+use super::super::builders::{
+    cost, enters, on_battlefield, vanilla, ward_pay_life, M1, M2, M8, R, W,
+};
 use super::texts::{
     CONTAINMENT_PRIEST_ID, CONTAINMENT_PRIEST_TEXT, DRANNITH_MAGISTRATE_ID,
     DRANNITH_MAGISTRATE_TEXT, HEXING_SQUELCHER_ID, HEXING_SQUELCHER_TEXT, PLATINUM_EMPERION_ID,
     PLATINUM_EMPERION_TEXT, Q_STACKING_THE_DECK_ID, Q_STACKING_THE_DECK_TEXT,
 };
-use crate::game::ability::{Abilities, StaticAbility, TriggeredAbility};
+use crate::game::ability::{Abilities, StaticAbility};
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::casting::CastingRules;
 use crate::game::continuous::{
     AffectedFilter, AffectedSelector, Layer, Modification, PonzaRule, RuleAbility, StaticContinuous,
 };
-use crate::game::effect::extended::ObjectRef;
 use crate::game::effect::ponza::PonzaEffect;
 use crate::game::effect::ControllerFilter;
-use crate::game::event::{TriggerEvent, TriggerFilter, TriggerPlayerRef};
 use crate::game::keyword::Keyword;
 use crate::game::mana::Color;
 
@@ -128,22 +128,6 @@ fn drannith_magistrate() -> CardDefinition {
     }
 }
 
-/// CR 702.21a: "Ward\u{2014}Pay 2 life."
-fn ward_pay_life() -> TriggeredAbility {
-    TriggeredAbility {
-        trigger: TriggerEvent::BecomesTarget,
-        filters: vec![TriggerFilter::ControlledBy(TriggerPlayerRef::Opponent)],
-        effect: PonzaEffect::CounterUnlessPaysLife {
-            entry: ObjectRef::EventObject,
-            life: SQUELCHER_WARD_LIFE,
-        }
-        .into(),
-        needs_targets: false,
-        target_optional: false,
-        description: SQUELCHER_WARD.into(),
-    }
-}
-
 fn hexing_squelcher() -> CardDefinition {
     let other_creatures_have_ward: StaticAbility = StaticContinuous {
         layer: Layer::Ability,
@@ -155,7 +139,10 @@ fn hexing_squelcher() -> CardDefinition {
             excluded_supertypes: vec![],
             exclude_source: true,
         }),
-        modification: Modification::AddTriggeredAbility(Box::new(ward_pay_life())),
+        modification: Modification::AddTriggeredAbility(Box::new(ward_pay_life(
+            SQUELCHER_WARD_LIFE,
+            SQUELCHER_WARD,
+        ))),
         condition: None,
     }
     .into();
@@ -166,7 +153,7 @@ fn hexing_squelcher() -> CardDefinition {
             ..Default::default()
         },
         abilities: Abilities {
-            triggered: on_battlefield(vec![ward_pay_life()]),
+            triggered: on_battlefield(vec![ward_pay_life(SQUELCHER_WARD_LIFE, SQUELCHER_WARD)]),
             static_abilities: on_battlefield(vec![
                 rule(PonzaRule::YourSpellsCantBeCountered),
                 other_creatures_have_ward,

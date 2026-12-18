@@ -7,6 +7,7 @@ use super::burn::{BurnEffect, BurnStep};
 use super::combo::ComboEffect;
 use super::control::ControlEffect;
 use super::domain::DomainEffect;
+use super::eldrazi::EldraziEffect;
 use super::entry::EntryEffect;
 use super::esper::EsperEffect;
 use super::living_end::LivingEndEffect;
@@ -333,6 +334,7 @@ pub enum ExtendedEffect {
     Belcher(BelcherEffect),
     Valakut(ValakutEffect),
     Burn(BurnEffect),
+    Eldrazi(EldraziEffect),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -657,6 +659,15 @@ pub enum ExtendedAnswer {
         tapped: bool,
         then: Option<Box<Continuation>>,
     },
+    /// CR 614.1c, 205.3m: "As this permanent enters, choose a creature
+    /// type", one of `options`. The object enters with `tapped` once the
+    /// type is chosen, then `then` resumes.
+    CreatureTypeAsEnters {
+        object_id: ObjectId,
+        options: Vec<String>,
+        tapped: bool,
+        then: Option<Box<Continuation>>,
+    },
     /// CR 707.2, 614.12: the land the entering permanent copies, one of
     /// `options`, or none. It enters tapped as a copy. As itself it enters
     /// tapped only when `tapped` is set, then `then` resumes.
@@ -809,6 +820,7 @@ impl ExtendedEffect {
             Self::Belcher(effect) => effect.name(),
             Self::Valakut(effect) => effect.name(),
             Self::Burn(effect) => effect.name(),
+            Self::Eldrazi(effect) => effect.name(),
         }
     }
 }

@@ -464,4 +464,6 @@ mod tests_per_count;
 #[cfg(test)]
 mod tests_rules;
 #[cfg(test)]
+mod tests_spell_filter_qualities;
+#[cfg(test)]
 mod tests_statics;

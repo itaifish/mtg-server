@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Twenty-one frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Twenty-two frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -295,6 +295,10 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | A creature card returned from a graveyard to the battlefield with a counter on it (Persist) | CR 122.6a, 608.2b | `game/effect/reanimator.rs`, `engine/actions/resolve/extended/reanimator.rs` |
 | An ability that triggers when its creature enters or attacks: the target opponent sacrifices a creature or planeswalker, discards a card and loses life (Archon of Cruelty) | CR 603.2, 701.21a, 608.2c, 101.3 | `cards/deck_grixis/creatures.rs` |
 | Snow basic lands, which have the mana ability of their basic land type | CR 205.4g, 305.6 | `cards/deck_grixis/lands.rs` |
+| A land that names a creature type as it enters, and colored mana that only a creature spell of that type can spend. Cavern of Souls also makes the spell uncounterable, and Secluded Courtyard's mana also pays for abilities of creatures of that type (Cavern of Souls, Unclaimed Territory, Secluded Courtyard) | CR 614.1c, 205.3m, 106.6 | `engine/actions/creature_type.rs`, `engine/actions/activate.rs`, `game/mana/mod.rs`, `cards/deck_eldrazi/lands.rs` |
+| Colorless spells with mana value 7 or greater cost {1} less, and other colorless creatures get +1/+1 (It That Heralds the End) | CR 601.2f, 105.2c, 202.3, 613.4c | `game/continuous/rules.rs`, `cards/deck_eldrazi/creatures.rs` |
+| Two kicker costs, each with a cast trigger that checks its kicker (Wastescape Battlemage) | CR 702.33b, 702.33f, 603.4 | `game/event/filter.rs`, `cards/deck_eldrazi/creatures.rs` |
+| A beginning-of-combat trigger that gives haste and +X/+0, where X is the number of Eldrazi counted as it resolves (Eldrazi Linebreaker) | CR 608.2h, 702.114a | `game/effect/eldrazi.rs`, `engine/actions/resolve/extended/eldrazi.rs` |
 | Reveal cards from the top of a library until an artifact card, which enters the battlefield (Madcap Experiment) | CR 701.20 | `engine/actions/resolve/extended/ponza.rs` |
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
@@ -396,7 +400,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 21 rows of this table is one deck.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 22 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -421,6 +425,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Gruul Valakut | Policeman10, 3-4 at Saturday Shambles - Forgotten_woods @ Endstep on 12/12/26, mtgtop8 deck 923551 | 24 / 7 | `cards/deck_valakut/` |
 | Burn | quinniac, 2nd at MTGO Challenge 32 on 16/12/26, mtgtop8 deck 924748 | 21 / 7 | `cards/deck_burn/` |
 | Grixis Reanimator | JPA93, 5-8 at MTGO Challenge 32 on 17/12/26, mtgtop8 deck 924938 | 22 / 10 | `cards/deck_grixis/` |
+| Eldrazi Aggro | Oigres991, 5-8 at FNM Shambles - Forgotten_woods @ Endstep on 11/12/26, mtgtop8 deck 922805 | 18 / 8 | `cards/deck_eldrazi/` |
 
 Paths are under `server/src/`.
 
@@ -432,7 +437,7 @@ Paths are under `server/src/`.
 
 [README.md](README.md#tests) has every test command. The layers:
 
-1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 231 pairings of the 21 decks.
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 253 pairings of the 22 decks.
 2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
@@ -471,6 +476,11 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Each choice of the order of the effects on damage is applied before the next player chooses, though the players choose at the same time (CR 101.4). A player with two such choices gets them in the order the damage was dealt and does not choose that order (CR 101.4c). Zone changes that wait for a replacement choice are asked in the order they happened, and not in APNAP order (`server/src/game/replacement/damage.rs`, `server/src/game/replacement/zone_change.rs`).
 - Persist puts the -1/-1 counter on the creature right after it enters, as Neoform does with its +1/+1 counter. A replacement or static ability that reads the creature as it enters does not see the counter (CR 122.6a, 614.12) (`server/src/engine/actions/resolve/extended/reanimator.rs`).
 - Archon of Cruelty's "enters or attacks" ability is two triggered abilities with the same text, one for each event (`server/src/cards/deck_grixis/creatures.rs`).
+- Cavern of Souls, Unclaimed Territory and Secluded Courtyard offer only the creature types of the creature cards their controller owns, the most common first. A player who owns no creature card is not asked, and the land's colored mana then pays for nothing (CR 205.3m, `server/src/engine/actions/creature_type.rs`).
+- Each of those lands has six mana abilities, one for {C} and one for each color. The printed card has two (`server/src/cards/deck_eldrazi/lands.rs`).
+- The API names the mana of those lands `CreatureOfChosenType` without the type, and the frontend does not know that restriction, so the client counts the mana as paying for nothing and the server decides (`server/src/conversions/mana.rs`, `frontend/src/utils/manaPayment.ts`). The chosen type shows as a counter of kind `ChosenName`.
+- Devoid is not a keyword in the engine. Eldrazi Linebreaker is a colorless card definition with a red mana symbol (CR 702.114a).
+- The soak bot spends chosen-type mana on spells only, never on Secluded Courtyard's creature abilities, and it spends no other restricted mana, such as Eldrazi Temple's (`server/src/soak/mana.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

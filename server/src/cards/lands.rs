@@ -339,6 +339,7 @@ fn ugins_labyrinth() -> CardDefinition {
         name: "Ugin's Labyrinth".into(),
         oracle_id: UGINS_LABYRINTH_ORACLE_ID.into(),
         card_types: vec![CardType::Land],
+        rules_text: "Imprint \u{2014} When this land enters, you may exile a colorless card with mana value 7 or greater from your hand.\n{T}: Add {C}. If a card is exiled with this land, add {C}{C} instead.\n{T}: Return the exiled card to its owner's hand.".into(),
         abilities: Abilities {
             activated: on_battlefield(vec![mana, return_card]),
             triggered: on_battlefield(vec![imprint]),

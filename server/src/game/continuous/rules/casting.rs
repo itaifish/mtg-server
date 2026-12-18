@@ -83,7 +83,7 @@ impl GameState {
     /// `spell_types` that `caster` casts.
     #[cfg(test)]
     pub fn spell_cost_changes(&self, caster: &str, spell_types: &[CardType]) -> CostChanges {
-        self.spell_cost_changes_with_colors(caster, spell_types, &[])
+        self.spell_cost_changes_with_colors(caster, spell_types, &[], None)
     }
 
     fn spell_cost_changes_with_colors(
@@ -91,9 +91,11 @@ impl GameState {
         caster: &str,
         spell_types: &[CardType],
         spell_colors: &[Color],
+        mana_value: Option<u32>,
     ) -> CostChanges {
         let mut changes = CostChanges::default();
-        let color_matches = |spells: &SpellFilter| spells.matches_colors(spell_colors);
+        let color_matches =
+            |spells: &SpellFilter| spells.matches_qualities(spell_colors, mana_value);
         for kind in self.rule_effects() {
             if let RuleEffectKind::SpellsCostLess {
                 player,
@@ -167,8 +169,16 @@ impl GameState {
         caster: &str,
         definition: &CardDefinition,
     ) -> CostChanges {
-        let mut changes =
-            self.spell_cost_changes_with_colors(caster, &definition.card_types, &definition.colors);
+        let mana_value = definition
+            .mana_cost
+            .as_ref()
+            .map_or(0, |mana_cost| mana_cost.mana_value());
+        let mut changes = self.spell_cost_changes_with_colors(
+            caster,
+            &definition.card_types,
+            &definition.colors,
+            Some(mana_value),
+        );
         for (source_id, rule) in self.rule_abilities() {
             let RuleAbility::NamedSpellsCostMore { amount } = rule else {
                 continue;

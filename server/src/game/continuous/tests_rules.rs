@@ -42,6 +42,8 @@ fn noncreature_tax() -> RuleAbility {
             card_types: vec![],
             excluded_card_types: vec![CardType::Creature],
             colors: vec![],
+            colorless: false,
+            min_mana_value: None,
         },
         amount: 1,
     }
@@ -133,6 +135,8 @@ fn cost_changes_add_up_and_follow_the_spell_filter() {
                 card_types: vec![CardType::Creature],
                 excluded_card_types: vec![],
                 colors: vec![],
+                colorless: false,
+                min_mana_value: None,
             },
             amount: 2,
         },

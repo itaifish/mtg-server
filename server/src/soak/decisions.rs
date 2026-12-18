@@ -14,6 +14,7 @@ use crate::store::action::GameAction;
 /// - CR 702.19b: a division of trample damage that assigns damage past a
 ///   blocker without lethal damage on it.
 const RULES_OUTSIDE_THE_BOUNDS: [&str; 1] = [TRAMPLE_NEEDS_LETHAL_DAMAGE];
+const MOST_COMMON_TYPE: u32 = 0;
 
 /// Whether the engine refused an answer for a rule that the decision's
 /// bounds do not state.
@@ -61,6 +62,16 @@ pub(crate) fn random_answer(rng: &mut impl Rng, decision: &PendingDecision) -> D
             DecisionAnswer::Order(order)
         }
     }
+}
+
+/// CR 205.3m: the creature type a land names as it enters. The engine
+/// offers the most common type among the player's creature cards first.
+pub(crate) fn creature_type_answer(decision: &PendingDecision) -> Option<DecisionAnswer> {
+    let names_a_type = matches!(
+        decision.continuation.answer,
+        AnswerContinuation::Extended(ExtendedAnswer::CreatureTypeAsEnters { .. })
+    );
+    names_a_type.then(|| DecisionAnswer::Modes(vec![MOST_COMMON_TYPE]))
 }
 
 /// Whether the decision is the card choice of Karn's wish.

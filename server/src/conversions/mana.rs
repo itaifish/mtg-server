@@ -11,6 +11,7 @@ const ELDRAZI_SPELL_OR_ABILITY: &str = "EldraziSpellOrAbility";
 const HASTE_FOR_CREATURE_SPELL: &str = "HasteForCreatureSpell";
 const LEGENDARY_SPELL: &str = "LegendarySpell";
 const LAND_ABILITY: &str = "LandAbility";
+const CREATURE_OF_CHOSEN_TYPE: &str = "CreatureOfChosenType";
 
 fn restriction_name(restriction: &ManaRestriction) -> &'static str {
     match restriction {
@@ -19,6 +20,7 @@ fn restriction_name(restriction: &ManaRestriction) -> &'static str {
         ManaRestriction::HasteForCreatureSpell => HASTE_FOR_CREATURE_SPELL,
         ManaRestriction::LegendarySpell => LEGENDARY_SPELL,
         ManaRestriction::LandAbility => LAND_ABILITY,
+        ManaRestriction::CreatureOfChosenType { .. } => CREATURE_OF_CHOSEN_TYPE,
     }
 }
 

@@ -154,6 +154,15 @@ pub(crate) fn eldrazi_spawn() -> TokenDefinition {
     token
 }
 
+pub(crate) fn eldrazi_scion() -> TokenDefinition {
+    let mut token = eldrazi_spawn();
+    token.name = "Eldrazi Scion".into();
+    token.subtypes = subtypes(&["Eldrazi", "Scion"]);
+    token.power = Some(1);
+    token.toughness = Some(1);
+    token
+}
+
 fn creature_token(
     name: &str,
     creature_types: &[&str],

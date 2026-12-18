@@ -214,6 +214,9 @@ pub enum TriggerFilter {
     AllOf(Vec<TriggerFilter>),
     /// CR 601.2h: no mana was spent to cast the spell.
     NoManaSpent,
+    /// CR 702.33d, 702.33f: the spell was cast with the optional
+    /// additional cost at this index, such as one kicker of a card with two.
+    CastWithOptionalCost(u32),
     /// CR 108.3: the owner of the object of the event, such as "a card is
     /// put into your graveyard".
     OwnedBy(TriggerPlayerRef),
@@ -295,6 +298,9 @@ pub enum EventModification {
     ChooseNumber,
     /// CR 614.1c, 105.4: "As this permanent enters, choose a color."
     ChooseColor,
+    /// CR 614.1c, 205.3m: "As this permanent enters, choose a creature
+    /// type."
+    ChooseCreatureType,
     /// CR 614.12a: the affected player may pay `cost` before the permanent
     /// enters. If the player does not pay, `fallback` applies.
     ChooseOrElse {

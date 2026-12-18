@@ -18,6 +18,7 @@ pub mod burn;
 pub mod combo;
 pub mod control;
 pub mod domain;
+pub mod eldrazi;
 pub mod entry;
 pub mod esper;
 pub mod extended;

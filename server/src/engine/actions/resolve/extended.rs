@@ -21,6 +21,7 @@ mod choices;
 mod combo;
 mod control;
 mod domain;
+mod eldrazi;
 mod esper;
 mod lasting;
 mod living_end;
@@ -150,6 +151,7 @@ pub(super) fn resolve(
         }
         ExtendedEffect::Valakut(effect) => valakut::resolve(effect, work),
         ExtendedEffect::Burn(effect) => burn::resolve(state, effect, context, work, completion),
+        ExtendedEffect::Eldrazi(effect) => eldrazi::resolve(state, effect, context),
         ExtendedEffect::SearchLibraryForFreeCast { filter } => {
             let search = SearchState {
                 player: PlayerSpec::Controller,
