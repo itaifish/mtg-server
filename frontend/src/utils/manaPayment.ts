@@ -71,6 +71,9 @@ const RESTRICTION_ALLOWS = {
   [ManaRestriction.HASTE_FOR_CREATURE_SPELL]: () => true,
   [ManaRestriction.LAND_ABILITY]: (purpose: SpendPurpose) => purpose.isLandAbility,
   [ManaRestriction.LEGENDARY_SPELL]: (purpose: SpendPurpose) => purpose.isLegendarySpell,
+  // The server does not send the chosen creature type, so the client cannot
+  // tell what this mana pays for and leaves it to the server's payment.
+  [ManaRestriction.CREATURE_OF_CHOSEN_TYPE]: () => false,
 } as const satisfies Record<ManaRestriction, (purpose: SpendPurpose) => boolean>;
 
 function isKnownRestriction(restriction: string): restriction is ManaRestriction {

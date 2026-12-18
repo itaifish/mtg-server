@@ -13,6 +13,7 @@ export const ManaRestriction = {
   HASTE_FOR_CREATURE_SPELL: 'HasteForCreatureSpell',
   LAND_ABILITY: 'LandAbility',
   LEGENDARY_SPELL: 'LegendarySpell',
+  CREATURE_OF_CHOSEN_TYPE: 'CreatureOfChosenType',
 } as const;
 export type ManaRestriction = (typeof ManaRestriction)[keyof typeof ManaRestriction];
 
