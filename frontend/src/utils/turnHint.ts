@@ -52,6 +52,10 @@ export function turnHint(
       : `Waiting for ${opponentName} to make a choice.`;
   }
 
+  if (state.awaitingDecision && state.awaitingDecision.playerId !== playerId) {
+    return `Waiting for ${opponentName} to make a choice.`;
+  }
+
   // CR 103.6: opening-hand actions come before the first turn and need no priority.
   if (legalActions.some((action) => action.actionType === LegalActionType.REVEAL_OPENING_HAND)) {
     return OPENING_HAND_HINT;
