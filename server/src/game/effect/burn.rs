@@ -20,9 +20,26 @@ pub enum BurnEffect {
     /// CR 506.2, 701.20a: "defending player reveals the top card of their
     /// library. If it's a land card, that player puts it into their hand."
     DefenderRevealsTop,
-    /// CR 603.2: "deals that much damage" to the target. `amount` is the
-    /// damage of the event, bound as the ability triggers.
-    DealThatMuchDamage { amount: u32, target: TargetSpec },
+    /// CR 603.2: "deals that much damage to target creature or
+    /// planeswalker that player controls". `amount` is the damage of the
+    /// event and `player` the player it was dealt to, both bound as the
+    /// ability triggers. CR 608.2b: the target is illegal once another
+    /// player controls it.
+    DealThatMuchDamage {
+        amount: u32,
+        target: TargetSpec,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<PlayerId>,
+    },
+    /// "Deals `amount` damage to target creature that player or that
+    /// planeswalker's controller controls", where the player or
+    /// planeswalker is the target at index `of_target`. CR 608.2b: the
+    /// creature is an illegal target once another player controls it.
+    DamageCreatureOf {
+        amount: u32,
+        creature: TargetSpec,
+        of_target: usize,
+    },
     /// "Deals `amount` damage to the target. It deals `raised` damage
     /// instead if that target has one of `colors`."
     DamageByTargetColor {
@@ -69,6 +86,7 @@ impl BurnEffect {
             Self::DamageThatPlayer { .. } => "DamageThatPlayer",
             Self::DefenderRevealsTop => "DefenderRevealsTop",
             Self::DealThatMuchDamage { .. } => "DealThatMuchDamage",
+            Self::DamageCreatureOf { .. } => "DamageCreatureOf",
             Self::DamageByTargetColor { .. } => "DamageByTargetColor",
             Self::DestroyAndDamageController { .. } => "DestroyAndDamageController",
             Self::DeflectNextDamage => "DeflectNextDamage",
@@ -80,6 +98,9 @@ impl BurnEffect {
     pub fn target_slots(&self) -> Vec<&TargetSpec> {
         match self {
             Self::DealThatMuchDamage { target, .. }
+            | Self::DamageCreatureOf {
+                creature: target, ..
+            }
             | Self::DamageByTargetColor { target, .. }
             | Self::DestroyAndDamageController { target, .. } => vec![target],
             Self::DamageThatPlayer { .. }
@@ -93,6 +114,9 @@ impl BurnEffect {
     pub fn target_slots_mut(&mut self) -> Vec<&mut TargetSpec> {
         match self {
             Self::DealThatMuchDamage { target, .. }
+            | Self::DamageCreatureOf {
+                creature: target, ..
+            }
             | Self::DamageByTargetColor { target, .. }
             | Self::DestroyAndDamageController { target, .. } => vec![target],
             Self::DamageThatPlayer { .. }
@@ -127,10 +151,15 @@ pub fn bind_burn_event(effect: &mut Effect, event: &GameEvent) {
             }
         }
         (
-            BurnEffect::DealThatMuchDamage { amount: bound, .. },
+            BurnEffect::DealThatMuchDamage {
+                amount: bound,
+                player,
+                ..
+            },
             GameEvent::DamageDealt { amount, .. },
         ) => {
             *bound = *amount;
+            *player = that_player(event).cloned();
         }
         _ => {}
     }

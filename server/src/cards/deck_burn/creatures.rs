@@ -104,7 +104,8 @@ fn eidolon_of_the_great_revel() -> CardDefinition {
 }
 
 /// CR 601.2f: the reduction counts the noncombat damage dealt to opponents
-/// so far this turn. CR 603.2: the trigger reads the damage of the event.
+/// so far this turn. CR 603.2: the trigger reads the damage of the event
+/// and the player it was dealt to.
 fn chandras_incinerator() -> CardDefinition {
     let that_players = |kind: TargetKind| restricted(kind, ControllerFilter::Opponent, vec![]);
     let redirect = triggered(
@@ -116,6 +117,7 @@ fn chandras_incinerator() -> CardDefinition {
         ],
         BurnEffect::DealThatMuchDamage {
             amount: UNBOUND_DAMAGE,
+            player: None,
             target: chosen(
                 FIRST_TARGET,
                 vec![

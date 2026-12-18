@@ -118,6 +118,10 @@ mod tests_burn_creatures;
 #[cfg(test)]
 mod tests_burn_oracle;
 #[cfg(test)]
+mod tests_burn_palm_identity;
+#[cfg(test)]
+mod tests_burn_palm_sources;
+#[cfg(test)]
 mod tests_burn_permanents;
 #[cfg(test)]
 mod tests_burn_sideboard;
@@ -125,6 +129,8 @@ mod tests_burn_sideboard;
 mod tests_burn_spells;
 #[cfg(test)]
 mod tests_burn_support;
+#[cfg(test)]
+mod tests_burn_three_players;
 #[cfg(test)]
 mod tests_card_json;
 #[cfg(test)]

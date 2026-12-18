@@ -1,8 +1,10 @@
+use std::iter;
+
 use crate::engine::actions::ActionError;
-use crate::game::card::{CardType, ObjectId};
+use crate::game::card::{CardType, ObjectId, PlayerId};
 use crate::game::effect::burn::{BurnAmount, BurnEffect, BurnStep};
 use crate::game::effect::extended::ExtendedAnswer;
-use crate::game::effect::{Effect, Value};
+use crate::game::effect::{Effect, TargetSpec, Value};
 use crate::game::event::DamageTarget;
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
@@ -11,7 +13,7 @@ use crate::game::state::{
 };
 use crate::game::zone::ZoneType;
 
-use super::super::refs::referenced_objects;
+use super::super::refs::{referenced_objects, target_object};
 use super::continuation;
 use super::players::defending_player;
 
@@ -43,11 +45,30 @@ pub(super) fn resolve(
                 reveal_top(state, &defender);
             }
         }
-        BurnEffect::DealThatMuchDamage { amount, target } => {
-            work.push(Effect::DealDamage {
-                amount: Value::Constant(*amount),
-                target: target.clone(),
-            });
+        BurnEffect::DealThatMuchDamage {
+            amount,
+            target,
+            player,
+        } => {
+            if controls_each(state, target, context, player.as_ref())? {
+                work.push(Effect::DealDamage {
+                    amount: Value::Constant(*amount),
+                    target: target.clone(),
+                });
+            }
+        }
+        BurnEffect::DamageCreatureOf {
+            amount,
+            creature,
+            of_target,
+        } => {
+            let player = target_player(state, context, *of_target);
+            if controls_each(state, creature, context, player.as_ref())? {
+                work.push(Effect::DealDamage {
+                    amount: Value::Constant(*amount),
+                    target: creature.clone(),
+                });
+            }
         }
         BurnEffect::DamageByTargetColor {
             target,
@@ -109,10 +130,12 @@ pub(super) fn resolve(
         } => {
             for target in chosen {
                 if let SpellTarget::Object(source) = target {
+                    let stay = state.zone_stay(*source);
                     state.turn_trackers.deflections.push(Deflection {
                         player: context.controller.clone(),
                         source: *source,
                         deflector: context.source_id,
+                        chosen: stay,
                     });
                 }
             }
@@ -140,17 +163,69 @@ fn reveal_top(state: &mut GameState, player_id: &str) {
     }
 }
 
-/// CR 609.7: a source of damage is a permanent, a spell on the stack, or
-/// the object an ability on the stack came from.
+/// CR 608.2b: whether `player` controls each object `target` names. With
+/// no player to compare, every object passes.
+fn controls_each(
+    state: &GameState,
+    target: &TargetSpec,
+    context: &ResolutionContext,
+    player: Option<&PlayerId>,
+) -> Result<bool, ActionError> {
+    let Some(player) = player else {
+        return Ok(true);
+    };
+    Ok(referenced_objects(state, target, context)?
+        .into_iter()
+        .filter_map(|object_id| state.objects.get(&object_id))
+        .all(|card| card.controller() == player))
+}
+
+/// "That player or that planeswalker's controller" for the target at
+/// `index`. CR 608.2b: an illegal target gives no information.
+fn target_player(state: &GameState, context: &ResolutionContext, index: usize) -> Option<PlayerId> {
+    match context.targets.get(index)?.as_ref()? {
+        SpellTarget::Player(player_id) => Some(player_id.clone()),
+        SpellTarget::Object(object_id) => state
+            .objects
+            .get(object_id)
+            .map(|card| card.controller().clone()),
+    }
+}
+
+/// CR 609.7a: a source of damage is a permanent, a spell on the stack, an
+/// object that an object on the stack, a waiting prevention effect or a
+/// waiting delayed triggered ability refers to, or a face-up object in the
+/// command zone.
 fn damage_sources(state: &GameState, deflector: ObjectId) -> Vec<ObjectId> {
-    let mut sources: Vec<ObjectId> = state.battlefield.iter().copied().collect();
-    for entry in state.stack.entries() {
-        let source = entry.source_id();
-        if !sources.contains(&source) {
+    let on_stack = state.stack.entries().iter().flat_map(|entry| {
+        let targets = entry.targets.iter().cloned().filter_map(target_object);
+        iter::once(entry.source_id()).chain(targets)
+    });
+    let shields = state
+        .turn_trackers
+        .deflections
+        .iter()
+        .flat_map(|shield| [shield.source, shield.deflector]);
+    let delayed = state
+        .continuous_effects
+        .delayed_triggers()
+        .iter()
+        .map(|trigger| trigger.source_id);
+    let candidates = state
+        .battlefield
+        .iter()
+        .copied()
+        .chain(on_stack)
+        .chain(shields)
+        .chain(delayed)
+        .chain(state.command.iter().copied());
+    let mut sources = vec![];
+    for source in candidates {
+        let is_new = source != deflector && !sources.contains(&source);
+        if is_new && state.objects.contains_key(&source) {
             sources.push(source);
         }
     }
-    sources.retain(|source| *source != deflector && state.objects.contains_key(source));
     sources
 }
 
