@@ -1,0 +1,160 @@
+{
+  "shards": [
+    {
+      "name": "selfplay",
+      "metadata": {
+        "engine_commit": "48a5f5244a1750a5ea82653d2fb524f8e2442803",
+        "macro_version": 1,
+        "run_id": "golden",
+        "actor_id": "actor-0",
+        "mode": "selfplay"
+      },
+      "episodes": [
+        {
+          "id": "0193f5a0b1c27d3e8f4a5b6c7d8e9f01",
+          "seed": 18446744073709551615,
+          "seat": "play",
+          "deck": "ruby-storm",
+          "opponent_deck": "esper-goryos",
+          "checkpoint": "golden-u00000007",
+          "opponent_checkpoint": "golden-u00000003",
+          "end": "win",
+          "steps": [
+            {
+              "turn": 1,
+              "decision_kind": "priority_action",
+              "action": 1,
+              "logp": -0.75,
+              "value": 0.125,
+              "obs": {
+                "tokens": [
+                  {"cat": {"token_type": 1, "phase": 4, "decision_kind": 1, "priority": 1, "seat": 1}, "num": {"turn": 0.00666666666, "turns_remaining": 0.99333333333, "posterior": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.25]}},
+                  {"cat": {"token_type": 2, "controller": 1}, "num": {"life": 1.0, "hand_size": 1.0, "library_size": 0.88333333333}},
+                  {"cat": {"token_type": 2, "controller": 2}, "num": {"life": 1.0, "hand_size": 1.0, "library_size": 0.88333333333}},
+                  {"cat": {"token_type": 3, "card_id": 310, "zone": 3, "controller": 1, "owner": 1, "link": -1}, "num": {}},
+                  {"cat": {"token_type": 3, "card_id": 1, "zone": 1, "controller": 2, "owner": 2, "link": -1}, "num": {"tapped": 1.0, "face_down": 1.0}}
+                ],
+                "candidates": [
+                  {"kind": "pass_priority", "refs": [-1, -1], "num": [0.0, 0.0, 0.0, 0.0]},
+                  {"kind": "play_land", "refs": [3, -1], "num": [0.0, 0.0, 0.0, 0.0]},
+                  {"kind": "cast_spell", "refs": [3, 2], "num": [0.0, 0.0, 0.1, 0.0]}
+                ]
+              }
+            },
+            {
+              "turn": 3,
+              "decision_kind": "number",
+              "action": 0,
+              "logp": -1.5,
+              "value": null,
+              "obs": {
+                "tokens": [
+                  {"cat": {"token_type": 1, "phase": 11, "decision_kind": 5, "priority": 1, "seat": 1}, "num": {"turn": 0.02, "turns_remaining": 0.98}},
+                  {"cat": {"token_type": 2, "controller": 1}, "num": {"life": 0.85, "pool_red": 0.3, "spells_cast_this_turn": 0.4}},
+                  {"cat": {"token_type": 2, "controller": 2}, "num": {"life": 1.0, "energy": 0.2, "poison": 0.1}},
+                  {"cat": {"token_type": 3, "card_id": 120, "zone": 2, "controller": 1, "owner": 1, "link": 2, "stack_kind": 1}, "num": {"stack_position": 0.0}},
+                  {"cat": {"token_type": 4, "card_id": 200, "zone": 5, "owner": 1}, "num": {"count": 0.75}},
+                  {"cat": {"token_type": 5, "cand_kind": 3, "link": 3}, "num": {"prefix_position": 0.0, "prefix_index": 0.0}}
+                ],
+                "candidates": [
+                  {"kind": "number", "refs": [-1, -1], "num": [0.0, 0.0, 0.0, 0.0]},
+                  {"kind": "number", "refs": [-1, -1], "num": [1.0, 0.05, 0.0, 0.0]},
+                  {"kind": "number", "refs": [-1, -1], "num": [2.0, 0.1, 0.0, 0.0]}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "0193f5a0b1c27d3e8f4a5b6c7d8e9f02",
+          "seed": 42,
+          "seat": "draw",
+          "deck": "esper-goryos",
+          "opponent_deck": "esper-goryos",
+          "checkpoint": "golden-u00000007",
+          "opponent_checkpoint": null,
+          "end": "truncated",
+          "steps": [
+            {
+              "turn": 150,
+              "decision_kind": "attacker",
+              "action": 1,
+              "logp": -0.25,
+              "value": -0.5,
+              "obs": {
+                "tokens": [
+                  {"cat": {"token_type": 1, "phase": 6, "decision_kind": 10, "priority": 1, "seat": 2}, "num": {"turn": 1.0, "turns_remaining": 0.0}},
+                  {"cat": {"token_type": 2, "controller": 1}, "num": {"life": 0.1}},
+                  {"cat": {"token_type": 2, "controller": 2}, "num": {"life": 0.05}},
+                  {"cat": {"token_type": 3, "card_id": 150, "zone": 1, "controller": 1, "owner": 1, "link": 2, "combat": 1}, "num": {"power": 0.7, "toughness": 0.7, "counters_plus_one": 0.1, "is_token": 0.0}}
+                ],
+                "candidates": [
+                  {"kind": "done", "refs": [-1, -1], "num": [0.0, 0.0, 0.0, 0.0]},
+                  {"kind": "attack", "refs": [3, 2], "num": [0.0, 0.0, 0.0, 0.0]}
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bc",
+      "metadata": {
+        "engine_commit": "48a5f5244a1750a5ea82653d2fb524f8e2442803",
+        "macro_version": 1,
+        "run_id": "golden-bc",
+        "actor_id": "actor-1",
+        "mode": "bc"
+      },
+      "episodes": [
+        {
+          "id": "0193f5a0b1c27d3e8f4a5b6c7d8e9f03",
+          "seed": 7,
+          "seat": "draw",
+          "deck": "ruby-storm",
+          "opponent_deck": "ruby-storm",
+          "checkpoint": null,
+          "opponent_checkpoint": null,
+          "end": "loss",
+          "steps": [
+            {
+              "turn": 2,
+              "decision_kind": "target",
+              "action": 1,
+              "logp": null,
+              "value": null,
+              "obs": {
+                "tokens": [
+                  {"cat": {"token_type": 1, "phase": 4, "decision_kind": 6, "priority": 1, "seat": 2}, "num": {"turn": 0.01333333333, "turns_remaining": 0.98666666666}},
+                  {"cat": {"token_type": 2, "controller": 1}, "num": {"life": 0.9}},
+                  {"cat": {"token_type": 2, "controller": 2}, "num": {"life": 1.0}}
+                ],
+                "candidates": [
+                  {"kind": "target_player", "refs": [1, -1], "num": [0.0, 0.0, 0.0, 0.0]},
+                  {"kind": "target_player", "refs": [2, -1], "num": [0.0, 0.0, 0.0, 0.0]}
+                ]
+              }
+            },
+            {
+              "turn": 4,
+              "decision_kind": "yes_no",
+              "action": 0,
+              "logp": null,
+              "value": null,
+              "obs": {
+                "tokens": [
+                  {"cat": {"token_type": 1, "phase": 2, "decision_kind": 13, "priority": 2, "seat": 2}, "num": {"turn": 0.02666666666, "turns_remaining": 0.97333333333}}
+                ],
+                "candidates": [
+                  {"kind": "yes", "refs": [-1, -1], "num": [0.0, 0.0, 0.0, 0.0]},
+                  {"kind": "no", "refs": [-1, -1], "num": [0.0, 0.0, 0.0, 0.0]}
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

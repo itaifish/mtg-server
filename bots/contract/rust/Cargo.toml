@@ -1,0 +1,36 @@
+[package]
+name = "mtg-bots-contract"
+version = "0.1.0"
+edition = "2021"
+description = "Shared types, Arrow trajectory schema and id tables for the mtg-server bots"
+
+[features]
+default = ["arrow"]
+# The Arrow schema, episode batches and shard files. The server's id-table test
+# turns this off so it does not compile arrow-rs.
+arrow = ["dep:arrow-array", "dep:arrow-buffer", "dep:arrow-ipc", "dep:arrow-schema"]
+
+[dependencies]
+arrow-array = { version = "60", optional = true }
+arrow-buffer = { version = "60", optional = true }
+arrow-ipc = { version = "60", features = ["zstd"], optional = true }
+arrow-schema = { version = "60", optional = true }
+csv = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+
+[build-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+protox = "0.10"
+prost-reflect = "0.16"
+
+[[test]]
+name = "contract"
+path = "tests/contract/main.rs"
+required-features = ["arrow"]

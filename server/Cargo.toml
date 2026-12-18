@@ -26,6 +26,8 @@ tower = { version = "0.4", features = ["make", "util"] }
 reqwest = { version = "0.12", features = ["json"] }
 
 [dev-dependencies]
+# Only the id tables, so the server's tests do not compile arrow-rs.
+mtg-bots-contract = { path = "../bots/contract/rust", default-features = false }
 # `test-util` lets a test pause the clock (`start_paused`), so a timeout test takes no wall-clock time.
 tokio = { version = "1", features = ["test-util"] }
 

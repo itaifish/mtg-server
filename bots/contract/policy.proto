@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package mtg.bots.policy.v1;
+
+// The inference service. Actors send batches of observation rows and get one
+// action per row from the named checkpoint's resident session.
+service Policy {
+  rpc Act(ActRequest) returns (ActResponse);
+  rpc Sessions(Empty) returns (SessionList);
+}
+
+message Empty {}
+
+message ActRequest {
+  // `<run-id>-u<update>`. A game pins one checkpoint per seat at its start.
+  string checkpoint_id = 1;
+  // An Arrow IPC stream holding one record batch with the observation schema
+  // of schema.json (the columns in "observation"), one row per decision.
+  bytes observations = 2;
+  // One draw in [0, 1) per row, from the actor's policy stream. The service
+  // samples each action from its row's draw as encoder.md describes, so a game
+  // replays the same actions from the same seed.
+  repeated double uniforms = 3;
+}
+
+message ActResponse {
+  // One entry per request row, in row order.
+  repeated uint32 action = 1;
+  repeated float logp = 2;
+  repeated float value = 3;
+  uint64 policy_version = 4;
+}
+
+message Session {
+  string checkpoint_id = 1;
+  uint64 policy_version = 2;
+}
+
+message SessionList {
+  repeated Session sessions = 1;
+}

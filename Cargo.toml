@@ -2,6 +2,7 @@
 members = [
     "server",
     "mtg-server-sdk",
+    "bots/contract/rust",
 ]
 exclude = [
     "model/build/codegen/mtg-server-sdk/rust-server-codegen",

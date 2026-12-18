@@ -46,6 +46,7 @@ mod tests_bot_modal_sources;
 mod tests_bot_related_targets;
 mod tests_bot_trample;
 mod tests_capped_games;
+mod tests_contract_ids;
 mod tests_coverage;
 mod tests_decisions;
 mod tests_deck_stats;

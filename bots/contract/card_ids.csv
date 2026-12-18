@@ -1,0 +1,365 @@
+id,name
+0,<pad>
+1,<unknown>
+2,Abhorrent Oculus
+3,Abrupt Decay
+4,"Ajani, Nacatl Pariah"
+5,All Is Dust
+6,Allosaurus Rider
+7,Amulet of Vigor
+8,Arboreal Grazer
+9,Arcbound Ravager
+10,Archon of Cruelty
+11,Arena of Glory
+12,Arid Mesa
+13,Artist's Talent
+14,"Atraxa, Grand Unifier"
+15,Avengers Disassembled
+16,Ba Sing Se
+17,Barbarian Ring
+18,Birthing Ritual
+19,Blood Crypt
+20,Blood Moon
+21,Bloodstained Mire
+22,Boggart Trawler
+23,Boil
+24,Boltwave
+25,"Boromir, Warden of the Tower"
+26,"Boseiju, Who Endures"
+27,Breeding Pool
+28,Brotherhood's End
+29,Captain James T. Kirk
+30,Carrion Feeder
+31,Castle Ardenvale
+32,Cauldron Familiar
+33,Cavern of Souls
+34,Celestial Colonnade
+35,Celestial Purge
+36,Chalice of the Void
+37,Chandra's Incinerator
+38,Choke
+39,Chord of Calling
+40,City of Brass
+41,Clarion Conqueror
+42,Claws of Gix
+43,Cleansing Wildfire
+44,Cling to Dust
+45,Collector Ouphe
+46,Colossal Skyturtle
+47,Commercial District
+48,Consign to Memory
+49,Containment Priest
+50,Cori Mountain Monastery
+51,Cori-Steel Cutter
+52,Counterspell
+53,Crumbling Vestige
+54,Cultivator Colossus
+55,Damping Sphere
+56,Dark Matter Manipulator
+57,Day's Undoing
+58,Deflecting Palm
+59,Delighted Halfling
+60,Demolition Field
+61,Desperate Ritual
+62,Detective's Phoenix
+63,Devourer of Destiny
+64,Dewdrop Cure
+65,Disciple of Freyalise
+66,Dismember
+67,Disrupting Shoal
+68,Disruptor Flute
+69,Dragon's Rage Channeler
+70,Drannith Magistrate
+71,Drown in the Loch
+72,Dryad Arbor
+73,Dryad of the Ilysian Grove
+74,Echoing Deeps
+75,Eidolon of the Great Revel
+76,Eldrazi Linebreaker
+77,Eldrazi Temple
+78,Eldritch Evolution
+79,Elegant Parlor
+80,"Elesh Norn, Grand Cenobite"
+81,Emperor of Bones
+82,Empty the Warrens
+83,"Emry, Lurker of the Loch"
+84,End of the Hunt
+85,Endurance
+86,Engineered Explosives
+87,Ensnaring Bridge
+88,Ephemerate
+89,Erode
+90,Expedition Map
+91,Expressive Iteration
+92,Extinguisher Battleship
+93,Faithful Mending
+94,Faithless Looting
+95,Fallaji Archaeologist
+96,Fanatic of Rhonas
+97,Farseek
+98,Fatal Push
+99,Fear of Missing Out
+100,Field of Ruin
+101,Fiery Islet
+102,Firespout
+103,Flare of Denial
+104,Flickerwisp
+105,Flooded Strand
+106,Flusterstorm
+107,Force of Negation
+108,Force of Vigor
+109,Forest
+110,Gaddock Teeg
+111,Galvanic Blast
+112,Galvanic Discharge
+113,Geier Reach Sanitarium
+114,Gemstone Caverns
+115,Generous Ent
+116,Genesis Device
+117,"Ghalta, Stampede Tyrant"
+118,Gilded Goose
+119,Glaring Fleshraker
+120,Glistening Deluge
+121,Goblin Bombardment
+122,Goblin Charbelcher
+123,Goblin Guide
+124,Godless Shrine
+125,Goryo's Vengeance
+126,Grafdigger's Cage
+127,Grapeshot
+128,Green Sun's Zenith
+129,Griselbrand
+130,"Grist, the Hunger Tide"
+131,Gruul Turf
+132,Guerrilla Gorilla
+133,Guide of Souls
+134,Hallowed Fountain
+135,Hanweir Battlements
+136,Harbinger of the Seas
+137,Haywire Mite
+138,Hedge Maze
+139,Hex Magic
+140,Hexhaven Invigorator
+141,Hexing Squelcher
+142,High Noon
+143,Hooting Mandrills
+144,Hydroelectric Specimen
+145,Icetill Explorer
+146,Indatha Triome
+147,Inevitable Betrayal
+148,Into the Flood Maw
+149,Island
+150,Isochron Scepter
+151,It That Heralds the End
+152,Jwari Disruption
+153,"Kaito, Bane of Nightmares"
+154,Kappa Cannoneer
+155,"Karn, the Great Creator"
+156,"Ketramose, the New Dawn"
+157,Kozilek's Command
+158,"Krang, Master Mind"
+159,Lava Dart
+160,Lava Spike
+161,Leyline Binding
+162,Leyline of the Guildpact
+163,Leyline of the Void
+164,Lightning Bolt
+165,Liliana of the Veil
+166,Liquimetal Coating
+167,Lithomantic Barrage
+168,Living End
+169,Lotus Bloom
+170,Lush Portico
+171,Madcap Experiment
+172,Magebane Lizard
+173,Manamorphose
+174,March of Otherworldly Light
+175,Marsh Flats
+176,Meltdown
+177,Metallic Rebuke
+178,Meticulous Archive
+179,Mind Stone
+180,Mine Collapse
+181,Mirrorpool
+182,Mishra's Bauble
+183,Misty Rainforest
+184,Monastery Swiftspear
+185,Monumental Henge
+186,Moonshadow
+187,Mountain
+188,Mox Opal
+189,Murktide Regent
+190,Mutagenic Growth
+191,Mystical Dispute
+192,"Narset, Parter of Veils"
+193,Neoform
+194,Nethergoyf
+195,Nihil Spellbomb
+196,No More Lies
+197,Nourishing Shoal
+198,"Ob Nixilis, the Adversary"
+199,Obsidian Charmaw
+200,Ocelot Pride
+201,Oliphaunt
+202,Orcish Bowmasters
+203,Orim's Chant
+204,"Otawara, Soaring City"
+205,Otherworldly Gaze
+206,Overgrown Tomb
+207,Overlord of the Balemurk
+208,Pact of Negation
+209,Past in Flames
+210,Path to Exile
+211,Persist
+212,Pest Control
+213,"Phelia, Exuberant Shepherd"
+214,Pinnacle Emissary
+215,Pithing Needle
+216,Plains
+217,Planar Genesis
+218,Platinum Emperion
+219,Polluted Delta
+220,Preordain
+221,Price of Freedom
+222,Primeval Titan
+223,Prismatic Ending
+224,Psychic Frog
+225,Pyretic Ritual
+226,Pyroclasm
+227,"Q, Stacking the Deck"
+228,Quantum Riddler
+229,"Ragavan, Nimble Pilferer"
+230,"Ral, Monsoon Mage"
+231,Raucous Theater
+232,Razorgrass Ambush
+233,Reckless Impulse
+234,Relic of Progenitus
+235,Rest in Peace
+236,Rift Bolt
+237,River of Tears
+238,Roiling Canopy
+239,Roiling Vortex
+240,Ruby Medallion
+241,Sacred Foundry
+242,Sakura-Tribe Elder
+243,Sakura-Tribe Scout
+244,Salvage Titan
+245,Samwise Gamgee
+246,Sanctifier en-Vec
+247,Sanctum Prelate
+248,Scalding Tarn
+249,Scapeshift
+250,Scion of Draco
+251,Sea Gate Restoration
+252,Seal of Fire
+253,Searing Blaze
+254,Seasoned Cryomancer
+255,Seasoned Pyromancer
+256,Secluded Courtyard
+257,Shadowspear
+258,Shadowy Backstreet
+259,Shardless Agent
+260,Shattering Spree
+261,Sheltered Thicket
+262,Shivan Reef
+263,Silence
+264,Simic Growth Chamber
+265,Sink into Stupor
+266,Sire of Seven Deaths
+267,Skateboard
+268,Skewer the Critics
+269,Skyclave Apparition
+270,Skyline Cascade
+271,Slickshot Show-Off
+272,Smash to Smithereens
+273,Snow-Covered Island
+274,Snow-Covered Swamp
+275,Solitude
+276,Soulless Jailer
+277,Spell Pierce
+278,Spell Snare
+279,Spelunking
+280,Spirebluff Canal
+281,Steam Vents
+282,Stomping Ground
+283,Street Wraith
+284,Striped Riverwinder
+285,Strix Serenade
+286,Stubborn Denial
+287,Subtlety
+288,Summoner's Pact
+289,Sundering Titan
+290,Sunken Citadel
+291,Superior Spider-Man
+292,Suppression Ray
+293,Supreme Verdict
+294,Swamp
+295,"Tameshi, Reality Architect"
+296,"Tamiyo, Inquisitive Student"
+297,"Teferi, Time Raveler"
+298,Temple Garden
+299,Territorial Kavu
+300,Test of Courage
+301,The Filigree Sylex
+302,The Stone Brain
+303,"The Theorist, Jace Beleren"
+304,Theorist's Sanctum
+305,Thought Scour
+306,Thought-Knot Seer
+307,Thoughtseize
+308,Thraben Charm
+309,Thundering Falls
+310,Thundertrap Trainer
+311,Tolaria West
+312,Tormod's Crypt
+313,Torpor Orb
+314,Toxic Deluge
+315,Trinisphere
+316,Troll of Khazad-dûm
+317,Twinned Vision
+318,Ugin's Labyrinth
+319,"Ugin, Eye of the Storms"
+320,"Ulamog, the Ceaseless Hunger"
+321,Unclaimed Territory
+322,Undercity Sewers
+323,Unearth
+324,Unholy Heat
+325,"Ureni, the Song Unending"
+326,Urza's Mine
+327,Urza's Power Plant
+328,Urza's Saga
+329,Urza's Tower
+330,Valakut Awakening
+331,"Valakut, the Molten Pinnacle"
+332,Veil of Summer
+333,Verdant Catacombs
+334,Vesuva
+335,Vexing Bauble
+336,Violent Outburst
+337,Violent Urge
+338,Voice of Victory
+339,Waker of Waves
+340,Walking Ballista
+341,Warping Wail
+342,Wastes
+343,Wastescape Battlemage
+344,Waterlogged Teachings
+345,Watery Grave
+346,Weapons Manufacturing
+347,Wear // Tear
+348,Welding Jar
+349,Whipflare
+350,Whir of Invention
+351,Windswept Heath
+352,Wish
+353,Wistfulness
+354,Witch Enchanter
+355,Wooded Foothills
+356,Wrath of God
+357,Wrath of the Skies
+358,Wrenn and Six
+359,Wrenn's Resolve
+360,"Xenagos, God of Revels"
+361,"Yavimaya, Cradle of Growth"
+362,"Yawgmoth, Thran Physician"
+363,Young Wolf
