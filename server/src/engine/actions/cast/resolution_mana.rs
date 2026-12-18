@@ -9,6 +9,10 @@
 //! - It taps as few permanents as pay the cost, and a permanent with fewer
 //!   mana abilities before one with more, so a land that adds one color is
 //!   tapped before a land that adds either of two.
+//!
+//! Whether an optional cost is offered reads every mana ability on the
+//! battlefield that the player can activate, such as one that sacrifices
+//! its source or adds mana that pays only for some spells.
 
 use crate::engine::actions::ability_cost::can_pay_costs;
 use crate::engine::actions::activate::mana_produced;
@@ -46,16 +50,61 @@ impl Source {
 /// A permanent to tap and the ability to tap it with.
 type Activation = (ObjectId, ActivatedAbility);
 
-fn is_tap_for_mana(ability: &ActivatedAbility) -> bool {
-    ability.is_mana_ability
-        && ability.costs == [AbilityCost::TapSelf]
-        && matches!(
-            ability.effect,
-            AbilityEffect::AddMana(_) | AbilityEffect::AddManaConditional { .. }
-        )
+/// The mana abilities a plan may use.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// The abilities the engine activates for the caster.
+    Automatic,
+    /// Every mana ability the caster could activate whose cost is not mana.
+    Any,
 }
 
-fn taps_of(state: &GameState, player_id: &str, object_id: ObjectId) -> Vec<Tap> {
+impl Reach {
+    fn includes(self, ability: &ActivatedAbility) -> bool {
+        match self {
+            Reach::Automatic => {
+                ability.is_mana_ability
+                    && ability.costs == [AbilityCost::TapSelf]
+                    && matches!(
+                        ability.effect,
+                        AbilityEffect::AddMana(_) | AbilityEffect::AddManaConditional { .. }
+                    )
+            }
+            Reach::Any => {
+                ability.is_mana_ability
+                    && !ability
+                        .costs
+                        .iter()
+                        .any(|cost| matches!(cost, AbilityCost::Mana(_)))
+            }
+        }
+    }
+
+    fn adds(self, production: &ManaProduction, purpose: &SpendPurpose) -> bool {
+        match (&production.restriction, self) {
+            (None, _) => true,
+            (Some(_), Reach::Automatic) => false,
+            (Some(restriction), Reach::Any) => restriction.allows(purpose),
+        }
+    }
+}
+
+fn add_to(pool: &mut ManaPool, production: &ManaProduction) {
+    match &production.restriction {
+        None => pool.add(production.mana_type, production.amount),
+        Some(restriction) => {
+            pool.add_restricted(production.mana_type, production.amount, restriction.clone());
+        }
+    }
+}
+
+fn taps_of(
+    state: &GameState,
+    player_id: &str,
+    object_id: ObjectId,
+    reach: Reach,
+    purpose: &SpendPurpose,
+) -> Vec<Tap> {
     let controlled = state
         .objects
         .get(&object_id)
@@ -73,7 +122,7 @@ fn taps_of(state: &GameState, player_id: &str, object_id: ObjectId) -> Vec<Tap> 
     };
     card.activated_abilities(ZoneType::Battlefield)
         .into_iter()
-        .filter(is_tap_for_mana)
+        .filter(|ability| reach.includes(ability))
         .filter(|ability| {
             check_activation_condition(state, player_id, object_id, ability).is_ok()
                 && can_pay_costs(state, player_id, object_id, &ability.costs).is_ok()
@@ -86,18 +135,23 @@ fn taps_of(state: &GameState, player_id: &str, object_id: ObjectId) -> Vec<Tap> 
             !produced.is_empty()
                 && produced
                     .iter()
-                    .all(|production| production.restriction.is_none())
+                    .all(|production| reach.adds(production, purpose))
         })
         .collect()
 }
 
-fn sources(state: &GameState, player_id: &str) -> Vec<Source> {
+fn sources(
+    state: &GameState,
+    player_id: &str,
+    reach: Reach,
+    purpose: &SpendPurpose,
+) -> Vec<Source> {
     let mut sources: Vec<Source> = state
         .battlefield
         .iter()
         .map(|&object_id| Source {
             object_id,
-            taps: taps_of(state, player_id, object_id),
+            taps: taps_of(state, player_id, object_id, reach, purpose),
         })
         .filter(|source| !source.taps.is_empty())
         .collect();
@@ -127,7 +181,7 @@ fn tap_exactly(
         for (ability, produced) in &source.taps {
             let mut pool = pool.clone();
             for production in produced {
-                pool.add(production.mana_type, production.amount);
+                add_to(&mut pool, production);
             }
             let rest = tap_exactly(&pool, &sources[index + 1..], count - 1, payable);
             if let Some(mut activations) = rest {
@@ -147,13 +201,14 @@ fn plan(
     cost: &ManaCost,
     x: u32,
     purpose: &SpendPurpose,
+    reach: Reach,
 ) -> Option<Vec<Activation>> {
     let pool = &state.get_player(player_id)?.mana_pool;
     let payable = |pool: &ManaPool| automatic_payment(pool, cost, x, purpose).is_ok();
     if payable(pool) {
         return Some(vec![]);
     }
-    let sources = sources(state, player_id);
+    let sources = sources(state, player_id, reach, purpose);
     // Each activation adds at least one mana, so the cost never takes more
     // activations than it has mana.
     let most = usize::try_from(mana_amount(cost, x))
@@ -171,7 +226,19 @@ pub(super) fn can_pay_with_sources(
     x: u32,
     purpose: &SpendPurpose,
 ) -> bool {
-    plan(state, player_id, cost, x, purpose).is_some()
+    plan(state, player_id, cost, x, purpose, Reach::Automatic).is_some()
+}
+
+/// Whether the mana pool, with every mana ability on the battlefield that
+/// the player could activate for mana, pays `cost`.
+pub(super) fn can_pay_with_any_mana_ability(
+    state: &GameState,
+    player_id: &str,
+    cost: &ManaCost,
+    x: u32,
+    purpose: &SpendPurpose,
+) -> bool {
+    plan(state, player_id, cost, x, purpose, Reach::Any).is_some()
 }
 
 /// Activates the mana abilities the pool needs to pay `cost`. Returns the
@@ -184,7 +251,8 @@ pub(super) fn tap_sources_for(
     x: u32,
     purpose: &SpendPurpose,
 ) -> Result<Option<GameState>, ActionError> {
-    let activations = plan(state, player_id, cost, x, purpose).unwrap_or_default();
+    let activations =
+        plan(state, player_id, cost, x, purpose, Reach::Automatic).unwrap_or_default();
     if activations.is_empty() {
         return Ok(None);
     }

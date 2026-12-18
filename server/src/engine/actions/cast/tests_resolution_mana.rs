@@ -259,16 +259,23 @@ fn sacrificed_for_white() -> CardDefinition {
     }
 }
 
+// CR 601.2b: Alice could sacrifice the artifact for the kicker, so it is
+// offered. CR 732.1: the engine does not sacrifice it for her, so the
+// kicked copy is not cast.
 #[test]
 fn a_source_that_is_sacrificed_for_its_mana_is_not_used() {
     let (mut state, scepter) = scepter_with_chant();
     let petal = on_battlefield(&mut state, ALICE, sacrificed_for_white());
 
     cast_the_copy(&mut state, scepter);
+    assert!(kicker_is_offered(&state));
+    kick(&mut state);
 
-    assert!(state.pending_decision.is_none());
-    assert!(!copy_was_kicked(&state));
     assert!(state.battlefield.contains(&petal));
+    assert!(state.stack.entries().iter().all(|entry| !state
+        .objects
+        .get(&entry.source_id())
+        .is_some_and(|card| card.is_copy)));
 }
 
 // CR 601.2f: Trinisphere makes the copy cost three mana, and CR 601.2g

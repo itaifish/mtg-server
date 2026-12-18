@@ -14,7 +14,6 @@ use crate::game::keyword::Keyword;
 use crate::game::mana::{ManaCost, ManaSymbol, SymbolPayment};
 use crate::game::stack::{SpellTarget, StackEntry};
 use crate::game::state::{DecisionAnswer, GameState};
-use crate::game::zone::ZoneType;
 
 use super::legality::{
     castable_ways, castable_ways_in_resolution, check_target_count, check_targets_from,
@@ -89,7 +88,7 @@ use payment::{
     CostObjects, GenericOff, Payment,
 };
 use reduction_exile::{choose_reduction_exile, reduction_for};
-use resolution_mana::{can_pay_with_sources, tap_sources_for};
+use resolution_mana::{can_pay_with_any_mana_ability, tap_sources_for};
 use sacrifice::{choose_hand_exile, choose_sacrifice};
 use splice::{add_splice_costs, choose_splice, with_spliced_effects};
 use splice_targets::ask_spliced_targets;
@@ -98,6 +97,8 @@ use targets::mode_targets;
 pub(crate) const WAY_NOT_AVAILABLE: &str = "the card can't be cast that way now";
 pub(crate) const INVALID_MODES: &str = "the chosen modes are not a legal choice for this spell";
 pub(crate) const INVALID_OPTIONAL_COST: &str = "the card has no such optional cost";
+pub(crate) const OPTIONAL_COSTS_UNPAID: &str =
+    "not enough mana to pay the cost with the chosen optional costs";
 pub(crate) const INVALID_COST_OBJECTS: &str = "the cards chosen for the cost can't pay it";
 pub(crate) const TOO_MANY_TARGETS: &str = "a mode has more targets than it allows";
 pub(crate) const INVALID_IMPROVISE: &str =
@@ -273,21 +274,17 @@ pub(crate) fn advance_cast(
     progress
 }
 
-/// CR 702.81a: a card cast by its retrace has the discard of a land card as
-/// an additional cost. A card with a printed graveyard cost, such as
-/// flashback, is cast for that cost instead.
+/// CR 702.81a: a card cast from the graveyard by its retrace has the
+/// discard of a land card as an additional cost. A printed graveyard cost,
+/// such as flashback, is another way to cast it and needs no discard.
 fn add_retrace_cost(
     state: &GameState,
     player_id: &str,
     object_id: ObjectId,
+    way: CastWay,
     definition: &mut CardDefinition,
 ) {
-    let has_graveyard_cost = definition
-        .casting
-        .alternative_costs
-        .iter()
-        .any(|cost| cost.from_zone == ZoneType::Graveyard);
-    if !has_graveyard_cost && retrace_applies(state, player_id, object_id) {
+    if way == CastWay::Normal && retrace_applies(state, player_id, object_id) {
         definition
             .casting
             .additional_costs
@@ -310,11 +307,11 @@ fn cast_steps(
         .get(&object_id)
         .map(|card| card.definition.clone())
         .unwrap_or_default();
-    add_retrace_cost(state, player_id, object_id, &mut definition);
     let ControlFlow::Continue(choices) = make_choices(state, player_id, &mut request, &definition)?
     else {
         return Ok(CastProgress::AwaitsChoice);
     };
+    add_retrace_cost(state, player_id, object_id, choices.way, &mut definition);
     let costs = ChosenCosts::new(&definition.casting, choices.way, &choices.optional_costs);
     let has_delve = delve_applies(&definition.casting, &costs);
     let ControlFlow::Continue(mut exiled) =
@@ -465,7 +462,8 @@ fn cast_steps(
         reduced_for_targets,
         generic_off,
     };
-    let (total, payments) = plan_payment(state, player_id, &definition, payment, &purpose)?;
+    let (total, payments) = plan_payment(state, player_id, &definition, payment, &purpose)
+        .map_err(|error| optional_costs_unpaid(error, &choices.optional_costs))?;
     let life = costs.life_to_pay(&total, &payments, x);
     if !state.can_pay_life(player_id, life) {
         return Err(illegal(NOT_ENOUGH_LIFE));
@@ -585,7 +583,9 @@ fn make_choices(
                 .zip(&rules.additional_costs)
                 .filter(|(_, cost)| cost.optional)
                 .filter(|(index, cost)| {
-                    payable_with_sources(state, player_id, object_id, way, &modes, *index, cost)
+                    payable_by_mana_abilities(
+                        state, player_id, object_id, way, &modes, *index, cost,
+                    )
                 })
                 .map(|(index, _)| index)
                 .collect();
@@ -625,6 +625,16 @@ fn make_choices(
     }))
 }
 
+/// A cast that chose optional costs it cannot pay names them in the error.
+fn optional_costs_unpaid(error: ActionError, optional_costs: &[u32]) -> ActionError {
+    match error {
+        ActionError::Illegal(reason) if reason == NOT_ENOUGH_MANA && !optional_costs.is_empty() => {
+            illegal(OPTIONAL_COSTS_UNPAID)
+        }
+        error => error,
+    }
+}
+
 /// CR 601.2b: every index names an optional additional cost of the card.
 /// The payment sent with the cast pays for the announced costs, so they
 /// are not checked against the mana sources here.
@@ -642,12 +652,12 @@ fn check_optional_costs(rules: &CastingRules, chosen: &[u32]) -> Result<(), Acti
     }
 }
 
-/// CR 601.2b, 601.2g: a cast that asks a decision is paid from the mana
-/// pool and from the mana abilities the engine activates for the caster,
-/// as is a spell cast while a spell or ability resolves (CR 608.2g). An
-/// optional cost is offered only when those pay the whole cost with it,
-/// including a tax or a cost floor.
-fn payable_with_sources(
+/// CR 601.2b, 601.2g: an optional cost is offered when the mana pool and
+/// every mana ability the caster could activate pay the whole cost with it,
+/// including a tax or a cost floor. A cast that asks a decision pays only
+/// from the pool and the sources `tap_sources_for` taps, so an offered cost
+/// that needs another source leaves the card where it was (CR 732.1).
+fn payable_by_mana_abilities(
     state: &GameState,
     player_id: &str,
     object_id: ObjectId,
@@ -679,7 +689,7 @@ fn payable_with_sources(
         GenericOff::default(),
     );
     let purpose = state.spell_purpose(object_id);
-    can_pay_with_sources(state, player_id, &total, NO_X, &purpose)
+    can_pay_with_any_mana_ability(state, player_id, &total, NO_X, &purpose)
 }
 
 /// CR 601.2h: the cards the caster exiles for the chosen costs. The cards

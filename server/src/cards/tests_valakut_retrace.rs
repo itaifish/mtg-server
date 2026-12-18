@@ -18,7 +18,7 @@ const LOYALTY_TO_ULTIMATE: u32 = 4;
 const BOLT_DAMAGE: i32 = 3;
 
 /// Alice casts Wrenn and Six, raises it to 7 loyalty and gets the emblem.
-fn alice_has_the_emblem(state: &mut GameState) {
+pub(super) fn alice_has_the_emblem(state: &mut GameState) {
     let wrenn = in_hand(state, ALICE, WRENN);
     add_mana(state, ALICE, ManaType::Red, 1);
     add_mana(state, ALICE, ManaType::Green, 1);

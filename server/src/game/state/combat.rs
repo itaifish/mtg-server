@@ -109,7 +109,6 @@ impl AssignedDamage {
 }
 
 impl GameState {
-    /// CR 510.4
     /// CR 508.8: no creature was declared as an attacker or put onto the
     /// battlefield attacking in this combat.
     pub(super) fn combat_has_no_attackers(&self) -> bool {
@@ -118,6 +117,7 @@ impl GameState {
             .is_none_or(|combat| combat.attackers.is_empty() && !combat.attacker_removed)
     }
 
+    /// CR 510.4
     pub(super) fn any_combatant_has_first_strike(&self) -> bool {
         let combat = match &self.combat {
             Some(c) => c,
