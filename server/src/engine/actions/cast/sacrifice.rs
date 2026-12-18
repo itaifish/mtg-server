@@ -1,16 +1,17 @@
 use std::ops::ControlFlow;
 
-use crate::game::card::ObjectId;
-use crate::game::casting::CastRequest;
+use crate::game::card::{CardDefinition, ObjectId};
+use crate::game::casting::{AlternativeCostKind, CastRequest};
 use crate::game::effect::Filter;
 use crate::game::event::object_matches_filters;
+use crate::game::mana::ManaSymbol;
 use crate::game::state::GameState;
 
 use super::super::legality::{hand_exile_candidates, illegal};
 use super::super::ActionError;
 use super::ask::{ask_hand_exile, ask_sacrifice};
 use super::payment::ChosenCosts;
-use super::{Step, INVALID_HAND_EXILE, INVALID_SACRIFICE};
+use super::{Step, INVALID_HAND_EXILE, INVALID_SACRIFICE, NO_CARD_WITH_MANA_VALUE_X};
 
 /// CR 701.21a: the permanents the caster sacrifices for the cost.
 pub(super) fn choose_sacrifice(
@@ -75,11 +76,18 @@ pub(super) fn choose_hand_exile(
     player_id: &str,
     request: &CastRequest,
     costs: &ChosenCosts,
+    definition: &CardDefinition,
 ) -> Step<Vec<ObjectId>> {
     let Some((colors, count)) = costs.hand_exile() else {
         return Ok(ControlFlow::Continue(vec![]));
     };
-    let candidates = hand_exile_candidates(state, player_id, request.object_id, colors);
+    let mut candidates = hand_exile_candidates(state, player_id, request.object_id, colors);
+    if let Some(x) = request.x.filter(|_| exiles_mana_value_x(definition, costs)) {
+        candidates.retain(|card| state.mana_value(*card) == x);
+        if candidates.len() < count as usize {
+            return Err(illegal(NO_CARD_WITH_MANA_VALUE_X));
+        }
+    }
     Ok(match &request.cost_objects {
         Some(chosen) => {
             let valid = chosen.len() == count as usize
@@ -96,4 +104,18 @@ pub(super) fn choose_hand_exile(
             ControlFlow::Break(())
         }
     })
+}
+
+/// CR 107.3a: a pitch cost of a spell with {X} in its mana cost exiles a
+/// card with mana value X, such as Disrupting Shoal's "exile a blue card
+/// with mana value X from your hand". Without an announced X, the exiled
+/// card's mana value is X.
+pub(super) fn exiles_mana_value_x(definition: &CardDefinition, costs: &ChosenCosts) -> bool {
+    costs
+        .alternative
+        .is_some_and(|cost| cost.kind == AlternativeCostKind::Pitch)
+        && definition
+            .mana_cost
+            .as_ref()
+            .is_some_and(|cost| cost.symbols.contains(&ManaSymbol::X))
 }

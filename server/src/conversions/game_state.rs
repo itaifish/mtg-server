@@ -347,9 +347,11 @@ fn stack_entry_info(state: &GameState, entry: &StackEntry) -> api::StackEntryInf
 /// CR 604.3: the card with the power and toughness it has in the zone it
 /// is in.
 fn card_info(card: &CardInstance, effective: &EffectiveCard) -> api::CardInfo {
+    let counters: Vec<api::CounterInfo> = card.counters.iter().map(counter_info).collect();
     api::CardInfo {
         effective_power: effective.power,
         effective_toughness: effective.toughness,
+        counters: (!counters.is_empty()).then_some(counters),
         ..card.into()
     }
 }
@@ -377,6 +379,7 @@ fn printed_card_info(object_id: ObjectId, definition: &CardDefinition) -> api::C
         mana_value: mana_cost.map_or(0, |cost| cost.mana_value() as i32),
         effective_power: None,
         effective_toughness: None,
+        counters: None,
     }
 }
 

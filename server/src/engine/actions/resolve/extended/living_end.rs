@@ -250,7 +250,9 @@ fn remove_time_counter(state: &mut GameState, context: &ResolutionContext) {
     if card.remove_counters(&time_counter(), ONE) == 0 {
         return;
     }
-    if card.counter_count(&time_counter()) > 0 {
+    let remaining = card.counter_count(&time_counter());
+    state.log_counter_removed(source, &time_counter(), remaining);
+    if remaining > 0 {
         return;
     }
     state.pending_triggers.push(PendingTrigger {

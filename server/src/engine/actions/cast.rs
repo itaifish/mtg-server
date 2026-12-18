@@ -107,6 +107,8 @@ pub(crate) const FREE_CAST_MANA_VALUE_TOO_HIGH: &str =
     "the spell's mana value is not less than the free cast allows";
 pub(crate) const INVALID_HAND_EXILE: &str =
     "the cost exiles one other card of the right color from your hand";
+pub(crate) const NO_CARD_WITH_MANA_VALUE_X: &str =
+    "no other card of the right color in your hand has a mana value equal to the announced X";
 const CASUALTY_TRIGGER: &str =
     "Casualty: copy this spell. The copy becomes a token that isn't legendary and has that much loyalty.";
 const REPLICATE_TRIGGER: &str =
@@ -290,7 +292,7 @@ fn add_retrace_cost(
 
 /// The steps of `advance_cast`. Nothing changes before every choice is
 /// made and checked. `before_mana_abilities` is set to the game as it was
-/// when the steps activate mana abilities for a cast in a resolution.
+/// when the steps activate mana abilities for the caster.
 fn cast_steps(
     state: &mut GameState,
     player_id: &str,
@@ -311,7 +313,7 @@ fn cast_steps(
     let costs = ChosenCosts::new(&definition.casting, choices.way, &choices.optional_costs);
     let has_delve = delve_applies(&definition.casting, &costs);
     let ControlFlow::Continue(mut exiled) =
-        choose_cost_objects(state, player_id, &request, &costs, has_delve)?
+        choose_cost_objects(state, player_id, &request, &costs, &definition, has_delve)?
     else {
         return Ok(CastProgress::AwaitsChoice);
     };
@@ -371,7 +373,8 @@ fn cast_steps(
         return Ok(CastProgress::AwaitsChoice);
     };
     let reduced_for_targets = reduce_for_targets(state, &definition, &mut base, &targets);
-    let mana_value = spell_mana_value(&definition, modes, x);
+    let spell_x = state.pitched_x(costs.alternative.map(|cost| cost.kind), x, &exiled);
+    let mana_value = spell_mana_value(&definition, modes, spell_x);
     // CR 113.6: the card types of the card where it is cast from.
     let spell_types = state
         .effective_card(object_id)
@@ -442,7 +445,7 @@ fn cast_steps(
     };
 
     let purpose = state.spell_purpose(object_id);
-    if request.in_resolution {
+    if request.in_resolution || request.asked {
         // CR 608.2g, 601.2g: the caster may activate mana abilities for
         // the total cost.
         let total = total_from_pool(state, player_id, &definition, &base, x, generic_off);
@@ -571,8 +574,7 @@ fn make_choices(
         .zip(&rules.additional_costs)
         .filter(|(_, cost)| cost.optional)
         .filter(|(index, cost)| {
-            !request.in_resolution
-                || payable_in_resolution(state, player_id, object_id, way, &modes, *index, cost)
+            payable_with_sources(state, player_id, object_id, way, &modes, *index, cost)
         })
         .map(|(index, _)| index)
         .collect();
@@ -614,11 +616,12 @@ fn make_choices(
     }))
 }
 
-/// CR 608.2g, 601.2g: a spell cast while a spell or ability resolves is
-/// paid from the mana pool and from the mana abilities the engine activates
-/// for the caster. An optional cost is offered only when those pay the
-/// whole cost with it, including a tax or a cost floor.
-fn payable_in_resolution(
+/// CR 601.2b, 601.2g: a cast that asks a decision is paid from the mana
+/// pool and from the mana abilities the engine activates for the caster,
+/// as is a spell cast while a spell or ability resolves (CR 608.2g). An
+/// optional cost is offered only when those pay the whole cost with it,
+/// including a tax or a cost floor.
+fn payable_with_sources(
     state: &GameState,
     player_id: &str,
     object_id: ObjectId,
@@ -661,10 +664,11 @@ fn choose_cost_objects(
     player_id: &str,
     request: &CastRequest,
     costs: &ChosenCosts,
+    definition: &CardDefinition,
     has_delve: bool,
 ) -> Step<Vec<ObjectId>> {
     if costs.hand_exile().is_some() {
-        return choose_hand_exile(state, player_id, request, costs);
+        return choose_hand_exile(state, player_id, request, costs, definition);
     }
     if let Some((colors, _)) = costs.hand_exile_for_reduction() {
         return choose_reduction_exile(state, player_id, request, colors);

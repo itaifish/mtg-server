@@ -1,5 +1,5 @@
 use super::super::builders::{
-    any_target, artifact, chosen, cost, on_battlefield, FIRST_TARGET, M3, M4,
+    any_target, artifact, chosen, cost, on_battlefield, FIRST_TARGET, M0, M3, M4,
 };
 use super::super::deck_living_end::spells::suspend;
 use super::texts::{
@@ -38,7 +38,7 @@ fn lotus_bloom() -> CardDefinition {
             )
         })
         .collect();
-    let mut abilities = suspend(BLOOM_TIME_COUNTERS, cost(&[]));
+    let mut abilities = suspend(BLOOM_TIME_COUNTERS, cost(&[M0]));
     abilities.activated.insert(ZoneType::Battlefield, mana);
     CardDefinition {
         rules_text: LOTUS_BLOOM_TEXT.into(),
