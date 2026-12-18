@@ -10,7 +10,7 @@ use mtg_server_sdk::{input, output};
 
 use crate::conversions::{
     ability_index, announced_x, auto_pass_mode, cast_way, game_state_output_for_format,
-    legal_action_info, mode_index, object_id, object_ids, pending_decision_info,
+    legal_action_info_for, mode_index, object_id, object_ids, pending_decision_info,
 };
 use crate::deck::format::Format;
 use crate::engine::actions::ActionError;
@@ -448,7 +448,7 @@ pub(super) fn legal_actions_view(
     } else {
         legal_actions::for_player(state, player_id)
             .into_iter()
-            .map(|action| legal_action_info(action, state))
+            .map(|action| legal_action_info_for(action, state, player_id))
             .collect()
     };
     output::GetLegalActionsOutput {
@@ -482,3 +482,6 @@ pub async fn get_legal_actions(
 #[cfg(test)]
 #[path = "tests_cast_optional_costs.rs"]
 mod tests_cast_optional_costs;
+#[cfg(test)]
+#[path = "tests_optional_costs_caster.rs"]
+mod tests_optional_costs_caster;

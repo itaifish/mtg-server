@@ -16,7 +16,9 @@ pub use cards::{card_data, implemented_cards_page, CardRecord};
 #[cfg(test)]
 pub use game_state::game_state_output;
 pub use game_state::{game_state_output_for_format, pending_decision_info};
+#[cfg(test)]
 pub use legal_actions::legal_action_info;
+pub use legal_actions::legal_action_info_for;
 pub use lobby::{deck_entries, entry_parts, sideboard_entries};
 
 #[cfg(test)]

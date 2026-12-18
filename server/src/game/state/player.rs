@@ -7,7 +7,7 @@ use crate::game::mana::ManaPool;
 
 use super::priority::AutoPassMode;
 use super::zones::PlayerZones;
-use super::GameState;
+use super::{GameState, GameStatus};
 
 /// CR 103.4
 pub const STARTING_LIFE_TOTAL: i32 = 20;
@@ -164,6 +164,23 @@ impl GameState {
 
     pub fn alive_count(&self) -> usize {
         self.living_turn_order.len()
+    }
+
+    /// CR 104.1, 104.2a: the game ends at once when at most one player is
+    /// left, so no decision, replacement choice or triggered ability waits
+    /// on a player after that. Returns whether this call ended the game.
+    pub(crate) fn end_game_if_decided(&mut self) -> bool {
+        if self.status == GameStatus::Finished || self.alive_count() > LAST_PLAYER_STANDING {
+            return false;
+        }
+        self.status = GameStatus::Finished;
+        self.pending_decision = None;
+        self.pending_zone_changes.clear();
+        self.land_play = None;
+        self.finish_simultaneous_entry();
+        self.pending_triggers.clear();
+        self.triggers_ordered_by = None;
+        true
     }
 
     fn remove_objects_owned_by(&mut self, player_id: &str) {

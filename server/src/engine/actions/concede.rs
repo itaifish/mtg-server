@@ -4,7 +4,6 @@ use crate::game::state::{GameState, GameStatus};
 use super::legality::validate_player;
 use super::{check_state_and_triggers, ActionError};
 
-const LAST_PLAYER_STANDING: usize = 1;
 pub(crate) const GAME_IS_OVER: &str = "the game is over";
 pub(crate) const ALREADY_LOST: &str = "the player has already lost";
 
@@ -55,10 +54,8 @@ pub fn concede(state: &mut GameState, player_id: &str) -> Result<(), ActionError
     state.eliminate_player(player_id);
     state.record_action();
 
-    // CR 104.2a
-    if state.alive_count() <= LAST_PLAYER_STANDING {
-        state.status = GameStatus::Finished;
-    }
+    // CR 104.1, 104.2a
+    state.end_game_if_decided();
 
     check_state_and_triggers(state);
     Ok(())
