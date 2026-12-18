@@ -75,9 +75,9 @@ pub(super) fn lock_helps(state: &GameState, player: &str, object_id: ObjectId) -
 ///   has more power.
 /// - `player` has more creature power than the opponents together.
 ///
-/// A creature of `player` with more power than the maximum hand size of
+/// A creature of any player with more power than the maximum hand size of
 /// `player` counts for neither rule. Cleanup discards down to that size
-/// (CR 514.1).
+/// (CR 514.1), so the Bridge stops that creature at every hand size.
 pub(super) fn holds_cards_for_bridge(state: &GameState, player: &str) -> bool {
     let controls_bridge = state.rule_abilities().iter().any(|(source_id, rule)| {
         is_bridge_rule(rule)
@@ -90,17 +90,18 @@ pub(super) fn holds_cards_for_bridge(state: &GameState, player: &str) -> bool {
         return false;
     }
     let largest_hand = maximum_hand_size(state, player);
-    let freed_by_a_hand = |power: &i32| largest_hand.is_none_or(|largest| *power <= largest);
-    let mine: i32 = creature_powers(state, player).filter(freed_by_a_hand).sum();
-    let theirs: i32 = opponents(state, player)
-        .map(|opponent| creature_powers(state, opponent).sum::<i32>())
-        .sum();
     let hand_after_play = hand_size(state, player) - 1;
-    let our_strongest = stopped_powers(state, player, hand_after_play)
-        .filter(freed_by_a_hand)
+    let stopped_after_play = |power: &i32| *power > hand_after_play;
+    let mine: i32 = freeable_powers(state, player, largest_hand).sum();
+    let theirs: i32 = opponents(state, player)
+        .flat_map(|opponent| freeable_powers(state, opponent, largest_hand))
+        .sum();
+    let our_strongest = freeable_powers(state, player, largest_hand)
+        .filter(stopped_after_play)
         .max();
     let their_weakest = opponents(state, player)
-        .filter_map(|opponent| stopped_powers(state, opponent, hand_after_play).min())
+        .flat_map(|opponent| freeable_powers(state, opponent, largest_hand))
+        .filter(stopped_after_play)
         .min();
     let frees_ours_first = match (our_strongest, their_weakest) {
         (None, _) => false,
@@ -108,6 +109,19 @@ pub(super) fn holds_cards_for_bridge(state: &GameState, player: &str) -> bool {
         (Some(ours), Some(theirs)) => ours < theirs,
     };
     mine > theirs && frees_ours_first
+}
+
+/// CR 514.1: the power of each creature of `player` that an Ensnaring
+/// Bridge lets attack while the controller of the Bridge holds
+/// `largest_hand` cards. `None` is no maximum hand size (CR 402.2), and
+/// then the Bridge lets every creature attack.
+fn freeable_powers<'a>(
+    state: &'a GameState,
+    player: &'a str,
+    largest_hand: Option<i32>,
+) -> impl Iterator<Item = i32> + 'a {
+    creature_powers(state, player)
+        .filter(move |power| largest_hand.is_none_or(|largest| *power <= largest))
 }
 
 /// CR 402.2: `None` when `player` has no maximum hand size.
