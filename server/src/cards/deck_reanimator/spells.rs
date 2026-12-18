@@ -31,7 +31,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 /// CR 702.34a: "Flashback [cost]" lets the card be cast from the graveyard
 /// for that cost, and it is exiled as it leaves the stack.
-fn flashback(mana: ManaCost) -> CastingRules {
+pub(in crate::cards) fn flashback(mana: ManaCost) -> CastingRules {
     CastingRules {
         alternative_costs: vec![AlternativeCost {
             kind: AlternativeCostKind::Flashback,

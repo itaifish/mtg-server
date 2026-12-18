@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use super::registry::{all_cards, CARD_SETS};
 use super::{all_card_names, card_by_name, card_by_oracle_id};
 
-const REGISTERED_CARDS: [&str; 364] = [
+const REGISTERED_CARDS: [&str; 372] = [
     "Abhorrent Oculus",
     "Abrupt Decay",
     "Ajani's Pridemate",
@@ -13,6 +13,7 @@ const REGISTERED_CARDS: [&str; 364] = [
     "Amulet of Vigor",
     "Arboreal Grazer",
     "Arcbound Ravager",
+    "Archon of Cruelty",
     "Arena of Glory",
     "Arid Mesa",
     "Artist's Talent",
@@ -99,6 +100,7 @@ const REGISTERED_CARDS: [&str; 364] = [
     "Expressive Iteration",
     "Extinguisher Battleship",
     "Faithful Mending",
+    "Faithless Looting",
     "Fallaji Archaeologist",
     "Fanatic of Rhonas",
     "Farseek",
@@ -221,6 +223,7 @@ const REGISTERED_CARDS: [&str; 364] = [
     "Pact of Negation",
     "Past in Flames",
     "Path to Exile",
+    "Persist",
     "Pest Control",
     "Phelia, Exuberant Shepherd",
     "Pinnacle Emissary",
@@ -235,6 +238,7 @@ const REGISTERED_CARDS: [&str; 364] = [
     "Prismatic Ending",
     "Psychic Frog",
     "Pyretic Ritual",
+    "Pyroclasm",
     "Q, Stacking the Deck",
     "Quantum Riddler",
     "Ragavan, Nimble Pilferer",
@@ -282,6 +286,8 @@ const REGISTERED_CARDS: [&str; 364] = [
     "Skyline Cascade",
     "Slickshot Show-Off",
     "Smash to Smithereens",
+    "Snow-Covered Island",
+    "Snow-Covered Swamp",
     "Solitude",
     "Soul Warden",
     "Soulless Jailer",
@@ -313,6 +319,7 @@ const REGISTERED_CARDS: [&str; 364] = [
     "The Stone Brain",
     "The Theorist, Jace Beleren",
     "Theorist's Sanctum",
+    "Thought Scour",
     "Thought-Knot Seer",
     "Thoughtseize",
     "Thraben Charm",
@@ -329,6 +336,7 @@ const REGISTERED_CARDS: [&str; 364] = [
     "Ugin, Eye of the Storms",
     "Ulamog, the Ceaseless Hunger",
     "Undercity Sewers",
+    "Unearth",
     "Unholy Heat",
     "Ureni, the Song Unending",
     "Urza's Mine",

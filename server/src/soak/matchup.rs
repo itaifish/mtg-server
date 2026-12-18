@@ -7,11 +7,11 @@ use crate::cards::tests_decklists::{
     entries, AFFINITY_MAIN, AFFINITY_SIDEBOARD, ALLOSAURUS_MAIN, ALLOSAURUS_SIDEBOARD, AMULET_MAIN,
     AMULET_SIDEBOARD, BELCHER_MAIN, BELCHER_SIDEBOARD, BLINK_MAIN, BLINK_SIDEBOARD, BOROS_MAIN,
     BOROS_SIDEBOARD, BURN_MAIN, BURN_SIDEBOARD, CONTROL_MAIN, CONTROL_SIDEBOARD, DIMIR_MAIN,
-    DIMIR_SIDEBOARD, DOMAIN_MAIN, DOMAIN_SIDEBOARD, ESPER_MAIN, ESPER_SIDEBOARD, LIVING_END_MAIN,
-    LIVING_END_SIDEBOARD, PONZA_MAIN, PONZA_SIDEBOARD, PROWESS_MAIN, PROWESS_SIDEBOARD,
-    RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN, REANIMATOR_SIDEBOARD, STORM_MAIN,
-    STORM_SIDEBOARD, TOOLBOX_MAIN, TOOLBOX_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD, VALAKUT_MAIN,
-    VALAKUT_SIDEBOARD,
+    DIMIR_SIDEBOARD, DOMAIN_MAIN, DOMAIN_SIDEBOARD, ESPER_MAIN, ESPER_SIDEBOARD, GRIXIS_MAIN,
+    GRIXIS_SIDEBOARD, LIVING_END_MAIN, LIVING_END_SIDEBOARD, PONZA_MAIN, PONZA_SIDEBOARD,
+    PROWESS_MAIN, PROWESS_SIDEBOARD, RAKDOS_MAIN, RAKDOS_SIDEBOARD, REANIMATOR_MAIN,
+    REANIMATOR_SIDEBOARD, STORM_MAIN, STORM_SIDEBOARD, TOOLBOX_MAIN, TOOLBOX_SIDEBOARD, TRON_MAIN,
+    TRON_SIDEBOARD, VALAKUT_MAIN, VALAKUT_SIDEBOARD,
 };
 use crate::deck::loader::{load_deck, load_sideboard};
 use crate::game::state::{GameState, Player};
@@ -56,10 +56,11 @@ pub(crate) enum Deck {
     LandlessBelcher,
     GruulValakut,
     Burn,
+    GrixisReanimator,
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 20] = [
+const DECK_NAMES: [(&str, Deck); 21] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -80,6 +81,7 @@ const DECK_NAMES: [(&str, Deck); 20] = [
     ("belcher", Deck::LandlessBelcher),
     ("valakut", Deck::GruulValakut),
     ("burn", Deck::Burn),
+    ("grixis", Deck::GrixisReanimator),
 ];
 
 impl Deck {
@@ -129,6 +131,7 @@ impl Deck {
             Deck::LandlessBelcher => (&BELCHER_MAIN, &BELCHER_SIDEBOARD),
             Deck::GruulValakut => (&VALAKUT_MAIN, &VALAKUT_SIDEBOARD),
             Deck::Burn => (&BURN_MAIN, &BURN_SIDEBOARD),
+            Deck::GrixisReanimator => (&GRIXIS_MAIN, &GRIXIS_SIDEBOARD),
         }
     }
 }
@@ -1860,6 +1863,175 @@ pub(crate) const BURN_MATCHUPS: [Matchup; 39] = [
     },
 ];
 
+/// The matchups the Grixis Reanimator deck adds: each other deck from both
+/// seats, and the mirror.
+pub(crate) const GRIXIS_MATCHUPS: [Matchup; 41] = [
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::BorosEnergy,
+    },
+    Matchup {
+        first: Deck::BorosEnergy,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::EldraziTron,
+    },
+    Matchup {
+        first: Deck::EldraziTron,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::PinnacleAffinity,
+    },
+    Matchup {
+        first: Deck::PinnacleAffinity,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::RakdosDelirium,
+    },
+    Matchup {
+        first: Deck::RakdosDelirium,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::AzoriusControl,
+    },
+    Matchup {
+        first: Deck::AzoriusControl,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::IzzetProwess,
+    },
+    Matchup {
+        first: Deck::IzzetProwess,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::EsperBlink,
+    },
+    Matchup {
+        first: Deck::EsperBlink,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::DimirControl,
+    },
+    Matchup {
+        first: Deck::DimirControl,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::RubyStorm,
+    },
+    Matchup {
+        first: Deck::RubyStorm,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::AmuletTitan,
+    },
+    Matchup {
+        first: Deck::AmuletTitan,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::LivingEnd,
+    },
+    Matchup {
+        first: Deck::LivingEnd,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::InstantReanimator,
+    },
+    Matchup {
+        first: Deck::InstantReanimator,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::DomainZoo,
+    },
+    Matchup {
+        first: Deck::DomainZoo,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::ChordToolbox,
+    },
+    Matchup {
+        first: Deck::ChordToolbox,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::EsperControl,
+    },
+    Matchup {
+        first: Deck::EsperControl,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::BorosPonza,
+    },
+    Matchup {
+        first: Deck::BorosPonza,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::AllosaurusCombo,
+    },
+    Matchup {
+        first: Deck::AllosaurusCombo,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::LandlessBelcher,
+    },
+    Matchup {
+        first: Deck::LandlessBelcher,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::GruulValakut,
+    },
+    Matchup {
+        first: Deck::GruulValakut,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::Burn,
+    },
+    Matchup {
+        first: Deck::Burn,
+        second: Deck::GrixisReanimator,
+    },
+    Matchup {
+        first: Deck::GrixisReanimator,
+        second: Deck::GrixisReanimator,
+    },
+];
+
 /// The matchups the Living End deck adds: each other deck from both seats,
 /// and the mirror.
 pub(crate) const LIVING_END_MATCHUPS: [Matchup; 21] = [
@@ -1993,6 +2165,8 @@ pub(crate) fn listed_cards() -> BTreeSet<&'static str> {
         &VALAKUT_SIDEBOARD[..],
         &BURN_MAIN[..],
         &BURN_SIDEBOARD[..],
+        &GRIXIS_MAIN[..],
+        &GRIXIS_SIDEBOARD[..],
     ]
     .into_iter()
     .flatten()

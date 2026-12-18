@@ -13,6 +13,7 @@ mod deck_control;
 mod deck_dimir;
 mod deck_domain;
 mod deck_esper;
+mod deck_grixis;
 mod deck_living_end;
 mod deck_ponza;
 mod deck_prowess;
@@ -196,6 +197,8 @@ mod tests_decklist_domain;
 #[cfg(test)]
 mod tests_decklist_esper;
 #[cfg(test)]
+mod tests_decklist_grixis;
+#[cfg(test)]
 mod tests_decklist_living_end;
 #[cfg(test)]
 mod tests_decklist_ponza;
@@ -255,6 +258,18 @@ mod tests_food_token;
 mod tests_force_of_vigor_targets;
 #[cfg(test)]
 mod tests_greedy_player;
+#[cfg(test)]
+mod tests_grixis_creatures;
+#[cfg(test)]
+mod tests_grixis_entry_choice;
+#[cfg(test)]
+mod tests_grixis_lands;
+#[cfg(test)]
+mod tests_grixis_oracle;
+#[cfg(test)]
+mod tests_grixis_spells;
+#[cfg(test)]
+mod tests_grixis_support;
 #[cfg(test)]
 mod tests_karn_wish_exile;
 #[cfg(test)]
