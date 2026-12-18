@@ -381,6 +381,8 @@ mod tests_valakut_oracle;
 #[cfg(test)]
 mod tests_valakut_retrace;
 #[cfg(test)]
+mod tests_valakut_retrace_printed_cost;
+#[cfg(test)]
 mod tests_valakut_sideboard;
 #[cfg(test)]
 mod tests_valakut_spells;
@@ -405,6 +407,8 @@ mod tests_land_face_decision_source;
 mod tests_lotus_bloom_suspend_view;
 #[cfg(test)]
 mod tests_offspring_before_payment;
+#[cfg(test)]
+mod tests_offspring_with_lotus_bloom;
 #[cfg(test)]
 mod tests_pact_zero_mana_cost;
 #[cfg(test)]

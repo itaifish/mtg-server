@@ -192,9 +192,6 @@ fn symbol_mana_type(symbol: &ManaSymbol) -> Option<ManaType> {
     }
 }
 
-/// A payment of `cost` out of `pool`, one entry per symbol. Colored symbols
-/// are paid first so generic mana does not eat the colors they need. A
-/// symbol the pool cannot pay gets no mana, and the engine refuses it.
 /// The payment of `cost` from `pool` with each {X} paid as `x` mana, which
 /// announces X as `x` (CR 107.3a). Mana the pool lacks is still named, so a
 /// short pool fails as a payment and not as a smaller X.
@@ -223,6 +220,9 @@ pub(crate) fn with_x_paid(cost: &ManaCost, x: u32) -> ManaCost {
     }
 }
 
+/// A payment of `cost` out of `pool`, one entry per symbol. Colored symbols
+/// are paid first so generic mana does not eat the colors they need. A
+/// symbol the pool cannot pay gets no mana, and the engine refuses it.
 pub(crate) fn payment_from_pool(pool: &ManaPool, cost: &ManaCost) -> Vec<Vec<ManaType>> {
     let mut left = pool.clone();
     let mut take = |mana_type: ManaType| left.spend(mana_type, 1).then_some(mana_type);

@@ -210,7 +210,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | An alternative cost of a sacrificed nontoken creature of a color (Flare of Denial) | CR 118.9 | `game/casting/mod.rs`, `game/ability/cost.rs` |
 | Offspring: an optional additional cost, and a 1/1 token copy as the creature enters. The trigger exists only if the cost was paid, and the copy uses the creature as it last existed if it has left the battlefield (Thundertrap Trainer) | CR 702.175a, 603.4, 608.2h | `cards/deck_belcher/creatures.rs`, `game/event/filter.rs`, `engine/actions/resolve/extended/belcher.rs` |
 | An alternative cost that only works on the caster's turn (Mine Collapse) | CR 118.9 | `game/casting/mod.rs`, `engine/actions/legality.rs` |
-| Retrace from an emblem: an instant or sorcery card cast from the graveyard with the discard of a land card as an additional cost (Wrenn and Six) | CR 702.81a, 114.4 | `game/continuous/rules/ramp.rs`, `engine/actions/cast.rs`, `engine/actions/cast/discard.rs` |
+| Retrace from an emblem: an instant or sorcery card cast from the graveyard with the discard of a land card as an additional cost (Wrenn and Six). A card with a printed graveyard cost, such as flashback, can be cast either way, and only the retrace cast discards | CR 702.81a, 114.4 | `game/continuous/rules/ramp.rs`, `engine/actions/cast.rs`, `engine/actions/cast/discard.rs` |
 
 ### Abilities
 
@@ -372,7 +372,7 @@ Tokens are 32 random bytes from the OS, stored hex-encoded in the `player_tokens
 
 `ActionInput` members: `passPriority`, `playLand`, `castSpell`, `activateManaAbility`, `activateAbility`, `declareAttackers`, `declareBlockers`, `chooseFirstPlayer`, `keepHand`, `mulligan`, `revealOpeningHand`, `concede`, `setAutoPass`, `makeChoice`.
 
-`CastSpellAction` carries the object, the mana payment per symbol, the targets, the mode choices, the announced `x` and the `castWay`. The cast ways are `NORMAL`, `DASH`, `ESCAPE`, `EVOKE`, `WARP`, `SACRIFICE`, `BESTOW`, `FLASHBACK`, `IMPENDING` and `PITCH`. Without a `castWay`, the server asks which cost to pay when the card can be cast more than one way now. Plot, ninjutsu, station, cycling and loyalty abilities are `activateAbility` actions.
+`CastSpellAction` carries the object, the mana payment per symbol, the targets, the mode choices, the announced `x` and the `castWay`. The cast ways are `NORMAL`, `DASH`, `ESCAPE`, `EVOKE`, `WARP`, `SACRIFICE`, `BESTOW`, `FLASHBACK`, `IMPENDING` and `PITCH`. Without a `castWay`, the server asks which cost to pay when the card can be cast more than one way now. `optionalCosts` announces the optional additional costs, such as kicker and offspring, and the legal action lists every one of them with the total cost (CR 601.2b). Without `optionalCosts`, the server asks during the cast about each optional cost that the mana pool and the mana abilities of the caster's permanents could pay. That cast pays from the mana pool and from the sources the server taps for the caster (`server/src/engine/actions/cast/resolution_mana.rs`). A choice they cannot pay leaves the card where it was. Plot, ninjutsu, station, cycling and loyalty abilities are `activateAbility` actions.
 
 `MakeChoiceAction` members: `yesNo`, `chooseObjects`, `chooseNumber`, `chooseMode`, `orderObjects`.
 
@@ -450,7 +450,6 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - Neoform puts the +1/+1 counter on the creature right after it enters, so a replacement or static ability that reads the creature as it enters does not see the counter (CR 614.1c) (`server/src/engine/actions/resolve/search.rs`).
 - Gemstone Caverns has six mana abilities, one for {C} without a luck counter and one for each color with one. The printed card has one (`server/src/cards/deck_allosaurus/sideboard.rs`).
 - Hydroelectric Specimen can target an instant or sorcery spell with more than one target. Its trigger then leaves the targets as they are (`server/src/cards/deck_belcher/creatures.rs`).
-- Wrenn and Six's emblem does not give retrace to a card with a printed graveyard cost, such as flashback or escape. That card is cast for the printed cost. No card in the Gruul Valakut 75 has one (CR 702.81a) (`server/src/engine/actions/cast.rs`).
 - A retrace cast shows in the legal actions with its mana cost only. The discard of a land card is asked during the cast (`server/src/engine/legal_actions/mod.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
