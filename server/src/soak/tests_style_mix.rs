@@ -5,7 +5,7 @@ use super::runner::play;
 use super::style::{Style, Styles, EXTENDED_SEED_PERIOD};
 use super::{soak_matchups, Matchup, MATCHUPS};
 
-const FIRST_SEED: u64 = 1;
+const FIRST_SEED: u64 = 34;
 const SEEDS: u64 = 6;
 const MATCHUP: Matchup = MATCHUPS[0];
 const THIRD: usize = 2;
