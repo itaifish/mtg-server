@@ -14,6 +14,7 @@ import {
 	ELDRAZI_TRON,
 	ESPER_CONTROL,
 	ESPER_BLINK,
+	GRIXIS_REANIMATOR,
 	GRUUL_VALAKUT,
 	INSTANT_REANIMATOR,
 	IZZET_PROWESS,
@@ -62,6 +63,7 @@ const DECKS: NamedDeck[] = [
 	{ name: 'Landless Belcher', deck: LANDLESS_BELCHER },
 	{ name: 'Gruul Valakut', deck: GRUUL_VALAKUT },
 	{ name: 'Burn', deck: BURN },
+	{ name: 'Grixis Reanimator', deck: GRIXIS_REANIMATOR },
 ];
 
 interface Pairing {

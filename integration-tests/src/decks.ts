@@ -813,3 +813,44 @@ export const BURN: Deck = {
 		['Searing Blaze', 2],
 	]),
 };
+
+/// Grixis Reanimator (mtgtop8 deck 924938) as frozen in
+/// server/src/cards/tests_decklists.rs.
+export const GRIXIS_REANIMATOR: Deck = {
+	decklist: entries([
+		['Blood Crypt', 1],
+		['Emperor of Bones', 3],
+		['Faithless Looting', 4],
+		['Psychic Frog', 4],
+		['Watery Grave', 2],
+		['Thoughtseize', 4],
+		['Persist', 4],
+		['Raucous Theater', 1],
+		['Steam Vents', 1],
+		['Spell Pierce', 2],
+		['Scalding Tarn', 1],
+		['Undercity Sewers', 1],
+		['Unearth', 4],
+		['Fatal Push', 4],
+		['Archon of Cruelty', 4],
+		['Thundering Falls', 1],
+		['Polluted Delta', 4],
+		['Abhorrent Oculus', 4],
+		['Bloodstained Mire', 4],
+		['Thought Scour', 4],
+		['Snow-Covered Island', 1],
+		['Snow-Covered Swamp', 2],
+	]),
+	sideboard: entries([
+		['Mystical Dispute', 1],
+		['Damping Sphere', 1],
+		['Pyroclasm', 1],
+		['Consign to Memory', 4],
+		['Vexing Bauble', 1],
+		['Spell Snare', 2],
+		['Force of Negation', 2],
+		['Meltdown', 1],
+		['Nihil Spellbomb', 1],
+		['Engineered Explosives', 1],
+	]),
+};

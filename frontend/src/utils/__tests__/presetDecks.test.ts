@@ -6,7 +6,7 @@ const MAIN_DECK_SIZE = 60;
 const SIDEBOARD_SIZE = 15;
 
 describe('preset decks', () => {
-  it('has the twenty Modern presets', () => {
+  it('has the twenty-one Modern presets', () => {
     expect(PRESET_DECKS.map((deck) => deck.name)).toEqual([
       'Boros Energy (caquaa)',
       'Eldrazi Tron (Jumba)',
@@ -28,6 +28,7 @@ describe('preset decks', () => {
       'Landless Belcher',
       'Gruul Valakut',
       'Burn',
+      'Grixis Reanimator',
     ]);
   });
 

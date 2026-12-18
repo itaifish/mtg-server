@@ -1,8 +1,9 @@
-use crate::engine::actions::etb::enter_battlefield_under;
+use crate::engine::actions::etb::{enter_battlefield_under, Entry};
 use crate::engine::actions::ActionError;
 use crate::game::card::{CardType, ObjectId};
 use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
 use crate::game::counter::CounterType;
+use crate::game::effect::allosaurus::AllosaurusEffect;
 use crate::game::effect::control::ControlEffect;
 use crate::game::effect::extended::{ExtendedAnswer, ExtendedEffect, ObjectAction};
 use crate::game::effect::reanimator::{ReanimatorEffect, CARD_TYPES_IN_ORDER, COUNTER_OPTION};
@@ -43,6 +44,9 @@ pub(super) fn resolve(
             return_with_haste(state, target, context, work, completion)?;
         }
         ReanimatorEffect::BindReturned { card_id } => bind_returned(state, *card_id, context),
+        ReanimatorEffect::ReturnWithCounter { target, counter } => {
+            return_with_counter(state, target, counter, context, work, completion)?;
+        }
         ReanimatorEffect::MillMayTakeElseCounter { count, filters } => {
             mill_may_take(state, *count, filters, context, work, completion);
         }
@@ -120,6 +124,39 @@ fn return_with_haste(
     let resume = Continuation::effects(context.clone(), work.to_vec(), completion.clone());
     let controller = context.controller.clone();
     enter_battlefield_under(state, card_id, &controller, Some(resume)).map(|_| ())
+}
+
+/// CR 608.2b: a target card that left the graveyard is not returned.
+/// CR 614.1c: the counter goes on as the card enters, or once the choice
+/// its entry asks for is answered.
+fn return_with_counter(
+    state: &mut GameState,
+    target: &TargetSpec,
+    counter: &CounterType,
+    context: &ResolutionContext,
+    work: &mut [Effect],
+    completion: &ResolutionCompletion,
+) -> Result<(), ActionError> {
+    let Some(object_id) = referenced_objects(state, target, context)?
+        .into_iter()
+        .find(|card| is_in_zone(state, *card, ZoneType::Graveyard))
+    else {
+        return Ok(());
+    };
+    let mut resumed = work.to_vec();
+    resumed.push(
+        AllosaurusEffect::CounterOnEntered {
+            object_id,
+            counter: counter.clone(),
+        }
+        .into(),
+    );
+    let resume = Continuation::effects(context.clone(), resumed, completion.clone());
+    let controller = context.controller.clone();
+    if enter_battlefield_under(state, object_id, &controller, Some(resume))? == Entry::Entered {
+        state.put_counters_on_entered(object_id, counter.clone());
+    }
+    Ok(())
 }
 
 /// CR 400.7, 603.7c: the haste and the exile apply to the object that

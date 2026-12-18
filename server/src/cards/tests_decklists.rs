@@ -790,3 +790,44 @@ pub(crate) const BURN_SIDEBOARD: [(&str, u32); 7] = [
     ("Smash to Smithereens", 2),
     ("Searing Blaze", 2),
 ];
+
+/// Grixis Reanimator (Reanimator), mtgtop8 deck 924938: JPA93, 5-8 at MTGO
+/// Challenge 32 on 17/12/26
+/// (https://www.mtgtop8.com/event?e=95569&d=924938&f=MO).
+pub(crate) const GRIXIS_MAIN: [(&str, u32); 22] = [
+    ("Blood Crypt", 1),
+    ("Emperor of Bones", 3),
+    ("Faithless Looting", 4),
+    ("Psychic Frog", 4),
+    ("Watery Grave", 2),
+    ("Thoughtseize", 4),
+    ("Persist", 4),
+    ("Raucous Theater", 1),
+    ("Steam Vents", 1),
+    ("Spell Pierce", 2),
+    ("Scalding Tarn", 1),
+    ("Undercity Sewers", 1),
+    ("Unearth", 4),
+    ("Fatal Push", 4),
+    ("Archon of Cruelty", 4),
+    ("Thundering Falls", 1),
+    ("Polluted Delta", 4),
+    ("Abhorrent Oculus", 4),
+    ("Bloodstained Mire", 4),
+    ("Thought Scour", 4),
+    ("Snow-Covered Island", 1),
+    ("Snow-Covered Swamp", 2),
+];
+
+pub(crate) const GRIXIS_SIDEBOARD: [(&str, u32); 10] = [
+    ("Mystical Dispute", 1),
+    ("Damping Sphere", 1),
+    ("Pyroclasm", 1),
+    ("Consign to Memory", 4),
+    ("Vexing Bauble", 1),
+    ("Spell Snare", 2),
+    ("Force of Negation", 2),
+    ("Meltdown", 1),
+    ("Nihil Spellbomb", 1),
+    ("Engineered Explosives", 1),
+];

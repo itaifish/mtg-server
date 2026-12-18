@@ -10,7 +10,7 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Twenty frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Twenty-one frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
@@ -291,6 +291,9 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Players who can't gain life this turn (Roiling Vortex) | CR 119.7 | `game/state/resources.rs`, `game/state/tracking.rs` |
 | The next damage a chosen source would deal to a player is prevented and dealt to the source's controller. The shield names the source as the object it was when the player chose it (Deflecting Palm) | CR 615.8, 609.7a, 400.7 | `game/state/tracking.rs`, `game/state/damage.rs`, `engine/actions/resolve/extended/burn.rs` |
 | The defending player reveals the top card of their library and takes it if it is a land card (Goblin Guide) | CR 506.2, 701.20a | `engine/actions/resolve/extended/burn.rs` |
+| A creature card returned from a graveyard to the battlefield with a counter on it (Persist) | CR 614.1c, 608.2b | `game/effect/reanimator.rs`, `engine/actions/resolve/extended/reanimator.rs` |
+| An ability that triggers when its creature enters or attacks: the target opponent sacrifices a creature or planeswalker, discards a card and loses life (Archon of Cruelty) | CR 603.2, 701.21a, 608.2c | `cards/deck_grixis/creatures.rs` |
+| Snow basic lands, which have the mana ability of their basic land type | CR 205.4g, 305.6 | `cards/deck_grixis/lands.rs` |
 | Reveal cards from the top of a library until an artifact card, which enters the battlefield (Madcap Experiment) | CR 701.20 | `engine/actions/resolve/extended/ponza.rs` |
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
@@ -392,7 +395,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 20 rows of this table is one deck.
+Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/tests_decklists.rs`, and the frontend presets are in `frontend/src/utils/presetDecks.ts`. `frontend/src/utils/__tests__/presetDecksServerSync.test.ts` reads the Rust lists and fails when a preset differs. Every list has 60 main deck cards and 15 sideboard cards. Each of the 21 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -416,6 +419,7 @@ Each deck is frozen from one mtgtop8 list. The code copy is `server/src/cards/te
 | Landless Belcher | Felipe Alves, 5-8 at Final @ LigaFest 2026 (São Paulo, Brazil) on 13/12/26, mtgtop8 deck 923687 | 16 / 7 | `cards/deck_belcher/` |
 | Gruul Valakut | Policeman10, 3-4 at Saturday Shambles - Forgotten_woods @ Endstep on 12/12/26, mtgtop8 deck 923551 | 24 / 7 | `cards/deck_valakut/` |
 | Burn | quinniac, 2nd at MTGO Challenge 32 on 16/12/26, mtgtop8 deck 924748 | 21 / 7 | `cards/deck_burn/` |
+| Grixis Reanimator | JPA93, 5-8 at MTGO Challenge 32 on 17/12/26, mtgtop8 deck 924938 | 22 / 10 | `cards/deck_grixis/` |
 
 Paths are under `server/src/`.
 
@@ -427,7 +431,7 @@ Paths are under `server/src/`.
 
 [README.md](README.md#tests) has every test command. The layers:
 
-1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 210 pairings of the 20 decks.
+1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 231 pairings of the 21 decks.
 2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
@@ -464,6 +468,9 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 - A retrace cast shows in the legal actions with its mana cost only. The discard of a land card is asked during the cast (`server/src/engine/legal_actions/mod.rs`). When the card has another graveyard cost too, the question of how to cast it names the retrace cast and its discard (`server/src/engine/actions/cast/ask.rs`).
 - Deflecting Palm offers the permanents, the spells on the stack, the sources and the object targets of the spells and abilities on the stack, the sources of the delayed triggered abilities that wait to trigger, the sources and the Palms of the shields that wait to apply, and the objects in the command zone (CR 609.7a). An object that a stack object or a delayed triggered ability refers to in another way cannot be chosen (`server/src/engine/actions/resolve/extended/burn.rs`).
 - The soak bot never casts Deflecting Palm with the frozen Burn list. It keeps the first mana ability of each land, so it taps Sacred Foundry and Elegant Parlor for red only, and they are the list's only white sources (`server/src/soak/mana.rs`). A unit test plays the card with the bot beside a Plains (`server/src/soak/tests_bot_burn_palm.rs`).
+- Persist puts the -1/-1 counter on the creature right after it enters, as Neoform does with its +1/+1 counter. A replacement or static ability that reads the creature as it enters does not see the counter (CR 614.1c) (`server/src/engine/actions/resolve/extended/reanimator.rs`).
+- Archon of Cruelty's "enters or attacks" ability is two triggered abilities with the same text, one for each event (`server/src/cards/deck_grixis/creatures.rs`).
+- The soak bot casts Faithless Looting once in 120 games with the frozen Grixis Reanimator list, and casts Pyroclasm and Meltdown only when it sideboards. It keeps the first mana ability of each land, so it taps Blood Crypt and Raucous Theater for black and Steam Vents and Thundering Falls for blue, and the list has no other red source (`server/src/soak/mana.rs`). A unit test plays Faithless Looting with the bot beside a Mountain (`server/src/soak/tests_bot_grixis_looting.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).

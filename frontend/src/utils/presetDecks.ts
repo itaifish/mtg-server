@@ -668,6 +668,40 @@ Sideboard
 2 Smash to Smithereens
 2 Searing Blaze`;
 
+const GRIXIS_REANIMATOR = `1 Blood Crypt
+3 Emperor of Bones
+4 Faithless Looting
+4 Psychic Frog
+2 Watery Grave
+4 Thoughtseize
+4 Persist
+1 Raucous Theater
+1 Steam Vents
+2 Spell Pierce
+1 Scalding Tarn
+1 Undercity Sewers
+4 Unearth
+4 Fatal Push
+4 Archon of Cruelty
+1 Thundering Falls
+4 Polluted Delta
+4 Abhorrent Oculus
+4 Bloodstained Mire
+4 Thought Scour
+1 Snow-Covered Island
+2 Snow-Covered Swamp
+Sideboard
+1 Mystical Dispute
+1 Damping Sphere
+1 Pyroclasm
+4 Consign to Memory
+1 Vexing Bauble
+2 Spell Snare
+2 Force of Negation
+1 Meltdown
+1 Nihil Spellbomb
+1 Engineered Explosives`;
+
 /** The Modern decks the server plays in full, as their plain text exports. */
 export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'boros-energy', name: 'Boros Energy (caquaa)', text: BOROS_ENERGY },
@@ -690,4 +724,5 @@ export const PRESET_DECKS: readonly PresetDeck[] = [
   { id: 'landless-belcher', name: 'Landless Belcher', text: LANDLESS_BELCHER },
   { id: 'gruul-valakut', name: 'Gruul Valakut', text: GRUUL_VALAKUT },
   { id: 'burn', name: 'Burn', text: BURN },
+  { id: 'grixis-reanimator', name: 'Grixis Reanimator', text: GRIXIS_REANIMATOR },
 ];

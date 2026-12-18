@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::extended::{ExtendedEffect, ObjectEpoch};
 use super::{Effect, Filter, TargetSpec};
 use crate::game::card::{CardType, ObjectId};
+use crate::game::counter::CounterType;
 
 /// The option of Fallaji Archaeologist's choice that keeps no card.
 pub const COUNTER_OPTION: &str = "Put a +1/+1 counter on this creature";
@@ -33,6 +34,12 @@ pub enum ReanimatorEffect {
     ReturnWithHasteUntilEndStep { target: TargetSpec },
     /// Internal: haste and the delayed exile for the card that came back.
     BindReturned { card_id: ObjectId },
+    /// CR 614.1c: "Return [target] from your graveyard to the battlefield
+    /// with a `counter` counter on it."
+    ReturnWithCounter {
+        target: TargetSpec,
+        counter: CounterType,
+    },
     /// "Mill `count` cards. You may put a card that matches `filters` from
     /// among the cards milled this way into your hand. If you don't, put a
     /// +1/+1 counter on this creature."
@@ -62,6 +69,7 @@ impl ReanimatorEffect {
         match self {
             Self::ReturnWithHasteUntilEndStep { .. } => "ReturnWithHasteUntilEndStep",
             Self::BindReturned { .. } => "BindReturned",
+            Self::ReturnWithCounter { .. } => "ReturnWithCounter",
             Self::MillMayTakeElseCounter { .. } => "MillMayTakeElseCounter",
             Self::TakeMilled { .. } => "TakeMilled",
             Self::RevealKeepOneOfEachType { .. } => "RevealKeepOneOfEachType",
@@ -73,7 +81,8 @@ impl ReanimatorEffect {
     /// The target the effect names, for the target visitors.
     pub fn target_slot(&self) -> Option<&TargetSpec> {
         match self {
-            Self::ReturnWithHasteUntilEndStep { target } => Some(target),
+            Self::ReturnWithHasteUntilEndStep { target }
+            | Self::ReturnWithCounter { target, .. } => Some(target),
             Self::BindReturned { .. }
             | Self::MillMayTakeElseCounter { .. }
             | Self::TakeMilled { .. }
@@ -85,7 +94,8 @@ impl ReanimatorEffect {
 
     pub fn target_slot_mut(&mut self) -> Option<&mut TargetSpec> {
         match self {
-            Self::ReturnWithHasteUntilEndStep { target } => Some(target),
+            Self::ReturnWithHasteUntilEndStep { target }
+            | Self::ReturnWithCounter { target, .. } => Some(target),
             Self::BindReturned { .. }
             | Self::MillMayTakeElseCounter { .. }
             | Self::TakeMilled { .. }
