@@ -7,6 +7,7 @@ use crate::game::event::GameEvent;
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
 use crate::game::zone::ZoneType;
 
+use super::tracking::ZoneStay;
 use super::GameState;
 
 /// What a request to move an object did.
@@ -143,11 +144,21 @@ impl GameState {
         if from == Some(ZoneType::Battlefield) && to_zone != ZoneType::Battlefield {
             self.record_leaving_battlefield(object_id);
         }
+        let left = self.zone_stay(object_id);
         self.remove_from_current_zone(object_id);
         self.insert_into_zone(object_id, to_zone);
 
         // CR 613.7d
         let timestamp = self.continuous_effects.take_timestamp();
+        if let Some(spell) = left.filter(|stay| stay.zone == ZoneType::Stack) {
+            if to_zone == ZoneType::Battlefield {
+                let permanent = ZoneStay {
+                    zone: to_zone,
+                    entered_at: timestamp,
+                };
+                self.shields_follow_spell(object_id, spell, permanent);
+            }
+        }
         let Some(card) = self.objects.get_mut(&object_id) else {
             return;
         };
@@ -196,6 +207,11 @@ impl GameState {
         self.turn_trackers
             .permanents_left_battlefield
             .insert(object_id);
+        if let Some(card) = self.objects.get(&object_id) {
+            self.turn_trackers
+                .left_battlefield_at
+                .insert(object_id, card.zone_timestamp);
+        }
         let was_creature = self
             .effective_card(object_id)
             .is_some_and(|card| card.is_creature());
@@ -294,7 +310,16 @@ impl GameState {
             }
         }
         let id = entry.id;
+        let recorded = entry.source_stay;
+        let source_id = entry.source_id();
         self.stack.push(entry);
+        // CR 400.7, 113.7a: a spell is the object now on the stack. An
+        // ability keeps the object its source was, also when that source
+        // left the battlefield as the ability triggered or as a cost.
+        let source_stay = recorded.or_else(|| self.stay_as_ability_source(source_id));
+        if let Some(entry) = self.stack.entry_mut(id) {
+            entry.source_stay = source_stay;
+        }
         id
     }
 

@@ -518,6 +518,7 @@ fn cast_steps(
         gains_haste: riders.gains_haste,
         cant_be_countered: riders.cant_be_countered,
         permanent_epoch: None,
+        started_at: 0,
         mana_spent: mana_spent(&payments),
         replicate_count: choices.replicate,
         casualty_power,

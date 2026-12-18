@@ -5,7 +5,7 @@ use crate::game::casting::{AlternativeCostKind, CastWay};
 use crate::game::effect::Effect;
 use crate::game::keyword::Keyword;
 use crate::game::mana::{Color, ManaCost, ManaSymbol};
-use crate::game::state::GameState;
+use crate::game::state::{GameState, ZoneStay};
 use crate::game::zone::ZoneType;
 
 /// CR 601.2: the choices made as a spell was cast. The spell reads them as
@@ -39,6 +39,11 @@ pub struct CastRecord {
     pub cant_be_countered: bool,
     /// When the spell became a permanent. `None` while it is a spell.
     pub permanent_epoch: Option<u64>,
+    /// CR 400.7, 601.2a: the timestamp the card got as the spell was cast.
+    /// It tells one cast of the card from another. A record saved before
+    /// this field existed has 0.
+    #[serde(default)]
+    pub started_at: u64,
     /// CR 601.2h: how much mana was spent to cast the spell.
     #[serde(default)]
     pub mana_spent: u32,
@@ -94,6 +99,22 @@ impl CastRecord {
 }
 
 impl GameState {
+    /// CR 400.7c: whether the permanent at `permanent_epoch` is the one
+    /// the spell cast at `started_at` became. A record saved before the
+    /// cast start was recorded has 0, and its permanent epoch is enough.
+    pub(crate) fn cast_became_permanent_at(
+        &self,
+        object_id: ObjectId,
+        started_at: u64,
+        permanent_epoch: u64,
+    ) -> bool {
+        let Some(record) = self.continuous_effects.cast_records.get(&object_id) else {
+            return false;
+        };
+        let same_cast = record.started_at == 0 || record.started_at == started_at;
+        same_cast && record.permanent_epoch == Some(permanent_epoch)
+    }
+
     /// CR 702.34a: the spell on the stack was cast for its flashback cost.
     pub(crate) fn was_cast_with_flashback(&self, object_id: ObjectId) -> bool {
         self.cast_record(object_id).is_some_and(|record| {
@@ -181,14 +202,26 @@ impl GameState {
     /// Keeps the record of a spell that is being cast. No spell resolves
     /// while another is cast, so a spell record whose card is not on the
     /// stack belongs to a spell that is gone, and is dropped.
-    pub(crate) fn record_cast(&mut self, object_id: ObjectId, record: CastRecord) {
+    pub(crate) fn record_cast(&mut self, object_id: ObjectId, mut record: CastRecord) {
         let stack = &self.stack;
         self.continuous_effects
             .cast_records
             .retain(|spell, record| !record.is_spell() || stack.contains(spell));
+        if record.started_at == 0 {
+            record.started_at = self.continuous_effects.take_timestamp();
+        }
+        // CR 400.7, 601.2a: the spell is the object the card became when
+        // it was cast. The stack entry carries that identity.
+        let started_at = record.started_at;
         self.continuous_effects
             .cast_records
             .insert(object_id, record);
+        if let Some(entry) = self.stack.entry_mut(object_id) {
+            entry.source_stay = Some(ZoneStay {
+                zone: ZoneType::Stack,
+                entered_at: started_at,
+            });
+        }
     }
 
     /// CR 608.3: the spell `object_id` just became a permanent. Returns its

@@ -108,6 +108,7 @@ fn produce_mana_with_choice(
             source_id: object_id,
             targets: vec![],
             x: 0,
+            source_stay: None,
         };
         resolve_without_stack(state, effect, &context)?;
     }

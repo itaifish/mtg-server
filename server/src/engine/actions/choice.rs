@@ -242,6 +242,17 @@ fn apply_answer(
                 decision,
             )
         }
+        (AnswerContinuation::DamageReplacement { damage, options }, answer) => {
+            let (damage, options) = (damage.clone(), options.clone());
+            replacement::answer_damage_replacement(
+                state,
+                damage,
+                &options,
+                &answer,
+                continuation,
+                decision,
+            )
+        }
         (AnswerContinuation::Continue, _) => {
             state.pending_decision = None;
             resume_continuation(state, continuation, decision)

@@ -4,8 +4,10 @@ use crate::game::event::{check_filter, EventModification, GameEvent, TriggerEven
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
+mod damage;
 mod zone_change;
 
+pub use damage::{DamageReplacementId, PendingDamage};
 pub use zone_change::{PendingZoneChange, ReplacementId};
 
 /// A replacement effect of a static ability, with the permanent it is on.

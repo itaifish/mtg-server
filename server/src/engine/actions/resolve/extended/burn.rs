@@ -130,7 +130,7 @@ pub(super) fn resolve(
         } => {
             for target in chosen {
                 if let SpellTarget::Object(source) = target {
-                    let stay = state.zone_stay(*source);
+                    let stay = state.stay_as_source(*source);
                     state.turn_trackers.deflections.push(Deflection {
                         player: context.controller.clone(),
                         source: *source,

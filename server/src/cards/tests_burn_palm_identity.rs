@@ -182,3 +182,109 @@ fn a_shield_saved_without_the_stay_of_its_source_compares_the_id_alone() {
     assert_eq!(life(&state, ALICE), STARTING_LIFE);
     assert_eq!(life(&state, BOB), STARTING_LIFE - BEARS_DAMAGE as i32);
 }
+
+// CR 400.7, 113.7a: an activated ability keeps the source it had as it
+// went on the stack, also when a cost moved that source and it returned.
+#[test]
+fn deflecting_palm_prevents_the_damage_of_an_ability_of_the_chosen_permanent_after_it_returned() {
+    let mut state = game();
+    let seal = permanent(&mut state, BOB, SEAL);
+    palm_names(&mut state, ALICE, seal);
+    bob_has_priority(&mut state);
+    activate_ability(
+        &mut state,
+        BOB,
+        seal,
+        SEAL_ABILITY,
+        vec![player(ALICE)],
+        &[],
+    )
+    .unwrap();
+    let source_stay = state.stack.entries()[0].source_stay;
+    let chosen = state.turn_trackers.deflections[0].chosen;
+    assert_eq!(source_stay, chosen);
+
+    leaves_and_returns(&mut state, seal);
+    settle(&mut state);
+
+    assert_eq!(life(&state, ALICE), STARTING_LIFE);
+    assert_eq!(life(&state, BOB), STARTING_LIFE - SEAL_DAMAGE);
+}
+
+// CR 400.7: the permanent of a second cast is a new object. The shield on
+// the first permanent spell does not follow the card to it.
+#[test]
+fn deflecting_palm_ignores_the_permanent_a_chosen_spell_becomes_when_it_is_cast_again() {
+    let mut state = game();
+    let bears = in_hand(&mut state, BOB, BEARS);
+    bobs_turn(&mut state);
+    add_mana(&mut state, BOB, ManaType::Green, BEARS_MANA);
+    cast(&mut state, BOB, bears, vec![]).unwrap();
+    alice_has_priority(&mut state);
+    palm_names(&mut state, ALICE, bears);
+    settle(&mut state);
+    assert!(state.battlefield.contains(&bears));
+
+    state.move_object(bears, ZoneType::Graveyard);
+    state.move_object(bears, ZoneType::Hand);
+    bob_has_priority(&mut state);
+    add_mana(&mut state, BOB, ManaType::Green, BEARS_MANA);
+    cast(&mut state, BOB, bears, vec![]).unwrap();
+    settle(&mut state);
+    assert!(state.battlefield.contains(&bears));
+    creature_hits(&mut state, bears, ALICE);
+
+    assert_eq!(life(&state, ALICE), STARTING_LIFE - BEARS_DAMAGE as i32);
+    assert_eq!(life(&state, BOB), STARTING_LIFE);
+    assert_eq!(state.turn_trackers.deflections.len(), 1);
+}
+
+// CR 400.7: a permanent that left, returned and left again is not the
+// permanent the chosen spell became.
+#[test]
+fn deflecting_palm_ignores_the_ability_of_the_permanent_that_left_again() {
+    let mut state = game();
+    let seal = in_hand(&mut state, BOB, SEAL);
+    bobs_turn(&mut state);
+    cast_with_red(&mut state, BOB, seal, ONE_RED, vec![]).unwrap();
+    alice_has_priority(&mut state);
+    palm_names(&mut state, ALICE, seal);
+    settle(&mut state);
+    assert!(state.battlefield.contains(&seal));
+
+    leaves_and_returns(&mut state, seal);
+    bob_sacrifices_seal_at_alice(&mut state, seal);
+
+    assert_eq!(life(&state, ALICE), STARTING_LIFE - SEAL_DAMAGE);
+    assert_eq!(life(&state, BOB), STARTING_LIFE);
+    assert_eq!(state.turn_trackers.deflections.len(), 1);
+}
+
+// CR 400.7c, 601.2a: a shield saved on a permanent spell still follows the
+// permanent when the cast start is the only link between them.
+#[test]
+fn a_saved_shield_on_a_spell_follows_the_permanent_of_the_same_cast() {
+    let mut state = game();
+    let bears = in_hand(&mut state, BOB, BEARS);
+    bobs_turn(&mut state);
+    add_mana(&mut state, BOB, ManaType::Green, BEARS_MANA);
+    cast(&mut state, BOB, bears, vec![]).unwrap();
+    let started_at = state.cast_record(bears).unwrap().started_at;
+    let palm = in_graveyard(&mut state, ALICE, PALM);
+    settle(&mut state);
+    assert!(state.battlefield.contains(&bears));
+    state.turn_trackers.deflections.push(Deflection {
+        player: ALICE.into(),
+        source: bears,
+        deflector: palm,
+        chosen: Some(crate::game::state::ZoneStay {
+            zone: ZoneType::Stack,
+            entered_at: started_at,
+        }),
+    });
+
+    creature_hits(&mut state, bears, ALICE);
+
+    assert_eq!(life(&state, ALICE), STARTING_LIFE);
+    assert_eq!(life(&state, BOB), STARTING_LIFE - BEARS_DAMAGE as i32);
+}

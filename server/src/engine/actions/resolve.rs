@@ -58,6 +58,7 @@ pub(super) fn resolve_top_of_stack(state: &mut GameState) -> Result<(), ActionEr
         source_id: entry.source_id(),
         targets: vec![],
         x: entry.x,
+        source_stay: entry.source_stay,
     };
 
     match &entry.kind {
@@ -254,9 +255,9 @@ fn run_work(
             return Ok(());
         }
         // CR 616.1: the resolution waits while a player chooses how a zone
-        // change of the last effect is replaced.
+        // change or the damage of the last effect is replaced.
         let waiting = || Continuation::effects(context.clone(), work.clone(), completion.clone());
-        if state.ask_zone_change_choice(waiting) {
+        if state.ask_zone_change_choice(waiting) || state.ask_damage_choice(waiting) {
             return Ok(());
         }
         let Some(effect) = work.pop() else {
@@ -266,7 +267,13 @@ fn run_work(
         if switch_controller(&effect, &mut context, work) {
             continue;
         }
-        if let Err(error) = resolve_effect(state, &effect, &context, work, completion) {
+        // CR 113.7a: the effect deals damage with the source as it was when
+        // the spell or ability went on the stack.
+        let outer = state.resolving_source;
+        state.resolving_source = context.source_stay.map(|stay| (context.source_id, stay));
+        let resolved = resolve_effect(state, &effect, &context, work, completion);
+        state.resolving_source = outer;
+        if let Err(error) = resolved {
             // CR 603.6a: the work that finishes an open group ends with
             // this resolution, so the permanents already there get the
             // events of their entry now.

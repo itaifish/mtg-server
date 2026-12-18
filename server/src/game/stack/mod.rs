@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::card::{ObjectId, PlayerId};
 use super::effect::Effect;
 use super::event::PendingTrigger;
+use super::state::ZoneStay;
 
 /// CR 405.1: a spell or an ability on the stack.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,6 +28,11 @@ pub struct StackEntry {
     /// it can be targeted and countered.
     #[serde(default)]
     pub id: ObjectId,
+    /// CR 400.7, 113.7a: the object the source was as the entry went on
+    /// the stack. `push_to_stack` fills an empty one. A game saved before
+    /// this field existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_stay: Option<ZoneStay>,
 }
 
 impl StackEntry {
@@ -44,6 +50,7 @@ impl StackEntry {
             mode_choices: vec![],
             x,
             id: object_id,
+            source_stay: None,
         }
     }
 
@@ -62,6 +69,7 @@ impl StackEntry {
             mode_choices: vec![],
             x: 0,
             id: 0,
+            source_stay: None,
         }
     }
 
@@ -142,6 +150,17 @@ impl Stack {
 
     pub fn entry_mut(&mut self, id: ObjectId) -> Option<&mut StackEntry> {
         self.entries.iter_mut().find(|entry| entry.id == id)
+    }
+
+    /// CR 113.7a: the object that the topmost ability of `source_id` has as
+    /// its source.
+    pub(crate) fn ability_source_stay(&self, source_id: ObjectId) -> Option<ZoneStay> {
+        self.entries
+            .iter()
+            .rev()
+            .filter(|entry| matches!(entry.kind, StackEntryKind::Ability { .. }))
+            .filter(|entry| entry.source_id() == source_id)
+            .find_map(|entry| entry.source_stay)
     }
 
     /// CR 701.6a: removes the ability with this id. A spell stays, since

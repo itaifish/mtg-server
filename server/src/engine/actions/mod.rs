@@ -49,10 +49,12 @@ pub enum ActionError {
 
 /// CR 117.5: before a player would receive priority, state-based actions are
 /// performed and the abilities that triggered go on the stack.
-/// CR 616.1: a zone change that waits on a replacement choice is asked
-/// before anything else happens.
+/// CR 616.1: a zone change or damage that waits on a replacement choice is
+/// asked before anything else happens.
 pub(crate) fn check_state_and_triggers(state: &mut GameState) {
-    if state.ask_zone_change_choice(Continuation::default) {
+    if state.ask_zone_change_choice(Continuation::default)
+        || state.ask_damage_choice(Continuation::default)
+    {
         return;
     }
     if state.pending_decision.is_none() {

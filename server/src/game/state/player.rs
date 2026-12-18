@@ -176,6 +176,7 @@ impl GameState {
         self.status = GameStatus::Finished;
         self.pending_decision = None;
         self.pending_zone_changes.clear();
+        self.pending_damage.clear();
         self.land_play = None;
         self.finish_simultaneous_entry();
         self.pending_triggers.clear();
