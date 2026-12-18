@@ -7,6 +7,7 @@ use crate::game::card::CardDefinition;
 const ALICE: &str = "alice";
 const BOB: &str = "bob";
 const PALM: &str = "Deflecting Palm";
+const WHITE_SOURCES: [&str; 2] = ["Sacred Foundry", "Elegant Parlor"];
 const SEEDS: u64 = 6;
 const STEP_LIMIT: usize = 12;
 const STYLES: [Style; 2] = [Style::Extended, Style::Purposeful];
@@ -17,16 +18,16 @@ fn card(name: &str) -> CardDefinition {
         .clone()
 }
 
-// CR 609.7a: the bot names a source as the Palm resolves. The Plains gives
-// the white mana, since the bot taps a Mountain Plains land for red only.
+// CR 609.7a: the bot names a source as the Palm resolves.
 #[test]
 fn the_bot_casts_deflecting_palm_and_names_a_source() {
     for style in STYLES {
         for seed in 1..=SEEDS {
             let mut state = main_phase_game();
             let palm = in_hand(&mut state, ALICE, card(PALM));
-            on_battlefield(&mut state, ALICE, card("Plains"));
-            on_battlefield(&mut state, ALICE, card("Mountain"));
+            for land in WHITE_SOURCES {
+                on_battlefield(&mut state, ALICE, card(land));
+            }
             on_battlefield(&mut state, BOB, card("Grizzly Bears"));
             let mut bot = Bot::new(seed, style);
 

@@ -39,6 +39,7 @@ mod tests_bot_burn_palm;
 mod tests_bot_fewest_targets;
 mod tests_bot_grixis_looting;
 mod tests_bot_locks;
+mod tests_bot_mana_colors;
 mod tests_bot_modal_sources;
 mod tests_bot_related_targets;
 mod tests_bot_trample;
