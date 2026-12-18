@@ -1,4 +1,4 @@
-use super::super::builders::{cost, on_battlefield, FIRST_TARGET, M1, M2, M3};
+use super::super::builders::{cost, on_battlefield, FIRST_TARGET, M0, M1, M2, M3};
 use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility, StaticAbility};
 use crate::game::card::{CardDefinition, CardType, Supertype};
 use crate::game::continuous::{Duration, Layer, Modification, RuleAbility};
@@ -157,7 +157,7 @@ pub(super) fn tormods_crypt() -> CardDefinition {
         ..artifact(
             "Tormod's Crypt",
             "1573f7f9-672c-421a-b1ac-3d0d8aea59ca",
-            cost(&[]),
+            cost(&[M0]),
         )
     }
 }

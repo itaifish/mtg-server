@@ -168,9 +168,7 @@ fn look_at_top_may_take(
         (ONE_CARD, TAKE_PROMPT)
     };
     let names = object_names(state, &top).join(NAME_SEPARATOR);
-    let answer = AnswerContinuation::Extended(ExtendedAnswer::MoveChosen {
-        destination: ZoneType::Hand,
-    });
+    let answer = AnswerContinuation::Extended(ExtendedAnswer::TakeRevealed);
     state.pending_decision = Some(PendingDecision {
         player_id: context.controller.clone(),
         kind: DecisionKind::ChooseObjects {

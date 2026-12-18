@@ -386,9 +386,15 @@ mod tests_wistfulness_order;
 pub use registry::{all_card_names, card_by_name, card_by_oracle_id};
 pub(crate) use registry::{registry_cards, RetiredName, Retirement, RETIRED};
 #[cfg(test)]
+mod tests_combat_with_no_attackers;
+#[cfg(test)]
+mod tests_event_log_actions;
+#[cfg(test)]
 mod tests_event_log_exile_from_hand;
 #[cfg(test)]
 mod tests_event_log_playtest;
+#[cfg(test)]
+mod tests_land_face_decision_source;
 #[cfg(test)]
 mod tests_lotus_bloom_suspend_view;
 #[cfg(test)]
@@ -397,6 +403,8 @@ mod tests_offspring_before_payment;
 mod tests_pact_zero_mana_cost;
 #[cfg(test)]
 mod tests_player_loss_zones;
+#[cfg(test)]
+mod tests_printed_mana_costs;
 #[cfg(test)]
 mod tests_rakdos_thoughtseize_reveal;
 #[cfg(test)]

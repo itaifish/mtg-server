@@ -336,6 +336,53 @@ impl GameState {
         self.event_log.record(text);
     }
 
+    /// CR 602.2: an activated ability was put on the stack. A triggered
+    /// ability or a spell is left out here.
+    pub(super) fn log_activated(&mut self, entry_id: ObjectId) {
+        let Some(entry) = self.stack.entry(entry_id) else {
+            return;
+        };
+        let StackEntryKind::Ability {
+            source_id,
+            description,
+            triggered: false,
+            ..
+        } = &entry.kind
+        else {
+            return;
+        };
+        let activated = format!(
+            "{} activated {}",
+            self.player_name(&entry.controller),
+            self.object_name(*source_id)
+        );
+        let text = format!(
+            "{}: {description}",
+            self.with_targets(activated, &entry.targets)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 701.20a: the player revealed the cards and put them into their
+    /// hand.
+    pub(crate) fn log_revealed_and_taken(&mut self, player_id: &str, cards: &[ObjectId]) {
+        if cards.is_empty() {
+            return;
+        }
+        let text = format!(
+            "{} revealed {} and put it into their hand",
+            self.player_name(player_id),
+            self.object_names(cards)
+        );
+        self.event_log.record(text);
+    }
+
+    /// CR 701.6a
+    pub(super) fn log_countered(&mut self, entry_id: ObjectId) {
+        let text = format!("{} was countered", self.stack_entry_name(entry_id));
+        self.event_log.record(text);
+    }
+
     pub(super) fn log_event(&mut self, event: &GameEvent) {
         let Some(text) = self.describe_event(event) else {
             return;
@@ -405,8 +452,14 @@ impl GameState {
             GameEvent::BecameTarget { .. }
             | GameEvent::CountersPut { .. }
             | GameEvent::EnteredTapped { .. }
-            | GameEvent::BecameTapped { .. }
-            | GameEvent::BecameBlocked { .. } => None,
+            | GameEvent::BecameTapped { .. } => None,
+            GameEvent::BecameBlocked {
+                attacker, blocker, ..
+            } => Some(format!(
+                "{} blocked {}",
+                self.object_name(*blocker),
+                self.object_name(*attacker)
+            )),
             GameEvent::Sacrificed {
                 object_id,
                 controller,
@@ -476,7 +529,7 @@ impl GameState {
         if let Some((_, text)) = paid {
             cast = format!("{cast} {text}");
         }
-        let targets: Vec<String> = self
+        let targets = self
             .stack
             .entries()
             .iter()
@@ -484,21 +537,23 @@ impl GameState {
             .find(|entry| {
                 matches!(&entry.kind, StackEntryKind::Spell { object_id: spell } if *spell == object_id)
             })
-            .map(|entry| {
-                entry
-                    .targets
-                    .iter()
-                    .map(|target| match target {
-                        SpellTarget::Player(player_id) => self.player_name(player_id),
-                        SpellTarget::Object(target_id) => self.object_name(*target_id),
-                    })
-                    .collect()
-            })
+            .map(|entry| entry.targets.as_slice())
             .unwrap_or_default();
-        if targets.is_empty() {
-            cast
+        self.with_targets(cast, targets)
+    }
+
+    fn with_targets(&self, text: String, targets: &[SpellTarget]) -> String {
+        let names: Vec<String> = targets
+            .iter()
+            .map(|target| match target {
+                SpellTarget::Player(player_id) => self.player_name(player_id),
+                SpellTarget::Object(target_id) => self.object_name(*target_id),
+            })
+            .collect();
+        if names.is_empty() {
+            text
         } else {
-            format!("{cast} targeting {}", name_list(&targets))
+            format!("{text} targeting {}", name_list(&names))
         }
     }
 
