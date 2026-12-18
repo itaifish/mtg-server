@@ -35,8 +35,8 @@ vi.mock('@/hooks/useGameActions', () => ({
 vi.mock('@/hooks/useCardImage', () => ({ useCardImage: () => undefined }));
 vi.mock('../useCardOracle', () => ({ useCardOracle: () => ({ data: undefined, loading: false }) }));
 
-const LISTED = ['Target Alice', 'Target Bob', 'Target Grizzly Bears', 'Target Goblin Guide'];
-const HEXPROOF_BUTTON = 'Target Slippery Bogle';
+const LISTED = ['Target Alice (you)', 'Target Bob (opponent)', 'Target Grizzly Bears (yours)', "Target Goblin Guide (Bob's)"];
+const HEXPROOF_BUTTON = "Target Slippery Bogle (Bob's)";
 
 async function startBolt(cast: LegalAction) {
   useGameStore.setState({
@@ -91,7 +91,7 @@ describe('CastingOverlay with the server\'s legal targets', () => {
   it('casts with the listed target the player chose', async () => {
     await startBolt(CAST_BOLT);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Target Goblin Guide' }));
+    await userEvent.click(screen.getByRole('button', { name: "Target Goblin Guide (Bob's)" }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast' }));
 
     await waitFor(() => expect(mockCastSpell).toHaveBeenCalledTimes(1));

@@ -29,13 +29,14 @@ interface DecisionCardProps {
   onSelect: () => void;
   /** The zero-based place of the card among the choices, for its number key. */
   shortcutPosition?: number;
+  note?: string;
 }
 
 /**
  * One candidate card in a decision. The pointer resting on it shows the full
  * card and its oracle text beside the dialog, and clicking it selects it.
  */
-export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosition }: DecisionCardProps) {
+export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosition, note }: DecisionCardProps) {
   const imageUrl = useCardImage(card.oracleId);
   const { data: oracle, loading } = useCardOracle(card.oracleId ? card.name : undefined);
   const [hovered, setHovered] = useState(false);
@@ -104,6 +105,7 @@ export function DecisionCard({ card, selected, disabled, onSelect, shortcutPosit
         )}
         <span style={{ display: 'block', padding: '4px 6px', fontSize: '0.72rem' }}>
           <span style={{ display: 'block', fontWeight: 600 }}>{card.name}</span>
+          {note && <span style={{ display: 'block', color: 'var(--color-text-muted)' }}>({note})</span>}
           {card.effectivePower !== undefined && card.effectiveToughness !== undefined && (
             <span style={{ display: 'block' }}>{card.effectivePower}/{card.effectiveToughness}</span>
           )}

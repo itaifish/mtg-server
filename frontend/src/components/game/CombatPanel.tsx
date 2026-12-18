@@ -11,6 +11,7 @@ import { declarableAttackers } from '@/utils/declarableAttackers';
 import { blockableAttackers, minimumBlockersFor, shortBlocks } from '@/utils/blockOptions';
 import { combatKeywordWords } from '@/utils/combatKeywords';
 import { attackTargetChoices } from '@/utils/attackTargetChoices';
+import type { PermanentInfo } from '@/types/api';
 import type { AttackerEntry, BlockerEntry } from '@/types/models';
 
 const ONE_ATTACK_TARGET = 1;
@@ -175,12 +176,15 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
   }, [opponents, declaredIds, attackChoiceOf, declareAttackers, clearDeclaredAttackers]);
 
   const declaredCreatures = eligibleAttackers.filter((creature) => declaredIds.includes(creature.objectId));
-  const attackSummary = declaredCreatures
-    .map((creature) => `${creature.name} (${creature.effectivePower ?? creature.power}/${creature.effectiveToughness ?? creature.toughness})`)
-    .join(', ');
-  const attackTargetNames = choosesAttackTarget
-    ? [...new Set(declaredCreatures.map((creature) => attackChoiceOf(creature.objectId)?.label ?? ''))].filter(Boolean).join(', ')
-    : opponents.map((opponent) => opponent.name).join(', ');
+  const statsOf = (creature: PermanentInfo) =>
+    `${creature.name} (${creature.effectivePower ?? creature.power}/${creature.effectiveToughness ?? creature.toughness})`;
+  const opponentNames = opponents.map((opponent) => opponent.name).join(', ') || 'the opponent';
+  // CR 508.1b: with more than one thing to attack, the question says what each attacker attacks.
+  const attackQuestion = choosesAttackTarget
+    ? declaredCreatures
+      .map((creature) => `${statsOf(creature)} attacks ${attackChoiceOf(creature.objectId)?.label ?? opponentNames}.`)
+      .join(' ')
+    : `Attack with ${declaredCreatures.map(statsOf).join(', ')} against ${opponentNames}.`;
 
   if (!isAttacking && !isBlocking) return null;
 
@@ -252,7 +256,7 @@ export function CombatPanel({ shortcutOffset = 0 }: CombatPanelProps = {}) {
       {confirmingAttack && (
         <ConfirmDialog
           title="Declare attackers?"
-          message={`Attack with ${attackSummary} against ${attackTargetNames || 'the opponent'}. This cannot be undone.`}
+          message={`${attackQuestion} This cannot be undone.`}
           confirmLabel="Declare Attackers"
           onConfirm={confirmAttackers}
           onCancel={() => setConfirmingAttack(false)}

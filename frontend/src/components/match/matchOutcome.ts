@@ -1,5 +1,12 @@
 import { MatchStatus } from '@/types/enums';
+import type { MatchLength } from '@/types/enums';
 import type { MatchGame, MatchView } from '@/types/api';
+
+/** CR 100.6a: the game wins that take a match of each length. */
+const WINS_TO_TAKE_MATCH = {
+  BEST_OF_ONE: 1,
+  BEST_OF_THREE: 2,
+} as const satisfies Record<MatchLength, number>;
 
 /** The wins of each player, for example "Alice 0 - Bob 1". */
 export function matchScoreLine(match: MatchView): string {
@@ -21,9 +28,10 @@ export function matchOutcomeLine(match: MatchView, gameId: string): string | nul
   if (!finishedGame) return null;
   if (match.status === MatchStatus.FINISHED) {
     const winner = match.players.find((player) => player.playerId === match.winnerId);
-    return winner
-      ? `${winner.name} wins the match: ${matchScoreLine(match)}.`
-      : `The match is a draw: ${matchScoreLine(match)}.`;
+    if (!winner) return `The match is a draw: ${matchScoreLine(match)}.`;
+    return winner.wins < WINS_TO_TAKE_MATCH[match.length]
+      ? `${winner.name} wins the match, which ended early at ${matchScoreLine(match)}.`
+      : `${winner.name} wins the match: ${matchScoreLine(match)}.`;
   }
   return `The match goes on at ${matchScoreLine(match)}. Sideboarding for game ${finishedGame.gameNumber + 1} comes next.`;
 }

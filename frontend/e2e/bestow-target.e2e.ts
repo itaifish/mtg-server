@@ -92,8 +92,8 @@ test("Detective's Phoenix is bestowed onto the creature the caster picks", async
   await frame.getByRole('button', { name: 'Choose Targets', exact: true }).click();
 
   const targets = frame.getByRole('group', { name: 'Legal targets' });
-  await expect(targets.getByRole('button')).toHaveText([ALICE_CREATURE, BOB_CREATURE]);
-  await targets.getByRole('button', { name: `Target ${ALICE_CREATURE}`, exact: true }).click();
+  await expect(targets.getByRole('button')).toHaveText([`${ALICE_CREATURE} (yours)`, `${BOB_CREATURE} (Bob's)`]);
+  await targets.getByRole('button', { name: `Target ${ALICE_CREATURE} (yours)`, exact: true }).click();
   await frame.getByRole('button', { name: 'Cast', exact: true }).click();
 
   // The overlay sends the bestow way with the cast, so the next question is the evidence.

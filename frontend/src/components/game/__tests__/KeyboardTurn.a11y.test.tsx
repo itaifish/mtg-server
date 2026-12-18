@@ -122,7 +122,7 @@ describe('a turn played with the keyboard only (WCAG 2.1.1, 2.4.3)', () => {
     expect(within(casting).getByRole('button', { name: 'Choose Targets' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(casting).toContainElement(document.activeElement as HTMLElement);
-    await tabTo(user, within(casting).getByRole('button', { name: 'Target Bob' }));
+    await tabTo(user, within(casting).getByRole('button', { name: 'Target Bob (opponent)' }));
     await user.keyboard('{Enter}');
     expect(within(casting).getByRole('button', { name: 'Cast' })).toHaveFocus();
     await user.keyboard('{Enter}');

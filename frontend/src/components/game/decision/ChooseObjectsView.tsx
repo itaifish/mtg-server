@@ -3,11 +3,12 @@ import { Button, WithShortcut } from '@/components/shared';
 import { useCardImage } from '@/hooks/useCardImage';
 import { shortcutFor, shortcutProps } from '@/hooks/useNumberShortcuts';
 import type { SpellTarget } from '@/types/actions';
-import type { CardInfo, ChooseObjectsDecision } from '@/types/api';
+import type { CardInfo, ChooseObjectsDecision, GetGameStateResponse } from '@/types/api';
 import type { PlayerInfo } from '@/types/models';
 import { ManaCost } from '../ManaCost';
 import { ConfirmBar } from './ConfirmBar';
 import { DecisionCard } from './DecisionCard';
+import { choiceNotes } from './choiceNotes';
 
 const OBJECT_KEY_PREFIX = 'object:';
 const PLAYER_KEY_PREFIX = 'player:';
@@ -71,6 +72,8 @@ function SeenCard({ card }: { card: CardInfo }) {
 interface ChooseObjectsViewProps {
   decision: ChooseObjectsDecision;
   players: PlayerInfo[];
+  gameState?: GetGameStateResponse | null;
+  viewerId?: string;
   submitting: boolean;
   onAnswer: (targets: SpellTarget[]) => void;
 }
@@ -81,7 +84,7 @@ interface ChooseObjectsViewProps {
  * each target also has an amount input, so dividing 10 damage takes one edit
  * per recipient instead of ten clicks.
  */
-export function ChooseObjectsView({ decision, players, submitting, onAnswer }: ChooseObjectsViewProps) {
+export function ChooseObjectsView({ decision, players, gameState, viewerId, submitting, onAnswer }: ChooseObjectsViewProps) {
   const [selected, setSelected] = useState<SpellTarget[]>([]);
   const cardsById = useMemo(
     () => new Map(decision.cards.map((card) => [card.objectId, card])),
@@ -92,6 +95,11 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
   const playerNames = useMemo(
     () => new Map(players.map((player) => [player.playerId, player.name])),
     [players],
+  );
+
+  const notes = useMemo(
+    () => choiceNotes(decision.legalTargets, gameState ?? null, viewerId),
+    [decision.legalTargets, gameState, viewerId],
   );
 
   const singlePick = decision.max === ONE_PICK;
@@ -170,6 +178,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
         {decision.legalTargets.map((target, position) => {
           if ('player' in target) {
             const name = playerNames.get(target.player.playerId) ?? target.player.playerId;
+            const note = notes[position];
             const chosen = countOf(target);
             return (
               <div key={decisionTargetKey(target)} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -183,6 +192,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                   >
                     {chosen > 0 && !repeats && <span aria-hidden="true">✓</span>}
                     {name}
+                    {note ? ` (${note})` : ''}
                     {repeats && chosen > 0 ? ` x${chosen}` : ''}
                   </Button>
                 </WithShortcut>
@@ -202,6 +212,7 @@ export function ChooseObjectsView({ decision, players, submitting, onAnswer }: C
                   disabled={submitting || (chosen === 0 && full)}
                   onSelect={() => choose(target)}
                   shortcutPosition={position}
+                  note={notes[position]}
                 />
               ) : (
                 <WithShortcut shortcut={shortcutFor(position)}>

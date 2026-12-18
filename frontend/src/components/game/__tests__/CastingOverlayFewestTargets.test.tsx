@@ -77,7 +77,7 @@ describe('CastingOverlay with optional target slots', () => {
     const activate = within(frame).getByRole('button', { name: 'Activate' });
     expect(activate).toBeDisabled();
 
-    await userEvent.click(within(frame).getByRole('button', { name: 'Target Bob' }));
+    await userEvent.click(within(frame).getByRole('button', { name: 'Target Bob (opponent)' }));
     expect(activate).toBeEnabled();
     await userEvent.click(activate);
 
@@ -87,7 +87,7 @@ describe('CastingOverlay with optional target slots', () => {
   it('still offers the second target after the first', async () => {
     const frame = await startMinusTwo(minusTwo(ONE_TARGET));
 
-    await userEvent.click(within(frame).getByRole('button', { name: 'Target Bob' }));
+    await userEvent.click(within(frame).getByRole('button', { name: 'Target Bob (opponent)' }));
     await userEvent.click(within(frame).getByRole('button', { name: 'Target Goblin Guide' }));
     await userEvent.click(within(frame).getByRole('button', { name: 'Activate' }));
 
@@ -100,7 +100,7 @@ describe('CastingOverlay with optional target slots', () => {
     const frame = await startMinusTwo(minusTwo());
 
     expect(within(frame).getByText(/^Pick a target below or click it on the table \(0\/2\)\./)).toBeInTheDocument();
-    await userEvent.click(within(frame).getByRole('button', { name: 'Target Bob' }));
+    await userEvent.click(within(frame).getByRole('button', { name: 'Target Bob (opponent)' }));
 
     expect(within(frame).getByRole('button', { name: 'Activate' })).toBeDisabled();
   });

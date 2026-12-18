@@ -52,6 +52,24 @@ export function otherAlternativeCosts(
   return (cast?.alternativeCosts ?? []).filter((cost) => cost.castWay !== CastWay.BESTOW);
 }
 
+const ONE_WAY = 1;
+
+/**
+ * CR 118.9: the alternative cost that is the one way to cast a card, or null.
+ * The server lists the flashback cost of a card in a graveyard both as the
+ * cost of the cast and as its one alternative cost.
+ */
+export function onlyAlternativeCost(
+  costs: readonly AlternativeCost[],
+  listedCost: readonly string[],
+): AlternativeCost | null {
+  if (costs.length !== ONE_WAY) return null;
+  const [cost] = costs;
+  const same = cost.manaCost.length === listedCost.length
+    && cost.manaCost.every((symbol, index) => symbol === listedCost[index]);
+  return same ? cost : null;
+}
+
 const NO_X = 0;
 
 /**

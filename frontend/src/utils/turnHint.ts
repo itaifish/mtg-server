@@ -65,6 +65,10 @@ export function turnHint(
     return `${whose}: ${phaseName}. Waiting for ${opponentName} to act.`;
   }
 
+  if (legalActions.length > 0 && legalActions.every((action) => action.actionType === LegalActionType.CONCEDE)) {
+    return `${whose}: ${phaseName}. Waiting for ${opponentName} to make a choice.`;
+  }
+
   if (legalActions.some((action) => action.actionType === LegalActionType.DECLARE_BLOCKERS)) {
     return `${opponentName} is attacking. Choose blockers, or confirm with none to take the damage.`;
   }

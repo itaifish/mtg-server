@@ -21,3 +21,10 @@ export function tidyPrompt(prompt: string): string {
 export function numberRange({ min, max }: Pick<ChooseNumberDecision, 'min' | 'max'>): string {
   return min === max ? `The only choice is ${min}.` : `Choose from ${min} to ${max}.`;
 }
+
+const QUESTION_MARK = '?';
+export const USE_ABILITY_QUESTION = 'Do you want to do this?';
+
+export function mayQuestion(prompt: string, abilityText: string | undefined): string {
+  return abilityText !== undefined && prompt === `${abilityText}${QUESTION_MARK}` ? USE_ABILITY_QUESTION : prompt;
+}

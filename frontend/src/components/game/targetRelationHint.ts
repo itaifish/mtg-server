@@ -34,6 +34,7 @@ export function targetRelationHint(
   chosen: readonly SpellTarget[],
   slot: number,
   gameState: GetGameStateResponse | null,
+  viewerId?: string | null,
 ): string | undefined {
   const related = relatedTargets(relation, chosen);
   if (relation === undefined || related === undefined || !gameState) return undefined;
@@ -43,7 +44,10 @@ export function targetRelationHint(
   const laterNumber = slot + FIRST_TARGET_NUMBER;
   const controller = controllerOfAll(earlier, related, gameState);
   let rule = `Target ${laterNumber} depends on target ${earlierNumber}. Only the targets that go with ${earlierLabel} are listed.`;
-  if (controller && 'player' in earlier) {
+  if (controller && controller.playerId === viewerId) {
+    const reason = 'player' in earlier ? 'you chose yourself for' : `you control ${earlierLabel},`;
+    rule = `Target ${laterNumber} must be controlled by you, because ${reason} target ${earlierNumber}.`;
+  } else if (controller && 'player' in earlier) {
     rule = `Target ${laterNumber} must be controlled by ${controller.name}, the player you chose for target ${earlierNumber}.`;
   } else if (controller) {
     rule = `Target ${laterNumber} must be controlled by ${controller.name}, who controls ${earlierLabel}, your target ${earlierNumber}.`;

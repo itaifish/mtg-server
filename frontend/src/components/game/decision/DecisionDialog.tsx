@@ -14,7 +14,7 @@ import { ChooseObjectsView } from './ChooseObjectsView';
 import { DECISION_DIALOG_PADDING_PX } from './ConfirmBar';
 import { decisionHelp } from './decisionNotes';
 import { OrderObjectsView } from './OrderObjectsView';
-import { tidyPrompt } from './promptText';
+import { mayQuestion, tidyPrompt } from './promptText';
 import { useAskingAbility } from './useAskingAbility';
 import { YesNoView } from './YesNoView';
 
@@ -32,6 +32,7 @@ interface DecisionDialogProps {
 export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }: DecisionDialogProps = {}) {
   const { answerDecision, error } = useGameActions();
   const players = useGameStore((state) => state.gameState?.players ?? []);
+  const gameState = useGameStore((state) => state.gameState);
   const storePending = useGameStore((state) => state.gameState?.pendingDecision);
   const actionCount = useGameStore((state) => state.gameState?.actionCount);
   const storePlayerId = useLobbyStore((state) => state.playerId);
@@ -91,7 +92,7 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
       }}
     >
       {source && <ResolvingSourceLine name={source.name} abilityText={source.abilityText} />}
-      <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{tidyPrompt(mine.prompt)}</p>
+      <p id={promptId} style={{ margin: '0 0 12px', fontWeight: 600, lineHeight: 1.4 }}>{tidyPrompt(mayQuestion(mine.prompt, source?.abilityText))}</p>
       {help.note && (
         <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>{help.note}</p>
       )}
@@ -113,6 +114,8 @@ export function DecisionDialog({ pending: pendingProp, playerId: playerIdProp }:
           <ChooseObjectsView
             decision={decision.chooseObjects}
             players={players}
+            gameState={gameState}
+            viewerId={playerId}
             submitting={submitting}
             onAnswer={(targets) => answer({ chooseObjects: { targets } })}
           />

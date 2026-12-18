@@ -110,11 +110,11 @@ describe('CastingOverlay targets with mana value X or less', () => {
     announceAndChooseTargets(0);
 
     expect(screen.getByText(xTargetHint(SPELLBOMB_MANA_VALUE))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Target Spellbomb' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Target Goblin Charbelcher' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Target Spellbomb (in your graveyard)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Target Goblin Charbelcher (in your graveyard)' })).toBeNull();
     expect(useUiStore.getState().targetingMode?.legalTargets).toEqual([[{ object: { objectId: SPELLBOMB_ID } }]]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Target Spellbomb' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Target Spellbomb (in your graveyard)' }));
     fireEvent.click(screen.getByText('Activate'));
 
     await waitFor(() => expect(mockActivateAbility).toHaveBeenCalled());
@@ -126,8 +126,8 @@ describe('CastingOverlay targets with mana value X or less', () => {
     render(<CastingOverlay />);
     announceAndChooseTargets(CHARBELCHER_MANA_VALUE - SPELLBOMB_MANA_VALUE);
 
-    expect(screen.getByRole('button', { name: 'Target Goblin Charbelcher' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Target Spellbomb' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Target Goblin Charbelcher (in your graveyard)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Target Spellbomb (in your graveyard)' })).toBeInTheDocument();
   });
 
   it('leaves the targets of an ability with no X limit alone', () => {
@@ -139,7 +139,7 @@ describe('CastingOverlay targets with mana value X or less', () => {
     expect(screen.getByLabelText('X value').textContent).toBe('0');
     announceAndChooseTargets(0);
 
-    expect(screen.getByRole('button', { name: 'Target Goblin Charbelcher' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Target Goblin Charbelcher (in your graveyard)' })).toBeInTheDocument();
     expect(screen.queryByText(xTargetHint(0))).toBeNull();
   });
 });
