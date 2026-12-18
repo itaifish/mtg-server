@@ -2,6 +2,7 @@
 //! action functions and checks the game state after every action.
 
 mod allosaurus;
+mod announced_costs;
 mod bot;
 mod bot_locks;
 mod combat;
@@ -30,6 +31,7 @@ mod trace;
 mod tests_allosaurus_plan_bot;
 mod tests_bot;
 mod tests_bot_aimless;
+mod tests_bot_announced_costs;
 mod tests_bot_bridge_plan;
 mod tests_bot_burn_palm;
 mod tests_bot_fewest_targets;

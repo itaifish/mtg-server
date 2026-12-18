@@ -139,6 +139,7 @@ cargo test --release -p mtg-server -- --ignored soak_full_plays_every_matchup_cl
 | `soak_belcher_matchups_play_cleanly` | 4200: 120 seeds of the 35 matchups with Landless Belcher |
 | `soak_valakut_matchups_play_cleanly` | 4440: 120 seeds of the 37 matchups with Gruul Valakut |
 | `soak_burn_matchups_play_cleanly` | 4680: 120 seeds of the 39 matchups with Burn |
+| `soak_lock_matchups_play_cleanly` | 4560: 60 seeds of the 76 ordered pairs with Eldrazi Tron or Azorius Control |
 | `soak_capped_games_end_when_they_are_played_on` | 2700, and it replays the games that hit the turn cap |
 | `soak_one_matchup_plays_cleanly` | 250 games of the matchup the deck variables name |
 | `soak_legal_sets_match_the_action_functions` | 80000: 200 seeds of all 400 ordered deck pairs, the number of decks squared |

@@ -38,6 +38,10 @@ pub(crate) enum Line {
     SideboardedDeck,
     /// A seat whose deck holds the guest cards.
     GuestCards,
+    /// CR 601.2b: an optional cost named in the cast action.
+    AnnouncedCost,
+    /// CR 601.2h: the same cast with the mana of each symbol named.
+    AnnouncedCostNamedPayment,
 }
 
 const ALTERNATIVE_LINES: [(AlternativeCostKind, Line); 5] = [

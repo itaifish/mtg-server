@@ -24,6 +24,7 @@ use crate::game::state::{
 use crate::store::action::{GameAction, LoggedAction};
 
 use super::allosaurus::{holds_back, plan_answer};
+use super::announced_costs::{named_payment, AnnouncedCost};
 use super::bot_locks::{attack_locks, holds_cards_for_bridge, lock_helps};
 use super::combat::{attack, block};
 use super::coverage::{Coverage, Line};
@@ -538,14 +539,16 @@ impl Bot {
         let sorcery_speed =
             is_main_phase(state) && state.active_player().id == player && state.stack.is_empty();
         let holds_cards = self.style.plays_to_win() && holds_cards_for_bridge(state, player);
-        if sorcery_speed && !holds_cards {
+        if sorcery_speed {
             if let Some(action) = self.play_a_land(state, player, actions)? {
                 return Ok(action);
             }
-            if let Some(action) = self.cast_a_spell(state, player, actions, true)? {
-                return Ok(action);
+            if !holds_cards {
+                if let Some(action) = self.cast_a_spell(state, player, actions, true)? {
+                    return Ok(action);
+                }
             }
-        } else if !sorcery_speed && !holds_cards && self.rng.gen_bool(INSTANT_CHANCE) {
+        } else if !holds_cards && self.rng.gen_bool(INSTANT_CHANCE) {
             if let Some(action) = self.cast_a_spell(state, player, actions, false)? {
                 return Ok(action);
             }
@@ -688,13 +691,17 @@ impl Bot {
             }
             let sources = sources_apart_from(&sources, object_id, &targets);
             let sources = protect_modal_targets(state, player, object_id, sources);
-            // CR 601.2f: a spell can cost less for the targets chosen.
-            let cost = match targeted_cost {
-                Some(lower) if targets.iter().any(|target| lower.targets.contains(target)) => {
-                    lower.mana_cost
-                }
-                _ => cost,
+            // CR 601.2f: a spell can cost less for the targets chosen. The
+            // engine lists the total of an optional cost for the cost that
+            // is not lowered, so a lowered cast announces none.
+            let lowered = targeted_cost
+                .filter(|lower| targets.iter().any(|target| lower.targets.contains(target)));
+            let announced = if self.style.is_extended() && lowered.is_none() {
+                AnnouncedCost::draw(&mut self.rng, state, player, object_id)
+            } else {
+                None
             };
+            let cost = lowered.map_or(cost, |lower| lower.mana_cost);
             let cost = if self.style.is_extended() {
                 cost_with_optional_costs(state, object_id, &cost)
             } else {
@@ -714,14 +721,27 @@ impl Bot {
                         spliced: Some(spliced),
                         ..request.clone()
                     };
-                    attempts.push((spliced_request, with_splice));
+                    attempts.push((spliced_request, with_splice, false));
                 }
             }
-            attempts.push((request, cost));
-            for (request, cost) in attempts {
-                let cast = |_: &GameState| GameAction::CastSpell {
-                    request: Box::new(request.clone()),
-                    hold_priority: true,
+            if let Some(announced) = announced {
+                attempts.push((
+                    announced.request(&request),
+                    announced.total,
+                    announced.names_payment,
+                ));
+            }
+            attempts.push((request, cost, false));
+            for (request, cost, names_payment) in attempts {
+                let cast = |trial: &GameState| {
+                    let mut request = request.clone();
+                    if names_payment {
+                        request.payment = Some(named_payment(trial, player, &cost));
+                    }
+                    GameAction::CastSpell {
+                        request: Box::new(request),
+                        hold_priority: true,
+                    }
                 };
                 let taps = self.attempt_with_mana(
                     state,
@@ -737,6 +757,12 @@ impl Bot {
                 if let Some(taps) = taps {
                     if state.pending_decision.is_some() {
                         self.asked.insert((state.turn_number, object_id));
+                    }
+                    if request.optional_costs.is_some() {
+                        self.coverage.count(Line::AnnouncedCost);
+                    }
+                    if names_payment {
+                        self.coverage.count(Line::AnnouncedCostNamedPayment);
                     }
                     return Ok(Some(BotAction::Cast {
                         player: player.to_string(),

@@ -17,9 +17,11 @@ pub(crate) enum Style {
     ///   attacking, such as Ensnaring Bridge, when that permanent is legal.
     /// - It casts Ensnaring Bridge only when the Bridge stops more creature
     ///   power of the opponents than of its side.
-    /// - It keeps its cards in hand while its Ensnaring Bridge stops its
-    ///   creatures, it has more creature power, and a bigger hand lets its
-    ///   creatures attack before any of the opponent's.
+    /// - It casts no spell while it has more creature power, one card fewer
+    ///   in hand makes its Ensnaring Bridge stop one of its creatures, and
+    ///   each creature of the opponent that the Bridge then stops has more
+    ///   power. It still plays its lands, and it does not wait for a
+    ///   creature with more power than its maximum hand size.
     /// - It seldom casts a spell or activates an ability whose targets
     ///   are all permanents it controls, when the targets could be an
     ///   opponent's.
