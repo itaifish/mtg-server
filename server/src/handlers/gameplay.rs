@@ -27,6 +27,7 @@ use crate::store::{GameStore, StoredGame};
 pub(super) const OUT_OF_TIME_MESSAGE: &str = "the game ended because a player ran out of time";
 pub(super) const SUBMITTER_OUT_OF_TIME_MESSAGE: &str =
     "you lost the game because you ran out of time";
+const OPTIONAL_COST_INDEX: &str = "optional cost index";
 
 /// The only place the gameplay handlers read the wall clock. The engine
 /// gets the value as an argument.
@@ -220,6 +221,12 @@ pub(super) fn apply_action(
     Ok(logged.action.action)
 }
 
+fn optional_cost_index(raw: i32) -> Result<u32, ActionError> {
+    u32::try_from(raw).map_err(|_| {
+        ActionError::Illegal(format!("{OPTIONAL_COST_INDEX} {raw} must not be negative"))
+    })
+}
+
 /// The request as the action that the engine applies and the log stores.
 fn game_action(
     state: &GameState,
@@ -245,6 +252,11 @@ fn game_action(
                 .as_deref()
                 .map(|modes| modes.iter().copied().map(mode_index).collect())
                 .transpose()?;
+            let optional_costs = cast
+                .optional_costs
+                .as_deref()
+                .map(|costs| costs.iter().copied().map(optional_cost_index).collect())
+                .transpose()?;
             let object_id = object_id(cast.object_id)?;
             let way = cast
                 .cast_way
@@ -258,6 +270,7 @@ fn game_action(
                     targets: Some(targets),
                     modes,
                     way,
+                    optional_costs,
                     x: cast
                         .x
                         .as_ref()
@@ -465,3 +478,7 @@ pub async fn get_legal_actions(
         input.known_action_count,
     ))
 }
+
+#[cfg(test)]
+#[path = "tests_cast_optional_costs.rs"]
+mod tests_cast_optional_costs;

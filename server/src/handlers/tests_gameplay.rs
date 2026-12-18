@@ -45,6 +45,7 @@ fn bolt_at(object_id: u64, target: SpellTarget) -> ActionInput {
         mode_choices: None,
         x: None,
         cast_way: None,
+        optional_costs: None,
     })
 }
 

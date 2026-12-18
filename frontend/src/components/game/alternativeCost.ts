@@ -1,5 +1,5 @@
 import { CastWay, LegalActionType } from '@/types/enums';
-import type { AlternativeCost, LegalAction } from '@/types/models';
+import type { AlternativeCost, LegalAction, OptionalCost } from '@/types/models';
 
 /** CR 118.9: what the server says casting `objectId` for `way` costs now, or undefined when it lists no such cost. */
 export function alternativeCostOf(
@@ -54,4 +54,17 @@ const NO_X = 0;
 export function freeAlternativeXLimit(costs: readonly AlternativeCost[], otherHandManaValues: readonly number[]): number {
   if (!costs.some((cost) => cost.manaCost.length === 0)) return NO_X;
   return Math.max(NO_X, ...otherHandManaValues);
+}
+
+const NO_OPTIONAL_COSTS: OptionalCost[] = [];
+
+/** CR 601.2b: the optional additional costs the server lists for casting `objectId`. */
+export function optionalCostsOf(
+  legalActions: readonly LegalAction[],
+  objectId: number | undefined,
+): OptionalCost[] {
+  const cast = legalActions.find(
+    (action) => action.actionType === LegalActionType.CAST_SPELL && action.objectId === objectId,
+  );
+  return cast?.optionalCosts ?? NO_OPTIONAL_COSTS;
 }

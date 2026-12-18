@@ -42,7 +42,14 @@ interface UseGameActionsReturn {
   error: string | null;
   passPriority: () => Promise<void>;
   playLand: (objectId: number) => Promise<void>;
-  castSpell: (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[], x?: number, castWay?: CastWay) => Promise<void>;
+  castSpell: (
+    objectId: number,
+    manaPayment: SymbolPaymentEntry[],
+    targets?: SpellTarget[],
+    x?: number,
+    castWay?: CastWay,
+    optionalCosts?: number[],
+  ) => Promise<void>;
   /**
    * CR 605.3a, 601.2h: the mana ability sacrifices `chosenPermanent` when it
    * is one of the ability's candidates. While a spell or ability is being
@@ -116,8 +123,14 @@ export function useGameActions(): UseGameActionsReturn {
     }, [submit]),
     playLand: useCallback((objectId: number) => submit(() => createPlayLand(objectId)), [submit]),
     castSpell: useCallback(
-      (objectId: number, manaPayment: SymbolPaymentEntry[], targets?: SpellTarget[], x?: number, castWay?: CastWay) =>
-        submit(() => createCastSpell(objectId, manaPayment, targets, undefined, x, castWay)),
+      (
+        objectId: number,
+        manaPayment: SymbolPaymentEntry[],
+        targets?: SpellTarget[],
+        x?: number,
+        castWay?: CastWay,
+        optionalCosts?: number[],
+      ) => submit(() => createCastSpell(objectId, manaPayment, targets, undefined, x, castWay, optionalCosts)),
       [submit],
     ),
     activateManaAbility: useCallback(

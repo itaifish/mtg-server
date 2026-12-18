@@ -10,6 +10,7 @@ import type {
   ManaPoolInfo,
   ManaPoolSlotInfo,
   RestrictedManaInfo,
+  OptionalCost,
   SymbolPaymentEntry,
   TargetCost,
 } from '@/types/models';
@@ -102,6 +103,23 @@ export function possibleCosts(manaCost: readonly string[], targetCosts: readonly
 }
 
 /** The choices a caster makes before paying (CR 601.2b) that change the payment. */
+/**
+ * CR 601.2b, 601.2f: the cost with the chosen optional additional costs.
+ * One cost chosen on top of the listed mana cost takes the server's total,
+ * which has the cost changes applied. Otherwise each chosen cost adds its
+ * mana after the other symbols, as the server adds it.
+ */
+export function costWithOptionalCosts(
+  manaCost: readonly string[],
+  chosen: readonly OptionalCost[],
+  isListedCost: boolean,
+): string[] {
+  const [only, ...others] = chosen;
+  if (only === undefined) return [...manaCost];
+  if (isListedCost && others.length === 0) return [...only.totalManaCost];
+  return [...manaCost, ...chosen.flatMap((cost) => cost.manaCost)];
+}
+
 export interface CastChoices {
   /** CR 107.3a: the announced X. Each {X} in the cost takes this much mana. */
   x: number;

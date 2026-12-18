@@ -64,6 +64,7 @@ fn cast(fixture: &Fixture, cast_way: Option<CastWayEnum>) -> ActionInput {
         mode_choices: None,
         x: None,
         cast_way,
+        optional_costs: None,
     })
 }
 

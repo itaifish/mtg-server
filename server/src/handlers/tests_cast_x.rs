@@ -32,6 +32,7 @@ fn cast_with_no_mana_on_x(chalice: u64, x: Option<i32>) -> ActionInput {
         mode_choices: None,
         x: x.map(|x| AnnouncedX::try_from(x).unwrap()),
         cast_way: None,
+        optional_costs: None,
     })
 }
 

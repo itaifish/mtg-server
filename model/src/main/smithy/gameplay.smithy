@@ -510,6 +510,14 @@ structure CastSpellAction {
     /// and the card can be cast for more than one cost now, the server asks
     /// which cost to pay. A card with no cost of this kind is refused.
     castWay: CastWayEnum
+
+    /// CR 601.2b: the optional additional costs the player pays, by the
+    /// index in the legal action's optionalCosts. The payment covers the
+    /// total cost with them. An empty list pays none of them. When it is
+    /// absent and the card has an optional additional cost that can be paid,
+    /// the server asks which ones to pay and pays the total cost from the
+    /// mana pool.
+    optionalCosts: IntegerList
 }
 
 /// The mana cost, or one of the alternative costs a card can have.
@@ -870,6 +878,12 @@ structure LegalAction {
     /// cast for now.
     alternativeCosts: AlternativeCostList
 
+    /// For CAST_SPELL: one entry for each optional additional cost of the
+    /// card (CR 118.8, 601.2b), such as kicker or offspring. A client sends
+    /// the indexes of the ones the player pays in optionalCosts with the
+    /// action. Absent when the card has none.
+    optionalCosts: OptionalCostList
+
     /// For CAST_SPELL: the costs that only some legal targets give
     /// (CR 601.2f). The spell costs manaCost with any other targets. Absent
     /// when every choice of targets pays manaCost.
@@ -961,6 +975,33 @@ structure AlternativeCost {
     /// the cost has no mana, such as a card exiled from the hand.
     @required
     manaCost: StringList
+}
+
+list OptionalCostList {
+    member: OptionalCost
+}
+
+/// CR 118.8: a cost the player may pay on top of the cost the spell is cast
+/// for.
+structure OptionalCost {
+    /// The index to send back in the cast action's optionalCosts.
+    @required
+    index: Integer
+
+    /// The name of the cost, such as "Kicker" or "Offspring".
+    @required
+    label: String
+
+    /// The mana the cost adds, in CR 107.4 notation. Empty when the cost
+    /// has no mana.
+    @required
+    manaCost: StringList
+
+    /// CR 601.2f: the total cost, with X as zero, of casting the card for
+    /// its mana cost with this cost paid and no other optional cost, after
+    /// the cost increases and reductions that apply now.
+    @required
+    totalManaCost: StringList
 }
 
 list AbilityCostList {

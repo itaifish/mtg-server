@@ -25,6 +25,11 @@ export interface CastSpellAction {
   x?: number;
   /** The cost the player chose. Without it, the server asks which cost to pay when there is more than one. */
   castWay?: CastWay;
+  /**
+   * CR 601.2b: the indexes of the optional additional costs paid, which the
+   * payment covers. Without it, the server asks which ones to pay.
+   */
+  optionalCosts?: number[];
 }
 
 export interface ActivateManaAbilityAction {
@@ -139,8 +144,9 @@ export function createCastSpell(
   modeChoices?: number[],
   x?: number,
   castWay?: CastWay,
+  optionalCosts?: number[],
 ): ActionInput {
-  return { castSpell: { objectId, manaPayment, targets, modeChoices, x, castWay } };
+  return { castSpell: { objectId, manaPayment, targets, modeChoices, x, castWay, optionalCosts } };
 }
 
 export function createActivateManaAbility(

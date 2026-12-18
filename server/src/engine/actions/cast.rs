@@ -2,7 +2,8 @@ use std::ops::ControlFlow;
 
 use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{
-    effect_as_cast, AdditionalCost, CastChoice, CastRequest, CastWay, ExileRequirement, Modes,
+    effect_as_cast, AdditionalCost, CastChoice, CastRequest, CastWay, CastingRules,
+    ExileRequirement, Modes,
 };
 use crate::game::continuous::CastRecord;
 use crate::game::effect::extended::ExtendedEffect;
@@ -28,6 +29,7 @@ mod cost;
 mod delve;
 mod discard;
 mod improvise;
+mod optional_cost;
 mod payment;
 mod reduction_exile;
 mod resolution_mana;
@@ -41,6 +43,8 @@ mod tests_bestow_from_pool;
 mod tests_discard_replacement;
 #[cfg(test)]
 mod tests_march_floor;
+#[cfg(test)]
+mod tests_optional_cost_announced;
 #[cfg(test)]
 mod tests_resolution_mana;
 #[cfg(test)]
@@ -61,6 +65,7 @@ pub(crate) use cost::{UNEQUAL_X, X_NOT_PAID};
 #[cfg(test)]
 pub(crate) use discard::INVALID_DISCARD;
 pub(crate) use discard::{discard_candidates, land_discard_candidates};
+pub(crate) use optional_cost::OptionalCostOffer;
 pub(crate) use payment::cost_to_cast;
 pub(crate) use sacrifice::sacrifice_candidates;
 #[cfg(test)]
@@ -570,21 +575,25 @@ fn make_choices(
         }
     };
 
-    let optional: Vec<u32> = (0..)
-        .zip(&rules.additional_costs)
-        .filter(|(_, cost)| cost.optional)
-        .filter(|(index, cost)| {
-            payable_with_sources(state, player_id, object_id, way, &modes, *index, cost)
-        })
-        .map(|(index, _)| index)
-        .collect();
     let optional_costs = match &request.optional_costs {
-        Some(chosen) if chosen.iter().all(|index| optional.contains(index)) => chosen.clone(),
-        Some(_) => return Err(illegal(INVALID_OPTIONAL_COST)),
-        None if optional.is_empty() => vec![],
+        Some(chosen) => {
+            check_optional_costs(rules, chosen)?;
+            chosen.clone()
+        }
         None => {
-            ask_optional_costs(state, player_id, request.clone(), rules, optional);
-            return Ok(ControlFlow::Break(()));
+            let payable: Vec<u32> = (0..)
+                .zip(&rules.additional_costs)
+                .filter(|(_, cost)| cost.optional)
+                .filter(|(index, cost)| {
+                    payable_with_sources(state, player_id, object_id, way, &modes, *index, cost)
+                })
+                .map(|(index, _)| index)
+                .collect();
+            if !payable.is_empty() {
+                ask_optional_costs(state, player_id, request.clone(), rules, payable);
+                return Ok(ControlFlow::Break(()));
+            }
+            vec![]
         }
     };
 
@@ -614,6 +623,23 @@ fn make_choices(
         replicate,
         casualty,
     }))
+}
+
+/// CR 601.2b: every index names an optional additional cost of the card.
+/// The payment sent with the cast pays for the announced costs, so they
+/// are not checked against the mana sources here.
+fn check_optional_costs(rules: &CastingRules, chosen: &[u32]) -> Result<(), ActionError> {
+    let optional = |index: &u32| {
+        rules
+            .additional_costs
+            .get(*index as usize)
+            .is_some_and(|cost| cost.optional)
+    };
+    if chosen.iter().all(optional) {
+        Ok(())
+    } else {
+        Err(illegal(INVALID_OPTIONAL_COST))
+    }
 }
 
 /// CR 601.2b, 601.2g: a cast that asks a decision is paid from the mana

@@ -57,6 +57,7 @@ fn cast(fixture: &Fixture, mode_choices: Option<Vec<i32>>) -> ActionInput {
         mode_choices,
         x: None,
         cast_way: None,
+        optional_costs: None,
     })
 }
 

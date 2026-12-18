@@ -1,6 +1,7 @@
 use mtg_server_sdk::model as api;
 
 use super::actions::ALTERNATIVE_WAYS;
+use crate::engine::actions::cast::OptionalCostOffer;
 use crate::engine::legal_actions::{
     AlternativeWayCost, BlockOption, LegalAction, TargetRequirement, TargetedCost,
 };
@@ -56,6 +57,7 @@ fn base(action_type: api::LegalActionType) -> api::LegalAction {
         bestow_target: None,
         mana_cost: None,
         alternative_costs: None,
+        optional_costs: None,
         mana_produced: None,
         description: None,
         costs: None,
@@ -185,6 +187,26 @@ fn alternative_costs_info(costs: &[AlternativeWayCost]) -> Option<Vec<api::Alter
     (!infos.is_empty()).then_some(infos)
 }
 
+fn optional_cost_info(offer: OptionalCostOffer) -> api::OptionalCost {
+    api::OptionalCost {
+        index: offer.index as i32,
+        label: offer.label,
+        mana_cost: offer.mana.symbol_strings(),
+        total_mana_cost: offer.total.symbol_strings(),
+    }
+}
+
+/// CR 601.2b: `None` when the card has no optional additional cost.
+fn optional_costs_info(state: &GameState, object_id: ObjectId) -> Option<Vec<api::OptionalCost>> {
+    let caster = state.objects.get(&object_id)?.controller();
+    let infos: Vec<api::OptionalCost> = state
+        .optional_cost_offers(caster, object_id)
+        .into_iter()
+        .map(optional_cost_info)
+        .collect();
+    (!infos.is_empty()).then_some(infos)
+}
+
 fn target_cost_info(cost: &TargetedCost) -> api::TargetCost {
     api::TargetCost {
         targets: cost.targets.iter().map(Into::into).collect(),
@@ -227,6 +249,7 @@ pub fn legal_action_info(action: LegalAction, state: &GameState) -> api::LegalAc
             bestow_target: bestow_target.map(Into::into),
             mana_cost: Some(mana_cost.symbol_strings()),
             alternative_costs: alternative_costs_info(&alternative_costs),
+            optional_costs: optional_costs_info(state, object_id),
             target_costs: targeted_cost
                 .as_ref()
                 .map(|cost| vec![target_cost_info(cost)]),
@@ -322,6 +345,8 @@ mod tests_carried_cost;
 mod tests_fewest_targets;
 #[cfg(test)]
 mod tests_opening_hand;
+#[cfg(test)]
+mod tests_optional_costs;
 #[cfg(test)]
 mod tests_target_costs;
 #[cfg(test)]

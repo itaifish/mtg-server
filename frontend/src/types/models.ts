@@ -76,6 +76,17 @@ export interface AlternativeCost {
   manaCost: string[];
 }
 
+/** CR 118.8, 601.2b: a cost the player may pay on top of the cost the spell is cast for, such as kicker or offspring. */
+export interface OptionalCost {
+  /** The index to send back in the cast's `optionalCosts`. */
+  index: number;
+  label: string;
+  /** CR 107.4 symbols of the mana this cost adds. Empty when it adds none. */
+  manaCost: string[];
+  /** CR 601.2f: the total cost of casting the card for its mana cost with only this optional cost, after the cost changes that apply now. */
+  totalManaCost: string[];
+}
+
 export interface LegalAction {
   actionType: LegalActionType;
   objectId?: number;
@@ -97,6 +108,8 @@ export interface LegalAction {
   manaCost?: string[];
   /** For CAST_SPELL: the alternative costs the card can be cast for now. */
   alternativeCosts?: AlternativeCost[];
+  /** For CAST_SPELL: the optional additional costs of the card. Absent when it has none, and from a server older than the field. */
+  optionalCosts?: OptionalCost[];
   /** For CAST_SPELL: the costs that only some legal targets give. `manaCost` is the cost with any other targets. */
   targetCosts?: TargetCost[];
   manaProduced?: ManaPoolInfo;
