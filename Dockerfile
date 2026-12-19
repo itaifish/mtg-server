@@ -10,9 +10,12 @@ COPY Cargo.toml Cargo.lock ./
 COPY server/ server/
 COPY engine/ engine/
 COPY mtg-server-sdk/ mtg-server-sdk/
-# Cargo reads the manifest of every workspace member, so the image needs this
-# one even though the server does not build it.
+# Cargo reads the manifest of every workspace member, so the image needs these
+# even though the server does not build them.
 COPY bots/contract/rust/ bots/contract/rust/
+COPY bots/env/Cargo.toml bots/env/Cargo.toml
+COPY bots/encode/Cargo.toml bots/encode/Cargo.toml
+COPY bots/bot/Cargo.toml bots/bot/Cargo.toml
 RUN cargo build --release --manifest-path server/Cargo.toml --bin mtg-server --bin mtg-admin
 
 FROM public.ecr.aws/docker/library/debian:13-slim@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a

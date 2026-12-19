@@ -6,3 +6,6 @@
 !engine/
 !mtg-server-sdk/
 !bots/contract/rust/
+!bots/env/Cargo.toml
+!bots/encode/Cargo.toml
+!bots/bot/Cargo.toml

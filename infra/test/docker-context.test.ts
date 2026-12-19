@@ -18,6 +18,9 @@ const IMAGE_INPUTS = [
 	'engine/src/lib.rs',
 	'mtg-server-sdk/src/lib.rs',
 	'bots/contract/rust/Cargo.toml',
+	'bots/env/Cargo.toml',
+	'bots/encode/Cargo.toml',
+	'bots/bot/Cargo.toml',
 ];
 
 const FILES_OUTSIDE_THE_IMAGE = [
@@ -31,6 +34,8 @@ const FILES_OUTSIDE_THE_IMAGE = [
 	'model/build/model.json',
 	'smithy-rs/README.md',
 	'.git/HEAD',
+	'bots/bot/src/main.rs',
+	'bots/env/src/lib.rs',
 ];
 
 function writeFile(root: string, relativePath: string, content: string): void {
