@@ -1,0 +1,119 @@
+# Experiment 1 run control
+
+`run.py` starts, watches, advances and stops the Experiment 1 steps (spec section 2) against the
+`MtgBotsExperiment1` stack in `990343867959/us-east-2`. `u.py` computes `U` and writes `u.json`
+for the kill-rule report. Both run on the operator's machine, from this directory, with the
+`mtg-admin` profile (`EXPERIMENT-1-DEPLOY.md`, step 0).
+
+```bash
+uv sync
+uv run run.py plan
+```
+
+## What run.py does
+
+| Command | Effect |
+|---|---|
+| `plan` | Prints every step with its expected cost, cumulative cap and wall time. |
+| `status` | Prints the run parameter, the inference endpoint, each group, the spend meter, the active step and the learner's accepted games. |
+| `start <step> --image-tag <commit> [--yes] [--probe <name>] [--expected-cost <usd>]` | Starts one step. |
+| `watch` | Polls every 5 minutes. Finishes the active step when the learner reaches its target, and stops everything when the spend meter reaches the step's cap. |
+| `finish` | Writes the step's `usage.json`, records its spend in `spend.json`, scales its groups to 0 and idles the run. |
+| `advance --image-tag <commit> [--yes]` | `finish`, then `start` of the next step, or of the next probe within 6a. |
+| `stop` | Sets every group to 0, then idles the run, then waits for the instances to terminate. |
+
+Before a step that runs on AWS, `start`:
+
+1. prints the expected cost, wall time and cumulative cap;
+2. refuses while another step is active or any group has a desired count above 0;
+3. reads `MtgBots/EstimatedSpend` over the last 45 minutes, and refuses when it has no
+   datapoint;
+4. refuses when spend plus the expected cost passes the step's cumulative cap (the caps come from
+   `mtg_eval.report.kill_rules.STEP_CAPS`; each is below the $200 hard stop);
+5. refuses without `--yes` when the step launches instances.
+
+Ctrl-C during `start`, `watch`, `finish` or `advance` runs `stop`.
+
+`--dry-run` prints every AWS call. It runs the reads and skips the writes, and the groups it would
+scale report healthy at once, so the dry run reaches the end of the step. `--dry-run --offline`
+also serves the reads from a stack at rest (`--assume-spend` sets the meter), so it needs no
+credentials. A dry run writes nothing to the state directory either.
+
+The state directory (default `~/.mtg-bots/exp1`, `--state-dir` to change) holds:
+
+| Path | Contents |
+|---|---|
+| `active.json` | The running step and when it started |
+| `spend.json` | FORMATS.md `spend.json`, one entry per finished step |
+| `steps/<step>/usage.json` | Instance-hours and prices when the step finished; `steps/6a-<probe>/` for each probe |
+| `bench/<yyyy-MM-dd>/*.json` | The Step 2 benchmark files |
+
+## Steps
+
+| Step | run.py | Groups (gpu, bench-l40s, actors) | Expected | Cap |
+|---|---|---|---:|---:|
+| 0 | prints that it runs on the Cloud Desktop | 0, 0, 0 | $0 | $0 |
+| 1 | checks that the three images carry the tag, and lists the groups | 0, 0, 0 | $0.50 | $5 |
+| 2 | benchmarks over Run Command, saves the output, finishes | 1, 1, 1 | $3 | $15 |
+| 3 | `exp1-bc`: `mtg-learner bc --target-games 1000000`, purposeful actors | 1, 0, 2 | $9.50 | $35 |
+| 4 | `exp1-ppo`: `ppo --init-from <bc-final> --target-games 1000000`, remote actors | 1, 0, 2 | $10.50 | $60 |
+| 5 | `exp1-ppo`: `ppo --target-games 2000000`, resumed from the run's `latest.json` | 1, 0, 2 | $10.50 | $90 |
+| 6a | `exp1-probe-<name>`: one probe per start, 200k games, warm-started from the milestone and playing against it | 1, 0, 2 | $1.45 each, $11.60 total | $130 |
+| 6b | prints that it runs on the Cloud Desktop | 0, 0, 0 | $0 | $130 |
+| 7 | `stop` | 0, 0, 0 | $0 | $130 |
+
+A warm start reads the tag pointer from `runs/<run>/checkpoints/tags/<tag>.json` in S3 and lists
+the checkpoint under `restore` in the run parameter. The GPU host copies it into the new run's
+checkpoint directory before the learner starts (`mtg-bots-checkpoint-sync restore`).
+
+Probes, in `advance` order: `storm-1m`, `goryos-1m`, `storm-mirror-1m`, `goryos-mirror-1m`,
+`storm-2m`, `goryos-2m`, `storm-mirror-2m`, `goryos-mirror-2m`. If the projection before Step 3
+passes $200, the spec drops the 1M probes first: start `6a --probe storm-2m` and advance from
+there.
+
+## Step 2 and U
+
+Step 2 keeps the run parameter idle, scales one host per group and sends each host a Run Command
+script (`mtg_ops/bench_scripts.py`):
+
+- The c8g.4xlarge host runs `mtg-bot bench-env --seconds 1800 --processes 16`.
+- Each GPU host plays 2,000 purposeful games into local shards with the x86 `mtg-bot` from the
+  learner image, runs `mtg-learner bench` on those shards, then `mtg-bot bench-infer` at batch
+  64, 256 and 1,024.
+
+Each script prints its files as JSON lines, and `run.py` saves them under `bench/<date>/`. Run
+Command returns at most 24,000 characters of output per command, which these files fit in.
+
+```bash
+day=2026-12-20   # the Step 2 date
+uv run u.py \
+  --learner-bench ~/.mtg-bots/exp1/bench/$day/g6.2xlarge-learner.json \
+  --infer-bench ~/.mtg-bots/exp1/bench/$day/g6.2xlarge-infer.json \
+  --actor-bench ~/.mtg-bots/exp1/bench/$day/c8g.4xlarge-env.json \
+  --usage ~/.mtg-bots/exp1/steps/2/usage.json \
+  --out ~/.mtg-bots/exp1/bench/$day/u.json
+```
+
+`u.py` prints `U` and compares it with K1 ($42). With `--shards <dir>` in place of
+`--actor-bench` (shards downloaded from a training step, with that step's `usage.json`) it counts
+games and decisions in the shards, divides by the actor instance-hours, and also prints the
+observed cost: every instance-hour in the usage at its price, over the games counted.
+
+## What the binaries must accept
+
+`run.py` passes these flags. Flags that `mtg-bot` does not have yet are marked.
+
+| Command | Flags | Output |
+|---|---|---|
+| `mtg-bot bench-env` (not yet) | `--seconds`, `--processes`, `--out <file>` | `{"processes", "seconds", "cells": [{"first", "second", "games", "policy_decisions": [play, draw]}]}`; other keys are ignored |
+| `mtg-bot bench-infer` (not yet) | `--device cuda`, `--batch` (repeated), `--seconds`, `--out <file>` | `{"rows": [{"batch", "decisions_per_second", "p50_ms", "p99_ms"}]}` |
+| `mtg-bot actor` (not yet) | `--run-id`, `--policy purposeful\|remote`, `--games-per-proc`, `--games`, `--shard-dir`; for probes `--mode probe`, `--probe-deck`, `--probe-cells`, `--opponent-checkpoint` | shards |
+| `mtg-bot infer` | `--bind`, `--checkpoints` | |
+| `mtg-learner bc\|ppo` | `--parity-binary`, `--target-games`, `--init-from` | checkpoints |
+| `mtg-learner bench` | `--instance`, `--shards`, `--seconds`, `--out-dir` | `bench/<date>/<instance>.json` |
+
+## Checks
+
+```bash
+uv run ruff format --check . && uv run ruff check . && uv run mypy mtg_ops tests run.py u.py && uv run pytest
+```

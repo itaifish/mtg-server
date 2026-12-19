@@ -3,6 +3,9 @@
 # Starts one workload container for the run that run.py wrote to @@RUN_PARAMETER@@.
 set -euo pipefail
 
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
+
 workload="$1"
 index="${2:-0}"
 imds_url=http://169.254.169.254/latest
@@ -14,6 +17,9 @@ if [[ "$run_id" == none ]]; then
 	exit 0
 fi
 image_tag="$(jq -r .image_tag <<<"$run_json")"
+
+# The containers run as a non-root user, so the data directory they write must belong to it.
+install -d -o "$container_uid" -g "$container_uid" @@DATA_DIR@@
 
 token="$(curl -sSf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' "$imds_url/api/token")"
 imds() { curl -sSf -H "X-aws-ec2-metadata-token: $token" "$imds_url/meta-data/$1"; }

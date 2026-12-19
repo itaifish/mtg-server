@@ -1,0 +1,72 @@
+"""`--dry-run --offline`: the reads of a deployed stack at rest, for a dry run with no credentials.
+
+The stack holds the idle run, every group is at zero, every image exists and the spend meter
+reads the `--assume-spend` value. Checkpoint pointers name a placeholder checkpoint, so the steps
+that warm-start from one print their full plan.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Final
+
+from mtg_ops.cloud import CommandResult, CommandStatus, GroupState, InstanceRecord
+from mtg_ops.run_config import RunConfig
+from mtg_ops.stack import STACK
+
+
+@dataclass(frozen=True)
+class _OfflineValues:
+    checkpoint_id: str = "offline-u00000000"
+    policy_version: int = 0
+    spot_price: float = 0.0
+
+
+OFFLINE: Final = _OfflineValues()
+
+
+class OfflineCloud:
+    def __init__(self, spend: float) -> None:
+        self._spend = spend
+
+    def get_run(self) -> RunConfig:
+        return RunConfig.idle()
+
+    def put_run(self, run: RunConfig) -> None:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def get_infer_endpoint(self) -> str:
+        return STACK.idle_endpoint
+
+    def set_desired(self, asg_name: str, desired: int) -> None:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def describe_group(self, asg_name: str) -> GroupState:
+        return GroupState(0, 0, ())
+
+    def group_instances(self, asg_name: str) -> list[InstanceRecord]:
+        return []
+
+    def estimated_spend(self, since: datetime, until: datetime) -> float | None:
+        return self._spend
+
+    def spot_price(self, instance_type: str, availability_zone: str, at: datetime) -> float:
+        return OFFLINE.spot_price
+
+    def image_exists(self, repository: str, tag: str) -> bool:
+        return True
+
+    def read_object(self, key: str) -> bytes | None:
+        pointer = {"checkpoint_id": OFFLINE.checkpoint_id, "policy_version": OFFLINE.policy_version}
+        return json.dumps(pointer).encode()
+
+    def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
+        return set(instance_ids)
+
+    def send_command(self, instance_id: str, script: str, timeout_seconds: int) -> str:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def command_result(self, command_id: str, instance_id: str) -> CommandResult:
+        return CommandResult(CommandStatus.SUCCESS, "", "")

@@ -1,0 +1,203 @@
+"""The `Cloud` interface on boto3, with the operator's named profile."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Final
+
+import boto3
+from botocore.exceptions import ClientError
+
+from mtg_ops.cloud import CommandResult, CommandStatus, GroupState, InstanceRecord, Lifecycle
+from mtg_ops.run_config import RunConfig
+from mtg_ops.stack import STACK
+
+
+@dataclass(frozen=True)
+class _AwsNames:
+    in_service: str = "InService"
+    healthy: str = "Healthy"
+    online: str = "Online"
+    linux: str = "Linux/UNIX"
+    shell_document: str = "AWS-RunShellScript"
+    asg_tag_filter: str = "tag:aws:autoscaling:groupName"
+    state_filter: str = "instance-state-name"
+    instance_ids_filter: str = "InstanceIds"
+    string_parameter: str = "String"
+    maximum: str = "Maximum"
+    metric_period_seconds: int = 300
+    missing_object: str = "NoSuchKey"
+    missing_image: str = "ImageNotFoundException"
+    missing_invocation: str = "InvocationDoesNotExist"
+    spot: str = "spot"
+
+
+AWS: Final = _AwsNames()
+
+# The states in which EC2 bills the instance-hour, as the spend meter counts them.
+BILLED_STATES: Final = ("pending", "running", "stopping", "shutting-down")
+
+
+def _error_code(error: ClientError) -> str:
+    return str(error.response.get("Error", {}).get("Code", ""))
+
+
+class BotoCloud:
+    def __init__(self, profile: str, region: str) -> None:
+        self._session = boto3.Session(profile_name=profile, region_name=region)
+        self._clients: dict[str, Any] = {}
+
+    def _client(self, service: str) -> Any:  # noqa: ANN401
+        if service not in self._clients:
+            self._clients[service] = self._session.client(service)
+        return self._clients[service]
+
+    def get_run(self) -> RunConfig:
+        response = self._client("ssm").get_parameter(Name=STACK.run_parameter)
+        return RunConfig.from_json(str(response["Parameter"]["Value"]))
+
+    def put_run(self, run: RunConfig) -> None:
+        self._client("ssm").put_parameter(
+            Name=STACK.run_parameter,
+            Value=run.to_json(),
+            Type=AWS.string_parameter,
+            Overwrite=True,
+        )
+
+    def get_infer_endpoint(self) -> str:
+        response = self._client("ssm").get_parameter(Name=STACK.infer_parameter)
+        return str(response["Parameter"]["Value"])
+
+    def set_desired(self, asg_name: str, desired: int) -> None:
+        self._client("autoscaling").set_desired_capacity(
+            AutoScalingGroupName=asg_name, DesiredCapacity=desired, HonorCooldown=False
+        )
+
+    def describe_group(self, asg_name: str) -> GroupState:
+        response = self._client("autoscaling").describe_auto_scaling_groups(
+            AutoScalingGroupNames=[asg_name]
+        )
+        groups = response["AutoScalingGroups"]
+        if not groups:
+            raise LookupError(f"Auto Scaling group {asg_name} does not exist")
+        group = groups[0]
+        instances = group.get("Instances", [])
+        healthy = [
+            instance
+            for instance in instances
+            if instance["LifecycleState"] == AWS.in_service
+            and instance["HealthStatus"] == AWS.healthy
+        ]
+        return GroupState(
+            desired=int(group["DesiredCapacity"]),
+            healthy_in_service=len(healthy),
+            instance_ids=tuple(str(instance["InstanceId"]) for instance in instances),
+        )
+
+    def group_instances(self, asg_name: str) -> list[InstanceRecord]:
+        paginator = self._client("ec2").get_paginator("describe_instances")
+        filters = [
+            {"Name": AWS.asg_tag_filter, "Values": [asg_name]},
+            {"Name": AWS.state_filter, "Values": list(BILLED_STATES)},
+        ]
+        records: list[InstanceRecord] = []
+        for page in paginator.paginate(Filters=filters):
+            for reservation in page["Reservations"]:
+                for instance in reservation["Instances"]:
+                    lifecycle = (
+                        Lifecycle.SPOT
+                        if instance.get("InstanceLifecycle") == AWS.spot
+                        else Lifecycle.ON_DEMAND
+                    )
+                    records.append(
+                        InstanceRecord(
+                            instance_id=str(instance["InstanceId"]),
+                            instance_type=str(instance["InstanceType"]),
+                            availability_zone=str(instance["Placement"]["AvailabilityZone"]),
+                            lifecycle=lifecycle,
+                            launch_time=instance["LaunchTime"],
+                        )
+                    )
+        return records
+
+    def estimated_spend(self, since: datetime, until: datetime) -> float | None:
+        response = self._client("cloudwatch").get_metric_statistics(
+            Namespace=STACK.spend_namespace,
+            MetricName=STACK.spend_metric,
+            StartTime=since,
+            EndTime=until,
+            Period=AWS.metric_period_seconds,
+            Statistics=[AWS.maximum],
+        )
+        points = [float(point[AWS.maximum]) for point in response["Datapoints"]]
+        return max(points) if points else None
+
+    def spot_price(self, instance_type: str, availability_zone: str, at: datetime) -> float:
+        response = self._client("ec2").describe_spot_price_history(
+            InstanceTypes=[instance_type],
+            AvailabilityZone=availability_zone,
+            ProductDescriptions=[AWS.linux],
+            StartTime=at,
+            EndTime=at,
+        )
+        history = response["SpotPriceHistory"]
+        if not history:
+            raise LookupError(f"no Spot price for {instance_type} in {availability_zone}")
+        return float(history[0]["SpotPrice"])
+
+    def image_exists(self, repository: str, tag: str) -> bool:
+        try:
+            self._client("ecr").describe_images(
+                repositoryName=repository, imageIds=[{"imageTag": tag}]
+            )
+        except ClientError as error:
+            if _error_code(error) == AWS.missing_image:
+                return False
+            raise
+        return True
+
+    def read_object(self, key: str) -> bytes | None:
+        try:
+            response = self._client("s3").get_object(Bucket=STACK.bucket, Key=key)
+        except ClientError as error:
+            if _error_code(error) == AWS.missing_object:
+                return None
+            raise
+        body: bytes = response["Body"].read()
+        return body
+
+    def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
+        if not instance_ids:
+            return set()
+        response = self._client("ssm").describe_instance_information(
+            Filters=[{"Key": AWS.instance_ids_filter, "Values": list(instance_ids)}]
+        )
+        return {
+            str(info["InstanceId"])
+            for info in response["InstanceInformationList"]
+            if info["PingStatus"] == AWS.online
+        }
+
+    def send_command(self, instance_id: str, script: str, timeout_seconds: int) -> str:
+        response = self._client("ssm").send_command(
+            InstanceIds=[instance_id],
+            DocumentName=AWS.shell_document,
+            Parameters={"commands": [script], "executionTimeout": [str(timeout_seconds)]},
+        )
+        return str(response["Command"]["CommandId"])
+
+    def command_result(self, command_id: str, instance_id: str) -> CommandResult:
+        try:
+            response = self._client("ssm").get_command_invocation(
+                CommandId=command_id, InstanceId=instance_id
+            )
+        except ClientError as error:
+            if _error_code(error) == AWS.missing_invocation:
+                return CommandResult(CommandStatus.PENDING, "", "")
+            raise
+        return CommandResult(
+            status=CommandStatus(str(response["Status"])),
+            stdout=str(response.get("StandardOutputContent", "")),
+            stderr=str(response.get("StandardErrorContent", "")),
+        )

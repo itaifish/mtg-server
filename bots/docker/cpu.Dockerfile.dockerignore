@@ -1,0 +1,14 @@
+# The Rust image builds read only the workspace manifests and the crates mtg-bot links.
+*
+!Cargo.toml
+!Cargo.lock
+!server/Cargo.toml
+!mtg-server-sdk/Cargo.toml
+!engine/
+!bots/contract/
+!bots/env/
+!bots/encode/
+!bots/bot/
+!bots/docker/stub-unbuilt-members.sh
+bots/contract/python/
+bots/contract/scripts/

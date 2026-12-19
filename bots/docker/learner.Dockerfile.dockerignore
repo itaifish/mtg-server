@@ -1,0 +1,20 @@
+# The learner image reads the Rust crates for the x86 mtg-bot plus the Python projects.
+*
+!Cargo.toml
+!Cargo.lock
+!server/Cargo.toml
+!mtg-server-sdk/Cargo.toml
+!engine/
+!bots/contract/
+!bots/env/
+!bots/encode/
+!bots/bot/
+!bots/docker/stub-unbuilt-members.sh
+!bots/learner/
+bots/contract/python/.venv/
+bots/learner/.venv/
+bots/contract/python/**/__pycache__/
+bots/learner/**/__pycache__/
+bots/learner/.pytest_cache/
+bots/learner/.mypy_cache/
+bots/learner/.ruff_cache/
