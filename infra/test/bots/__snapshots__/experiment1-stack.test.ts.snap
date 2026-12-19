@@ -235,6 +235,9 @@ cat > /usr/local/bin/mtg-bots-container <<'MTG_BOTS_HOST_FILE_END'
 # Starts one workload container for the run that run.py wrote to /mtg-bots/exp1/run.
 set -euo pipefail
 
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
+
 workload="$1"
 index="\${2:-0}"
 imds_url=http://169.254.169.254/latest
@@ -246,6 +249,9 @@ if [[ "$run_id" == none ]]; then
 	exit 0
 fi
 image_tag="$(jq -r .image_tag <<<"$run_json")"
+
+# The containers run as a non-root user, so the data directory they write must belong to it.
+install -d -o "$container_uid" -g "$container_uid" /var/lib/mtg-bots
 
 token="$(curl -sSf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' "$imds_url/api/token")"
 imds() { curl -sSf -H "X-aws-ec2-metadata-token: $token" "$imds_url/meta-data/$1"; }
@@ -540,6 +546,9 @@ cat > /usr/local/bin/mtg-bots-container <<'MTG_BOTS_HOST_FILE_END'
 # Starts one workload container for the run that run.py wrote to /mtg-bots/exp1/run.
 set -euo pipefail
 
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
+
 workload="$1"
 index="\${2:-0}"
 imds_url=http://169.254.169.254/latest
@@ -551,6 +560,9 @@ if [[ "$run_id" == none ]]; then
 	exit 0
 fi
 image_tag="$(jq -r .image_tag <<<"$run_json")"
+
+# The containers run as a non-root user, so the data directory they write must belong to it.
+install -d -o "$container_uid" -g "$container_uid" /var/lib/mtg-bots
 
 token="$(curl -sSf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' "$imds_url/api/token")"
 imds() { curl -sSf -H "X-aws-ec2-metadata-token: $token" "$imds_url/meta-data/$1"; }
@@ -1066,6 +1078,9 @@ cat > /usr/local/bin/mtg-bots-container <<'MTG_BOTS_HOST_FILE_END'
 # Starts one workload container for the run that run.py wrote to /mtg-bots/exp1/run.
 set -euo pipefail
 
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
+
 workload="$1"
 index="\${2:-0}"
 imds_url=http://169.254.169.254/latest
@@ -1077,6 +1092,9 @@ if [[ "$run_id" == none ]]; then
 	exit 0
 fi
 image_tag="$(jq -r .image_tag <<<"$run_json")"
+
+# The containers run as a non-root user, so the data directory they write must belong to it.
+install -d -o "$container_uid" -g "$container_uid" /var/lib/mtg-bots
 
 token="$(curl -sSf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' "$imds_url/api/token")"
 imds() { curl -sSf -H "X-aws-ec2-metadata-token: $token" "$imds_url/meta-data/$1"; }
@@ -1175,7 +1193,13 @@ cat > /usr/local/bin/mtg-bots-checkpoint-sync <<'MTG_BOTS_HOST_FILE_END'
 # Usage: mtg-bots-checkpoint-sync <push|restore>
 # push copies the learner's local checkpoints to S3. restore copies them back before the learner
 # starts on a replacement host, so a Spot interruption loses at most one 15-minute interval.
+# restore also copies each checkpoint that the run's \`restore\` list names from another run into
+# this run's checkpoint directory. The learner warm-starts from it there, and the inference
+# service can serve it as a frozen opponent.
 set -euo pipefail
+
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
 
 run_json="$(aws ssm get-parameter --region us-east-2 --name /mtg-bots/exp1/run --query Parameter.Value --output text)"
 run_id="$(jq -r .run_id <<<"$run_json")"
@@ -1206,6 +1230,12 @@ push)
 restore)
 	mkdir -p "$local_dir"
 	aws s3 sync "$remote" "$local_dir" --only-show-errors
+	jq -r '.restore // [] | .[] | "\\(.run_id) \\(.checkpoint_id)"' <<<"$run_json" |
+		while read -r source_run checkpoint_id; do
+			aws s3 sync "s3://mtg-bots-990343867959-us-east-2/runs/$source_run/checkpoints/$checkpoint_id" \\
+				"$local_dir/$checkpoint_id" --only-show-errors
+		done
+	chown -R "$container_uid:$container_uid" "/var/lib/mtg-bots/runs/$run_id"
 	;;
 *)
 	echo "Unknown mode $1. Expected push or restore." >&2
@@ -3344,6 +3374,9 @@ cat > /usr/local/bin/mtg-bots-container <<'MTG_BOTS_HOST_FILE_END'
 # Starts one workload container for the run that run.py wrote to /mtg-bots/exp1/run.
 set -euo pipefail
 
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
+
 workload="$1"
 index="\${2:-0}"
 imds_url=http://169.254.169.254/latest
@@ -3355,6 +3388,9 @@ if [[ "$run_id" == none ]]; then
 	exit 0
 fi
 image_tag="$(jq -r .image_tag <<<"$run_json")"
+
+# The containers run as a non-root user, so the data directory they write must belong to it.
+install -d -o "$container_uid" -g "$container_uid" /var/lib/mtg-bots
 
 token="$(curl -sSf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' "$imds_url/api/token")"
 imds() { curl -sSf -H "X-aws-ec2-metadata-token: $token" "$imds_url/meta-data/$1"; }
@@ -3649,6 +3685,9 @@ cat > /usr/local/bin/mtg-bots-container <<'MTG_BOTS_HOST_FILE_END'
 # Starts one workload container for the run that run.py wrote to /mtg-bots/exp1/run.
 set -euo pipefail
 
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
+
 workload="$1"
 index="\${2:-0}"
 imds_url=http://169.254.169.254/latest
@@ -3660,6 +3699,9 @@ if [[ "$run_id" == none ]]; then
 	exit 0
 fi
 image_tag="$(jq -r .image_tag <<<"$run_json")"
+
+# The containers run as a non-root user, so the data directory they write must belong to it.
+install -d -o "$container_uid" -g "$container_uid" /var/lib/mtg-bots
 
 token="$(curl -sSf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' "$imds_url/api/token")"
 imds() { curl -sSf -H "X-aws-ec2-metadata-token: $token" "$imds_url/meta-data/$1"; }
@@ -4175,6 +4217,9 @@ cat > /usr/local/bin/mtg-bots-container <<'MTG_BOTS_HOST_FILE_END'
 # Starts one workload container for the run that run.py wrote to /mtg-bots/exp1/run.
 set -euo pipefail
 
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
+
 workload="$1"
 index="\${2:-0}"
 imds_url=http://169.254.169.254/latest
@@ -4186,6 +4231,9 @@ if [[ "$run_id" == none ]]; then
 	exit 0
 fi
 image_tag="$(jq -r .image_tag <<<"$run_json")"
+
+# The containers run as a non-root user, so the data directory they write must belong to it.
+install -d -o "$container_uid" -g "$container_uid" /var/lib/mtg-bots
 
 token="$(curl -sSf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' "$imds_url/api/token")"
 imds() { curl -sSf -H "X-aws-ec2-metadata-token: $token" "$imds_url/meta-data/$1"; }
@@ -4284,7 +4332,13 @@ cat > /usr/local/bin/mtg-bots-checkpoint-sync <<'MTG_BOTS_HOST_FILE_END'
 # Usage: mtg-bots-checkpoint-sync <push|restore>
 # push copies the learner's local checkpoints to S3. restore copies them back before the learner
 # starts on a replacement host, so a Spot interruption loses at most one 15-minute interval.
+# restore also copies each checkpoint that the run's \`restore\` list names from another run into
+# this run's checkpoint directory. The learner warm-starts from it there, and the inference
+# service can serve it as a frozen opponent.
 set -euo pipefail
+
+# The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
+container_uid=10001
 
 run_json="$(aws ssm get-parameter --region us-east-2 --name /mtg-bots/exp1/run --query Parameter.Value --output text)"
 run_id="$(jq -r .run_id <<<"$run_json")"
@@ -4315,6 +4369,12 @@ push)
 restore)
 	mkdir -p "$local_dir"
 	aws s3 sync "$remote" "$local_dir" --only-show-errors
+	jq -r '.restore // [] | .[] | "\\(.run_id) \\(.checkpoint_id)"' <<<"$run_json" |
+		while read -r source_run checkpoint_id; do
+			aws s3 sync "s3://mtg-bots-990343867959-us-east-2/runs/$source_run/checkpoints/$checkpoint_id" \\
+				"$local_dir/$checkpoint_id" --only-show-errors
+		done
+	chown -R "$container_uid:$container_uid" "/var/lib/mtg-bots/runs/$run_id"
 	;;
 *)
 	echo "Unknown mode $1. Expected push or restore." >&2

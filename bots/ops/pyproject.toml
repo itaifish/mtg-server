@@ -1,0 +1,47 @@
+[project]
+name = "mtg-ops"
+version = "0.1.0"
+description = "Experiment 1 run control (run.py) and the U calculation (u.py) for the mtg-server bots"
+requires-python = ">=3.12,<3.13"
+dependencies = ["boto3>=1.35", "mtg-contract", "mtg-eval", "pyarrow>=22"]
+
+[tool.uv.sources]
+mtg-contract = { path = "../contract/python", editable = true }
+mtg-eval = { path = "../eval", editable = true }
+
+[dependency-groups]
+dev = ["mypy>=1.15", "pyarrow-stubs>=20", "pytest>=8", "ruff>=0.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mtg_ops"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "ANN", "PL"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["PLR2004"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+
+[[tool.mypy.overrides]]
+module = ["boto3", "boto3.*", "botocore", "botocore.*"]
+ignore_missing_imports = true
+
+# mtg_contract and mtg_eval carry full annotations but no py.typed marker.
+[[tool.mypy.overrides]]
+module = ["mtg_contract", "mtg_contract.*", "mtg_eval", "mtg_eval.*"]
+follow_untyped_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["*_test.py"]
