@@ -4,9 +4,9 @@ use crate::game::card::{CardDefinition, CardType, ObjectId};
 use crate::game::casting::{AdditionalCost, CastChoice, CastRequest, CastWay};
 use crate::game::continuous::CastRecord;
 use crate::game::keyword::Keyword;
-use crate::game::mana::ManaSymbol;
 #[cfg(any(test, feature = "test-support"))]
 use crate::game::mana::SymbolPayment;
+use crate::game::mana::{ManaCost, ManaSymbol, SpendPurpose};
 #[cfg(any(test, feature = "test-support"))]
 use crate::game::stack::SpellTarget;
 use crate::game::stack::StackEntry;
@@ -181,10 +181,21 @@ pub fn cast_spell_with(
 pub(super) fn answer_cast_choice(
     state: &mut GameState,
     player_id: &str,
-    mut request: CastRequest,
+    request: CastRequest,
     choice: CastChoice,
     answer: DecisionAnswer,
 ) -> Result<CastProgress, ActionError> {
+    let request = answered_request(request, choice, answer)?;
+    advance_cast(state, player_id, request)
+}
+
+/// The request with the answer to one of its cast choices filled in. The
+/// cast goes on from that request.
+pub fn answered_request(
+    mut request: CastRequest,
+    choice: CastChoice,
+    answer: DecisionAnswer,
+) -> Result<CastRequest, ActionError> {
     match (choice, answer) {
         (CastChoice::Way { ways }, DecisionAnswer::Modes(indexes)) => {
             request.way = indexes
@@ -240,7 +251,7 @@ pub(super) fn answer_cast_choice(
         }
         _ => return Err(illegal(WRONG_CAST_ANSWER)),
     }
-    advance_cast(state, player_id, request)
+    Ok(request)
 }
 
 /// A step of the cast. It breaks when the cast now waits on
@@ -258,6 +269,49 @@ struct Choices {
     casualty: Option<ObjectId>,
 }
 
+/// The mana a cast must pay once every choice is made, before any mana
+/// ability is activated for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CastCost {
+    /// CR 601.2f: the total cost the mana pool pays, with each Phyrexian
+    /// symbol still a mana symbol.
+    pub total: ManaCost,
+    pub x: u32,
+    /// CR 106.6: what the mana is spent on, which decides the restricted
+    /// mana that can pay.
+    pub purpose: SpendPurpose,
+}
+
+/// How far a cast with the choices in a request gets before its payment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CastPreview {
+    /// The cast waits on `GameState::pending_decision` for the next choice.
+    AwaitsChoice,
+    /// Every choice is made and checked, and the pool must pay the cost.
+    Ready(CastCost),
+}
+
+/// Runs the cast in `request` up to its payment. The game is left in the
+/// middle of the cast, with a decision open or with the choices made, so a
+/// caller previews on a copy of the game.
+pub fn preview_cast(
+    state: &mut GameState,
+    player_id: &str,
+    request: CastRequest,
+) -> Result<CastPreview, ActionError> {
+    validate_player(state, player_id)?;
+    let mut cost = None;
+    let mut before_mana_abilities = None;
+    cast_steps(
+        state,
+        player_id,
+        request,
+        &mut before_mana_abilities,
+        Some(&mut cost),
+    )?;
+    Ok(cost.map_or(CastPreview::AwaitsChoice, CastPreview::Ready))
+}
+
 /// CR 601.2: makes the choices of the cast in order (601.2b to 601.2d),
 /// works out the total cost (601.2f), pays it (601.2h), and puts the spell
 /// on the stack. An illegal cast leaves the game as it was (CR 732.1).
@@ -267,7 +321,7 @@ pub(crate) fn advance_cast(
     request: CastRequest,
 ) -> Result<CastProgress, ActionError> {
     let mut before_mana_abilities = None;
-    let progress = cast_steps(state, player_id, request, &mut before_mana_abilities);
+    let progress = cast_steps(state, player_id, request, &mut before_mana_abilities, None);
     // CR 732.1: the mana abilities activated for an illegal cast are
     // reversed with it.
     if let (Err(_), Some(before)) = (&progress, before_mana_abilities) {
@@ -296,12 +350,14 @@ fn add_retrace_cost(
 
 /// The steps of `advance_cast`. Nothing changes before every choice is
 /// made and checked. `before_mana_abilities` is set to the game as it was
-/// when the steps activate mana abilities for the caster.
+/// when the steps activate mana abilities for the caster. With `preview`,
+/// the steps stop before the payment and put the cost there.
 fn cast_steps(
     state: &mut GameState,
     player_id: &str,
     mut request: CastRequest,
     before_mana_abilities: &mut Option<GameState>,
+    preview: Option<&mut Option<CastCost>>,
 ) -> Result<CastProgress, ActionError> {
     let object_id = request.object_id;
     let mut definition = state
@@ -451,6 +507,14 @@ fn cast_steps(
     };
 
     let purpose = state.spell_purpose(object_id);
+    if let Some(preview) = preview {
+        *preview = Some(CastCost {
+            total: total_from_pool(state, player_id, &definition, &base, x, generic_off),
+            x,
+            purpose,
+        });
+        return Ok(CastProgress::AwaitsChoice);
+    }
     if request.in_resolution || request.asked {
         // CR 608.2g, 601.2g: the caster may activate mana abilities for
         // the total cost.
