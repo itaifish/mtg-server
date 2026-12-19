@@ -3,6 +3,7 @@
 //! names.
 
 mod batching_test;
+mod bench_infer_test;
 mod config_test;
 mod latency_test;
 mod metrics_test;

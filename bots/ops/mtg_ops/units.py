@@ -4,8 +4,9 @@
 - `I` is the best inferred decisions per second in the inference benchmark.
 - `d` is the policy decisions per seat per game the actors recorded.
 - `g_core` is games per second per Graviton core. Games counted in shards are divided by the
-  actor instance-hours in `usage.json`. Games from `bench-env` are divided by its processes times
-  its seconds, since it runs one process per core.
+  actor instance-hours in `usage.json`. From `bench-env` it is the report's `g_core`, which
+  weights the seat-cells equally as the training steps draw them, rather than by how many games
+  each cell finished.
 - Prices are the hour-weighted price each instance ran at in `usage.json`, times the 1.1 Spot
   margin. `core_price` is the actor instance price divided by its vCPUs.
 """
@@ -58,12 +59,18 @@ def best_rate(path: Path) -> float:
 
 
 def actor_counts_from_bench(path: Path) -> ActorCounts:
+    """Counts from a `mtg-bot bench-env` report. Its `decisions_per_seat` are means per game, and
+    the core-seconds are set so that games over core-seconds is the report's `g_core`."""
     raw = _load(path)
     cells = raw["cells"]
     games = sum(int(cell["games"]) for cell in cells)
-    decisions = sum(sum(int(seat) for seat in cell["policy_decisions"]) for cell in cells)
-    core_seconds = float(raw["processes"]) * float(raw["seconds"])
-    return ActorCounts(games, decisions, core_seconds, f"bench-env {path}")
+    decisions = round(
+        sum(int(cell["games"]) * sum(map(float, cell["decisions_per_seat"])) for cell in cells)
+    )
+    g_core = float(raw["g_core"])
+    if g_core <= 0:
+        raise ValueError(f"{path} reports no games per core-second")
+    return ActorCounts(games, decisions, games / g_core, f"bench-env {path}")
 
 
 def actor_counts_from_shards(roots: list[Path], usage: Usage) -> ActorCounts:

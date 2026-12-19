@@ -4,6 +4,7 @@
 
 pub mod actor;
 pub mod bench_env;
+pub mod bench_infer;
 pub mod catalog;
 pub mod clock;
 pub mod cloning;

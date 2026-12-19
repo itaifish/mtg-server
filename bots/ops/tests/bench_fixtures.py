@@ -34,20 +34,23 @@ def bench_files(tmp_path: Path) -> tuple[Path, Path, Path]:
     env = write_json(
         tmp_path / "env.json",
         {
-            "processes": 16,
-            "seconds": 1800.0,
+            "bot": "purposeful",
+            "g_core": 34560 / 28800.0,
+            "d": 193.0,
             "cells": [
                 {
-                    "first": "ruby-storm",
-                    "second": "esper-goryos",
+                    "cell": "ruby-storm/esper-goryos",
+                    "threads": 16,
+                    "seconds": 900.0,
                     "games": 20000,
-                    "policy_decisions": [2_000_000, 1_860_000],
+                    "decisions_per_seat": [100.0, 93.0],
                 },
                 {
-                    "first": "esper-goryos",
-                    "second": "ruby-storm",
+                    "cell": "esper-goryos/ruby-storm",
+                    "threads": 16,
+                    "seconds": 900.0,
                     "games": 14560,
-                    "policy_decisions": [1_400_000, 1_410_080],
+                    "decisions_per_seat": [96.15384615384616, 96.84615384615384],
                 },
             ],
         },

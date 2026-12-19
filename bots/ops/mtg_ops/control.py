@@ -29,6 +29,7 @@ from mtg_ops.steps import (
     StepKind,
     Training,
     probe_cost,
+    probe_opponent,
     probe_training,
 )
 from mtg_ops.usage import build_usage, usage_entry
@@ -472,7 +473,7 @@ def training_run(training: Training, image_tag: str, warm_checkpoint: str | None
         learner += ["--init-from", PATHS.checkpoint(training.run_id, warm_checkpoint)]
         restore = (Restore(training.warm_start.run_id, warm_checkpoint),)
         if training.opponent is not None:
-            actor += ["--opponent-checkpoint", warm_checkpoint]
+            actor += probe_opponent(warm_checkpoint)
     return RunConfig(
         run_id=training.run_id,
         image_tag=image_tag,

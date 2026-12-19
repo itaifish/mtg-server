@@ -14,18 +14,24 @@ from types import MappingProxyType
 from typing import Final
 
 from mtg_ops.stack import FLEETS, STACK, Fleet, Repository
+from mtg_ops.steps import PATHS
 
 CONTAINER_UID: Final = 10001
 
 
 @dataclass(frozen=True)
 class _BenchSettings:
-    actor_seconds: int = 1800
+    # `bench-env --seconds` is per seat-cell: four cells of 450 seconds are the spec's 30 minutes.
+    env_seconds_per_cell: int = 450
     learner_seconds_per_case: int = 300
     infer_seconds_per_batch: int = 300
     infer_batches: tuple[int, ...] = (64, 256, 1024)
     clone_games: int = 2000
     run_id: str = "exp1-bench"
+    actor_id: str = "bench"
+    # `mtg-learner bc` stops this long after the last shard arrives, since a game the env drops
+    # never reaches the clone target.
+    clone_idle_seconds: int = 120
     actor_timeout_seconds: int = 2700
     gpu_timeout_seconds: int = 3600
 
@@ -71,7 +77,7 @@ def _actor_script(day: str, image_tag: str) -> tuple[str, tuple[str, ...]]:
     lines = [
         *_header(day, image_tag),
         f'run "$registry/{Repository.CPU}:$tag" bench-env'
-        f" --seconds {BENCH.actor_seconds} --processes {STACK.actor_processes_per_host}"
+        f" --seconds {BENCH.env_seconds_per_cell} --threads {STACK.actor_processes_per_host}"
         f' --out "$out/{names[0]}"',
         *_print_outputs(names),
     ]
@@ -82,18 +88,26 @@ def _gpu_script(fleet: Fleet, day: str, image_tag: str) -> tuple[str, tuple[str,
     instance = FLEETS[fleet].instance_type
     learner, infer = learner_output(instance), infer_output(instance)
     batches = " ".join(f"--batch {batch}" for batch in BENCH.infer_batches)
+    run_dir = f"$work/runs/{BENCH.run_id}"
     lines = [
         *_header(day, image_tag),
-        f'shards="$out/{instance}-shards"',
-        f'run --entrypoint /usr/local/bin/mtg-bot "$registry/{Repository.LEARNER}:$tag" actor'
-        f" --run-id {BENCH.run_id} --policy purposeful --games {BENCH.clone_games}"
-        ' --shard-dir "$shards"',
+        f'work="$out/{instance}-work"',
+        f'run --entrypoint {PATHS.mtg_bot} "$registry/{Repository.LEARNER}:$tag" actor'
+        f" --run-id {BENCH.run_id} --actor-id {BENCH.actor_id} --policy purposeful"
+        f' --max-games {BENCH.clone_games} --data-dir "$work"',
         f'run --gpus all "$registry/{Repository.LEARNER}:$tag" bench --instance {instance}'
-        f' --shards "$shards" --seconds {BENCH.learner_seconds_per_case}'
+        f' --shards "{run_dir}/shards" --seconds {BENCH.learner_seconds_per_case}'
         f' --out-dir "$out/{instance}-learner"',
         f'find "$out/{instance}-learner" -name {instance}.json -exec cp {{}} "$out/{learner}" \\;',
-        f'run --gpus all "$registry/{Repository.GPU}:$tag" bench-infer --device cuda {batches}'
-        f' --seconds {BENCH.infer_seconds_per_batch} --out "$out/{infer}"',
+        # bench-infer times a checkpoint's network, so a short clone of the same games makes one.
+        f'run --gpus all "$registry/{Repository.LEARNER}:$tag" bc --run-id {BENCH.run_id}'
+        f' --data-dir "$work" --target-games {BENCH.clone_games}'
+        f" --idle-seconds {BENCH.clone_idle_seconds} --parity-binary {PATHS.mtg_bot}",
+        f'checkpoint="{run_dir}/checkpoints/$(jq -r .checkpoint_id'
+        f' "{run_dir}/checkpoints/latest.json")"',
+        f'run --gpus all "$registry/{Repository.GPU}:$tag" bench-infer --checkpoint "$checkpoint"'
+        f" --device cuda {batches} --seconds {BENCH.infer_seconds_per_batch}"
+        f' --out "$out/{infer}"',
         *_print_outputs((learner, infer)),
     ]
     return "\n".join(lines), (learner, infer)

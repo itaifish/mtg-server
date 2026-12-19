@@ -76,3 +76,12 @@ def test_rejects_usage_without_the_gpu(tmp_path: Path) -> None:
     usage = Usage("a", "b", sample_usage().instances[1:])
     with pytest.raises(LookupError, match=r"g6\.2xlarge"):
         unit_costs(learner, infer, actor_counts_from_bench(env), usage)
+
+
+def test_a_bench_report_without_games_per_core_is_refused(tmp_path: Path) -> None:
+    _, _, env = bench_files(tmp_path)
+    raw = json.loads(env.read_text())
+    raw["g_core"] = 0.0
+    env.write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match="no games per core-second"):
+        actor_counts_from_bench(env)

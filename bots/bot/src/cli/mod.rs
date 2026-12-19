@@ -2,6 +2,7 @@
 
 pub mod actor;
 pub mod bench;
+pub mod bench_infer;
 pub mod eval;
 pub mod golden;
 pub mod infer;

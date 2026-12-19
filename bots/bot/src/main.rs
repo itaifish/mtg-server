@@ -8,6 +8,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::cli::actor::ActorArgs;
 use crate::cli::bench::BenchEnvArgs;
+use crate::cli::bench_infer::BenchInferArgs;
 use crate::cli::eval::EvalArgs;
 use crate::cli::golden::GoldenArgs;
 use crate::cli::infer::InferArgs;
@@ -26,6 +27,8 @@ enum Command {
     Actor(Box<ActorArgs>),
     /// Play scripted games of each seat-cell and report the Step 2 numbers.
     BenchEnv(BenchEnvArgs),
+    /// Time a checkpoint's network at several batch sizes for Step 2.
+    BenchInfer(BenchInferArgs),
     /// Play an evaluation manifest's paired bundles and write the results.
     Eval(EvalArgs),
     /// Check a checkpoint's ONNX network against its PyTorch outputs.
@@ -44,6 +47,7 @@ fn main() -> anyhow::Result<ExitCode> {
     match Cli::parse().command {
         Command::Actor(args) => cli::actor::run(*args).map(|()| ExitCode::SUCCESS),
         Command::BenchEnv(args) => cli::bench::run(args).map(|()| ExitCode::SUCCESS),
+        Command::BenchInfer(args) => cli::bench_infer::run(args).map(|()| ExitCode::SUCCESS),
         Command::Eval(args) => cli::eval::run(args).map(|()| ExitCode::SUCCESS),
         Command::Parity(args) => cli::parity::run(args),
         Command::Golden(args) => cli::golden::run(args).map(|()| ExitCode::SUCCESS),

@@ -123,7 +123,10 @@ def test_probe_step_needs_a_probe_and_plays_against_the_milestone(tmp_path: Path
     assert "needs --probe" in lines[-1]
     assert start(controller, StepId.PROBES, probe=PROBES[0].name) is Exit.OK
     actor = cloud.run.actor_args
-    assert actor[actor.index("--opponent-checkpoint") + 1] == "exp1-ppo-u00000500"
+    assert actor[actor.index("--probe-opponent") + 1] == "checkpoint:exp1-ppo-u00000500"
+    cells = [actor[index + 1] for index, arg in enumerate(actor) if arg == "--cell"]
+    assert cells == ["ruby-storm/esper-goryos", "esper-goryos/ruby-storm"]
+    assert actor[actor.index("--probe-deck") + 1] == "ruby-storm"
     assert cloud.run.run_id == "exp1-probe-storm-1m"
     assert any("Expected cost $1.45" in line for line in lines)
 

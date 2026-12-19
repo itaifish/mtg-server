@@ -129,6 +129,9 @@ _PURPOSEFUL: Final = ("--policy", "purposeful", "--games-per-proc", str(RUNS.gam
 _REMOTE: Final = ("--policy", "remote", "--games-per-proc", str(RUNS.games_per_proc))
 _PARITY: Final = ("--parity-binary", PATHS.mtg_bot)
 
+# The player label prefix `mtg-bot` reads, as in `checkpoint:<checkpoint id>`.
+CHECKPOINT_OPPONENT: Final = "checkpoint"
+
 GAMES: Final = MappingProxyType({"1M": 1_000_000, "2M": 2_000_000, "probe": 200_000})
 
 STEPS: Final = MappingProxyType(
@@ -229,15 +232,26 @@ class Probe:
 
     name: str
     deck: str
-    cells: str
+    cells: tuple[str, ...]
     milestone: Tag
 
 
+_STORM: Final = "ruby-storm"
+_GORYOS: Final = "esper-goryos"
+
+
+def _cell(play: str, draw: str) -> str:
+    """A seat-cell as `mtg-bot actor --cell` reads it, `<play deck>/<draw deck>`."""
+    return f"{play}/{draw}"
+
+
+# The actor plays the probe in every seat of these cells that holds its deck, so a non-mirror
+# probe lists both orders and a mirror probe lists its one cell.
 _PROBE_SIDES: Final = (
-    ("storm", "ruby-storm", "storm-goryos:play,goryos-storm:draw"),
-    ("goryos", "esper-goryos", "goryos-storm:play,storm-goryos:draw"),
-    ("storm-mirror", "ruby-storm", "storm-storm:play,storm-storm:draw"),
-    ("goryos-mirror", "esper-goryos", "goryos-goryos:play,goryos-goryos:draw"),
+    ("storm", _STORM, (_cell(_STORM, _GORYOS), _cell(_GORYOS, _STORM))),
+    ("goryos", _GORYOS, (_cell(_GORYOS, _STORM), _cell(_STORM, _GORYOS))),
+    ("storm-mirror", _STORM, (_cell(_STORM, _STORM),)),
+    ("goryos-mirror", _GORYOS, (_cell(_GORYOS, _GORYOS),)),
 )
 _MILESTONE_NAMES: Final = MappingProxyType({Tag.MILESTONE_1M: "1m", Tag.MILESTONE_2M: "2m"})
 
@@ -250,15 +264,8 @@ PROBES: Final = tuple(
 
 def probe_training(probe: Probe) -> Training:
     pilot = WarmStart(RUNS.main, probe.milestone)
-    actor = (
-        *_REMOTE,
-        "--mode",
-        "probe",
-        "--probe-deck",
-        probe.deck,
-        "--probe-cells",
-        probe.cells,
-    )
+    cells = [arg for cell in probe.cells for arg in ("--cell", cell)]
+    actor = (*_REMOTE, "--mode", "probe", "--probe-deck", probe.deck, *cells)
     return Training(
         run_id=f"{RUNS.probe_prefix}-{probe.name}",
         learner=("ppo", *_PARITY),
@@ -267,6 +274,11 @@ def probe_training(probe: Probe) -> Training:
         warm_start=pilot,
         opponent=pilot,
     )
+
+
+def probe_opponent(checkpoint_id: str) -> tuple[str, ...]:
+    """The actor flags that freeze a probe's opponent at `checkpoint_id`."""
+    return ("--probe-opponent", f"{CHECKPOINT_OPPONENT}:{checkpoint_id}")
 
 
 def probe_cost(step: Step) -> float:

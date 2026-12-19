@@ -76,9 +76,11 @@ there.
 Step 2 keeps the run parameter idle, scales one host per group and sends each host a Run Command
 script (`mtg_ops/bench_scripts.py`):
 
-- The c8g.4xlarge host runs `mtg-bot bench-env --seconds 1800 --processes 16`.
+- The c8g.4xlarge host runs `mtg-bot bench-env --seconds 450 --threads 16`, 450 seconds on each
+  of the four seat-cells.
 - Each GPU host plays 2,000 purposeful games into local shards with the x86 `mtg-bot` from the
-  learner image, runs `mtg-learner bench` on those shards, then `mtg-bot bench-infer` at batch
+  learner image and runs `mtg-learner bench` on those shards. It then clones the same games with
+  `mtg-learner bc` to get a checkpoint, and runs `mtg-bot bench-infer` on that checkpoint at batch
   64, 256 and 1,024.
 
 Each script prints its files as JSON lines, and `run.py` saves them under `bench/<date>/`. Run
@@ -101,15 +103,16 @@ observed cost: every instance-hour in the usage at its price, over the games cou
 
 ## What the binaries must accept
 
-`run.py` passes these flags. Flags that `mtg-bot` does not have yet are marked.
+`run.py` passes these flags, and `mtg-bots-container` adds `--run-id` and the `MTG_BOTS_*`
+variables on the hosts.
 
 | Command | Flags | Output |
 |---|---|---|
-| `mtg-bot bench-env` (not yet) | `--seconds`, `--processes`, `--out <file>` | `{"processes", "seconds", "cells": [{"first", "second", "games", "policy_decisions": [play, draw]}]}`; other keys are ignored |
-| `mtg-bot bench-infer` (not yet) | `--device cuda`, `--batch` (repeated), `--seconds`, `--out <file>` | `{"rows": [{"batch", "decisions_per_second", "p50_ms", "p99_ms"}]}` |
-| `mtg-bot actor` (not yet) | `--run-id`, `--policy purposeful\|remote`, `--games-per-proc`, `--games`, `--shard-dir`; for probes `--mode probe`, `--probe-deck`, `--probe-cells`, `--opponent-checkpoint` | shards |
+| `mtg-bot bench-env` | `--seconds` (per seat-cell), `--threads`, `--out <file>` | `{"bot", "g_core", "d", "cells": [{"cell", "threads", "seconds", "games", "decisions_per_seat": [play, draw]}]}`; other keys are ignored |
+| `mtg-bot bench-infer` | `--checkpoint <dir>`, `--device cuda`, `--batch` (repeated), `--seconds` (per batch), `--out <file>` | `{"rows": [{"batch", "decisions_per_second", "p50_ms", "p99_ms"}]}` |
+| `mtg-bot actor` | `--run-id`, `--actor-id`, `--policy purposeful\|remote`, `--games-per-proc`, `--max-games`, `--data-dir`; for probes `--mode probe`, `--probe-deck`, `--cell <play>/<draw>` (repeated), `--probe-opponent checkpoint:<id>` | shards |
 | `mtg-bot infer` | `--bind`, `--checkpoints` | |
-| `mtg-learner bc\|ppo` | `--parity-binary`, `--target-games`, `--init-from` | checkpoints |
+| `mtg-learner bc\|ppo` | `--parity-binary`, `--target-games`, `--init-from` (ppo), `--data-dir`, `--idle-seconds` | checkpoints |
 | `mtg-learner bench` | `--instance`, `--shards`, `--seconds`, `--out-dir` | `bench/<date>/<instance>.json` |
 
 ## Checks
