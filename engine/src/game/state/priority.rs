@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::phases_and_steps::Phase;
 
+use super::pass_until::PassUntil;
 use super::{GameState, GameStatus, Player};
 
 /// When the server passes priority on a player's behalf.
@@ -15,6 +16,7 @@ pub enum AutoPassMode {
     UntilStackOrTurn {
         set_on_turn: u32,
     },
+    Until(PassUntil),
 }
 
 impl GameState {
@@ -39,6 +41,7 @@ impl GameState {
             AutoPassMode::UntilStackOrTurn { set_on_turn } => {
                 self.stack.is_empty() && self.turn_number == *set_on_turn
             }
+            AutoPassMode::Until(pass_until) => pass_until.keeps_passing(self, player_id),
         }
     }
 

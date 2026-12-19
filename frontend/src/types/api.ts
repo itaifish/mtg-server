@@ -1,4 +1,5 @@
 import type {
+  AutoPassMode,
   GameFormat,
   GamePhase,
   GameStatus,
@@ -357,6 +358,8 @@ export interface GetGameStateResponse {
   notModified?: boolean;
   /** Present when the game has a time bank. */
   clock?: GameClockInfo;
+  /** How the server passes priority for the player whose token the request carries. */
+  autoPass?: AutoPassMode;
 }
 
 export type CardColor = 'WHITE' | 'BLUE' | 'BLACK' | 'RED' | 'GREEN';

@@ -161,7 +161,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | System | Rules | Where |
 |---|---|---|
 | Turn structure, steps and cleanup | CR 500-514 | `game/state/turn.rs`, `game/phases_and_steps/`, `engine/state_based/cleanup.rs` |
-| Priority and auto-pass modes | CR 117 | `engine/actions/priority.rs` |
+| Priority and auto-pass modes, including "pass until" stops | CR 117 | `engine/actions/priority.rs`, `game/state/pass_until.rs` |
 | The stack | CR 405 | `game/stack/`, `engine/actions/resolve.rs` |
 | Ending the turn (Day's Undoing) | CR 723 | `game/effect/control.rs`, `engine/actions/priority.rs` |
 | Pregame: who goes first, London mulligan | CR 103 | `engine/actions/pregame/` |

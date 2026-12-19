@@ -109,6 +109,22 @@ impl AssignedDamage {
 }
 
 impl GameState {
+    /// CR 506.2: the player a creature attacks, the controller of the
+    /// planeswalker it attacks, or the protector of the battle it attacks.
+    pub(crate) fn defender_of(&self, target: &AttackTarget) -> Option<PlayerId> {
+        match target {
+            AttackTarget::Player(player_id) => Some(player_id.clone()),
+            AttackTarget::Planeswalker(object_id) => self
+                .objects
+                .get(object_id)
+                .map(|card| card.controller().clone()),
+            AttackTarget::Battle(object_id) => self
+                .objects
+                .get(object_id)
+                .and_then(|card| card.protector.clone()),
+        }
+    }
+
     /// CR 508.8: no creature was declared as an attacker or put onto the
     /// battlefield attacking in this combat.
     pub(super) fn combat_has_no_attackers(&self) -> bool {

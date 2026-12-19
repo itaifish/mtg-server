@@ -16,7 +16,8 @@ import { PregamePanel } from './PregamePanel';
 import { ManaPanel } from './ManaPanel';
 import { CastingOverlay } from './CastingOverlay';
 import { StackOverlay } from './StackOverlay';
-import { GraveyardOverlay } from './GraveyardOverlay';
+import { ZoneOverlay } from './ZoneOverlay';
+import { ExileButton } from './ExileButton';
 import { TargetArrows } from './TargetArrows';
 import { ManaPoolDisplay, EMPTY_POOL } from './ManaPoolDisplay';
 import { ManaAbilityPicker } from './ManaAbilityPicker';
@@ -210,9 +211,10 @@ export function GamePage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: '8px', flex: 1, flexWrap: 'wrap' }}>
               {gameState.players.filter((player) => player.playerId !== playerId).map((player) => (
-                <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} graveyardSize={graveyardSize(player.playerId)} onShowGraveyard={() => useUiStore.getState().setViewingGraveyard('opponent')} />
+                <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} graveyardSize={graveyardSize(player.playerId)} onShowGraveyard={() => useUiStore.getState().setViewingZone('opponentGraveyard')} />
               ))}
             </div>
+            <ExileButton />
             <PriorityIndicator />
             <button
               onClick={useUiStore.getState().toggleSettings}
@@ -264,7 +266,7 @@ export function GamePage() {
 
         <div ref={controlsRef} className="game-controls" style={{ display: 'flex', gap: '6px', padding: '4px 8px', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
           {gameState.players.filter((player) => player.playerId === playerId).map((player) => (
-            <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} graveyardSize={graveyardSize(player.playerId)} onShowGraveyard={() => useUiStore.getState().setViewingGraveyard('mine')} />
+            <PlayerPanel key={player.playerId} player={player} isActive={gameState.activePlayerId === player.playerId} graveyardSize={graveyardSize(player.playerId)} onShowGraveyard={() => useUiStore.getState().setViewingZone('myGraveyard')} />
           ))}
           {isInGame && <ManaPanel />}
           {isInGame && (() => {
@@ -292,7 +294,7 @@ export function GamePage() {
         <ManaAbilityPicker />
         <ManaTapSacrificeChoice pending={manaTap.pendingSacrifice} />
         <TargetArrows />
-        <GraveyardOverlay />
+        <ZoneOverlay />
         {/* CR 104.1: a game that is over asks nothing more, even when the state still carries a question. */}
         {gameState.status !== GameStatus.FINISHED && <PendingDecisionDialog />}
         {gameState.status === GameStatus.FINISHED && match?.status !== MatchStatus.SIDEBOARDING && (

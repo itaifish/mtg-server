@@ -8,6 +8,7 @@ import {
   decision,
   gameLog,
   holdPriority,
+  stopSkippingIdleSteps,
   passToMainPhase,
   passUntil,
   pay,
@@ -55,6 +56,7 @@ test('Galvanic Discharge offers only your creature when the opponent has none', 
   await passToMainPhase(players, alice, 3);
   await playLand(alice, 'Sacred Foundry');
   await answerYesNo(alice, 'Pay 2 life?', true);
+  await stopSkippingIdleSteps(alice);
   await holdPriority(alice);
   await startCast(alice, REMOVAL);
   await pay(alice, REMOVAL);

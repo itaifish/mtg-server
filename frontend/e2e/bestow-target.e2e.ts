@@ -12,6 +12,7 @@ import {
   gameLog,
   graveyard,
   holdPriority,
+  stopSkippingIdleSteps,
   passButton,
   passToMainPhase,
   pay,
@@ -83,6 +84,7 @@ test("Detective's Phoenix is bestowed onto the creature the caster picks", async
   await passToMainPhase(players, alice, 3);
   await playLand(alice, 'Blood Crypt');
   await answerYesNo(alice, 'Pay 2 life?', false);
+  await stopSkippingIdleSteps(alice);
   await holdPriority(alice);
   await startCast(alice, PHOENIX);
   const frame = castingFrame(alice, PHOENIX);

@@ -1,6 +1,7 @@
 use mtg_engine::engine::actions::ActionError;
 use mtg_engine::game::phases_and_steps::{CombatStep, Phase};
 use mtg_engine::game::stack::SpellTarget;
+use mtg_engine::game::state::tests_helper::two_player_game;
 use mtg_engine::game::state::{
     AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer,
 };
@@ -105,15 +106,17 @@ fn auto_pass_mode_covers_every_api_mode() {
         mode,
         stop_at_phase,
     };
+    let mut state = two_player_game();
+    state.turn_number = CURRENT_TURN;
 
     assert_eq!(
-        auto_pass_mode(&action(api::AutoPassModeEnum::None, None), CURRENT_TURN),
+        auto_pass_mode(&action(api::AutoPassModeEnum::None, None), &state),
         AutoPassMode::None
     );
     assert_eq!(
         auto_pass_mode(
             &action(api::AutoPassModeEnum::UntilStackOrTurn, None),
-            CURRENT_TURN
+            &state
         ),
         AutoPassMode::UntilStackOrTurn {
             set_on_turn: CURRENT_TURN
@@ -125,15 +128,12 @@ fn auto_pass_mode_covers_every_api_mode() {
                 api::AutoPassModeEnum::UntilPhase,
                 Some(api::GamePhase::DeclareBlockers)
             ),
-            CURRENT_TURN
+            &state
         ),
         AutoPassMode::UntilPhase(Phase::Combat(CombatStep::DeclareBlockers))
     );
     assert_eq!(
-        auto_pass_mode(
-            &action(api::AutoPassModeEnum::UntilPhase, None),
-            CURRENT_TURN
-        ),
+        auto_pass_mode(&action(api::AutoPassModeEnum::UntilPhase, None), &state),
         AutoPassMode::UntilPhase(Phase::PrecombatMain)
     );
 }

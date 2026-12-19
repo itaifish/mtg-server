@@ -28,6 +28,8 @@ pub use lobby::{deck_entries, entry_parts, sideboard_entries};
 #[cfg(test)]
 mod tests_actions;
 #[cfg(test)]
+mod tests_auto_pass_modes;
+#[cfg(test)]
 mod tests_awaiting_decision;
 #[cfg(test)]
 mod tests_card_sizes;

@@ -6,7 +6,8 @@ use mtg_engine::game::casting::{AlternativeCostKind, CastWay, CastZone};
 use mtg_engine::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
 use mtg_engine::game::stack::SpellTarget;
 use mtg_engine::game::state::{
-    AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer, GameState,
+    AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer, GameState, PassStop,
+    PassUntil,
 };
 use mtg_server_sdk::model as api;
 
@@ -189,11 +190,12 @@ impl Convert<api::GamePhase> for Phase {
 }
 
 /// `UNTIL_PHASE` without a phase stops at the next precombat main phase.
-pub fn auto_pass_mode(action: &api::SetAutoPassAction, current_turn: u32) -> AutoPassMode {
+pub fn auto_pass_mode(action: &api::SetAutoPassAction, state: &GameState) -> AutoPassMode {
+    let until = |stop| AutoPassMode::Until(PassUntil::new(stop, state));
     match action.mode {
         api::AutoPassModeEnum::None => AutoPassMode::None,
         api::AutoPassModeEnum::UntilStackOrTurn => AutoPassMode::UntilStackOrTurn {
-            set_on_turn: current_turn,
+            set_on_turn: state.turn_number,
         },
         api::AutoPassModeEnum::UntilPhase => AutoPassMode::UntilPhase(
             action
@@ -201,6 +203,24 @@ pub fn auto_pass_mode(action: &api::SetAutoPassAction, current_turn: u32) -> Aut
                 .clone()
                 .map_or(Phase::PrecombatMain, ConvertInto::convert_into),
         ),
+        api::AutoPassModeEnum::UntilStackEmpty => until(PassStop::StackEmpty),
+        api::AutoPassModeEnum::UntilEndOfTurn => until(PassStop::EndOfTurn),
+        api::AutoPassModeEnum::UntilMyNextTurn => until(PassStop::NextTurn),
+    }
+}
+
+impl Convert<&AutoPassMode> for api::AutoPassModeEnum {
+    fn convert(mode: &AutoPassMode) -> Self {
+        match mode {
+            AutoPassMode::None => Self::None,
+            AutoPassMode::UntilPhase(_) => Self::UntilPhase,
+            AutoPassMode::UntilStackOrTurn { .. } => Self::UntilStackOrTurn,
+            AutoPassMode::Until(pass) => match pass.stop {
+                PassStop::StackEmpty => Self::UntilStackEmpty,
+                PassStop::EndOfTurn => Self::UntilEndOfTurn,
+                PassStop::NextTurn => Self::UntilMyNextTurn,
+            },
+        }
     }
 }
 

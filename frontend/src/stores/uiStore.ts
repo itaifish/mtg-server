@@ -28,6 +28,9 @@ export interface ChatMessage {
   timestamp: number;
 }
 
+/** CR 400.1, 404.1, 406.1: the graveyard of each player, and the shared exile zone. */
+export type ViewedZone = 'myGraveyard' | 'opponentGraveyard' | 'exile';
+
 export interface PendingCast {
   objectId: number;
   cardName: string;
@@ -70,7 +73,8 @@ export interface UiState {
   autoPassPriority: boolean;
   autoPassMode: AutoPassMode;
   autoPassStopAtPhase: GamePhase | null;
-  viewingGraveyard: 'mine' | 'opponent' | null;
+  /** The public zone whose cards an overlay lists. */
+  viewingZone: ViewedZone | null;
   chatMessages: ChatMessage[];
   /** CR 117.3c: keep priority after casting a spell, to respond to it. */
   holdPriority: boolean;
@@ -112,7 +116,7 @@ export interface UiActions {
   toggleAutoPassPriority: () => void;
   setAutoPassMode: (mode: AutoPassMode, stopAtPhase?: GamePhase) => void;
   cancelAutoPass: () => void;
-  setViewingGraveyard: (v: 'mine' | 'opponent' | null) => void;
+  setViewingZone: (zone: ViewedZone | null) => void;
   addChatMessage: (msg: ChatMessage) => void;
   toggleHoldPriority: () => void;
   togglePhaseStop: (phase: GamePhase) => void;
@@ -143,7 +147,7 @@ const initialState: UiState = {
   autoPassPriority: false,
   autoPassMode: AutoPassMode.NONE,
   autoPassStopAtPhase: null,
-  viewingGraveyard: null,
+  viewingZone: null,
   chatMessages: [],
   holdPriority: false,
   phaseStops: loadPhaseStops(),
@@ -215,7 +219,7 @@ export const useUiStore = create<UiState & UiActions>()((set, get) => ({
   toggleAutoPassPriority: () => set((s) => ({ autoPassPriority: !s.autoPassPriority })),
   setAutoPassMode: (mode: AutoPassMode, stopAtPhase?: GamePhase) => set({ autoPassMode: mode, autoPassPriority: mode !== AutoPassMode.NONE, autoPassStopAtPhase: stopAtPhase ?? null }),
   cancelAutoPass: () => set({ autoPassMode: AutoPassMode.NONE, autoPassPriority: false, autoPassStopAtPhase: null }),
-  setViewingGraveyard: (v: 'mine' | 'opponent' | null) => set({ viewingGraveyard: v }),
+  setViewingZone: (zone) => set({ viewingZone: zone }),
   addChatMessage: (msg) => set((s) => ({ chatMessages: [...s.chatMessages, msg] })),
   toggleHoldPriority: () => set((s) => ({ holdPriority: !s.holdPriority })),
   togglePhaseStop: (phase) => {

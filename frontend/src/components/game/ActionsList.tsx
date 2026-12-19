@@ -6,7 +6,6 @@ import { useGameActions } from '@/hooks/useGameActions';
 import { hasOpenDialog, shortcutFor, shortcutProps, useNumberShortcuts } from '@/hooks/useNumberShortcuts';
 import { FOCUS_HOME_ATTRIBUTE } from '@/hooks/useOverlayFocus';
 import { LegalActionType } from '@/types/enums';
-import { abilityLabel } from '@/utils/abilityLabel';
 import { displayCost } from '@/utils/displayCost';
 import { WithShortcut } from '@/components/shared';
 import { CombatPanel } from './CombatPanel';
@@ -16,6 +15,7 @@ import type { PlayKind, PlayOption } from './playOptions';
 import { usePlayPurposes } from './usePlayPurposes';
 import { useCardOracles } from './useCardOracles';
 import { landFaceName } from './landFace';
+import { pendingCastOf } from './playOptionCast';
 
 const GROUPS: readonly { kind: PlayKind; title: string }[] = [
   { kind: LegalActionType.PLAY_LAND, title: 'Lands' },
@@ -79,23 +79,11 @@ export function ActionsList() {
     option.kind === LegalActionType.PLAY_LAND && option.card ? landFaceName(option.card.name, oracles.get(option.card.name)?.faces) : undefined;
 
   const choose = (option: PlayOption) => {
-    const { action, card } = option;
-    const objectId = action.objectId!;
     if (option.kind === LegalActionType.PLAY_LAND) {
-      void playLand(objectId);
+      void playLand(option.action.objectId!);
       return;
     }
-    startCasting({
-      objectId,
-      cardName: card?.name ?? option.label,
-      manaValue: card?.manaValue ?? 0,
-      manaCost: optionCost(option),
-      targetRequirements: action.targetRequirements,
-      fewestTargets: action.fewestTargets,
-      ...(option.kind === LegalActionType.ACTIVATE_ABILITY
-        ? { abilityIndex: action.abilityIndex ?? 0, abilityDescription: action.description ? abilityLabel(action.description) : undefined, abilityCosts: action.costs }
-        : { targetCosts: action.targetCosts, targetCostNote: action.description, bestowTarget: action.bestowTarget }),
-    });
+    startCasting(pendingCastOf(option));
   };
 
   const canChoose = !pendingCast && !isSubmitting;

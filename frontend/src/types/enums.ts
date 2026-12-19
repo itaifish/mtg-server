@@ -97,6 +97,9 @@ export const AutoPassMode = {
   NONE: 'NONE',
   UNTIL_PHASE: 'UNTIL_PHASE',
   UNTIL_STACK_OR_TURN: 'UNTIL_STACK_OR_TURN',
+  UNTIL_STACK_EMPTY: 'UNTIL_STACK_EMPTY',
+  UNTIL_END_OF_TURN: 'UNTIL_END_OF_TURN',
+  UNTIL_MY_NEXT_TURN: 'UNTIL_MY_NEXT_TURN',
 } as const;
 export type AutoPassMode = (typeof AutoPassMode)[keyof typeof AutoPassMode];
 

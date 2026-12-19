@@ -108,6 +108,7 @@ pub(super) fn unmodified_state(state: &GameState, format: Format) -> output::Get
         awaiting_decision: None,
         recent_events: vec![],
         not_modified: Some(true),
+        auto_pass: None,
         clock: None,
     }
 }
@@ -338,7 +339,7 @@ fn game_action(
         },
         ActionInput::Concede(_) => GameAction::Concede,
         ActionInput::SetAutoPass(auto_pass) => GameAction::SetAutoPass {
-            mode: auto_pass_mode(auto_pass, state.turn_number),
+            mode: auto_pass_mode(auto_pass, state),
         },
         ActionInput::MakeChoice(choice) => GameAction::MakeChoice {
             answer: DecisionAnswer::try_convert(choice)?,

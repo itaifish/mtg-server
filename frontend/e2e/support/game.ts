@@ -339,13 +339,22 @@ export async function stopSkippingIdleSteps(page: Page): Promise<void> {
 
 /**
  * Keeps priority after the next cast, so the spell stays on the stack until
- * the player passes. "Skip idle steps" must be off, or it passes for them.
+ * the player passes. "Skip idle steps" leaves a held spell alone.
  */
 export async function holdPriority(page: Page): Promise<void> {
-  await stopSkippingIdleSteps(page);
-  const hold = page.getByRole('button', { name: 'Hold Priority', exact: true });
-  await hold.click();
-  await expect(hold).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Hold Priority', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Holding Priority', exact: true })).toHaveAttribute('aria-pressed', 'true');
+}
+
+/** Opens "Pass Until…" and picks a stop, such as "Stack is empty". */
+export async function passPriorityUntil(page: Page, stop: string): Promise<void> {
+  await page.getByRole('button', { name: 'Pass Until…', exact: true }).click();
+  await page.getByRole('group', { name: 'Pass priority until' }).getByRole('button', { name: stop, exact: true }).click();
+}
+
+/** The button that opens the cards in exile, when it shows `count` cards. */
+export function exile(page: Page, count: number): Locator {
+  return page.getByRole('button', { name: `Exile ${count}`, exact: true });
 }
 
 /** Concedes for `page`, and checks that both players see the result. */

@@ -10,9 +10,15 @@ import { useGameStore } from '@/stores/gameStore';
 import { Button } from '@/components/shared';
 import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PassUntilControl } from './PassUntilControl';
 
 export const PASS_TURN_BLOCKED = 'Something is on the stack. Pass priority to let it resolve first.';
 const PASS_TURN_TITLE = 'Pass until something goes on the stack or the turn ends';
+
+export const HOLD_PRIORITY_TEXT = {
+  off: { label: 'Hold Priority', title: 'Keep priority after you cast a spell or activate an ability, so you can respond to it first.' },
+  on: { label: 'Holding Priority', title: 'You keep priority after you cast a spell or activate an ability. Press to stop holding it.' },
+} as const satisfies Record<'off' | 'on', { label: string; title: string }>;
 
 const CONCEDE_CONFIRM_MESSAGE = 'You will leave this game and your opponent will win. This cannot be undone.';
 export const CONCEDE_MATCH_GAME_MESSAGE =
@@ -105,6 +111,7 @@ export function ActionBar({
   const isPregame = gameStatus === GameStatus.CHOOSING_PLAY_ORDER || gameStatus === GameStatus.MULLIGAN;
   const canPass = legalActions.some((la) => la.actionType === LegalActionType.PASS_PRIORITY);
   const isAutoPassing = autoPassMode !== 'NONE';
+  const holdText = HOLD_PRIORITY_TEXT[holdPriority ? 'on' : 'off'];
 
   // During pregame, show all actions as buttons
   const visibleActions = isPregame
@@ -155,16 +162,17 @@ export function ActionBar({
           )}
         </>
       )}
+      {!isPregame && !isAutoPassing && <PassUntilControl canPass={canPass} />}
       {!isPregame && (
         <Button
           variant={holdPriority ? 'primary' : 'secondary'}
           aria-pressed={holdPriority}
           disabled={isLoading}
           onClick={toggleHoldPriority}
-          title="Keep priority after casting a spell"
+          title={holdText.title}
           style={{ fontSize: '0.8rem', padding: '4px 10px' }}
         >
-          Hold Priority
+          {holdText.label}
         </Button>
       )}
       {!isPregame && (

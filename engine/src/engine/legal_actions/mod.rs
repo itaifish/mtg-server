@@ -474,6 +474,8 @@ mod tests_cost_changes;
 #[cfg(test)]
 mod tests_fewest_targets;
 #[cfg(test)]
+mod tests_flashback_graveyard;
+#[cfg(test)]
 mod tests_legal_targets;
 #[cfg(test)]
 mod tests_legality;

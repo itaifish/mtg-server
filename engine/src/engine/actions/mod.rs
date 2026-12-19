@@ -141,6 +141,8 @@ mod tests_mana_ability;
 #[cfg(test)]
 mod tests_mana_payment;
 #[cfg(test)]
+mod tests_pass_until;
+#[cfg(test)]
 mod tests_pending_choice;
 #[cfg(test)]
 mod tests_priority;

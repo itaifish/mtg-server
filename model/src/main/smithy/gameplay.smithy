@@ -115,6 +115,10 @@ structure GetGameStateOutput {
 
     /// Present when the game was created with a time bank.
     clock: GameClockInfo
+
+    /// How the server passes priority for the player who holds the
+    /// request's player token. Absent when the request carries no token.
+    autoPass: AutoPassModeEnum
 }
 
 /// CR 104.3a has a player lose by conceding. A player whose time bank runs
@@ -494,10 +498,24 @@ structure SetAutoPassAction {
     stopAtPhase: GamePhase
 }
 
+/// UNTIL_STACK_EMPTY, UNTIL_END_OF_TURN and UNTIL_MY_NEXT_TURN also stop when
+/// the player has a decision to make, when another player puts a new spell or
+/// ability on the stack, and when creatures attack the player.
 enum AutoPassModeEnum {
     NONE
+
     UNTIL_PHASE
+
     UNTIL_STACK_OR_TURN
+
+    /// Passes until the stack is empty.
+    UNTIL_STACK_EMPTY
+
+    /// Passes until the turn ends.
+    UNTIL_END_OF_TURN
+
+    /// Passes until the next turn of the player begins.
+    UNTIL_MY_NEXT_TURN
 }
 
 structure PassPriorityAction {}

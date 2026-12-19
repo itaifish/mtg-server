@@ -143,6 +143,9 @@ pub fn game_state_output_for_format(
             .collect(),
         not_modified: None,
         clock: None,
+        auto_pass: viewer
+            .and_then(|player_id| state.get_player(player_id))
+            .map(|player| (&player.auto_pass).convert_into()),
     }
 }
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { CardPreview } from '../CardPreview';
-import { GraveyardOverlay } from '../GraveyardOverlay';
+import { ZoneOverlay } from '../ZoneOverlay';
 import { useGameStore } from '@/stores/gameStore';
 import { useUiStore } from '@/stores/uiStore';
 import { useLobbyStore } from '@/stores/lobbyStore';
@@ -10,6 +10,10 @@ import type { CardInfo, GetGameStateResponse } from '@/types/api';
 
 vi.mock('@/hooks/useCardImage', () => ({
   useCardImage: () => undefined,
+}));
+
+vi.mock('@/hooks/useGameActions', () => ({
+  useGameActions: () => ({ playLand: vi.fn() }),
 }));
 
 vi.mock('../useCardOracle', () => ({
@@ -50,9 +54,9 @@ describe('counters on cards outside the battlefield', () => {
 
   it('shows the counters of a card in the graveyard view and names them for a screen reader', () => {
     setState({ graveyards: [{ playerId: 'p1', cards: [BLOOM] }] });
-    useUiStore.setState({ viewingGraveyard: 'mine' });
+    useUiStore.setState({ viewingZone: 'myGraveyard' });
 
-    render(<GraveyardOverlay />);
+    render(<ZoneOverlay />);
 
     expect(screen.getByText(TIME_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Show Lotus Bloom, ${TIME_LABEL}` })).toBeInTheDocument();
@@ -60,9 +64,9 @@ describe('counters on cards outside the battlefield', () => {
 
   it('names only the card in the graveyard view when it has no counters', () => {
     setState({ graveyards: [{ playerId: 'p1', cards: [{ ...BLOOM, counters: undefined }] }] });
-    useUiStore.setState({ viewingGraveyard: 'mine' });
+    useUiStore.setState({ viewingZone: 'myGraveyard' });
 
-    render(<GraveyardOverlay />);
+    render(<ZoneOverlay />);
 
     expect(screen.getByRole('button', { name: 'Show Lotus Bloom' })).toBeInTheDocument();
   });

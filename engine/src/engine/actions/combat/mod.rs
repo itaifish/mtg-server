@@ -405,7 +405,7 @@ pub fn block_options(state: &GameState, player_id: &str) -> Vec<BlockOption> {
     combat
         .attackers
         .iter()
-        .filter(|attacker| defender_of(state, &attacker.target).as_deref() == Some(player_id))
+        .filter(|attacker| state.defender_of(&attacker.target).as_deref() == Some(player_id))
         .map(|attacker| BlockOption {
             attacker: attacker.object_id,
             blockers: candidates
@@ -425,29 +425,13 @@ pub fn block_options(state: &GameState, player_id: &str) -> Vec<BlockOption> {
         .collect()
 }
 
-/// CR 506.2: the player a creature attacks, the controller of the
-/// planeswalker it attacks, or the protector of the battle it attacks.
-fn defender_of(state: &GameState, target: &AttackTarget) -> Option<PlayerId> {
-    match target {
-        AttackTarget::Player(player_id) => Some(player_id.clone()),
-        AttackTarget::Planeswalker(object_id) => state
-            .objects
-            .get(object_id)
-            .map(|card| card.controller().clone()),
-        AttackTarget::Battle(object_id) => state
-            .objects
-            .get(object_id)
-            .and_then(|card| card.protector.clone()),
-    }
-}
-
 /// CR 509.1: each defending player declares blockers. The step waits until
 /// all of them have.
 fn defending_players(state: &GameState, combat: &CombatState) -> BTreeSet<PlayerId> {
     combat
         .attackers
         .iter()
-        .filter_map(|attacker| defender_of(state, &attacker.target))
+        .filter_map(|attacker| state.defender_of(&attacker.target))
         .filter(|player_id| state.living_turn_order.contains(player_id))
         .collect()
 }
@@ -488,7 +472,7 @@ fn validate_blocker(
         .iter()
         .find(|a| a.object_id == blocker.blocking)
         .ok_or_else(|| illegal(NOT_AN_ATTACKER))?;
-    if defender_of(state, &attacker.target).as_deref() != Some(player_id) {
+    if state.defender_of(&attacker.target).as_deref() != Some(player_id) {
         return Err(illegal(ATTACKER_NOT_ATTACKING_YOU));
     }
 

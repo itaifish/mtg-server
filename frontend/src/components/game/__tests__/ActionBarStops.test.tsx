@@ -35,11 +35,13 @@ describe('ActionBar priority and stops', () => {
       />,
     );
 
-    const toggle = screen.getByRole('button', { name: /hold priority/i });
+    const toggle = screen.getByRole('button', { name: 'Hold Priority' });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await user.click(toggle);
     expect(useUiStore.getState().holdPriority).toBe(true);
-    expect(screen.getByRole('button', { name: /hold priority/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Holding Priority' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Holding Priority' }));
+    expect(screen.getByRole('button', { name: 'Hold Priority' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('passes until the next configured stop', async () => {

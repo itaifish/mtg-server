@@ -1,6 +1,6 @@
 import { GamePhase, LegalActionType } from '@/types/enums';
 import type { LegalAction } from '@/types/models';
-import type { PermanentInfo } from '@/types/api';
+import type { PermanentInfo, StackEntryInfo } from '@/types/api';
 import type { AffordabilityCheck } from './affordability';
 import { canBlockAny } from './blockOptions';
 import { possibleCosts } from './manaPayment';
@@ -30,6 +30,19 @@ const ALWAYS_STOP_FOR: ReadonlySet<LegalActionType> = new Set([
   // CR 103.6: the untap step of the first turn is the only chance to use it.
   LegalActionType.REVEAL_OPENING_HAND,
 ]);
+
+/**
+ * CR 117.3c: the player who cast a spell or activated an ability gets
+ * priority again. With "Hold Priority" on, the player keeps it while the top
+ * of the stack is theirs, so they can respond to it.
+ */
+export function holdsPriority(
+  holdPriority: boolean,
+  stack: readonly Pick<StackEntryInfo, 'controller'>[],
+  playerId: string,
+): boolean {
+  return holdPriority && stack.at(-1)?.controller === playerId;
+}
 
 const canPass = (actions: readonly LegalAction[]) =>
   actions.some((action) => action.actionType === LegalActionType.PASS_PRIORITY);
