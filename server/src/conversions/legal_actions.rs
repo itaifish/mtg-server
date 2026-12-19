@@ -1,26 +1,27 @@
+use mtg_engine::engine::actions::cast::OptionalCostOffer;
+use mtg_engine::engine::actions::mana_side_effect_label;
+use mtg_engine::engine::legal_actions::{
+    AlternativeWayCost, BlockOption, LegalAction, RelatedTargets, TargetRequirement, TargetedCost,
+};
+use mtg_engine::game::ability::AbilityCost;
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::effect::extended::ExtendedTargetKind;
+use mtg_engine::game::effect::TargetKind;
+use mtg_engine::game::mana::{ManaCost, ManaPool, ManaSymbol};
+use mtg_engine::game::stack::SpellTarget;
+use mtg_engine::game::state::{AttackTarget, GameState};
+use mtg_engine::game::zone::ZoneType;
 use mtg_server_sdk::model as api;
 
 use super::actions::ALTERNATIVE_WAYS;
-use crate::engine::actions::cast::OptionalCostOffer;
-use crate::engine::actions::mana_side_effect_label;
-use crate::engine::legal_actions::{
-    AlternativeWayCost, BlockOption, LegalAction, RelatedTargets, TargetRequirement, TargetedCost,
-};
-use crate::game::ability::AbilityCost;
-use crate::game::card::ObjectId;
-use crate::game::effect::extended::ExtendedTargetKind;
-use crate::game::effect::TargetKind;
-use crate::game::mana::{ManaCost, ManaPool, ManaSymbol};
-use crate::game::stack::SpellTarget;
-use crate::game::state::{AttackTarget, GameState};
-use crate::game::zone::ZoneType;
+use crate::conversions::{Convert, ConvertInto};
 
 const NO_MANA: ManaSymbol = ManaSymbol::Generic(0);
 const TARGET_SEPARATOR: &str = ", ";
 const UNKNOWN_CARD: &str = "this card";
 
-impl From<TargetKind> for api::TargetKind {
-    fn from(kind: TargetKind) -> Self {
+impl Convert<TargetKind> for api::TargetKind {
+    fn convert(kind: TargetKind) -> Self {
         match kind {
             TargetKind::Player => Self::Player,
             TargetKind::Creature => Self::Creature,
@@ -38,16 +39,24 @@ impl From<TargetKind> for api::TargetKind {
             TargetKind::Extended(
                 ExtendedTargetKind::Restricted { kind, .. }
                 | ExtendedTargetKind::ControlledBy { kind, .. },
-            ) => (*kind).into(),
+            ) => (*kind).convert_into(),
         }
     }
 }
 
-impl From<TargetRequirement> for api::TargetRequirement {
-    fn from(requirement: TargetRequirement) -> Self {
+impl Convert<TargetRequirement> for api::TargetRequirement {
+    fn convert(requirement: TargetRequirement) -> Self {
         Self {
-            valid_kinds: requirement.kinds.into_iter().map(Into::into).collect(),
-            legal_targets: requirement.legal_targets.iter().map(Into::into).collect(),
+            valid_kinds: requirement
+                .kinds
+                .into_iter()
+                .map(ConvertInto::convert_into)
+                .collect(),
+            legal_targets: requirement
+                .legal_targets
+                .iter()
+                .map(ConvertInto::convert_into)
+                .collect(),
             relation: requirement.relation.as_ref().map(target_relation_info),
         }
     }
@@ -60,8 +69,8 @@ fn target_relation_info(relation: &RelatedTargets) -> api::TargetRelation {
             .choices
             .iter()
             .map(|(earlier, related)| api::RelatedTargets {
-                earlier_target: earlier.into(),
-                legal_targets: related.iter().map(Into::into).collect(),
+                earlier_target: earlier.convert_into(),
+                legal_targets: related.iter().map(ConvertInto::convert_into).collect(),
             })
             .collect(),
     }
@@ -243,7 +252,7 @@ fn optional_costs_info(
 
 fn target_cost_info(cost: &TargetedCost) -> api::TargetCost {
     api::TargetCost {
-        targets: cost.targets.iter().map(Into::into).collect(),
+        targets: cost.targets.iter().map(ConvertInto::convert_into).collect(),
         mana_cost: listed_symbols(&cost.mana_cost),
     }
 }
@@ -289,9 +298,14 @@ pub fn legal_action_info_for(
             alternative_costs,
         } => api::LegalAction {
             object_id: Some(object_id as i64),
-            target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
+            target_requirements: Some(
+                target_requirements
+                    .into_iter()
+                    .map(ConvertInto::convert_into)
+                    .collect(),
+            ),
             fewest_targets: fewest_targets.map(|fewest| fewest as i32),
-            bestow_target: bestow_target.map(Into::into),
+            bestow_target: bestow_target.map(ConvertInto::convert_into),
             mana_cost: Some(listed_symbols(&mana_cost)),
             alternative_costs: alternative_costs_info(&alternative_costs),
             optional_costs: optional_costs_info(state, player_id, object_id),
@@ -312,7 +326,7 @@ pub fn legal_action_info_for(
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             ability_index: Some(ability_index as i32),
-            mana_produced: Some((&ManaPool::from(mana_produced.as_slice())).into()),
+            mana_produced: Some((&ManaPool::from(mana_produced.as_slice())).convert_into()),
             costs: Some(costs.iter().filter_map(ability_cost_info).collect()),
             sacrifice_candidates: (!sacrifice_candidates.is_empty()).then(|| {
                 sacrifice_candidates
@@ -334,7 +348,12 @@ pub fn legal_action_info_for(
         } => api::LegalAction {
             object_id: Some(object_id as i64),
             ability_index: Some(ability_index as i32),
-            target_requirements: Some(target_requirements.into_iter().map(Into::into).collect()),
+            target_requirements: Some(
+                target_requirements
+                    .into_iter()
+                    .map(ConvertInto::convert_into)
+                    .collect(),
+            ),
             fewest_targets: fewest_targets.map(|fewest| fewest as i32),
             mana_cost: (!mana_cost_symbols.is_empty()).then_some(mana_cost_symbols),
             costs: Some(costs.iter().filter_map(ability_cost_info).collect()),

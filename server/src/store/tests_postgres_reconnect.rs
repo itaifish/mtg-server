@@ -2,12 +2,12 @@
 
 use std::time::Duration;
 
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{GameState, Player};
 use tokio::time::{sleep, timeout};
 
 use super::tests_postgres::{connect, db, remove, store};
 use super::{GameStore, StoredGame};
-use crate::deck::format::Format;
-use crate::game::state::{GameState, Player};
 use crate::player_tokens::PlayerTokens;
 
 const TEST_RNG_SEED: u64 = 29;

@@ -1,0 +1,15 @@
+mod tests_allosaurus_face_down_view;
+mod tests_block_options;
+mod tests_grixis_same_name_choice;
+mod tests_karn_wish_exile;
+mod tests_land_face_decision_source;
+mod tests_look;
+mod tests_lotus_bloom_suspend_view;
+mod tests_mana_sacrifice_candidates;
+mod tests_offspring_unpayable;
+mod tests_offspring_with_lotus_bloom;
+mod tests_player_loss_zones;
+mod tests_rakdos_thoughtseize_reveal;
+mod tests_toolbox_ritual;
+mod tests_toolbox_ritual_put;
+mod tests_zone_change_counters;

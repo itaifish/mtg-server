@@ -1,11 +1,11 @@
+use mtg_engine::game::state::tests_helper::two_player_game;
+use mtg_engine::game::state::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
+};
 use mtg_server_sdk::model as api;
 
 use super::game_state_output;
 use super::tests_support::{ALICE, BOB};
-use crate::game::state::tests_helper::two_player_game;
-use crate::game::state::{
-    AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
-};
 
 const SECRET_PROMPT: &str = "Put Griselbrand into your hand?";
 

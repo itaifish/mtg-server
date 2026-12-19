@@ -1,10 +1,10 @@
 //! The rematch table against a real Postgres. Run the tests like the ones
 //! in `store/tests_postgres.rs`.
 
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{GameState, GameStatus, Player};
 use uuid::Uuid;
 
-use crate::deck::format::Format;
-use crate::game::state::{GameState, GameStatus, Player};
 use crate::player_tokens::PlayerTokens;
 use crate::store::tests_postgres::{connect, remove, store};
 use crate::store::{GameStore, StoredGame};

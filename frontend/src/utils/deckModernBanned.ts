@@ -1,6 +1,6 @@
 /**
  * The cards banned in Modern. This is a copy of MODERN_BANNED in
- * server/src/deck/modern_banned.rs. Update both lists together.
+ * engine/src/deck/modern_banned.rs. Update both lists together.
  */
 export const MODERN_BANNED: ReadonlySet<string> = new Set([
   'Amped Raptor',

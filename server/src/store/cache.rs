@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use crate::game::state::GameStatus;
+use mtg_engine::game::state::GameStatus;
 
 use super::StoredGame;
 

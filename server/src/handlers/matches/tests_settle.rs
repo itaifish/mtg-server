@@ -1,7 +1,8 @@
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::match_state::{MatchDeck, MatchLength, MatchSeat, MatchState, PlayOrDraw};
+use mtg_engine::game::state::{GameState, GameStatus, Player};
+
 use super::{settle, MatchChange};
-use crate::deck::format::Format;
-use crate::game::match_state::{MatchDeck, MatchLength, MatchSeat, MatchState, PlayOrDraw};
-use crate::game::state::{GameState, GameStatus, Player};
 use crate::player_tokens::PlayerTokens;
 use crate::store::matches::StoredMatch;
 

@@ -1,7 +1,7 @@
+use mtg_engine::game::state::{GameClock, GameState, GameStatus, Player, TimeBank, Timestamp};
 use mtg_server_sdk::model::{ActionInput, PassPriorityAction};
 
 use super::gameplay::{submit, Submission};
-use crate::game::state::{GameClock, GameState, GameStatus, Player, TimeBank, Timestamp};
 
 const ALICE: &str = "alice";
 const BOB: &str = "bob";

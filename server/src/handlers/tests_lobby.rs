@@ -1,8 +1,8 @@
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{GameState, Player};
 use mtg_server_sdk::model::{DeckCardCount, DeckCardName, DecklistEntry};
 
 use super::lobby::{list_page, load_decklist};
-use crate::deck::format::Format;
-use crate::game::state::{GameState, Player};
 
 const ALICE: &str = "alice";
 const TEST_RNG_SEED: u64 = 42;

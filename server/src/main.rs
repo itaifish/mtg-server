@@ -1,6 +1,7 @@
 use std::env;
 use std::net::SocketAddr;
 
+use mtg_engine::game::card::{set_write_shape, WriteShape, STORE_CARDS_BY_NAME_ENV_VAR};
 use mtg_server_sdk::server::extension::OperationExtensionExt;
 use mtg_server_sdk::server::plugin::HttpPlugins;
 use mtg_server_sdk::server::AddExtensionLayer;
@@ -10,7 +11,6 @@ use tower::Layer;
 use tracing::{info, warn};
 
 use crate::body_limit::{BodyLimitLayer, BODY_READ_TIMEOUT, MAX_REQUEST_BODY_BYTES};
-use crate::game::card::{set_write_shape, WriteShape, STORE_CARDS_BY_NAME_ENV_VAR};
 use crate::game_seed::{GameSeed, GAME_SEED_ENV_VAR};
 use crate::store::GameStore;
 use crate::telemetry::TelemetryLayer;
@@ -20,19 +20,13 @@ use crate::telemetry::TelemetryLayer;
 #[cfg(test)]
 mod admin;
 mod body_limit;
-mod cards;
 mod conversions;
 mod db;
-mod deck;
-mod engine;
-mod game;
 mod game_seed;
 mod handler_helpers;
 mod handlers;
 mod player_tokens;
 mod reconnect;
-#[cfg(test)]
-mod soak;
 mod store;
 mod telemetry;
 #[cfg(test)]

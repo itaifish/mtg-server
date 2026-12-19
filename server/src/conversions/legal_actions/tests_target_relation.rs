@@ -1,15 +1,15 @@
 //! CR 115.1: the API lists, for each choice of an earlier target, what a
 //! later target can be.
 
+use mtg_engine::engine::actions::tests_support::{
+    creature, in_hand, main_phase_game, on_battlefield, registered, ALICE, BOB,
+};
+use mtg_engine::engine::legal_actions::for_player;
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::state::{GameState, Player};
 use mtg_server_sdk::model as api;
 
 use super::legal_action_info_for;
-use crate::engine::actions::tests_support::{
-    creature, in_hand, main_phase_game, on_battlefield, registered, ALICE, BOB,
-};
-use crate::engine::legal_actions::for_player;
-use crate::game::card::ObjectId;
-use crate::game::state::{GameState, Player};
 
 const CAROL: &str = "carol";
 const CAROL_NAME: &str = "Carol";

@@ -1,5 +1,6 @@
+use mtg_engine::game::match_state::{MatchDeck, MatchLength, MatchSeat, MatchState};
+
 use super::view::match_view;
-use crate::game::match_state::{MatchDeck, MatchLength, MatchSeat, MatchState};
 
 const ALICE: &str = "alice";
 const BOB: &str = "bob";

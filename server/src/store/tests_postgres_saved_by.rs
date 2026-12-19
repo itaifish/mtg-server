@@ -1,7 +1,8 @@
 //! The `saved_by` column against a real Postgres. Run these like the tests
 //! in `tests_postgres.rs`.
 
-use super::action::{GameAction, LoggedAction};
+use mtg_engine::action::{GameAction, LoggedAction};
+
 use super::saved_by::THIS_BUILD;
 use super::tests_postgres::{connect, new_game, remove, store};
 use super::WriteOutcome;

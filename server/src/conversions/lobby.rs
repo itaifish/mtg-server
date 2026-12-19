@@ -1,8 +1,9 @@
+use mtg_engine::deck::format::Format;
+use mtg_engine::deck::loader::DeckEntry;
+use mtg_engine::game::state::{GameStatus, TimeBank};
 use mtg_server_sdk::model as api;
 
-use crate::deck::format::Format;
-use crate::deck::loader::DeckEntry;
-use crate::game::state::{GameStatus, TimeBank};
+use crate::conversions::{Convert, ConvertInto};
 use crate::store::GameListItem;
 
 /// Guards the server against a decklist that asks for millions of card
@@ -14,8 +15,8 @@ const MAX_DECK_ENTRIES: usize = 250;
 const MAX_SIDEBOARD_CARDS: u32 = 15;
 const MIN_ENTRY_COUNT: u32 = 1;
 
-impl From<GameStatus> for api::GameStatus {
-    fn from(status: GameStatus) -> Self {
+impl Convert<GameStatus> for api::GameStatus {
+    fn convert(status: GameStatus) -> Self {
         match status {
             GameStatus::WaitingForPlayers => Self::WaitingForPlayers,
             GameStatus::ChoosingPlayOrder => Self::ChoosingPlayOrder,
@@ -26,8 +27,8 @@ impl From<GameStatus> for api::GameStatus {
     }
 }
 
-impl From<api::GameStatus> for GameStatus {
-    fn from(status: api::GameStatus) -> Self {
+impl Convert<api::GameStatus> for GameStatus {
+    fn convert(status: api::GameStatus) -> Self {
         match status {
             api::GameStatus::WaitingForPlayers => Self::WaitingForPlayers,
             api::GameStatus::ChoosingPlayOrder => Self::ChoosingPlayOrder,
@@ -38,8 +39,8 @@ impl From<api::GameStatus> for GameStatus {
     }
 }
 
-impl From<api::GameFormat> for Format {
-    fn from(format: api::GameFormat) -> Self {
+impl Convert<api::GameFormat> for Format {
+    fn convert(format: api::GameFormat) -> Self {
         match format {
             api::GameFormat::Standard => Self::Standard,
             api::GameFormat::Modern => Self::Modern,
@@ -53,8 +54,8 @@ impl From<api::GameFormat> for Format {
     }
 }
 
-impl From<&api::TimeBank> for TimeBank {
-    fn from(bank: &api::TimeBank) -> Self {
+impl Convert<&api::TimeBank> for TimeBank {
+    fn convert(bank: &api::TimeBank) -> Self {
         match bank {
             api::TimeBank::TenMinutes => Self::Ten,
             api::TimeBank::TwentyFiveMinutes => Self::TwentyFive,
@@ -63,8 +64,8 @@ impl From<&api::TimeBank> for TimeBank {
     }
 }
 
-impl From<Format> for api::GameFormat {
-    fn from(format: Format) -> Self {
+impl Convert<Format> for api::GameFormat {
+    fn convert(format: Format) -> Self {
         match format {
             Format::Standard => Self::Standard,
             Format::Modern => Self::Modern,
@@ -83,9 +84,9 @@ impl From<GameListItem> for api::GameSummary {
         Self {
             game_id: game.game_id,
             name: game.name,
-            status: game.status.into(),
+            status: game.status.convert_into(),
             player_count: game.player_count,
-            format: game.format.into(),
+            format: game.format.convert_into(),
         }
     }
 }

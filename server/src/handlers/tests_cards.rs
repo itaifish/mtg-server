@@ -1,7 +1,7 @@
+use mtg_engine::cards::card_by_name;
 use mtg_server_sdk::input::GetCardImageInput;
 
 use super::cards::{get_card_image, scryfall_image_url};
-use crate::cards::card_by_name;
 
 #[test]
 fn url_encodes_the_card_name_and_the_version() {

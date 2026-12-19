@@ -1,6 +1,7 @@
+use mtg_engine::game::state::tests_helper::two_player_game;
+
 use super::game_state_output;
 use super::tests_support::{ALICE, BOB};
-use crate::game::state::tests_helper::two_player_game;
 
 #[test]
 fn player_who_was_eliminated_is_reported_as_lost() {

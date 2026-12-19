@@ -63,13 +63,19 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # The generated SDK is neither rustfmt clean nor clippy clean, so both checks cover mtg-server only.
+      # The generated SDK is neither rustfmt clean nor clippy clean, so both checks skip it.
       - name: cargo fmt
-        run: cargo fmt -p mtg-server --check
+        run: cargo fmt -p mtg-server -p mtg-engine --check
       - name: cargo clippy
-        run: cargo clippy -p mtg-server --all-targets --no-deps --locked -- -D warnings
+        run: cargo clippy -p mtg-server -p mtg-engine --all-targets --no-deps --locked -- -D warnings
+      # Built with the server, the engine has the test-support feature on. These
+      # two runs check it with no feature and with only the soak feature.
+      - name: cargo clippy for the engine alone
+        run: |
+          cargo clippy -p mtg-engine --all-targets --no-deps --locked -- -D warnings
+          cargo clippy -p mtg-engine --all-targets --no-deps --locked --features soak -- -D warnings
       - name: cargo test
-        run: cargo test -p mtg-server --locked
+        run: cargo test -p mtg-server -p mtg-engine --locked
 
   frontend:
     name: Frontend

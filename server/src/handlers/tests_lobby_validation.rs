@@ -1,9 +1,9 @@
+use mtg_engine::cards::tests_decklists::{BOROS_MAIN, BOROS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD};
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{GameState, Player};
 use mtg_server_sdk::model::{DeckCardCount, DeckCardName, DecklistEntry};
 
 use super::lobby::load_decklist;
-use crate::cards::tests_decklists::{BOROS_MAIN, BOROS_SIDEBOARD, TRON_MAIN, TRON_SIDEBOARD};
-use crate::deck::format::Format;
-use crate::game::state::{GameState, Player};
 
 const ALICE: &str = "alice";
 const TEST_RNG_SEED: u64 = 42;

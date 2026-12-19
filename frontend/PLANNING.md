@@ -221,7 +221,7 @@ Every request for a seated player sends the `x-mtg-player-token` header. The tok
 - **Rematch**: `RematchButton` opens a lobby and offers it with `offerRematch`, and both players end up in the lobby the server answers with (`src/components/lobby/rematch.ts`).
 - **Spectators**: `SpectatePage` reads the game without a token, so it shows public information only.
 - **Deck builder**: the card search lists the cards from `listImplementedCards`, 250 per page (`src/utils/registryCardNames.ts`), and the deck builder checks a deck against the Modern rules (`src/utils/deckValidation.ts`).
-- **Presets**: `src/utils/presetDecks.ts` holds every deck in the deck table of [PLANNING.md](../PLANNING.md#target-decks). `src/utils/__tests__/presetDecksServerSync.test.ts` reads `server/src/cards/tests_decklists.rs` and fails when a preset differs.
+- **Presets**: `src/utils/presetDecks.ts` holds every deck in the deck table of [PLANNING.md](../PLANNING.md#target-decks). `src/utils/__tests__/presetDecksServerSync.test.ts` reads `engine/src/cards/tests_decklists.rs` and fails when a preset differs.
 
 ### Key Types
 

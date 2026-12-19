@@ -1,14 +1,16 @@
 //! CR 702.137a: the API names the spectacle cost as a cast way.
 
+use mtg_engine::engine::actions::tests_support::{
+    in_hand, main_phase_game, registered, ALICE, BOB,
+};
+use mtg_engine::engine::legal_actions::for_player;
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::casting::CastWay;
+use mtg_engine::game::state::GameState;
 use mtg_server_sdk::model as api;
 
 use super::cast_way;
 use crate::conversions::legal_actions::legal_action_info_for;
-use crate::engine::actions::tests_support::{in_hand, main_phase_game, registered, ALICE, BOB};
-use crate::engine::legal_actions::for_player;
-use crate::game::card::ObjectId;
-use crate::game::casting::CastWay;
-use crate::game::state::GameState;
 
 const SKEWER: &str = "Skewer the Critics";
 const BOLT: &str = "Lightning Bolt";

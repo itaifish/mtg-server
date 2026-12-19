@@ -1,9 +1,9 @@
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{GameState, Player};
 use mtg_server_sdk::error::JoinGameError;
 use mtg_server_sdk::model::{DeckCardCount, DeckCardName, DecklistEntry};
 
 use super::lobby::seat_joining_player;
-use crate::deck::format::Format;
-use crate::game::state::{GameState, Player};
 use crate::player_tokens::PlayerTokens;
 use crate::store::StoredGame;
 

@@ -111,7 +111,7 @@ The legal-sets check takes seconds on some game states, so the legal-sets sample
 
 ### Soaks
 
-The soaks are ignored tests in `server/src/soak/`. Each plays seeded games between two bots and checks invariants after every step (`server/src/soak/invariants.rs`). A failure prints the matchup, the seed and the bot style, so the game replays exactly. Run them in release:
+The soaks are ignored tests in `engine/src/soak/`. Each plays seeded games between two bots and checks invariants after every step (`engine/src/soak/invariants.rs`). A failure prints the matchup, the seed and the bot style, so the game replays exactly. Run them in release:
 
 Run one soak by its test name:
 
@@ -161,39 +161,39 @@ cargo test --release -p mtg-server -- --ignored soak_full_plays_every_matchup_cl
 | `soak_legal_sets_goryos_pairs_match_the_action_functions` | 1800: 40 seeds of the 45 pairs with Esper Goryo's |
 | `soak_trace_one_game` | One game, printed turn by turn |
 
-The legal-sets soak checks that the server accepts every target, attacker and blocker that the legal actions list, and refuses every one they leave out (`server/src/soak/legal_sets.rs`). Each newer deck has a soak against every deck before it; the matchup lists are in `server/src/soak/matchup.rs`.
+The legal-sets soak checks that the server accepts every target, attacker and blocker that the legal actions list, and refuses every one they leave out (`engine/src/soak/legal_sets.rs`). Each newer deck has a soak against every deck before it; the matchup lists are in `engine/src/soak/matchup.rs`.
 
 The replay soaks play games, then replay each action log from the starting state and compare the result with the stored state:
 
 | Test | Games | File |
 |---|---|---|
 | `full_soak_games_replay_from_the_starting_state_and_log` | 1080: ten seeds of every matchup in every bot style | `server/src/store/tests_replay_soak.rs` |
-| `the_blink_matchups_replay_from_the_starting_state_and_log` | 390 | `server/src/soak/tests_soak_blink.rs` |
-| `the_dimir_matchups_replay_from_the_starting_state_and_log` | 150 | `server/src/soak/tests_soak_dimir.rs` |
-| `the_storm_matchups_replay_from_the_starting_state_and_log` | 85 | `server/src/soak/tests_soak_storm.rs` |
-| `the_amulet_matchups_replay_from_the_starting_state_and_log` | 95 | `server/src/soak/tests_soak_amulet.rs` |
-| `the_living_end_matchups_replay_from_the_starting_state_and_log` | 105 | `server/src/soak/tests_soak_living_end.rs` |
-| `the_reanimator_matchups_replay_from_the_starting_state_and_log` | 115 | `server/src/soak/tests_soak_reanimator.rs` |
-| `the_domain_matchups_replay_from_the_starting_state_and_log` | 125 | `server/src/soak/tests_soak_domain.rs` |
-| `the_toolbox_matchups_replay_from_the_starting_state_and_log` | 135 | `server/src/soak/tests_soak_toolbox.rs` |
-| `the_esper_matchups_replay_from_the_starting_state_and_log` | 145 | `server/src/soak/tests_soak_esper.rs` |
-| `the_ponza_matchups_replay_from_the_starting_state_and_log` | 155 | `server/src/soak/tests_soak_ponza.rs` |
-| `the_allosaurus_matchups_replay_from_the_starting_state_and_log` | 165 | `server/src/soak/tests_soak_allosaurus.rs` |
-| `the_belcher_matchups_replay_from_the_starting_state_and_log` | 175 | `server/src/soak/tests_soak_belcher.rs` |
-| `the_valakut_matchups_replay_from_the_starting_state_and_log` | 185 | `server/src/soak/tests_soak_valakut.rs` |
-| `the_burn_matchups_replay_from_the_starting_state_and_log` | 195 | `server/src/soak/tests_soak_burn.rs` |
-| `the_grixis_matchups_replay_from_the_starting_state_and_log` | 205 | `server/src/soak/tests_soak_grixis.rs` |
-| `the_eldrazi_matchups_replay_from_the_starting_state_and_log` | 215 | `server/src/soak/tests_soak_eldrazi.rs` |
-| `the_goryos_matchups_replay_from_the_starting_state_and_log` | 225 | `server/src/soak/tests_soak_goryos.rs` |
+| `the_blink_matchups_replay_from_the_starting_state_and_log` | 390 | `engine/src/soak/tests_soak_blink.rs` |
+| `the_dimir_matchups_replay_from_the_starting_state_and_log` | 150 | `engine/src/soak/tests_soak_dimir.rs` |
+| `the_storm_matchups_replay_from_the_starting_state_and_log` | 85 | `engine/src/soak/tests_soak_storm.rs` |
+| `the_amulet_matchups_replay_from_the_starting_state_and_log` | 95 | `engine/src/soak/tests_soak_amulet.rs` |
+| `the_living_end_matchups_replay_from_the_starting_state_and_log` | 105 | `engine/src/soak/tests_soak_living_end.rs` |
+| `the_reanimator_matchups_replay_from_the_starting_state_and_log` | 115 | `engine/src/soak/tests_soak_reanimator.rs` |
+| `the_domain_matchups_replay_from_the_starting_state_and_log` | 125 | `engine/src/soak/tests_soak_domain.rs` |
+| `the_toolbox_matchups_replay_from_the_starting_state_and_log` | 135 | `engine/src/soak/tests_soak_toolbox.rs` |
+| `the_esper_matchups_replay_from_the_starting_state_and_log` | 145 | `engine/src/soak/tests_soak_esper.rs` |
+| `the_ponza_matchups_replay_from_the_starting_state_and_log` | 155 | `engine/src/soak/tests_soak_ponza.rs` |
+| `the_allosaurus_matchups_replay_from_the_starting_state_and_log` | 165 | `engine/src/soak/tests_soak_allosaurus.rs` |
+| `the_belcher_matchups_replay_from_the_starting_state_and_log` | 175 | `engine/src/soak/tests_soak_belcher.rs` |
+| `the_valakut_matchups_replay_from_the_starting_state_and_log` | 185 | `engine/src/soak/tests_soak_valakut.rs` |
+| `the_burn_matchups_replay_from_the_starting_state_and_log` | 195 | `engine/src/soak/tests_soak_burn.rs` |
+| `the_grixis_matchups_replay_from_the_starting_state_and_log` | 205 | `engine/src/soak/tests_soak_grixis.rs` |
+| `the_eldrazi_matchups_replay_from_the_starting_state_and_log` | 215 | `engine/src/soak/tests_soak_eldrazi.rs` |
+| `the_goryos_matchups_replay_from_the_starting_state_and_log` | 225 | `engine/src/soak/tests_soak_goryos.rs` |
 
-The soaks read these variables (`server/src/soak/env.rs`):
+The soaks read these variables (`engine/src/soak/env.rs`):
 
 | Variable | Meaning |
 |---|---|
 | `MTG_SOAK_SEEDS` | Seeds per matchup. Each test has a default. |
 | `MTG_SOAK_FIRST_SEED` | The first seed. The default is 1, and 11 for a traced game. |
 | `MTG_SOAK_STYLE` | `classic`, `extended` or `purposeful` plays every seed in that bot style. Without it the soak mixes styles. |
-| `MTG_SOAK_FIRST_DECK`, `MTG_SOAK_SECOND_DECK` | The decks of a one-matchup soak or a traced game: `boros`, `tron`, `affinity`, `rakdos`, `control`, `prowess`, `blink`, `dimir`, `storm`, `amulet`, `living-end`, `reanimator`, `domain`, `toolbox`, `esper`, `ponza`, `allosaurus`, `belcher`, `valakut`, `burn`, `grixis`, `eldrazi` or `goryos` (`server/src/soak/matchup.rs`). Both default to `control`. Any other name stops the test. |
+| `MTG_SOAK_FIRST_DECK`, `MTG_SOAK_SECOND_DECK` | The decks of a one-matchup soak or a traced game: `boros`, `tron`, `affinity`, `rakdos`, `control`, `prowess`, `blink`, `dimir`, `storm`, `amulet`, `living-end`, `reanimator`, `domain`, `toolbox`, `esper`, `ponza`, `allosaurus`, `belcher`, `valakut`, `burn`, `grixis`, `eldrazi` or `goryos` (`engine/src/soak/matchup.rs`). Both default to `control`. Any other name stops the test. |
 | `MTG_SOAK_TURN_CAP` | The turn a traced game stops after. |
 | `MTG_SOAK_LEGAL_SETS_PERIOD` | The legal-sets soak checks one step in this many. The default is 7. |
 

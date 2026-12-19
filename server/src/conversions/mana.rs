@@ -1,8 +1,9 @@
-use mtg_server_sdk::model as api;
-
-use crate::game::mana::{
+use mtg_engine::game::mana::{
     ManaPool, ManaPoolSlot, ManaRestriction, ManaType, SpendPurpose, SymbolPayment,
 };
+use mtg_server_sdk::model as api;
+
+use crate::conversions::{Convert, ConvertInto};
 
 /// The names the API gives restrictions. The frontend reads these to tell
 /// which costs the restricted mana can pay.
@@ -24,8 +25,8 @@ fn restriction_name(restriction: &ManaRestriction) -> &'static str {
     }
 }
 
-impl From<&api::ManaTypeEnum> for ManaType {
-    fn from(mana_type: &api::ManaTypeEnum) -> Self {
+impl Convert<&api::ManaTypeEnum> for ManaType {
+    fn convert(mana_type: &api::ManaTypeEnum) -> Self {
         match mana_type {
             api::ManaTypeEnum::White => Self::White,
             api::ManaTypeEnum::Blue => Self::Blue,
@@ -37,16 +38,20 @@ impl From<&api::ManaTypeEnum> for ManaType {
     }
 }
 
-impl From<&api::SymbolPaymentEntry> for SymbolPayment {
-    fn from(entry: &api::SymbolPaymentEntry) -> Self {
+impl Convert<&api::SymbolPaymentEntry> for SymbolPayment {
+    fn convert(entry: &api::SymbolPaymentEntry) -> Self {
         Self {
-            paid_with: entry.paid_with.iter().map(Into::into).collect(),
+            paid_with: entry
+                .paid_with
+                .iter()
+                .map(ConvertInto::convert_into)
+                .collect(),
         }
     }
 }
 
-impl From<&ManaPoolSlot> for api::ManaPoolSlotInfo {
-    fn from(slot: &ManaPoolSlot) -> Self {
+impl Convert<&ManaPoolSlot> for api::ManaPoolSlotInfo {
+    fn convert(slot: &ManaPoolSlot) -> Self {
         Self {
             // CR 106.6: mana with an effect on what it is spent on, and no
             // limit, is listed with the mana that pays for anything.
@@ -64,15 +69,15 @@ impl From<&ManaPoolSlot> for api::ManaPoolSlotInfo {
     }
 }
 
-impl From<&ManaPool> for api::ManaPoolInfo {
-    fn from(pool: &ManaPool) -> Self {
+impl Convert<&ManaPool> for api::ManaPoolInfo {
+    fn convert(pool: &ManaPool) -> Self {
         Self {
-            white: (&pool.white).into(),
-            blue: (&pool.blue).into(),
-            black: (&pool.black).into(),
-            red: (&pool.red).into(),
-            green: (&pool.green).into(),
-            colorless: (&pool.colorless).into(),
+            white: (&pool.white).convert_into(),
+            blue: (&pool.blue).convert_into(),
+            black: (&pool.black).convert_into(),
+            red: (&pool.red).convert_into(),
+            green: (&pool.green).convert_into(),
+            colorless: (&pool.colorless).convert_into(),
         }
     }
 }

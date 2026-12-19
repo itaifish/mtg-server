@@ -1,7 +1,8 @@
+use mtg_engine::engine::actions::tests_support::main_phase_game;
+use mtg_engine::engine::legal_actions::LegalAction;
+use mtg_engine::game::mana::ManaCost;
+
 use super::legal_action_info;
-use crate::engine::actions::tests_support::main_phase_game;
-use crate::engine::legal_actions::LegalAction;
-use crate::game::mana::ManaCost;
 
 const OBJECT: u64 = 1;
 const ABILITY_INDEX: usize = 1;

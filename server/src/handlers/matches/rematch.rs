@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use mtg_engine::game::match_state::{MatchState, MatchStatus};
+use mtg_engine::game::state::{GameState, GameStatus};
 use mtg_server_sdk::error::{IllegalActionError, OfferRematchError};
 use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 
-use crate::game::match_state::{MatchState, MatchStatus};
-use crate::game::state::{GameState, GameStatus};
 use crate::handler_helpers::{authorize_player, get_game, server_err, ServerErr, Unauthorized};
 use crate::handlers::lobby::{seating_refusal, MAX_PLAYERS_PER_GAME};
 use crate::store::{GameStore, StoredGame};

@@ -1,7 +1,8 @@
+use mtg_engine::engine::actions::ActionError;
+use mtg_engine::game::state::tests_helper::two_player_game;
+use mtg_engine::game::state::GameState;
+
 use super::gameplay::{check_expected_action_count, STALE_STATE_MESSAGE_PREFIX};
-use crate::engine::actions::ActionError;
-use crate::game::state::tests_helper::two_player_game;
-use crate::game::state::GameState;
 
 const CURRENT_COUNT: u64 = 11;
 const STALE_COUNT: i32 = 10;

@@ -1,19 +1,19 @@
+use mtg_engine::engine::actions::resolve_choice;
+use mtg_engine::engine::actions::tests_support::{
+    creature, in_hand, main_phase_game, object_targets, on_battlefield, registered, ALICE,
+};
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::casting::CastChoice;
+use mtg_engine::game::effect::extended::ExtendedAnswer;
+use mtg_engine::game::mana::ManaType;
+use mtg_engine::game::state::{AnswerContinuation, DecisionAnswer, GameState};
+use mtg_engine::game::zone::ZoneType;
 use mtg_server_sdk::model::{
     ActionInput, CastSpellAction, CastWayEnum, ManaTypeEnum, ObjectTarget, SpellTarget,
     SymbolPaymentEntry,
 };
 
 use super::gameplay::apply_action;
-use crate::engine::actions::resolve_choice;
-use crate::engine::actions::tests_support::{
-    creature, in_hand, main_phase_game, object_targets, on_battlefield, registered, ALICE,
-};
-use crate::game::card::ObjectId;
-use crate::game::casting::CastChoice;
-use crate::game::effect::extended::ExtendedAnswer;
-use crate::game::mana::ManaType;
-use crate::game::state::{AnswerContinuation, DecisionAnswer, GameState};
-use crate::game::zone::ZoneType;
 
 const PHOENIX: &str = "Detective's Phoenix";
 /// Two cards with a total mana value of 6, which the bestow cost exiles.

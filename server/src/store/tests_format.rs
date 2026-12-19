@@ -1,7 +1,8 @@
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{GameState, Player};
+
 use super::tests_postgres::{remove, store};
 use super::StoredGame;
-use crate::deck::format::Format;
-use crate::game::state::{GameState, Player};
 use crate::player_tokens::PlayerTokens;
 
 const TEST_RNG_SEED: u64 = 23;

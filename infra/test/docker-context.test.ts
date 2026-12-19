@@ -15,7 +15,9 @@ const IMAGE_INPUTS = [
 	'Cargo.toml',
 	'Cargo.lock',
 	'server/src/main.rs',
+	'engine/src/lib.rs',
 	'mtg-server-sdk/src/lib.rs',
+	'bots/contract/rust/Cargo.toml',
 ];
 
 const FILES_OUTSIDE_THE_IMAGE = [

@@ -1,5 +1,6 @@
+use mtg_engine::game::state::GameStatus;
+
 use super::{status_from_name, status_name, ALL_STATUSES};
-use crate::game::state::GameStatus;
 
 #[test]
 fn every_status_round_trips_through_its_stored_name() {

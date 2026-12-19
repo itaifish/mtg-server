@@ -1,12 +1,12 @@
+use mtg_engine::engine::legal_actions::{for_player, LegalAction};
+use mtg_engine::game::mana::{Color, ManaCost, ManaSymbol};
+use mtg_engine::game::phases_and_steps::Phase;
+use mtg_engine::game::state::tests_helper::{add_to_hand, two_player_game};
+use mtg_engine::game::state::GameState;
 use mtg_server_sdk::model as api;
 
 use super::legal_action_info;
 use super::tests_support::{add_land_with_unpayable_first_ability, add_permanent, ALICE};
-use crate::engine::legal_actions::{for_player, LegalAction};
-use crate::game::mana::{Color, ManaCost, ManaSymbol};
-use crate::game::phases_and_steps::Phase;
-use crate::game::state::tests_helper::{add_to_hand, two_player_game};
-use crate::game::state::GameState;
 
 const SECOND_ABILITY_INDEX: i32 = 1;
 

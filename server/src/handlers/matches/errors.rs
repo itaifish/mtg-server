@@ -1,9 +1,10 @@
+use mtg_engine::game::match_state::MatchError;
 use mtg_server_sdk::error::{
     ChoosePlayOrDrawError, ConcedeMatchError, GetMatchError, IllegalActionError, NotFoundError,
     OfferRematchError, SubmitMatchDeckError, UnauthorizedError, ValidationException,
 };
 
-use crate::game::match_state::MatchError;
+use crate::conversions::Convert;
 use crate::handler_helpers::{impl_from_server_err, NotFound, Unauthorized};
 
 pub(super) const UNAUTHORIZED_MESSAGE: &str = "player token is not valid for this player";
@@ -34,8 +35,8 @@ macro_rules! player_error_conversions {
                 }
             }
 
-            impl From<MatchError> for $error {
-                fn from(e: MatchError) -> Self {
+            impl Convert<MatchError> for $error {
+                fn convert(e: MatchError) -> Self {
                     match e {
                         MatchError::Illegal(message) => {
                             Self::IllegalActionError(IllegalActionError {

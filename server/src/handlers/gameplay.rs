@@ -1,6 +1,13 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use mtg_engine::action::{GameAction, LoggedAction};
+use mtg_engine::deck::format::Format;
+use mtg_engine::engine::actions::ActionError;
+use mtg_engine::engine::legal_actions;
+use mtg_engine::game::casting::CastRequest;
+use mtg_engine::game::state::{DecisionAnswer, GameState, GameStatus, Timestamp};
+use mtg_engine::replay::has_started;
 use mtg_server_sdk::error::{
     GetGameStateError, GetLegalActionsError, IllegalActionError, SubmitActionError,
 };
@@ -10,18 +17,12 @@ use mtg_server_sdk::{input, output};
 
 use crate::conversions::{
     ability_index, announced_x, auto_pass_mode, cast_way, game_state_output_for_format,
-    legal_action_info_for, mode_index, object_id, object_ids, pending_decision_info,
+    legal_action_info_for, mode_index, object_id, object_ids, pending_decision_info, Convert,
+    ConvertInto, TryConvert, TryConvertInto,
 };
-use crate::deck::format::Format;
-use crate::engine::actions::ActionError;
-use crate::engine::legal_actions;
-use crate::game::casting::CastRequest;
-use crate::game::state::{DecisionAnswer, GameState, GameStatus, Timestamp};
 use crate::handler_helpers::{
     authenticate, authorize_player, get_game, mutate_game, Commit, NotFound, ServerErr,
 };
-use crate::store::action::{GameAction, LoggedAction};
-use crate::store::replay::has_started;
 use crate::store::{GameStore, StoredGame};
 
 pub(super) const OUT_OF_TIME_MESSAGE: &str = "the game ended because a player ran out of time";
@@ -86,8 +87,8 @@ pub(super) fn is_known(state: &GameState, known_action_count: Option<i32>) -> bo
 pub(super) fn unmodified_state(state: &GameState, format: Format) -> output::GetGameStateOutput {
     output::GetGameStateOutput {
         game_id: state.game_id.clone(),
-        format: format.into(),
-        status: state.status.into(),
+        format: format.convert_into(),
+        status: state.status.convert_into(),
         players: vec![],
         turn_number: state.turn_number as i32,
         action_count: state.action_count as i32,
@@ -100,7 +101,7 @@ pub(super) fn unmodified_state(state: &GameState, format: Format) -> output::Get
         exile: None,
         command: None,
         stack: None,
-        phase: state.phase.into(),
+        phase: state.phase.convert_into(),
         lands_played_this_turn: state.lands_played_this_turn as i32,
         combat: None,
         pending_decision: None,
@@ -240,13 +241,17 @@ fn game_action(
             object_id: object_id(play.object_id)?,
         },
         ActionInput::CastSpell(cast) => {
-            let payments: Vec<_> = cast.mana_payment.iter().map(Into::into).collect();
+            let payments: Vec<_> = cast
+                .mana_payment
+                .iter()
+                .map(ConvertInto::convert_into)
+                .collect();
             let targets = cast
                 .targets
                 .as_deref()
                 .unwrap_or_default()
                 .iter()
-                .map(TryInto::try_into)
+                .map(TryConvertInto::try_convert_into)
                 .collect::<Result<Vec<_>, _>>()?;
             let modes = cast
                 .mode_choices
@@ -296,14 +301,14 @@ fn game_action(
                 .as_deref()
                 .unwrap_or_default()
                 .iter()
-                .map(TryInto::try_into)
+                .map(TryConvertInto::try_convert_into)
                 .collect::<Result<Vec<_>, _>>()?,
             payment: activate
                 .mana_payment
                 .as_deref()
                 .unwrap_or_default()
                 .iter()
-                .map(Into::into)
+                .map(ConvertInto::convert_into)
                 .collect(),
             hold_priority,
         },
@@ -311,14 +316,14 @@ fn game_action(
             attackers: declare
                 .attackers
                 .iter()
-                .map(TryInto::try_into)
+                .map(TryConvertInto::try_convert_into)
                 .collect::<Result<_, _>>()?,
         },
         ActionInput::DeclareBlockers(declare) => GameAction::DeclareBlockers {
             blockers: declare
                 .blockers
                 .iter()
-                .map(TryInto::try_into)
+                .map(TryConvertInto::try_convert_into)
                 .collect::<Result<_, _>>()?,
         },
         ActionInput::ChooseFirstPlayer(choose) => GameAction::ChooseFirstPlayer {
@@ -336,7 +341,7 @@ fn game_action(
             mode: auto_pass_mode(auto_pass, state.turn_number),
         },
         ActionInput::MakeChoice(choice) => GameAction::MakeChoice {
-            answer: DecisionAnswer::try_from(choice)?,
+            answer: DecisionAnswer::try_convert(choice)?,
         },
     })
 }
@@ -381,7 +386,8 @@ pub async fn submit_action(
                 &input.player_token,
             )?;
             if game.state.out_of_time(now).is_none() {
-                check_expected_action_count(&game.state, expected)?;
+                check_expected_action_count(&game.state, expected)
+                    .map_err(SubmitActionError::convert)?;
             }
             let submission = submit(
                 &mut game.state,
@@ -389,7 +395,8 @@ pub async fn submit_action(
                 &input.action,
                 hold_priority,
                 now,
-            )?;
+            )
+            .map_err(SubmitActionError::convert)?;
             let outcome = match &submission {
                 Submission::Applied(_) => {
                     Outcome::Applied(game.state.action_count as i32, game.state.status)
@@ -413,7 +420,7 @@ pub async fn submit_action(
                 return Ok(output::SubmitActionOutput {
                     game_id: input.game_id,
                     action_count,
-                    status: status.into(),
+                    status: status.convert_into(),
                 });
             }
             Outcome::Refused(message) => {

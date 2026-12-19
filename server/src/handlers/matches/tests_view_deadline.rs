@@ -1,8 +1,8 @@
+use mtg_engine::game::match_state::{MatchDeck, MatchLength, MatchSeat, MatchState};
+use mtg_engine::game::state::{GameState, GameStatus, Player, Timestamp};
 use mtg_server_sdk::types::DateTime;
 
 use super::view::match_view;
-use crate::game::match_state::{MatchDeck, MatchLength, MatchSeat, MatchState};
-use crate::game::state::{GameState, GameStatus, Player, Timestamp};
 
 const ALICE: &str = "alice";
 const BOB: &str = "bob";

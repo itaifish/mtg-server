@@ -1,11 +1,11 @@
+use mtg_engine::engine::actions::tests_support::{main_phase_game, ALICE};
+use mtg_engine::engine::legal_actions::{AlternativeWayCost, LegalAction};
+use mtg_engine::game::casting::AlternativeCostKind;
+use mtg_engine::game::mana::{Color, ManaCost, ManaSymbol};
 use mtg_server_sdk::model as api;
 
 use super::legal_action_info;
 use super::tests_targeted_cost::card;
-use crate::engine::actions::tests_support::{main_phase_game, ALICE};
-use crate::engine::legal_actions::{AlternativeWayCost, LegalAction};
-use crate::game::casting::AlternativeCostKind;
-use crate::game::mana::{Color, ManaCost, ManaSymbol};
 
 const BESTOW_CARD: &str = "Detective's Phoenix";
 

@@ -4,12 +4,14 @@
 
 use serde_json::Value;
 
-use crate::cards::card_by_name;
-use crate::cards::tokens::treasure;
-use crate::game::card::{write_as, CardDefinition, CardInstance, ObjectId, WriteShape};
-use crate::game::counter::CounterType;
-use crate::game::state::tests_helper::{add_creature, add_object, add_to_hand, two_player_game};
-use crate::game::state::GameState;
+use mtg_engine::cards::card_by_name;
+use mtg_engine::cards::tokens::treasure;
+use mtg_engine::game::card::{write_as, CardDefinition, CardInstance, ObjectId, WriteShape};
+use mtg_engine::game::counter::CounterType;
+use mtg_engine::game::state::tests_helper::{
+    add_creature, add_object, add_to_hand, two_player_game,
+};
+use mtg_engine::game::state::GameState;
 
 mod embedded_rows;
 mod older_build_row;

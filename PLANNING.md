@@ -10,15 +10,15 @@ A Rust server that emulates the rules of Magic: The Gathering, using the Compreh
 
 ### Current state
 
-Twenty-three frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`server/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
+Twenty-three frozen Modern decks are implemented card for card, sideboards included. The table in "Target decks" below lists them with their sources. Any two of them play full games against each other: in the soaks (`engine/src/soak/`), over HTTP (`integration-tests/src/deck-games.integ.test.ts`) and in the browser (`frontend/e2e/`). Games can be single games or best-of-three matches with sideboarding, a play or draw choice, time banks and rematches.
 
 ## Decisions
 
 ### D1: Game Format & Player Count
 
 - The API accepts every format (Standard, Modern, Legacy, Vintage, Commander, Pioneer, Pauper, Draft).
-- Modern is the only format with deck rules (`server/src/deck/validation.rs`): at least 60 main deck cards, at most 15 sideboard cards, at most 4 copies of a card other than a basic land, and the 54 cards in `server/src/deck/modern_banned.rs`. A format without rules accepts any deck the loader can build.
-- The store saves the format in the `games.format` column (`server/src/deck/format.rs`). `CreateGame` checks the creator's deck against it, `JoinGame` checks the joining deck against the stored format, and `ListGames` reports it.
+- Modern is the only format with deck rules (`engine/src/deck/validation.rs`): at least 60 main deck cards, at most 15 sideboard cards, at most 4 copies of a card other than a basic land, and the 54 cards in `engine/src/deck/modern_banned.rs`. A format without rules accepts any deck the loader can build.
+- The store saves the format in the `games.format` column (`engine/src/deck/format.rs`). `CreateGame` checks the creator's deck against it, `JoinGame` checks the joining deck against the stored format, and `ListGames` reports it.
 - The engine is written for N players, but the lobby caps a game at 2 (`MAX_PLAYERS_PER_GAME`, `server/src/handlers/lobby.rs`).
 
 ### D2: Server Architecture: Smithy-RS
@@ -34,7 +34,7 @@ Twenty-three frozen Modern decks are implemented card for card, sideboards inclu
 
 ### D4: Card Data
 
-- Cards are hand-authored Rust definitions in `server/src/cards/`, registered by name and by Scryfall oracle id (`server/src/cards/registry.rs`).
+- Cards are hand-authored Rust definitions in `engine/src/cards/`, registered by name and by Scryfall oracle id (`engine/src/cards/registry.rs`).
 - The `seed-cards` binary (`server/src/seed.rs`) imports Scryfall oracle cards into a Postgres `cards` table and card images into S3.
 - `GetCard` reads the seeded `cards` table by exact name (`server/src/handlers/cards.rs`). `ListImplementedCards` pages through the registry. `GetCardImage` looks the oracle id up in the registry and returns a Scryfall image URL for that card's name. An oracle id the registry does not hold is used as the card name.
 
@@ -42,12 +42,12 @@ Twenty-three frozen Modern decks are implemented card for card, sideboards inclu
 
 - Game state persists in Postgres and survives restarts.
 - No matchmaking. A player creates a lobby, and others find it with `ListGames` or an invite link and join it.
-- Before it lists, `ListGames` deletes every game that has not started and that nobody has changed for 30 minutes (`LOBBY_IDLE_LIMIT`, `server/src/game/state/clock.rs`).
+- Before it lists, `ListGames` deletes every game that has not started and that nobody has changed for 30 minutes (`LOBBY_IDLE_LIMIT`, `engine/src/game/state/clock.rs`).
 
 ### D6: Spectators & Replay
 
 - A spectator reads `GetGameState` without a player token and gets public information only. The frontend has a watch page at `/games/:gameId/watch` (`frontend/src/components/spectate/`).
-- The action log is stored in `game_actions`. `server/src/store/replay.rs` replays it from the starting state through the engine. The replay soaks and `mtg-admin replay-check` use it. No API exposes a replay.
+- The action log is stored in `game_actions`. `engine/src/replay.rs` replays it from the starting state through the engine. The replay soaks and `mtg-admin replay-check` use it. No API exposes a replay.
 
 ### D7: Database: PostgreSQL
 
@@ -57,21 +57,21 @@ Twenty-three frozen Modern decks are implemented card for card, sideboards inclu
 
 - Each game has one seed. All randomness goes through a ChaCha8 RNG built from it (`rand_chacha`).
 - The engine never uses another source of randomness.
-- `MTG_GAME_SEED` pins the seed of every new game (`server/src/game_seed/`). Unit tests check that the same seed gives the same game (`server/src/engine/tests_determinism.rs`).
+- `MTG_GAME_SEED` pins the seed of every new game (`server/src/game_seed/`). Unit tests check that the same seed gives the same game (`engine/src/engine/tests_determinism.rs`).
 
 ### D9: Storage Model
 
 - The `games` table stores the current state, the player tokens, the format and the starting state as JSONB (`server/src/store.rs`).
 - Once a game has started, each save appends the action to `game_actions` in the same transaction, so the state and the log cannot drift apart. `GameStore::game_log` reads the starting state and the ordered actions.
 - Each save writes the build id to `saved_by`, and the save that starts a game writes it to `started_by` (`server/src/store/saved_by.rs`). The replay check compares only games that the running build started and saved.
-- A card in a stored game is either the full definition or, with `STORE_CARDS_BY_NAME=true`, the registry name and the fields that changed (`server/src/game/card/stored_definition.rs`). The server reads both shapes. [docs/runbook.md](docs/runbook.md) has the rollout order and the rollback limit.
+- A card in a stored game is either the full definition or, with `STORE_CARDS_BY_NAME=true`, the registry name and the fields that changed (`engine/src/game/card/stored_definition.rs`). The server reads both shapes. [docs/runbook.md](docs/runbook.md) has the rollout order and the rollback limit.
 
 ### D10: Card Implementation Strategy: Data-Driven + Custom Handlers
 
 - **Three tiers**:
   1. **Data-driven**: name, cost, types, P/T, keywords, and effects composed from primitives (`DealDamage`, `DrawCards`, `GainLife`, `AddMana`).
   2. **Composable effects**: effect trees such as `Sequence`, `Conditional`, `Choose` and `ForEach`.
-  3. **Extended effects**: card-specific behavior lives in `ExtendedEffect` and `ExtendedValue` (`server/src/game/effect/extended.rs`), resolved in `server/src/engine/actions/resolve/extended/`.
+  3. **Extended effects**: card-specific behavior lives in `ExtendedEffect` and `ExtendedValue` (`engine/src/game/effect/extended.rs`), resolved in `engine/src/engine/actions/resolve/extended/`.
 - An effect the engine cannot resolve returns `ActionError::Unimplemented`. The API reports it as a server error, and the `UnimplementedHits` alarm counts it.
 - **Future: rules text parser**: port the ANTLR4 MTG grammar (https://github.com/Soothsilver/mtg-grammar, Unlicense) to a Rust `pest` parser that turns Scryfall oracle text into `Effect` nodes. Not started.
 
@@ -242,9 +242,9 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 
 ### Continuous effects and replacement effects
 
-`GameState::effective_card` (`server/src/game/continuous/layers.rs`) computes an object's characteristics after continuous effects. Effects apply in CR 613 layer order, sorted by timestamp inside a layer (CR 613.7). Counters apply in layer 7c and keyword counters in layer 6. The `Layer` enum lists layers 1 to 3, and no effect uses them yet (`server/src/game/continuous/mod.rs`). Dependency order (CR 613.8) is not implemented. The engine reads `effective_card` for legality, combat, selectors and the API view. Blood Moon is an example: it sets nonbasic lands to Mountains in layer 4.
+`GameState::effective_card` (`engine/src/game/continuous/layers.rs`) computes an object's characteristics after continuous effects. Effects apply in CR 613 layer order, sorted by timestamp inside a layer (CR 613.7). Counters apply in layer 7c and keyword counters in layer 6. The `Layer` enum lists layers 1 to 3, and no effect uses them yet (`engine/src/game/continuous/mod.rs`). Dependency order (CR 613.8) is not implemented. The engine reads `effective_card` for legality, combat, selectors and the API view. Blood Moon is an example: it sets nonbasic lands to Mountains in layer 4.
 
-`EventModification` (`server/src/game/event/mod.rs`) lists the replacements: prevent, enters tapped, enters tapped unless, enters with counters (fixed or a value), choose a card name, a number or a color as it enters, pay a cost or else (shock lands), redirect to another zone (Rest in Peace, Leyline of the Void), and replace with an effect. Zone-change replacements apply in CR 614 and 616 order (`server/src/game/replacement/zone_change.rs`): self-replacement effects first, and each effect applies once. When two or more apply, the affected object's controller (or its owner) chooses one with a decision (CR 616.1), the game applies it and asks again for the rest (CR 616.1f) (`server/src/engine/actions/choice/replacement.rs`). Every other step waits until that choice is made (`check_state_and_triggers`, `server/src/engine/actions/mod.rs`).
+`EventModification` (`engine/src/game/event/mod.rs`) lists the replacements: prevent, enters tapped, enters tapped unless, enters with counters (fixed or a value), choose a card name, a number or a color as it enters, pay a cost or else (shock lands), redirect to another zone (Rest in Peace, Leyline of the Void), and replace with an effect. Zone-change replacements apply in CR 614 and 616 order (`engine/src/game/replacement/zone_change.rs`): self-replacement effects first, and each effect applies once. When two or more apply, the affected object's controller (or its owner) chooses one with a decision (CR 616.1), the game applies it and asks again for the rest (CR 616.1f) (`engine/src/engine/actions/choice/replacement.rs`). Every other step waits until that choice is made (`check_state_and_triggers`, `engine/src/engine/actions/mod.rs`).
 
 ### Permanents and objects
 
@@ -304,7 +304,7 @@ Each row names where the system lives. The CR numbers are the ones the code cite
 | Characteristic-defining abilities that set power and toughness in every zone (Territorial Kavu, Nethergoyf, Cultivator Colossus) | CR 604.3, 613.4a | `game/continuous/layers.rs` |
 | Static abilities that pick permanents by color or type after earlier layers, and domain-sized creatures | CR 613.1e, 613.1f, 604.3 | `game/continuous/layers.rs`, `cards/deck_domain/` |
 
-The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more", "attacks each combat", undying, "can't block" and "can't attack".
+The keywords in `engine/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, defender, double strike, exert, first strike, fuse, flash, flying, haste, hexproof, imprint, indestructible, lifelink, menace, mobilize, prowess, reach, rebound, scry, storm, surveil, trample, transform, vigilance, protection, landwalk, ward, unblockable, "can block only creatures with flying", "can't be blocked except by N or more", "attacks each combat", undying, "can't block" and "can't attack".
 
 ### Combat and state-based actions
 
@@ -319,11 +319,11 @@ The keywords in `server/src/game/keyword/mod.rs` are: ascend, dash, deathtouch, 
 
 ### Matches
 
-A best-of-three match ends when a player wins two games (`model/src/main/smithy/match.smithy`, `server/src/game/match_state/`). Between games both players submit a deck for the next game with `SubmitMatchDeck`, and the chooser picks play or draw (CR 103.1) with `ChoosePlayOrDraw`. Sideboarding has a 10 minute limit (`SIDEBOARDING_TIME_LIMIT`, `server/src/game/match_state/sideboarding.rs`). After it, a player who still owes a deck or the choice concedes the match, and the match is a draw when both owe one. `OfferRematch` pairs the players of a finished game in one lobby.
+A best-of-three match ends when a player wins two games (`model/src/main/smithy/match.smithy`, `engine/src/game/match_state/`). Between games both players submit a deck for the next game with `SubmitMatchDeck`, and the chooser picks play or draw (CR 103.1) with `ChoosePlayOrDraw`. Sideboarding has a 10 minute limit (`SIDEBOARDING_TIME_LIMIT`, `engine/src/game/match_state/sideboarding.rs`). After it, a player who still owes a deck or the choice concedes the match, and the match is a draw when both owe one. `OfferRematch` pairs the players of a finished game in one lobby.
 
 ### Decision system
 
-Some effects stop and wait for a player (`PendingDecision`, `server/src/game/state/choice.rs`). The decision kinds are `YesNo`, `ChooseObjects` (min, max, legal players and objects, whether hidden cards are revealed, whether one can be named twice), `ChooseNumber`, `ChooseMode` and `OrderObjects`. Trigger order, modal trigger modes, replacement order, "as enters" choices, X for an unannounced X, the cost to cast with, splice cards and damage division all use these kinds.
+Some effects stop and wait for a player (`PendingDecision`, `engine/src/game/state/choice.rs`). The decision kinds are `YesNo`, `ChooseObjects` (min, max, legal players and objects, whether hidden cards are revealed, whether one can be named twice), `ChooseNumber`, `ChooseMode` and `OrderObjects`. Trigger order, modal trigger modes, replacement order, "as enters" choices, X for an unannounced X, the cost to cast with, splice cards and damage division all use these kinds.
 
 The decision carries a serializable `Continuation`: the resolution context, the effects still to resolve, and what to do with the answer. A game saved while a player decides resumes where it stopped.
 
@@ -331,14 +331,14 @@ While a decision is open, the deciding player's only legal actions are `makeChoi
 
 ### Legal actions
 
-`GetLegalActions` lists the actions the player can take now, with the choices the server accepts for each one (`server/src/engine/legal_actions/`):
+`GetLegalActions` lists the actions the player can take now, with the choices the server accepts for each one (`engine/src/engine/legal_actions/`):
 
 - A `CAST_SPELL` or `ACTIVATE_ABILITY` action has `targetRequirements`, one entry per target, each with `legalTargets`: every player and object that can be that target now. The kind of a target does not say enough: `CREATURE` is the kind of "target creature" and of "target creature you control", and hexproof and protection remove choices.
 - A card that can be cast with bestow has `bestowTarget`, the target of the bestowed Aura spell (CR 702.103a).
 - `manaCost` holds the cost in CR 107.4 notation (`["{1}", "{R}"]`), and `targetCosts` the costs that only some targets give (CR 601.2f).
 - A `DECLARE_ATTACKERS` action has `attackers`, the creatures that can attack now (CR 508.1a), and `attackTargets`, every player and planeswalker they can attack.
 
-A client chooses from these lists. The greedy player of the integration tests (`integration-tests/src/greedy-player.ts`) takes every target and attacker from them, so a refused target or attacker in `deck-games.integ.test.ts` is a server bug. The legal-sets soak checks the lists against the action functions over every deck pair (`server/src/soak/legal_sets.rs`).
+A client chooses from these lists. The greedy player of the integration tests (`integration-tests/src/greedy-player.ts`) takes every target and attacker from them, so a refused target or attacker in `deck-games.integ.test.ts` is a server bug. The legal-sets soak checks the lists against the action functions over every deck pair (`engine/src/soak/legal_sets.rs`).
 
 ### Player token auth
 
@@ -361,11 +361,11 @@ Tokens are 32 random bytes from the OS, stored hex-encoded in the `player_tokens
 | `ListGames` page | 20 by default, 100 at most | `server/src/handlers/lobby.rs` |
 | `ListGames` search | 64 characters | `model/src/main/smithy/lobby.smithy` |
 | `ListImplementedCards` page | 1 to 250, offset at most 10000 | `model/src/main/smithy/cards.smithy` |
-| Idle lobby | deleted after 30 minutes with no change | `server/src/game/state/clock.rs` |
+| Idle lobby | deleted after 30 minutes with no change | `engine/src/game/state/clock.rs` |
 | Time bank | 10, 25 or 50 minutes per player, or none | `model/src/main/smithy/gameplay.smithy` |
-| Sideboarding between match games | 10 minutes | `server/src/game/match_state/sideboarding.rs` |
+| Sideboarding between match games | 10 minutes | `engine/src/game/match_state/sideboarding.rs` |
 | Game cache | 30 minute TTL, 1000 games | `server/src/store.rs` |
-| Event log in game state | last 50 entries | `server/src/game/state/event_log.rs` |
+| Event log in game state | last 50 entries | `engine/src/game/state/event_log.rs` |
 
 ### API surface
 
@@ -391,7 +391,7 @@ Tokens are 32 random bytes from the OS, stored hex-encoded in the `player_tokens
 
 `ActionInput` members: `passPriority`, `playLand`, `castSpell`, `activateManaAbility`, `activateAbility`, `declareAttackers`, `declareBlockers`, `chooseFirstPlayer`, `keepHand`, `mulligan`, `revealOpeningHand`, `concede`, `setAutoPass`, `makeChoice`.
 
-`CastSpellAction` carries the object, the mana payment per symbol, the targets, the mode choices, the announced `x` and the `castWay`. The cast ways are `NORMAL`, `DASH`, `ESCAPE`, `EVOKE`, `WARP`, `SACRIFICE`, `BESTOW`, `FLASHBACK`, `IMPENDING`, `PITCH` and `SPECTACLE`. Without a `castWay`, the server asks which cost to pay when the card can be cast more than one way now. `optionalCosts` announces the optional additional costs, such as kicker and offspring. The legal action lists each one that the mana pool and the mana abilities of the caster's permanents could pay on top of the rest of the cost, with the total cost (CR 601.2b, `server/src/engine/actions/cast/optional_cost.rs`). A cost named twice is refused. Without `optionalCosts`, the server asks during the cast about the same costs. That cast pays from the mana pool and from the sources the server taps for the caster (`server/src/engine/actions/cast/resolution_mana.rs`). A choice they cannot pay leaves the card where it was. A spell cast while a spell or ability resolves, such as the copy Isochron Scepter makes, is asked only about a cost that the mana pool and those tapped sources pay (CR 608.2g). The log names the optional costs paid on the line of the cast, such as "cast Orim's Chant with kicker", and the token offspring creates enters as "A token copy of" the creature. Plot, ninjutsu, station, cycling and loyalty abilities are `activateAbility` actions.
+`CastSpellAction` carries the object, the mana payment per symbol, the targets, the mode choices, the announced `x` and the `castWay`. The cast ways are `NORMAL`, `DASH`, `ESCAPE`, `EVOKE`, `WARP`, `SACRIFICE`, `BESTOW`, `FLASHBACK`, `IMPENDING`, `PITCH` and `SPECTACLE`. Without a `castWay`, the server asks which cost to pay when the card can be cast more than one way now. `optionalCosts` announces the optional additional costs, such as kicker and offspring. The legal action lists each one that the mana pool and the mana abilities of the caster's permanents could pay on top of the rest of the cost, with the total cost (CR 601.2b, `engine/src/engine/actions/cast/optional_cost.rs`). A cost named twice is refused. Without `optionalCosts`, the server asks during the cast about the same costs. That cast pays from the mana pool and from the sources the server taps for the caster (`engine/src/engine/actions/cast/resolution_mana.rs`). A choice they cannot pay leaves the card where it was. A spell cast while a spell or ability resolves, such as the copy Isochron Scepter makes, is asked only about a cost that the mana pool and those tapped sources pay (CR 608.2g). The log names the optional costs paid on the line of the cast, such as "cast Orim's Chant with kicker", and the token offspring creates enters as "A token copy of" the creature. Plot, ninjutsu, station, cycling and loyalty abilities are `activateAbility` actions.
 
 `MakeChoiceAction` members: `yesNo`, `chooseObjects`, `chooseNumber`, `chooseMode`, `orderObjects`.
 
@@ -401,7 +401,7 @@ In AWS, API Gateway also requires an API key (`x-api-key`) on every route except
 
 ## Target decks
 
-Each deck is frozen from one mtgtop8 or mtggoldfish list. The lists are in `frontend/src/utils/presetDecks.json`, which the server tests read through `server/src/cards/tests_decklists.rs` and the frontend presets read through `frontend/src/utils/presetDecks.ts`. Every list has 60 main deck cards and 15 sideboard cards. Each of the 23 rows of this table is one deck.
+Each deck is frozen from one mtgtop8 or mtggoldfish list. The lists are in `frontend/src/utils/presetDecks.json`, which the server tests read through `engine/src/cards/tests_decklists.rs` and the frontend presets read through `frontend/src/utils/presetDecks.ts`. Every list has 60 main deck cards and 15 sideboard cards. Each of the 23 rows of this table is one deck.
 
 | Deck | Source | Distinct main / sideboard | Cards in |
 |---|---|---|---|
@@ -433,14 +433,14 @@ Paths are under `server/src/`.
 
 ### Card registry
 
-`server/src/cards/registry.rs` builds the registry from the card sets in `CARD_SETS`: every card of the decks in "Target decks", the basic lands, and starter cards that older tests use (Grizzly Bears, Llanowar Elves, Soul Warden and similar). `RETIRED` lists renamed and removed names so stored games keep loading, and it is empty. The frontend deck builder reads the card list from `ListImplementedCards` (`frontend/src/utils/registryCardNames.ts`).
+`engine/src/cards/registry.rs` builds the registry from the card sets in `CARD_SETS`: every card of the decks in "Target decks", the basic lands, and starter cards that older tests use (Grizzly Bears, Llanowar Elves, Soul Warden and similar). `RETIRED` lists renamed and removed names so stored games keep loading, and it is empty. The frontend deck builder reads the card list from `ListImplementedCards` (`frontend/src/utils/registryCardNames.ts`).
 
 ## Testing
 
 [README.md](README.md#tests) has every test command. The layers:
 
 1. Unit tests in `server/src`, next to the code, in files named `tests*.rs`. They include samples of the soaks and replays, and one short game of each of the 276 pairings of the 23 decks.
-2. Soaks in `server/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
+2. Soaks in `engine/src/soak/`: seeded bot games between every deck pair, with invariants checked after each step, a replay of each log, and the legal-sets check.
 3. Postgres tests, ignored unless `MTG_TEST_DATABASE_URL` names a database.
 4. Integration tests over HTTP in `integration-tests/`, run by `./test-local.sh` and by the pipeline after each deploy.
 5. Frontend unit tests with Vitest, and seeded browser games with Playwright in `frontend/e2e/`.
@@ -452,42 +452,42 @@ A bug found by a soak seed gets a constructed-state regression test, so the test
 
 - The lobby seats 2 players. The engine is written for more.
 - Only Modern has deck rules.
-- Paying `{S}` (snow mana) returns `Unimplemented` (`server/src/engine/actions/cast/cost.rs`). So do some ability costs and "as enters" replacements (`server/src/engine/actions/ability_cost.rs`, `server/src/engine/actions/etb.rs`), and effects with no resolver.
+- Paying `{S}` (snow mana) returns `Unimplemented` (`engine/src/engine/actions/cast/cost.rs`). So do some ability costs and "as enters" replacements (`engine/src/engine/actions/ability_cost.rs`, `engine/src/engine/actions/etb.rs`), and effects with no resolver.
 - Layers 1 to 3 have no continuous effects, and layer dependencies (CR 613.8) are not implemented. Effects in a layer apply in timestamp order.
 - A card exiled until a permanent leaves the battlefield returns with the next state-based check, before a player gets priority, and not in the middle of the effect that removed the permanent (CR 610.3).
-- A mana ability that sacrifices another permanent (Gilded Goose) takes the permanent the action names in `chosenPermanent`, and without one it takes a tapped permanent first and then the oldest (`server/src/engine/actions/mana_ability.rs`).
+- A mana ability that sacrifices another permanent (Gilded Goose) takes the permanent the action names in `chosenPermanent`, and without one it takes a tapped permanent first and then the oldest (`engine/src/engine/actions/mana_ability.rs`).
 - An ability that a mana ability triggers (City of Brass) goes on the stack with the player's next action that is not a mana ability. The engine takes mana abilities as separate actions before a cast, so it cannot tell a land tapped for a spell (CR 601.2g) from one tapped with nothing to cast (CR 603.3). A triggered mana ability, which CR 605.4a resolves at once, would wait too. No card in the pool has one.
-- Convoke pays a colored symbol of a creature's color before generic mana, and the player does not choose which mana each creature pays for. A choice of creatures that cannot all pay drops the cast (`server/src/engine/actions/cast/convoke.rs`).
-- Dewdrop Cure's legal action lists three target slots whether or not the gift is promised. A cast without the gift is refused with a third target (CR 702.174m, `server/src/game/effect/extended/targets.rs`). Gift names no opponent, since a game has two players.
-- Grist is a creature card off the battlefield for searches, Birthing Ritual, counts of creature cards, and as a spell. Imprint, Karn's wish and the blink filters read the printed card types (`server/src/engine/actions/resolve/`).
+- Convoke pays a colored symbol of a creature's color before generic mana, and the player does not choose which mana each creature pays for. A choice of creatures that cannot all pay drops the cast (`engine/src/engine/actions/cast/convoke.rs`).
+- Dewdrop Cure's legal action lists three target slots whether or not the gift is promised. A cast without the gift is refused with a third target (CR 702.174m, `engine/src/game/effect/extended/targets.rs`). Gift names no opponent, since a game has two players.
+- Grist is a creature card off the battlefield for searches, Birthing Ritual, counts of creature cards, and as a spell. Imprint, Karn's wish and the blink filters read the printed card types (`engine/src/engine/actions/resolve/`).
 - Cauldron Familiar's graveyard ability returns the card even if it left the graveyard and came back after the ability was activated (CR 400.7).
-- Ketramose's last ability triggers once for the cards exiled during one player action. An effect that exiles a card, waits for a choice and exiles another card triggers it twice (CR 603.2c) (`server/src/game/event/collect.rs`).
-- River of Tears has two mana abilities, one for {U} and one for {B}, and only the one that matches the turn can be activated. The printed card has one ability (`server/src/cards/deck_esper/lands.rs`).
-- Sunken Citadel has ten mana abilities, two for each color, and only the two of the chosen color can be activated. The printed card has two (`server/src/cards/deck_ponza/lands.rs`).
-- The ability Q, Stacking the Deck gives is written on the exiled card's stored definition, with a condition that holds only while the card stays the object Q exiled (CR 400.7). The copy gets its targets before X is announced, so a target that depends on X reads X as 0 (`server/src/engine/actions/resolve/extended/ponza.rs`).
-- Madcap Experiment and Q, Stacking the Deck show the other player no revealed card. The game has no reveal event for cards that stay in a library (`server/src/engine/actions/resolve/extended/ponza.rs`).
-- Field of Ruin and Demolition Field let the controller of the destroyed land search first, then the controller of the ability. The lands do not enter at the same time in turn order (CR 101.4). With three or more players, Field of Ruin lets only those two players search, though its text says each player searches (`server/src/cards/deck_ponza/lands.rs`).
-- Containment Priest takes every card that enters from the stack as cast. No card in the pool puts a creature card on the stack another way (`server/src/engine/actions/etb.rs`).
-- A manifested permanent is the card with a face-down 2/2 definition, and the card returns when it leaves the battlefield. Only its controller gets the card, in `PermanentInfo.faceDownCard`, and the client shows it to that player as "Face down: <name>" (CR 708.5). An effect that removes its abilities also removes the special action that turns it face up (`server/src/game/effect/allosaurus.rs`, `server/src/conversions/game_state.rs`, `frontend/src/utils/faceDown.ts`).
-- Ureni, the Song Unending offers four target slots for "any number of target creatures and/or planeswalkers", and like Ral's -2 it splits the damage evenly among the targets, the first ones getting the remainder, in place of letting its controller divide it (CR 601.2d) (`server/src/cards/deck_allosaurus/creatures.rs`).
-- Neoform puts the +1/+1 counter on the creature right after it enters, so a replacement or static ability that reads the creature as it enters does not see the counter (CR 614.1c) (`server/src/engine/actions/resolve/search.rs`).
-- Gemstone Caverns has six mana abilities, one for {C} without a luck counter and one for each color with one. The printed card has one (`server/src/cards/deck_allosaurus/sideboard.rs`).
-- Hydroelectric Specimen can target an instant or sorcery spell with more than one target. Its trigger then leaves the targets as they are (`server/src/cards/deck_belcher/creatures.rs`).
-- A retrace cast shows in the legal actions with its mana cost only. The discard of a land card is asked during the cast (`server/src/engine/legal_actions/mod.rs`). When the card has another graveyard cost too, the question of how to cast it names the retrace cast and its discard (`server/src/engine/actions/cast/ask.rs`).
-- Deflecting Palm offers the permanents, the spells on the stack, the sources and the object targets of the spells and abilities on the stack, the objects that the effects of those abilities name without targeting them, the sources of the delayed triggered abilities that wait to trigger and the objects that their effects name, the sources and the Palms of the shields that wait to apply, and the face-up objects in the command zone (CR 609.7a). Two kinds of object cannot be chosen: an object that only the condition of an ability names, such as the creature of "another creature", and a permanent that left the battlefield while a regeneration shield or an "exile it instead" effect waited for it. `named_by_extended` lists the effects that name an object, and an effect that is not in it names none (`server/src/engine/actions/resolve/extended/burn.rs`).
-- Each choice of the order of the effects on damage is applied before the next player chooses, though the players choose at the same time (CR 101.4). A player with two such choices gets them in the order the damage was dealt and does not choose that order (CR 101.4c). Zone changes that wait for a replacement choice are asked in the order they happened, and not in APNAP order (`server/src/game/replacement/damage.rs`, `server/src/game/replacement/zone_change.rs`).
-- Persist puts the -1/-1 counter on the creature right after it enters, as Neoform does with its +1/+1 counter. A replacement or static ability that reads the creature as it enters does not see the counter (CR 122.6a, 614.12) (`server/src/engine/actions/resolve/extended/reanimator.rs`).
-- Archon of Cruelty's "enters or attacks" ability is two triggered abilities with the same text, one for each event (`server/src/cards/deck_grixis/creatures.rs`).
-- Cavern of Souls, Unclaimed Territory and Secluded Courtyard offer only the creature types of the creature cards their controller owns, the most common first. A player who owns no creature card is not asked, and the land's colored mana then pays for nothing (CR 205.3m, `server/src/engine/actions/creature_type.rs`).
-- Each of those lands has six mana abilities, one for {C} and one for each color. The printed card has two (`server/src/cards/deck_eldrazi/lands.rs`).
+- Ketramose's last ability triggers once for the cards exiled during one player action. An effect that exiles a card, waits for a choice and exiles another card triggers it twice (CR 603.2c) (`engine/src/game/event/collect.rs`).
+- River of Tears has two mana abilities, one for {U} and one for {B}, and only the one that matches the turn can be activated. The printed card has one ability (`engine/src/cards/deck_esper/lands.rs`).
+- Sunken Citadel has ten mana abilities, two for each color, and only the two of the chosen color can be activated. The printed card has two (`engine/src/cards/deck_ponza/lands.rs`).
+- The ability Q, Stacking the Deck gives is written on the exiled card's stored definition, with a condition that holds only while the card stays the object Q exiled (CR 400.7). The copy gets its targets before X is announced, so a target that depends on X reads X as 0 (`engine/src/engine/actions/resolve/extended/ponza.rs`).
+- Madcap Experiment and Q, Stacking the Deck show the other player no revealed card. The game has no reveal event for cards that stay in a library (`engine/src/engine/actions/resolve/extended/ponza.rs`).
+- Field of Ruin and Demolition Field let the controller of the destroyed land search first, then the controller of the ability. The lands do not enter at the same time in turn order (CR 101.4). With three or more players, Field of Ruin lets only those two players search, though its text says each player searches (`engine/src/cards/deck_ponza/lands.rs`).
+- Containment Priest takes every card that enters from the stack as cast. No card in the pool puts a creature card on the stack another way (`engine/src/engine/actions/etb.rs`).
+- A manifested permanent is the card with a face-down 2/2 definition, and the card returns when it leaves the battlefield. Only its controller gets the card, in `PermanentInfo.faceDownCard`, and the client shows it to that player as "Face down: <name>" (CR 708.5). An effect that removes its abilities also removes the special action that turns it face up (`engine/src/game/effect/allosaurus.rs`, `server/src/conversions/game_state.rs`, `frontend/src/utils/faceDown.ts`).
+- Ureni, the Song Unending offers four target slots for "any number of target creatures and/or planeswalkers", and like Ral's -2 it splits the damage evenly among the targets, the first ones getting the remainder, in place of letting its controller divide it (CR 601.2d) (`engine/src/cards/deck_allosaurus/creatures.rs`).
+- Neoform puts the +1/+1 counter on the creature right after it enters, so a replacement or static ability that reads the creature as it enters does not see the counter (CR 614.1c) (`engine/src/engine/actions/resolve/search.rs`).
+- Gemstone Caverns has six mana abilities, one for {C} without a luck counter and one for each color with one. The printed card has one (`engine/src/cards/deck_allosaurus/sideboard.rs`).
+- Hydroelectric Specimen can target an instant or sorcery spell with more than one target. Its trigger then leaves the targets as they are (`engine/src/cards/deck_belcher/creatures.rs`).
+- A retrace cast shows in the legal actions with its mana cost only. The discard of a land card is asked during the cast (`engine/src/engine/legal_actions/mod.rs`). When the card has another graveyard cost too, the question of how to cast it names the retrace cast and its discard (`engine/src/engine/actions/cast/ask.rs`).
+- Deflecting Palm offers the permanents, the spells on the stack, the sources and the object targets of the spells and abilities on the stack, the objects that the effects of those abilities name without targeting them, the sources of the delayed triggered abilities that wait to trigger and the objects that their effects name, the sources and the Palms of the shields that wait to apply, and the face-up objects in the command zone (CR 609.7a). Two kinds of object cannot be chosen: an object that only the condition of an ability names, such as the creature of "another creature", and a permanent that left the battlefield while a regeneration shield or an "exile it instead" effect waited for it. `named_by_extended` lists the effects that name an object, and an effect that is not in it names none (`engine/src/engine/actions/resolve/extended/burn.rs`).
+- Each choice of the order of the effects on damage is applied before the next player chooses, though the players choose at the same time (CR 101.4). A player with two such choices gets them in the order the damage was dealt and does not choose that order (CR 101.4c). Zone changes that wait for a replacement choice are asked in the order they happened, and not in APNAP order (`engine/src/game/replacement/damage.rs`, `engine/src/game/replacement/zone_change.rs`).
+- Persist puts the -1/-1 counter on the creature right after it enters, as Neoform does with its +1/+1 counter. A replacement or static ability that reads the creature as it enters does not see the counter (CR 122.6a, 614.12) (`engine/src/engine/actions/resolve/extended/reanimator.rs`).
+- Archon of Cruelty's "enters or attacks" ability is two triggered abilities with the same text, one for each event (`engine/src/cards/deck_grixis/creatures.rs`).
+- Cavern of Souls, Unclaimed Territory and Secluded Courtyard offer only the creature types of the creature cards their controller owns, the most common first. A player who owns no creature card is not asked, and the land's colored mana then pays for nothing (CR 205.3m, `engine/src/engine/actions/creature_type.rs`).
+- Each of those lands has six mana abilities, one for {C} and one for each color. The printed card has two (`engine/src/cards/deck_eldrazi/lands.rs`).
 - The API names the mana of those lands `CreatureOfChosenType` without the type, and the frontend does not know that restriction, so the client counts the mana as paying for nothing and the server decides (`server/src/conversions/mana.rs`, `frontend/src/utils/manaPayment.ts`). The chosen type shows as a counter of kind `ChosenName`.
 - Devoid is not a keyword in the engine. Eldrazi Linebreaker is a colorless card definition with a red mana symbol (CR 702.114a).
-- The soak bot spends chosen-type mana on spells only, never on Secluded Courtyard's creature abilities, and it spends no other restricted mana, such as Eldrazi Temple's (`server/src/soak/mana.rs`).
+- The soak bot spends chosen-type mana on spells only, never on Secluded Courtyard's creature abilities, and it spends no other restricted mana, such as Eldrazi Temple's (`engine/src/soak/mana.rs`).
 - No card in the pool changes control of a permanent or phases it out, so those paths do not remove a creature from combat (CR 506.4).
 - The engine has battles as attack targets, but the API cannot name one. `AttackerEntry` has no battle member (`model/src/main/smithy/gameplay.smithy`), and a battle in `attackTargets` shows as its protector with no planeswalker id (`server/src/conversions/legal_actions.rs`).
 - The API has no `BATTLE` target kind: a battle target shows as `PERMANENT` (`server/src/conversions/legal_actions.rs`).
 - Past in Flames gives cards flashback, but those casts are `NORMAL` casts from the graveyard. A client that sends `FLASHBACK` for them is refused, because the cast way reads only printed costs.
-- Splice offers a cheaper splice card only when every set of that size is payable, and checks at most 12 candidates (`server/src/engine/actions/cast/splice.rs`). Desperate Ritual is the only splice card in the pool.
+- Splice offers a cheaper splice card only when every set of that size is payable, and checks at most 12 candidates (`engine/src/engine/actions/cast/splice.rs`). Desperate Ritual is the only splice card in the pool.
 - The API has no "fewest targets" field, so a client shows every target slot of an ability with a variable number of targets (Ral's -2).
 - No API exposes a replay of a game.
 - Clients poll. There is no WebSocket push.

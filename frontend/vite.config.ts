@@ -5,7 +5,7 @@ import { resolve } from 'path';
 import { DEV_API_PROXY_PATH } from './src/api/devProxy';
 
 const host = process.env.TAURI_DEV_HOST;
-const RUST_SOURCES = resolve(__dirname, '../server/src');
+const RUST_SOURCES = [resolve(__dirname, '../server/src'), resolve(__dirname, '../engine/src')];
 
 export default defineConfig(({ mode }) => {
   const apiUrl = loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL;
@@ -34,7 +34,7 @@ export default defineConfig(({ mode }) => {
     // The sync tests in src/utils/__tests__ import Rust sources with `?raw`, and without
     // this entry Vite refuses them with "Denied ID .../tests_completeness.rs?raw".
     fs: {
-      allow: [searchForWorkspaceRoot(process.cwd()), RUST_SOURCES],
+      allow: [searchForWorkspaceRoot(process.cwd()), ...RUST_SOURCES],
     },
     hmr: host
       ? {

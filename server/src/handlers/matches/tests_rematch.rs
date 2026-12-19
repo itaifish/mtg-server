@@ -1,6 +1,7 @@
+use mtg_engine::game::match_state::{MatchDeck, MatchLength, MatchSeat, MatchState};
+use mtg_engine::game::state::{GameState, GameStatus, Player};
+
 use super::rematch::{rematch_key, GAME_NOT_FINISHED, MATCH_CONTINUES};
-use crate::game::match_state::{MatchDeck, MatchLength, MatchSeat, MatchState};
-use crate::game::state::{GameState, GameStatus, Player};
 
 const ALICE: &str = "alice";
 const BOB: &str = "bob";

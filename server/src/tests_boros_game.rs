@@ -3,20 +3,20 @@
 //! each player casts what their lands pay for, so the game always ends the
 //! same way.
 
-use crate::engine::actions::combat::{declare_attackers, declare_blockers};
-use crate::engine::actions::{
+use mtg_engine::engine::actions::combat::{declare_attackers, declare_blockers};
+use mtg_engine::engine::actions::{
     activate_mana_ability, cast_spell_with, pass_priority, play_land, resolve_choice,
 };
-use crate::game::ability::{MOUNTAIN, PLAINS};
-use crate::game::card::{CardType, ObjectId, PlayerId};
-use crate::game::casting::{CastRequest, CastWay};
-use crate::game::effect::target_requirements;
-use crate::game::keyword::Keyword;
-use crate::game::mana::{Color, ManaSymbol};
-use crate::game::phases_and_steps::{CombatStep, Phase};
-use crate::game::stack::SpellTarget;
-use crate::game::state::tests_helper::{stack_library, two_player_game};
-use crate::game::state::{
+use mtg_engine::game::ability::{MOUNTAIN, PLAINS};
+use mtg_engine::game::card::{CardType, ObjectId, PlayerId};
+use mtg_engine::game::casting::{CastRequest, CastWay};
+use mtg_engine::game::effect::target_requirements;
+use mtg_engine::game::keyword::Keyword;
+use mtg_engine::game::mana::{Color, ManaSymbol};
+use mtg_engine::game::phases_and_steps::{CombatStep, Phase};
+use mtg_engine::game::stack::SpellTarget;
+use mtg_engine::game::state::tests_helper::{stack_library, two_player_game};
+use mtg_engine::game::state::{
     AttackTarget, AttackerInfo, DecisionAnswer, DecisionKind, GameState, GameStatus,
 };
 

@@ -1,4 +1,4 @@
-/** The prompt of the splice choice, as `SPLICE_PROMPT` in server/src/engine/actions/cast/ask.rs sends it. */
+/** The prompt of the splice choice, as `SPLICE_PROMPT` in engine/src/engine/actions/cast/ask.rs sends it. */
 export const SPLICE_PROMPT = 'Choose cards to reveal from your hand and splice onto the spell';
 
 /**
@@ -11,10 +11,10 @@ export const SPLICE_POOL_NOTE =
   'You can splice because your mana pool holds enough for a splice cost on top of the spell. '
   + 'The splice cost is paid from that mana. To splice another time, tap the extra lands before you cast.';
 
-/** CR 616.1: the prompt of the order choice for damage, as `CHOOSE_DAMAGE_EFFECT` in server/src/game/replacement/damage.rs sends it. */
+/** CR 616.1: the prompt of the order choice for damage, as `CHOOSE_DAMAGE_EFFECT` in engine/src/game/replacement/damage.rs sends it. */
 export const DAMAGE_EFFECT_ORDER_PROMPT = 'Choose the effect to apply first to the damage';
 
-/** CR 616.1: the prompt of the order choice for a zone change, as `CHOOSE_REPLACEMENT` in server/src/game/replacement/zone_change.rs sends it. */
+/** CR 616.1: the prompt of the order choice for a zone change, as `CHOOSE_REPLACEMENT` in engine/src/game/replacement/zone_change.rs sends it. */
 export const ZONE_EFFECT_ORDER_PROMPT = 'Choose the replacement effect to apply first';
 
 const APPLIES_FIRST_NOTE = 'The effect you choose applies first. Each other effect then applies to the result, if it still can.';
@@ -35,8 +35,8 @@ interface PromptRule {
 
 /**
  * The prompts the server sends with no word about what each answer does.
- * The patterns follow the prompts of server/src/engine/actions/resolve/look.rs
- * (scry and surveil), server/src/engine/actions/etb.rs (a cost to enter
+ * The patterns follow the prompts of engine/src/engine/actions/resolve/look.rs
+ * (scry and surveil), engine/src/engine/actions/etb.rs (a cost to enter
  * untapped) and the "put a land" prompts of the ramp cards.
  */
 const PROMPT_RULES: readonly PromptRule[] = [

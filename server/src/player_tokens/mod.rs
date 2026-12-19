@@ -4,7 +4,7 @@ use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
-use crate::game::card::PlayerId;
+use mtg_engine::game::card::PlayerId;
 
 /// 256 bits from the operating system, too many to guess.
 const TOKEN_BYTES: usize = 32;

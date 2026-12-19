@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import rustBannedSource from '../../../../server/src/deck/modern_banned.rs?raw';
+import rustBannedSource from '../../../../engine/src/deck/modern_banned.rs?raw';
 import { MODERN_BANNED } from '../deckModernBanned';
 
 const RUST_LIST_START = 'pub const MODERN_BANNED';

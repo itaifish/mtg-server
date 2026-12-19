@@ -2,8 +2,9 @@
 //! it has no free seat. Run the tests like the ones in
 //! `store/tests_postgres.rs`.
 
+use mtg_engine::game::state::GameStatus;
+
 use super::tests_postgres::{create, lobby, start, SEATS};
-use crate::game::state::GameStatus;
 use crate::store::tests_postgres::{connect, remove, store};
 use crate::store::GameStore;
 

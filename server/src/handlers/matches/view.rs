@@ -1,14 +1,14 @@
+use mtg_engine::game::match_state::{
+    DeckCard, GameResult, MatchDeck, MatchLength, MatchState, MatchStatus, PlayOrDraw,
+};
+use mtg_engine::game::state::Timestamp;
 use mtg_server_sdk::model::{self as api, DeckCardCount, DeckCardName, Decklist, Sideboard};
 use mtg_server_sdk::types::DateTime;
 
-use crate::conversions::{deck_entries, entry_parts, sideboard_entries};
-use crate::game::match_state::{
-    DeckCard, GameResult, MatchDeck, MatchLength, MatchState, MatchStatus, PlayOrDraw,
-};
-use crate::game::state::Timestamp;
+use crate::conversions::{deck_entries, entry_parts, sideboard_entries, Convert, ConvertInto};
 
-impl From<MatchLength> for api::MatchLength {
-    fn from(length: MatchLength) -> Self {
+impl Convert<MatchLength> for api::MatchLength {
+    fn convert(length: MatchLength) -> Self {
         match length {
             MatchLength::BestOfOne => Self::BestOfOne,
             MatchLength::BestOfThree => Self::BestOfThree,
@@ -16,8 +16,8 @@ impl From<MatchLength> for api::MatchLength {
     }
 }
 
-impl From<&api::MatchLength> for MatchLength {
-    fn from(length: &api::MatchLength) -> Self {
+impl Convert<&api::MatchLength> for MatchLength {
+    fn convert(length: &api::MatchLength) -> Self {
         match length {
             api::MatchLength::BestOfOne => Self::BestOfOne,
             api::MatchLength::BestOfThree => Self::BestOfThree,
@@ -25,8 +25,8 @@ impl From<&api::MatchLength> for MatchLength {
     }
 }
 
-impl From<MatchStatus> for api::MatchStatus {
-    fn from(status: MatchStatus) -> Self {
+impl Convert<MatchStatus> for api::MatchStatus {
+    fn convert(status: MatchStatus) -> Self {
         match status {
             MatchStatus::InGame => Self::InGame,
             MatchStatus::Sideboarding => Self::Sideboarding,
@@ -35,8 +35,8 @@ impl From<MatchStatus> for api::MatchStatus {
     }
 }
 
-impl From<PlayOrDraw> for api::PlayOrDraw {
-    fn from(choice: PlayOrDraw) -> Self {
+impl Convert<PlayOrDraw> for api::PlayOrDraw {
+    fn convert(choice: PlayOrDraw) -> Self {
         match choice {
             PlayOrDraw::Play => Self::Play,
             PlayOrDraw::Draw => Self::Draw,
@@ -44,8 +44,8 @@ impl From<PlayOrDraw> for api::PlayOrDraw {
     }
 }
 
-impl From<&api::PlayOrDraw> for PlayOrDraw {
-    fn from(choice: &api::PlayOrDraw) -> Self {
+impl Convert<&api::PlayOrDraw> for PlayOrDraw {
+    fn convert(choice: &api::PlayOrDraw) -> Self {
         match choice {
             api::PlayOrDraw::Play => Self::Play,
             api::PlayOrDraw::Draw => Self::Draw,
@@ -104,8 +104,8 @@ pub(crate) fn match_view(
         .transpose()?;
     Ok(api::MatchView {
         match_id: state.match_id.clone(),
-        length: state.length.into(),
-        status: state.status().into(),
+        length: state.length.convert_into(),
+        status: state.status().convert_into(),
         players: state
             .seats
             .iter()
@@ -134,7 +134,7 @@ pub(crate) fn match_view(
         play_order_chooser: (state.status() == MatchStatus::Sideboarding)
             .then(|| state.next_chooser().cloned())
             .flatten(),
-        play_or_draw: state.play_or_draw.map(Into::into),
+        play_or_draw: state.play_or_draw.map(ConvertInto::convert_into),
         winner_id: state.winner().cloned(),
         conceded_by: state.conceded_by().cloned(),
         your_deck,

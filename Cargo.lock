@@ -2115,6 +2115,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-engine"
+version = "0.1.0"
+dependencies = [
+ "mtg-bots-contract",
+ "rand 0.8.5",
+ "rand_chacha 0.3.1",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "mtg-server"
 version = "0.1.0"
 dependencies = [
@@ -2122,12 +2136,11 @@ dependencies = [
  "aws-config",
  "aws-sdk-s3",
  "hyper 0.14.32",
- "mtg-bots-contract",
+ "mtg-engine",
  "mtg-server-sdk",
  "native-tls",
  "postgres-native-tls",
  "rand 0.8.5",
- "rand_chacha 0.3.1",
  "reqwest",
  "serde",
  "serde_json",
