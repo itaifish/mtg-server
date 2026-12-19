@@ -1,0 +1,194 @@
+{
+  "encoder_version": 2,
+  "views": [
+    {
+      "seed": 0,
+      "play": "ruby-storm",
+      "draw": "esper-goryos",
+      "decision_kind": "priority_action",
+      "tokens": 27,
+      "candidates": 10,
+      "sha256": "9aa21c6e1589489761a506b550ba6957fd730d4179d11b98d6943de1f6b32c0f"
+    },
+    {
+      "seed": 1,
+      "play": "esper-goryos",
+      "draw": "ruby-storm",
+      "decision_kind": "cast_way",
+      "tokens": 30,
+      "candidates": 2,
+      "sha256": "ed17b03ffb6f45c747227e51e4a76c623ed309775588814c60a69665545be6df"
+    },
+    {
+      "seed": 2,
+      "play": "ruby-storm",
+      "draw": "ruby-storm",
+      "decision_kind": "mode",
+      "tokens": 19,
+      "candidates": 3,
+      "sha256": "4cef064be8b60d40bddbabc1766fcaead219ac75958f5548cef7a4ef2ca15c99"
+    },
+    {
+      "seed": 3,
+      "play": "esper-goryos",
+      "draw": "esper-goryos",
+      "decision_kind": "optional_cost",
+      "tokens": 44,
+      "candidates": 2,
+      "sha256": "c6e6a12057ee069158a34273f72048587f3ee8f09479ca7d847fdf680905b233"
+    },
+    {
+      "seed": 4,
+      "play": "ruby-storm",
+      "draw": "esper-goryos",
+      "decision_kind": "number",
+      "tokens": 27,
+      "candidates": 4,
+      "sha256": "a655b4f37049a939f382ff7f4785b1064876dd86aa7179a541a56522688d0680"
+    },
+    {
+      "seed": 5,
+      "play": "esper-goryos",
+      "draw": "ruby-storm",
+      "decision_kind": "target",
+      "tokens": 19,
+      "candidates": 11,
+      "sha256": "7c5af1dd4fa9ee80aa758c1610e23bdb4deee3b1d71738a746b45515e671996e"
+    },
+    {
+      "seed": 6,
+      "play": "ruby-storm",
+      "draw": "ruby-storm",
+      "decision_kind": "division",
+      "tokens": 23,
+      "candidates": 9,
+      "sha256": "452c63609e9ba4d383eac43937f90539ba3f00d4b052cccc3b1bb81b38642008"
+    },
+    {
+      "seed": 7,
+      "play": "esper-goryos",
+      "draw": "esper-goryos",
+      "decision_kind": "cost_object",
+      "tokens": 15,
+      "candidates": 7,
+      "sha256": "d739f72e1ea9e3564ed55b911b8c2912867c8b8ff190abd1d9d5b0a3e14d517e"
+    },
+    {
+      "seed": 8,
+      "play": "ruby-storm",
+      "draw": "esper-goryos",
+      "decision_kind": "mana_source",
+      "tokens": 19,
+      "candidates": 1,
+      "sha256": "f8d4ddfcf85285ce20725a83fd484d8baa8ae842a61955f1c495dc6af76cd83f"
+    },
+    {
+      "seed": 9,
+      "play": "esper-goryos",
+      "draw": "ruby-storm",
+      "decision_kind": "attacker",
+      "tokens": 42,
+      "candidates": 2,
+      "sha256": "287c646c0198f6c0e7657d89c02dc1be341d524b64d189c7cc65ec23acb651be"
+    },
+    {
+      "seed": 10,
+      "play": "ruby-storm",
+      "draw": "ruby-storm",
+      "decision_kind": "attack_target",
+      "tokens": 87,
+      "candidates": 1,
+      "sha256": "c574fd7910827bee1ed306e9330efb6de40edb5bcc8002b57d62bdb70f222e3f"
+    },
+    {
+      "seed": 11,
+      "play": "esper-goryos",
+      "draw": "esper-goryos",
+      "decision_kind": "blocker",
+      "tokens": 23,
+      "candidates": 1,
+      "sha256": "6985f16d0047c200941e1433a60737aa8733af2245ea4903dfa384c173ec7c17"
+    },
+    {
+      "seed": 12,
+      "play": "ruby-storm",
+      "draw": "esper-goryos",
+      "decision_kind": "yes_no",
+      "tokens": 73,
+      "candidates": 2,
+      "sha256": "c639f0954bb13ceb364efd74cdae553b84b8291e208f5026db78d71b71115bef"
+    },
+    {
+      "seed": 13,
+      "play": "esper-goryos",
+      "draw": "ruby-storm",
+      "decision_kind": "choose_objects",
+      "tokens": 20,
+      "candidates": 5,
+      "sha256": "741ddd1f7f16fa1b71de682e7f69ca8e9e445907c92cfebdb068b12f804e7616"
+    },
+    {
+      "seed": 14,
+      "play": "ruby-storm",
+      "draw": "ruby-storm",
+      "decision_kind": "choose_number",
+      "tokens": 20,
+      "candidates": 19,
+      "sha256": "dbd996b507504e58c6bb2a35fec98836f540f1d5b98167eec0b8c4a0ac31b997"
+    },
+    {
+      "seed": 15,
+      "play": "esper-goryos",
+      "draw": "esper-goryos",
+      "decision_kind": "choose_mode",
+      "tokens": 12,
+      "candidates": 4,
+      "sha256": "f9ed0fbedf2ca3478d0fb39af10843efb1bc1c397233ae984a5d44d789e9370c"
+    },
+    {
+      "seed": 16,
+      "play": "ruby-storm",
+      "draw": "esper-goryos",
+      "decision_kind": "order_objects",
+      "tokens": 19,
+      "candidates": 1,
+      "sha256": "0da6df0f40f2ddfdc4ffa89b24670dee753f7b954dd8fe2f4f38e04b1eabcad1"
+    },
+    {
+      "seed": 17,
+      "play": "esper-goryos",
+      "draw": "ruby-storm",
+      "decision_kind": "mulligan",
+      "tokens": 10,
+      "candidates": 2,
+      "sha256": "3c9a42defc6c8f427696a41115f4164dc4e3b83fce56e99b9038f11b6f52cd2c"
+    },
+    {
+      "seed": 18,
+      "play": "ruby-storm",
+      "draw": "ruby-storm",
+      "decision_kind": "choose_color",
+      "tokens": 22,
+      "candidates": 5,
+      "sha256": "b84fd816a28b83bd01e786ac2c6b70b38e4fd64b72f73a6c420db896d5d7b602"
+    },
+    {
+      "seed": 19,
+      "play": "esper-goryos",
+      "draw": "esper-goryos",
+      "decision_kind": "choose_card_name",
+      "tokens": 20,
+      "candidates": 362,
+      "sha256": "38bf4a15af930bd51bd4a9f3f1b13d0d1f91ec0556b5aa905ea12d5e57a1eda5"
+    },
+    {
+      "seed": 20,
+      "play": "ruby-storm",
+      "draw": "esper-goryos",
+      "decision_kind": "choose_creature_type",
+      "tokens": 21,
+      "candidates": 91,
+      "sha256": "68ae8e82c5e4602088cf2238036e1e45518d318ab727c3e95ecf5a7d5a9adf70"
+    }
+  ]
+}

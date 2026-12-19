@@ -2115,6 +2115,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-encode"
+version = "0.1.0"
+dependencies = [
+ "arrow-array",
+ "arrow-ipc",
+ "arrow-schema",
+ "mtg-bots-contract",
+ "rand 0.8.5",
+ "rand_chacha 0.3.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "mtg-server"
 version = "0.1.0"
 dependencies = [
