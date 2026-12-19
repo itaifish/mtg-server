@@ -3,7 +3,7 @@ name = "mtg-contract"
 version = "0.1.0"
 description = "Python mirror of the mtg-server bot contract in bots/contract"
 requires-python = ">=3.12,<3.13"
-dependencies = ["pyarrow>=22"]
+dependencies = ["numpy>=2", "pyarrow>=22"]
 
 [dependency-groups]
 dev = ["grpcio-tools>=1.70", "mypy>=1.15", "pyarrow-stubs>=20", "pytest>=8", "ruff>=0.9", "types-protobuf>=5"]

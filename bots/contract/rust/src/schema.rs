@@ -65,10 +65,6 @@ fn data_type(spec: &Spec, column_type: &ColumnType) -> Result<DataType, Contract
             item(data_type(spec, &fixed_size_list.item)?),
             size(spec, &fixed_size_list.size)?,
         ),
-        ColumnType::Dictionary { dictionary } => DataType::Dictionary(
-            Box::new(primitive(&dictionary.index)?),
-            Box::new(primitive(&dictionary.value)?),
-        ),
     })
 }
 
@@ -110,6 +106,32 @@ pub fn build_observation_schema(spec: &Spec) -> Result<Schema, ContractError> {
     Ok(Schema::new(fields?))
 }
 
+/// Builds the parity golden schema: the observation columns, then the
+/// expected outputs.
+pub fn build_parity_schema(spec: &Spec) -> Result<Schema, ContractError> {
+    let observation = build_observation_schema(spec)?;
+    let extra = spec
+        .parity
+        .extra_columns
+        .iter()
+        .map(|column| field(spec, column));
+    let fields: Vec<Field> = observation
+        .fields()
+        .iter()
+        .map(|field| field.as_ref().clone())
+        .map(Ok)
+        .chain(extra)
+        .collect::<Result<_, ContractError>>()?;
+    Ok(Schema::new(fields))
+}
+
+static PARITY: LazyLock<SchemaRef> = LazyLock::new(|| {
+    Arc::new(
+        build_parity_schema(spec())
+            .expect("the embedded schema.json builds; tests/schema_test.rs checks it"),
+    )
+});
+
 static TRAJECTORY: LazyLock<SchemaRef> = LazyLock::new(|| {
     Arc::new(
         build_trajectory_schema(spec())
@@ -131,6 +153,10 @@ pub fn trajectory_schema() -> SchemaRef {
 
 pub fn observation_schema() -> SchemaRef {
     OBSERVATION.clone()
+}
+
+pub fn parity_schema() -> SchemaRef {
+    PARITY.clone()
 }
 
 /// The flatbuffer of the IPC schema message for `schema`, without the stream

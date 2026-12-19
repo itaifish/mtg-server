@@ -41,21 +41,10 @@ def _fixed_size_binary(contract: Spec, raw: dict[str, Any]) -> pa.DataType:
     return pa.binary(contract.size(raw["fixed_size_binary"]))
 
 
-DICTIONARIES: dict[tuple[str, str], Callable[[], pa.DataType]] = {
-    ("int32", "utf8"): lambda: pa.dictionary(pa.int32(), pa.utf8()),
-}
-
-
-def _dictionary(_contract: Spec, raw: dict[str, Any]) -> pa.DataType:
-    entry = raw["dictionary"]
-    return DICTIONARIES[(entry["index"], entry["value"])]()
-
-
 COMPOUND: dict[str, Callable[[Spec, dict[str, Any]], pa.DataType]] = {
     "list": _list,
     "fixed_size_list": _fixed_size_list,
     "fixed_size_binary": _fixed_size_binary,
-    "dictionary": _dictionary,
 }
 
 
@@ -78,6 +67,17 @@ def build_observation_schema(contract: Spec) -> pa.Schema:
     return pa.schema(
         [_field(contract, contract.column(name)) for name in contract.observation_columns]
     )
+
+
+def build_parity_schema(contract: Spec) -> pa.Schema:
+    observation = build_observation_schema(contract)
+    extra = [_field(contract, column) for column in contract.parity.extra_columns]
+    return pa.schema([*observation, *extra])
+
+
+@cache
+def parity_schema() -> pa.Schema:
+    return build_parity_schema(spec())
 
 
 @cache

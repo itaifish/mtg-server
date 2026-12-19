@@ -16,15 +16,17 @@ const METHODS: [(&str, &str, &str); 2] = [
         "mtg.bots.policy.v1.SessionList",
     ),
 ];
-const MESSAGE_FIELDS: [(&str, &[&str]); 2] = [
+const MESSAGE_FIELDS: [(&str, &[&str]); 4] = [
     (
         "mtg.bots.policy.v1.ActRequest",
-        &["checkpoint_id", "observations", "uniforms"],
+        &["checkpoint_id", "observations", "uniforms", "greedy"],
     ),
     (
         "mtg.bots.policy.v1.ActResponse",
-        &["action", "logp", "value", "policy_version"],
+        &["results", "policy_version"],
     ),
+    ("mtg.bots.policy.v1.RowResult", &["act", "error"]),
+    ("mtg.bots.policy.v1.RowAct", &["action", "logp", "value"]),
 ];
 
 fn pool() -> DescriptorPool {

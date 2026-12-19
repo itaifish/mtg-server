@@ -6,11 +6,11 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use mtg_bots_contract::constants::{CAND_NUM, F_CAT, F_NUM};
+use mtg_bots_contract::constants::{cat_slot, CAND_NUM, F_CAT, F_NUM, NO_REF};
 use mtg_bots_contract::episode::{
-    CheckpointId, Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Outcome, PolicyStep, Steps,
+    Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Outcome, PolicyStep, Steps,
 };
-use mtg_bots_contract::ids::{DeckId, DeckTable};
+use mtg_bots_contract::ids::{CardId, DeckId, Tables};
 use mtg_bots_contract::metadata::ShardMetadata;
 use mtg_bots_contract::spec::{spec, Slot};
 use mtg_bots_contract::tensors::{EncodedCandidate, ObsRow, Token, TokenIndex};
@@ -30,17 +30,24 @@ pub fn regenerating() -> bool {
     env::var_os(REGENERATE_VAR).is_some()
 }
 
+/// Writes `bytes` to the fixture when `MTG_CONTRACT_REGENERATE` is set.
+pub fn write_fixture(name: &str, bytes: &[u8]) {
+    if regenerating() {
+        fs::write(fixtures_dir().join(name), bytes).expect("the fixtures directory is writable");
+    }
+}
+
+pub fn read_fixture(name: &str) -> Vec<u8> {
+    fs::read(fixtures_dir().join(name))
+        .unwrap_or_else(|_| panic!("{name} exists; set {REGENERATE_VAR}=1 to create it"))
+}
+
 /// Compares `bytes` with the committed fixture, or rewrites the fixture when
 /// `MTG_CONTRACT_REGENERATE` is set.
 pub fn assert_fixture(name: &str, bytes: &[u8]) {
-    let path = fixtures_dir().join(name);
-    if regenerating() {
-        fs::write(&path, bytes).expect("the fixtures directory is writable");
-    }
-    let committed = fs::read(&path)
-        .unwrap_or_else(|_| panic!("{name} exists; set {REGENERATE_VAR}=1 to create it"));
+    write_fixture(name, bytes);
     assert!(
-        committed == bytes,
+        read_fixture(name) == bytes,
         "{name} differs from the committed fixture"
     );
 }
@@ -69,18 +76,20 @@ pub struct GoldenMetadata {
 #[derive(Deserialize)]
 pub struct GoldenEpisode {
     pub id: String,
-    pub seed: u64,
+    pub game_seed: u64,
+    pub policy_seed: u64,
     pub seat: String,
     pub deck: String,
     pub opponent_deck: String,
     pub checkpoint: Option<String>,
-    pub opponent_checkpoint: Option<String>,
+    pub opponent: String,
     pub end: String,
     pub steps: Vec<GoldenStep>,
 }
 
 #[derive(Deserialize)]
 pub struct GoldenStep {
+    pub game_step: u32,
     pub turn: u16,
     pub decision_kind: String,
     pub action: u16,
@@ -91,12 +100,12 @@ pub struct GoldenStep {
 
 #[derive(Deserialize)]
 pub struct GoldenObs {
-    pub tokens: Vec<GoldenToken>,
+    pub tokens: Vec<GoldenSlots>,
     pub candidates: Vec<GoldenCandidate>,
 }
 
 #[derive(Deserialize)]
-pub struct GoldenToken {
+pub struct GoldenSlots {
     pub cat: Map<String, Value>,
     pub num: Map<String, Value>,
 }
@@ -104,8 +113,9 @@ pub struct GoldenToken {
 #[derive(Deserialize)]
 pub struct GoldenCandidate {
     pub kind: String,
+    pub card: Option<u32>,
     pub refs: [i32; 2],
-    pub num: [f32; CAND_NUM],
+    pub num: Map<String, Value>,
 }
 
 pub fn golden() -> Golden {
@@ -114,30 +124,22 @@ pub fn golden() -> Golden {
     serde_json::from_str(&text).expect("the golden episodes parse")
 }
 
-fn slot<'a>(slots: &'a [Slot], name: &str) -> (usize, &'a Slot) {
+fn slot_start(slots: &[Slot], name: &str) -> usize {
     let mut start = 0;
     for slot in slots {
         if slot.name == name {
-            return (start, slot);
+            return start;
         }
         start += slot.width.unwrap_or(1);
     }
     panic!("schema.json has no slot {name}");
 }
 
-fn token(golden: &GoldenToken) -> Token {
-    let mut token = Token {
-        cat: [0; F_CAT],
-        num: [0.0; F_NUM],
-    };
-    for (name, value) in &golden.cat {
-        let (index, _) = slot(&spec().tokens.cat, name);
-        token.cat[index] =
-            i32::try_from(value.as_i64().expect("a categorical value is an integer"))
-                .expect("fits an i32");
-    }
-    for (name, value) in &golden.num {
-        let (start, _) = slot(&spec().tokens.num, name);
+/// Writes sparse numeric values into `out`. A list fills consecutive
+/// positions from the slot's start.
+fn fill_num(slots: &[Slot], values: &Map<String, Value>, out: &mut [f32]) {
+    for (name, value) in values {
+        let start = slot_start(slots, name);
         let values: Vec<f64> = match value {
             Value::Array(values) => values
                 .iter()
@@ -146,33 +148,53 @@ fn token(golden: &GoldenToken) -> Token {
             value => vec![value.as_f64().expect("a number")],
         };
         for (offset, value) in values.into_iter().enumerate() {
-            token.num[start + offset] = value as f32;
+            out[start + offset] = value as f32;
         }
     }
+}
+
+fn token(golden: &GoldenSlots) -> Token {
+    let mut token = Token {
+        cat: [0; F_CAT],
+        num: [0.0; F_NUM],
+    };
+    token.cat[cat_slot::LINK] = NO_REF;
+    token.cat[cat_slot::LINK_SECOND] = NO_REF;
+    for (name, value) in &golden.cat {
+        let code = value.as_i64().expect("a categorical value is an integer");
+        token.cat[slot_start(&spec().tokens.cat, name)] = i32::try_from(code).expect("fits an i32");
+    }
+    fill_num(&spec().tokens.num, &golden.num, &mut token.num);
     token
 }
 
-fn obs(golden: &GoldenObs, deck: DeckId) -> ObsRow {
-    let tokens = golden.tokens.iter().map(token).collect();
-    let candidates = golden
-        .candidates
-        .iter()
-        .map(|candidate| EncodedCandidate {
-            kind: CandKind::from_name(&candidate.kind).expect("a known cand_kind"),
-            refs: candidate
-                .refs
-                .map(|code| TokenIndex::from_code(code).expect("a valid ref")),
-            num: candidate.num,
-        })
-        .collect();
-    ObsRow::new(deck, tokens, candidates).expect("the golden observation is valid")
+fn candidate(golden: &GoldenCandidate) -> EncodedCandidate {
+    let mut num = [0.0; CAND_NUM];
+    fill_num(&spec().candidates.num, &golden.num, &mut num);
+    EncodedCandidate {
+        kind: CandKind::from_name(&golden.kind).expect("a known cand_kind"),
+        card: golden.card.map(CardId),
+        refs: golden
+            .refs
+            .map(|code| TokenIndex::from_code(code).expect("a valid ref")),
+        num,
+    }
+}
+
+pub fn obs(golden: &GoldenObs, deck: DeckId) -> ObsRow {
+    ObsRow::new(
+        deck,
+        golden.tokens.iter().map(token).collect(),
+        golden.candidates.iter().map(candidate).collect(),
+    )
+    .expect("the golden observation is valid")
 }
 
 const ENDS: [(&str, EpisodeEnd); 4] = [
     ("win", EpisodeEnd::Terminal(Outcome::Win)),
     ("loss", EpisodeEnd::Terminal(Outcome::Loss)),
     ("draw", EpisodeEnd::Terminal(Outcome::Draw)),
-    ("truncated", EpisodeEnd::Truncated),
+    ("turn_cap", EpisodeEnd::TurnCap),
 ];
 
 fn episode_id(hex: &str) -> EpisodeId {
@@ -183,24 +205,25 @@ fn episode_id(hex: &str) -> EpisodeId {
     EpisodeId(bytes.try_into().expect("16 bytes"))
 }
 
+pub fn deck(slug: &str) -> DeckId {
+    Tables::embedded().decks.latest(slug).expect("a known deck")
+}
+
 pub fn episode(golden: &GoldenEpisode) -> Episode {
-    let decks = DeckTable::embedded().expect("the deck table is valid");
-    let deck = decks.id(&golden.deck).expect("a known deck");
+    let own_deck = deck(&golden.deck);
     let decisions: Vec<(Decision, &GoldenStep)> = golden
         .steps
         .iter()
         .map(|step| {
             let kind = DecisionKind::from_name(&step.decision_kind).expect("a known decision_kind");
-            (
-                Decision::new(
-                    step.turn,
-                    kind,
-                    obs(&step.obs, deck),
-                    CandidateIndex(step.action),
-                )
-                .expect("valid"),
-                step,
-            )
+            let decision = Decision::new(
+                step.game_step,
+                step.turn,
+                kind,
+                obs(&step.obs, own_deck),
+                CandidateIndex(step.action),
+            );
+            (decision.expect("valid"), step)
         })
         .collect();
     let steps = match &golden.checkpoint {
@@ -224,14 +247,12 @@ pub fn episode(golden: &GoldenEpisode) -> Episode {
     };
     let game = EpisodeGame {
         id: episode_id(&golden.id),
-        seed: golden.seed,
+        game_seed: golden.game_seed,
+        policy_seed: golden.policy_seed,
         seat: Seat::from_name(&golden.seat).expect("a known seat"),
-        deck,
-        opponent_deck: decks.id(&golden.opponent_deck).expect("a known deck"),
-        opponent_checkpoint: golden
-            .opponent_checkpoint
-            .as_deref()
-            .map(|id| id.parse::<CheckpointId>().expect("valid")),
+        deck: own_deck,
+        opponent_deck: deck(&golden.opponent_deck),
+        opponent: golden.opponent.parse().expect("a valid opponent"),
     };
     let end = ENDS
         .iter()
@@ -249,4 +270,20 @@ pub fn metadata(golden: &GoldenMetadata) -> ShardMetadata {
         actor_id: golden.actor_id.clone(),
         mode: Mode::from_name(&golden.mode).expect("a known mode"),
     }
+}
+
+/// Every observation row of the golden episodes, in file order.
+pub fn golden_rows() -> Vec<ObsRow> {
+    golden()
+        .shards
+        .iter()
+        .flat_map(|shard| shard.episodes.iter().map(episode).collect::<Vec<_>>())
+        .flat_map(|episode| {
+            episode
+                .steps()
+                .decisions()
+                .map(|decision| decision.obs().clone())
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }

@@ -1,18 +1,14 @@
-"""The facts every episode of one shard shares, stored as the shard's schema metadata."""
+"""The facts every episode of one shard shares, stored with the stamp as schema metadata."""
 
 from dataclasses import dataclass
 
 from mtg_contract.episode import ClonedSteps, Steps
 from mtg_contract.names import MetadataKey
 from mtg_contract.spec import spec
-from mtg_contract.version import ENCODER_VERSION
+from mtg_contract.stamp import Stamp, check_stamp, stamp_metadata
 
 MODE_VOCABULARY = "mode"
 CLONING_MODE = "bc"
-
-
-class VersionMismatchError(ValueError):
-    pass
 
 
 @dataclass(frozen=True)
@@ -24,38 +20,29 @@ class ShardMetadata:
     mode: str
 
     def __post_init__(self) -> None:
-        if self.mode not in spec().vocabularies[MODE_VOCABULARY]:
+        if self.mode not in spec().vocabularies[MODE_VOCABULARY].names:
             raise ValueError(f"mode has no value named {self.mode!r}")
 
     def to_map(self) -> dict[bytes, bytes]:
-        """The schema metadata, with this package's schema and encoder versions."""
-        values = {
-            MetadataKey.SCHEMA_VERSION: str(spec().schema_version),
-            MetadataKey.ENCODER_VERSION: ENCODER_VERSION,
+        """The schema metadata: this package's stamp and the shard facts."""
+        facts = {
             MetadataKey.ENGINE_COMMIT: self.engine_commit,
             MetadataKey.MACRO_VERSION: str(self.macro_version),
             MetadataKey.RUN_ID: self.run_id,
             MetadataKey.ACTOR_ID: self.actor_id,
             MetadataKey.MODE: self.mode,
         }
-        return {key.encode(): value.encode() for key, value in values.items()}
+        encoded = {key.encode(): value.encode() for key, value in facts.items()}
+        return stamp_metadata(Stamp.local()) | encoded
 
     @classmethod
     def from_map(cls, raw: dict[bytes, bytes]) -> "ShardMetadata":
-        """Reads schema metadata, and rejects a shard with another schema or encoder version."""
+        """Reads schema metadata, and rejects a shard whose stamp the local tables refuse."""
+        check_stamp(raw)
         values = {key.decode(): value.decode() for key, value in raw.items()}
         missing = [key for key in MetadataKey if key not in values]
         if missing:
             raise ValueError(f"shard metadata has no {missing[0].value!r}")
-        expected = {
-            MetadataKey.SCHEMA_VERSION: str(spec().schema_version),
-            MetadataKey.ENCODER_VERSION: ENCODER_VERSION,
-        }
-        for key, value in expected.items():
-            if values[key] != value:
-                raise VersionMismatchError(
-                    f"shard metadata {key.value!r} is {values[key]!r}, expected {value!r}"
-                )
         return cls(
             engine_commit=values[MetadataKey.ENGINE_COMMIT],
             macro_version=int(values[MetadataKey.MACRO_VERSION]),

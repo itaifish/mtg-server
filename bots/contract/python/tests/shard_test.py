@@ -15,10 +15,11 @@ from mtg_contract.batch import (
     episode_to_batch,
     observations_to_batch,
 )
-from mtg_contract.metadata import VersionMismatchError
-from mtg_contract.names import ColumnName, MetadataKey
+from mtg_contract.ids import TableMismatchError
+from mtg_contract.names import ColumnName, StampKey
 from mtg_contract.schema import trajectory_schema
 from mtg_contract.shard import ModeMismatchError, ShardReader, write_shard
+from mtg_contract.stamp import VersionMismatchError
 
 POLICY_SHARD, CLONING_SHARD = shards()
 
@@ -28,6 +29,15 @@ def _replace(batch: pa.RecordBatch, name: ColumnName, array: pa.Array[Any]) -> p
     columns = list(batch.columns)
     columns[index] = array
     return pa.RecordBatch.from_arrays(columns, schema=batch.schema)
+
+
+def _stale_shard(key: StampKey, value: bytes) -> bytes:
+    metadata = POLICY_SHARD.metadata.to_map()
+    metadata[key.value.encode()] = value
+    sink = io.BytesIO()
+    with ipc.new_stream(sink, trajectory_schema().with_metadata(metadata)):
+        pass
+    return sink.getvalue()
 
 
 def test_every_golden_episode_round_trips_through_a_batch() -> None:
@@ -41,29 +51,37 @@ def test_observation_batches_round_trip() -> None:
     assert batch_to_observations(observations_to_batch(rows)) == rows
 
 
+def test_cloning_rows_have_no_policy_version() -> None:
+    batch = episode_to_batch(CLONING_SHARD.episodes[0])
+    assert batch.column(ColumnName.POLICY_VERSION.value).null_count == batch.num_rows
+    claimed = _replace(batch, ColumnName.POLICY_VERSION, pa.array([0, 0], type=pa.uint64()))
+    with pytest.raises(InconsistentColumnError, match="policy_version"):
+        batch_to_episode(claimed)
+
+
 def test_a_shard_refuses_episodes_of_another_mode() -> None:
     with pytest.raises(ModeMismatchError):
         write_shard(io.BytesIO(), POLICY_SHARD.metadata, CLONING_SHARD.episodes)
 
 
-def test_a_shard_with_another_encoder_version_is_rejected() -> None:
-    metadata = POLICY_SHARD.metadata.to_map()
-    metadata[MetadataKey.ENCODER_VERSION.encode()] = b"stale"
-    sink = io.BytesIO()
-    with ipc.new_stream(sink, trajectory_schema().with_metadata(metadata)):
-        pass
+def test_a_shard_with_another_stamp_is_rejected() -> None:
     with pytest.raises(VersionMismatchError):
-        ShardReader(io.BytesIO(sink.getvalue()))
+        ShardReader(io.BytesIO(_stale_shard(StampKey.ENCODER_VERSION, b"1")))
+    with pytest.raises(TableMismatchError):
+        ShardReader(io.BytesIO(_stale_shard(StampKey.CARD_TABLE_SHA256, b"renumbered")))
 
 
 def test_batches_that_disagree_with_themselves_are_rejected() -> None:
     batch = episode_to_batch(POLICY_SHARD.episodes[0])
-    early_end = _replace(batch, ColumnName.TERMINAL, pa.array([True, True]))
+    rows = batch.num_rows
     with pytest.raises(InconsistentColumnError, match="terminal"):
-        batch_to_episode(early_end)
-    skipped_step = _replace(batch, ColumnName.STEP, pa.array([0, 2], type=pa.uint32()))
+        batch_to_episode(_replace(batch, ColumnName.TERMINAL, pa.array([True] * rows)))
+    skipped = pa.array([row * 2 for row in range(rows)], type=pa.uint32())
     with pytest.raises(InconsistentColumnError, match="step"):
-        batch_to_episode(skipped_step)
-    both_flags = _replace(batch, ColumnName.TRUNCATED, pa.array([False, True]))
+        batch_to_episode(_replace(batch, ColumnName.STEP, skipped))
+    both = pa.array([row == rows - 1 for row in range(rows)])
     with pytest.raises(ValueError, match="not a valid end"):
-        batch_to_episode(both_flags)
+        batch_to_episode(_replace(batch, ColumnName.TURN_CAP, both))
+    flat = pa.array([3] * rows, type=pa.uint32())
+    with pytest.raises(ValueError, match="game_step"):
+        batch_to_episode(_replace(batch, ColumnName.GAME_STEP, flat))

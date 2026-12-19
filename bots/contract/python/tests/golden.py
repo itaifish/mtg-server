@@ -1,5 +1,5 @@
 """Builds the golden episodes of `fixtures/golden_episodes.json`, as `tests/contract/fixtures.rs`
-builds them in Rust, and pins fixture bytes."""
+builds them in Rust, and reads and writes fixtures."""
 
 import json
 import os
@@ -16,20 +16,22 @@ from mtg_contract.episode import (
     PolicyStep,
     PolicySteps,
     Steps,
+    parse_opponent,
 )
-from mtg_contract.ids import deck_table
+from mtg_contract.ids import deck_table, latest_deck
 from mtg_contract.metadata import ShardMetadata
-from mtg_contract.spec import CONTRACT_DIR, slot, spec
+from mtg_contract.spec import CONTRACT_DIR, Slot, slot, spec
 from mtg_contract.tensors import EncodedCandidate, ObsRow, Token
 
 FIXTURES = CONTRACT_DIR / "fixtures"
 GOLDEN = FIXTURES / "golden_episodes.json"
 REGENERATE_VAR = "MTG_CONTRACT_REGENERATE"
+LINK_SLOTS = ("link", "link_second")
 ENDS = {
     "win": EpisodeEnd.WIN,
     "loss": EpisodeEnd.LOSS,
     "draw": EpisodeEnd.DRAW,
-    "truncated": EpisodeEnd.TRUNCATED,
+    "turn_cap": EpisodeEnd.TURN_CAP,
 }
 
 
@@ -40,25 +42,42 @@ class GoldenShard:
     episodes: tuple[Episode, ...]
 
 
+def regenerating() -> bool:
+    return bool(os.environ.get(REGENERATE_VAR))
+
+
+def write_fixture(name: str, data: bytes) -> None:
+    if regenerating():
+        (FIXTURES / name).write_bytes(data)
+
+
+def read_fixture(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()
+
+
 def assert_fixture(name: str, data: bytes) -> None:
     """Compares `data` with the committed fixture, or rewrites it when regenerating."""
-    path = FIXTURES / name
-    if os.environ.get(REGENERATE_VAR):
-        path.write_bytes(data)
-    assert path.read_bytes() == data, f"{name} differs from the committed fixture"
+    write_fixture(name, data)
+    assert read_fixture(name) == data, f"{name} differs from the committed fixture"
+
+
+def _fill(slots: tuple[Slot, ...], raw: dict[str, Any], out: list[float]) -> None:
+    for name, value in raw.items():
+        start = slot(slots, name).start
+        values = value if isinstance(value, list) else [value]
+        for offset, entry in enumerate(values):
+            out[start + offset] = entry
 
 
 def _token(raw: dict[str, Any]) -> Token:
     contract = spec()
     cat = [0] * contract.constants.F_CAT
-    num = [0.0] * contract.constants.F_NUM
+    for name in LINK_SLOTS:
+        cat[slot(contract.cat_slots, name).start] = contract.constants.NO_REF
     for name, value in raw["cat"].items():
         cat[slot(contract.cat_slots, name).start] = value
-    for name, value in raw["num"].items():
-        start = slot(contract.num_slots, name).start
-        values = value if isinstance(value, list) else [value]
-        for offset, entry in enumerate(values):
-            num[start + offset] = entry
+    num = [0.0] * contract.constants.F_NUM
+    _fill(contract.num_slots, raw["num"], num)
     return Token(tuple(cat), tuple(num))
 
 
@@ -66,22 +85,27 @@ def _ref(code: int) -> int | None:
     return None if code == spec().constants.NO_REF else code
 
 
-def _obs(raw: dict[str, Any], deck: int) -> ObsRow:
-    candidates = tuple(
-        EncodedCandidate(
-            spec().code("cand_kind", entry["kind"]),
-            (_ref(entry["refs"][0]), _ref(entry["refs"][1])),
-            tuple(entry["num"]),
-        )
-        for entry in raw["candidates"]
+def _candidate(raw: dict[str, Any]) -> EncodedCandidate:
+    num = [0.0] * spec().constants.CAND_NUM
+    _fill(spec().cand_num_slots, raw["num"], num)
+    return EncodedCandidate(
+        spec().code("cand_kind", raw["kind"]),
+        raw["card"],
+        (_ref(raw["refs"][0]), _ref(raw["refs"][1])),
+        tuple(num),
     )
+
+
+def _obs(raw: dict[str, Any], deck: int) -> ObsRow:
+    candidates = tuple(_candidate(entry) for entry in raw["candidates"])
     return ObsRow(deck, tuple(_token(token) for token in raw["tokens"]), candidates)
 
 
 def episode(raw: dict[str, Any]) -> Episode:
-    deck = deck_table().id(raw["deck"])
+    deck = latest_deck(deck_table(), raw["deck"])
     decisions = [
         Decision(
+            step["game_step"],
             step["turn"],
             spec().code("decision_kind", step["decision_kind"]),
             _obs(step["obs"], deck),
@@ -100,14 +124,14 @@ def episode(raw: dict[str, Any]) -> Episode:
                 for decision, step in zip(decisions, raw["steps"], strict=True)
             ),
         )
-    opponent = raw["opponent_checkpoint"]
     game = EpisodeGame(
         id=bytes.fromhex(raw["id"]),
-        seed=raw["seed"],
+        game_seed=raw["game_seed"],
+        policy_seed=raw["policy_seed"],
         seat=spec().code("seat", raw["seat"]),
         deck=deck,
-        opponent_deck=deck_table().id(raw["opponent_deck"]),
-        opponent_checkpoint=None if opponent is None else CheckpointId.parse(opponent),
+        opponent_deck=latest_deck(deck_table(), raw["opponent_deck"]),
+        opponent=parse_opponent(raw["opponent"]),
     )
     return Episode(game, steps, ENDS[raw["end"]])
 
@@ -121,4 +145,14 @@ def shards() -> list[GoldenShard]:
             tuple(episode(entry) for entry in shard["episodes"]),
         )
         for shard in raw["shards"]
+    ]
+
+
+def golden_rows() -> list[ObsRow]:
+    """Every observation row of the golden episodes, in file order."""
+    return [
+        decision.obs
+        for shard in shards()
+        for golden in shard.episodes
+        for decision in golden.steps.decisions
     ]

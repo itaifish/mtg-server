@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use arrow_array::{ArrayRef, BooleanArray, RecordBatch, UInt32Array};
+use arrow_array::{ArrayRef, BooleanArray, RecordBatch, StringArray, UInt32Array, UInt64Array};
 use arrow_ipc::writer::StreamWriter;
 use arrow_schema::{Metadata, Schema};
 use mtg_bots_contract::batch::{
     batch_to_episode, batch_to_observations, episode_to_batch, observations_to_batch,
 };
-use mtg_bots_contract::constants::{column, metadata_key};
+use mtg_bots_contract::constants::{column, stamp_key};
 use mtg_bots_contract::error::ContractError;
 use mtg_bots_contract::schema::trajectory_schema;
 use mtg_bots_contract::shard::{ShardReader, ShardWriter};
@@ -22,6 +22,24 @@ fn replace(batch: &RecordBatch, name: &str, array: ArrayRef) -> RecordBatch {
     let mut columns = batch.columns().to_vec();
     columns[index] = array;
     RecordBatch::try_new(batch.schema(), columns).expect("the replacement has the column type")
+}
+
+fn policy_batch() -> RecordBatch {
+    episode_to_batch(&episode(&golden().shards[POLICY_SHARD].episodes[0]))
+        .expect("the episode encodes")
+}
+
+fn stale_shard(key: &'static str, value: &str) -> Vec<u8> {
+    let golden = golden();
+    let mut map: Metadata = metadata(&golden.shards[POLICY_SHARD].metadata).to_map();
+    map.insert(key, value);
+    let schema = Arc::new(Schema::new_with_metadata(
+        trajectory_schema().fields().clone(),
+        map,
+    ));
+    let mut writer = StreamWriter::try_new(Vec::new(), &schema).expect("the writer opens");
+    writer.finish().expect("the stream closes");
+    writer.into_inner().expect("the sink returns")
 }
 
 #[test]
@@ -56,6 +74,32 @@ fn observation_batches_round_trip() {
 }
 
 #[test]
+fn cloning_rows_have_no_policy_version() {
+    let golden = golden();
+    let batch = episode_to_batch(&episode(&golden.shards[CLONING_SHARD].episodes[0]))
+        .expect("the episode encodes");
+    assert_eq!(
+        batch
+            .column_by_name(column::POLICY_VERSION)
+            .expect("listed")
+            .null_count(),
+        batch.num_rows()
+    );
+    let claimed = replace(
+        &batch,
+        column::POLICY_VERSION,
+        Arc::new(UInt64Array::from(vec![0, 0])),
+    );
+    assert!(matches!(
+        batch_to_episode(&claimed),
+        Err(ContractError::InconsistentColumn {
+            column: column::POLICY_VERSION,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn a_shard_refuses_episodes_of_another_mode() {
     let golden = golden();
     let cloned = episode(&golden.shards[CLONING_SHARD].episodes[0]);
@@ -69,66 +113,76 @@ fn a_shard_refuses_episodes_of_another_mode() {
 }
 
 #[test]
-fn a_shard_with_another_encoder_version_is_rejected() {
-    let golden = golden();
-    let shard = &golden.shards[POLICY_SHARD];
-    let mut map: Metadata = metadata(&shard.metadata).to_map();
-    map.insert(metadata_key::ENCODER_VERSION, "stale");
-    let schema = Arc::new(Schema::new_with_metadata(
-        trajectory_schema().fields().clone(),
-        map,
-    ));
-    let mut writer = StreamWriter::try_new(Vec::new(), &schema).expect("the writer opens");
-    writer.finish().expect("the stream closes");
-    let bytes = writer.into_inner().expect("the sink returns");
-    let error = ShardReader::new(bytes.as_slice())
+fn a_shard_with_another_stamp_is_rejected() {
+    let version = ShardReader::new(stale_shard(stamp_key::ENCODER_VERSION, "1").as_slice())
         .err()
-        .expect("the reader rejects the version");
+        .expect("rejected");
     assert!(matches!(
-        error,
+        version,
         ContractError::VersionMismatch {
-            key: metadata_key::ENCODER_VERSION,
+            key: stamp_key::ENCODER_VERSION,
             ..
         }
     ));
+    let table =
+        ShardReader::new(stale_shard(stamp_key::CARD_TABLE_SHA256, "renumbered").as_slice())
+            .err()
+            .expect("rejected");
+    assert!(matches!(table, ContractError::TableMismatch { .. }));
 }
 
 #[test]
 fn batches_that_disagree_with_themselves_are_rejected() {
-    let golden = golden();
-    let batch = episode_to_batch(&episode(&golden.shards[POLICY_SHARD].episodes[0]))
-        .expect("the episode encodes");
-    let early_end = replace(
-        &batch,
-        column::TERMINAL,
-        Arc::new(BooleanArray::from(vec![true, true])),
-    );
+    let batch = policy_batch();
+    let rows = batch.num_rows();
+    let all = |value: bool| Arc::new(BooleanArray::from(vec![value; rows]));
     assert!(matches!(
-        batch_to_episode(&early_end),
+        batch_to_episode(&replace(&batch, column::TERMINAL, all(true))),
         Err(ContractError::InconsistentColumn {
             column: column::TERMINAL,
             row: 0
         })
     ));
-    let skipped_step = replace(
-        &batch,
-        column::STEP,
-        Arc::new(UInt32Array::from(vec![0, 2])),
-    );
+    let skipped: Vec<u32> = (0..u32::try_from(rows).expect("small"))
+        .map(|row| row * 2)
+        .collect();
     assert!(matches!(
-        batch_to_episode(&skipped_step),
+        batch_to_episode(&replace(
+            &batch,
+            column::STEP,
+            Arc::new(UInt32Array::from(skipped))
+        )),
         Err(ContractError::InconsistentColumn {
             column: column::STEP,
             row: 1
         })
     ));
-    let both_flags = replace(
-        &batch,
-        column::TRUNCATED,
-        Arc::new(BooleanArray::from(vec![false, true])),
-    );
+    let mut both = vec![false; rows];
+    both[rows - 1] = true;
     assert!(matches!(
-        batch_to_episode(&both_flags),
+        batch_to_episode(&replace(
+            &batch,
+            column::TURN_CAP,
+            Arc::new(BooleanArray::from(both))
+        )),
         Err(ContractError::BadEnd { .. })
+    ));
+    let flat_game_steps = Arc::new(UInt32Array::from(vec![3; rows]));
+    assert!(matches!(
+        batch_to_episode(&replace(&batch, column::GAME_STEP, flat_game_steps)),
+        Err(ContractError::GameStepOrder { row: 1 })
+    ));
+    let mut opponents = vec!["bot:purposeful@v1"; rows];
+    opponents[0] = "bot:random@v1";
+    assert!(matches!(
+        batch_to_episode(&replace(
+            &batch,
+            column::OPPONENT,
+            Arc::new(StringArray::from(opponents))
+        )),
+        Err(ContractError::InconsistentColumn {
+            column: column::OPPONENT,
+            row: 1
+        })
     ));
 }

@@ -1,5 +1,6 @@
-use mtg_bots_contract::sampling::{greedy, masked_log_softmax, sample};
+use mtg_bots_contract::sampling::{greedy, masked_log_softmax, policy_uniform, sample};
 use mtg_bots_contract::view::CandidateIndex;
+use mtg_bots_contract::vocab::{Seat, Vocabulary};
 use serde::Deserialize;
 
 const PROB_VECTORS: &str = include_str!("../../../prob_vectors.json");
@@ -7,6 +8,7 @@ const PROB_VECTORS: &str = include_str!("../../../prob_vectors.json");
 #[derive(Deserialize)]
 struct Vectors {
     cases: Vec<Case>,
+    uniforms: Vec<Uniform>,
 }
 
 #[derive(Deserialize)]
@@ -25,15 +27,21 @@ struct Sample {
     action: u16,
 }
 
-fn cases() -> Vec<Case> {
-    serde_json::from_str::<Vectors>(PROB_VECTORS)
-        .expect("prob_vectors.json parses")
-        .cases
+#[derive(Deserialize)]
+struct Uniform {
+    policy_seed: u64,
+    seat: String,
+    game_step: u32,
+    uniform: f64,
+}
+
+fn vectors() -> Vectors {
+    serde_json::from_str(PROB_VECTORS).expect("prob_vectors.json parses")
 }
 
 #[test]
 fn log_probs_match_the_shared_vectors() {
-    for case in cases() {
+    for case in vectors().cases {
         let log_probs = masked_log_softmax(&case.logits, &case.legal).expect("a legal row");
         assert_eq!(log_probs, case.log_probs, "{}", case.name);
     }
@@ -41,7 +49,7 @@ fn log_probs_match_the_shared_vectors() {
 
 #[test]
 fn actions_match_the_shared_vectors() {
-    for case in cases() {
+    for case in vectors().cases {
         assert_eq!(
             greedy(&case.log_probs, &case.legal).expect("a legal row"),
             CandidateIndex(case.greedy),
@@ -58,6 +66,22 @@ fn actions_match_the_shared_vectors() {
                 draw.uniform
             );
         }
+    }
+}
+
+#[test]
+fn policy_uniforms_match_the_shared_vectors() {
+    let uniforms = vectors().uniforms;
+    assert!(!uniforms.is_empty());
+    for entry in uniforms {
+        let seat = Seat::from_name(&entry.seat).expect("a known seat");
+        let uniform = policy_uniform(entry.policy_seed, seat, entry.game_step);
+        assert_eq!(
+            uniform, entry.uniform,
+            "{} {} {}",
+            entry.policy_seed, entry.seat, entry.game_step
+        );
+        assert!((0.0..1.0).contains(&uniform));
     }
 }
 

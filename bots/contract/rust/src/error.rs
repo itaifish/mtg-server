@@ -30,8 +30,20 @@ pub enum ContractError {
         id: u32,
         name: &'static str,
     },
-    #[error("deck_ids.csv has {decks} decks, more than the posterior has slots for")]
-    TooManyDecks { decks: usize },
+    #[error("{file} has {rows} rows, more than its capacity of {capacity}")]
+    TableFull {
+        file: &'static str,
+        rows: usize,
+        capacity: usize,
+    },
+    #[error("the stamp names {rows} rows of {file}, but this build has {local}; rebuild with the newer contract")]
+    NewerTable {
+        file: &'static str,
+        rows: usize,
+        local: usize,
+    },
+    #[error("the stamp's {file} is not a prefix of this build's table; rows were renumbered")]
+    TableMismatch { file: &'static str },
 
     #[error("{values} values but {mask} mask entries")]
     MaskLength { values: usize, mask: usize },
@@ -48,19 +60,35 @@ pub enum ContractError {
     TokenCount { tokens: usize },
     #[error("token 0 must be the global token")]
     GlobalTokenFirst,
-    #[error("an observation needs at least one candidate")]
-    NoCandidates,
+    #[error("an observation needs 1 to MAX_CANDIDATES candidates, not {candidates}")]
+    CandidateCount { candidates: usize },
+    #[error("candidate {position} is not after candidate {} in the canonical order; run encode::canonicalize", position - 1)]
+    NotCanonical { position: usize },
+    #[error(
+        "candidates {first} and {second} encode the same, so the policy cannot tell them apart"
+    )]
+    DuplicateCandidate { first: usize, second: usize },
+    #[error("two objects in the view have handle {handle}")]
+    DuplicateHandle { handle: u32 },
+    #[error("a reference names handle {handle}, which has no object token")]
+    UnknownHandle { handle: u32 },
     #[error("a candidate points at token {index} of {tokens}")]
     DanglingRef { index: u16, tokens: usize },
 
     #[error("{id:?} is not <run-id>-u<8-digit update>")]
     BadCheckpointId { id: String },
-    #[error("reward {reward}, terminal {terminal} and truncated {truncated} are not a valid episode end")]
+    #[error(
+        "reward {reward}, terminal {terminal} and turn_cap {turn_cap} are not a valid episode end"
+    )]
     BadEnd {
         reward: f32,
         terminal: bool,
-        truncated: bool,
+        turn_cap: bool,
     },
+    #[error("{opponent:?} is not checkpoint:<checkpoint-id> or bot:<name>@<version>")]
+    BadOpponent { opponent: String },
+    #[error("row {row} has a game_step that is not after the previous row's")]
+    GameStepOrder { row: usize },
     #[error("a trajectory decision needs at least two candidates")]
     ForcedDecision,
     #[error("action {action} is not one of {candidates} candidates")]
@@ -76,9 +104,11 @@ pub enum ContractError {
     ColumnType(&'static str),
     #[error("column {column:?} row {row} breaks the trajectory contract")]
     InconsistentColumn { column: &'static str, row: usize },
-    #[error("shard metadata has no {0:?}")]
+    #[error("the metadata has no {0:?}")]
     MissingMetadata(&'static str),
-    #[error("shard metadata {key:?} is {found:?}, expected {expected:?}")]
+    #[error("the metadata {key:?} is {value:?}, which does not parse")]
+    BadMetadata { key: &'static str, value: String },
+    #[error("the metadata {key:?} is {found:?}, expected {expected:?}")]
     VersionMismatch {
         key: &'static str,
         expected: String,
@@ -93,6 +123,12 @@ pub enum ContractError {
         found: usize,
     },
 
+    #[error("the batch does not have the trajectory schema")]
+    SchemaMismatch,
+    #[error("the observation stream has no record batch")]
+    NoBatch,
+    #[error("the observation stream has more than one record batch")]
+    ExtraBatch,
     #[error("not an IPC schema message: {0}")]
     BadSchemaMessage(String),
 

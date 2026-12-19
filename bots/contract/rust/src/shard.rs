@@ -12,6 +12,7 @@ use arrow_schema::{Schema, SchemaRef};
 use crate::batch::{batch_to_episode, episode_to_batch};
 use crate::episode::Episode;
 use crate::error::ContractError;
+use crate::ids::Tables;
 use crate::metadata::ShardMetadata;
 use crate::schema::trajectory_schema;
 use crate::vocab::Vocabulary;
@@ -66,11 +67,15 @@ pub struct ShardReader<R: Read> {
 }
 
 impl<R: Read> ShardReader<R> {
-    /// Opens a shard, and rejects one written with another schema or encoder
-    /// version.
+    /// Opens a shard, and rejects one whose stamp the compiled tables do not
+    /// accept.
     pub fn new(source: R) -> Result<Self, ContractError> {
+        Self::with_tables(source, Tables::embedded())
+    }
+
+    pub fn with_tables(source: R, tables: &Tables) -> Result<Self, ContractError> {
         let reader = StreamReader::try_new(source, None)?;
-        let metadata = ShardMetadata::from_map(reader.schema().metadata())?;
+        let metadata = ShardMetadata::from_map(reader.schema().metadata(), tables)?;
         Ok(Self { reader, metadata })
     }
 

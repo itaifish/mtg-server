@@ -1,22 +1,28 @@
+import json
+
 import pytest
 
 from mtg_contract.ids import (
     CARD_IDS,
     CARD_LOCK,
-    DECK_IDS,
-    DECK_LOCK,
     PAD_CARD,
     RESERVED_CARD_NAMES,
+    TOKEN_PREFIX,
     UNKNOWN_CARD,
     LockMismatchError,
+    TableMismatchError,
+    TableStamp,
     card_table,
     deck_table,
+    decklist_sha256,
     parse_card_table,
-    parse_deck_table,
 )
+from mtg_contract.spec import CONTRACT_DIR
 
 CARD_CSV = CARD_IDS.read_text()
 CARD_LOCK_TEXT = CARD_LOCK.read_text()
+PRESET_DECKS = CONTRACT_DIR.parent.parent / "frontend" / "src" / "utils" / "presetDecks.json"
+RENAMED_ROW = 5
 
 
 def _lines() -> list[str]:
@@ -24,15 +30,21 @@ def _lines() -> list[str]:
 
 
 def test_the_committed_tables_match_their_locks() -> None:
-    assert card_table().names[PAD_CARD] == RESERVED_CARD_NAMES[0]
-    assert card_table().names[UNKNOWN_CARD] == RESERVED_CARD_NAMES[1]
-    assert deck_table().id("ruby-storm") != deck_table().id("esper-goryos")
-    assert parse_deck_table(DECK_IDS.read_text(), DECK_LOCK.read_text()) == deck_table()
+    assert card_table().keys[PAD_CARD] == (RESERVED_CARD_NAMES[0],)
+    assert card_table().keys[UNKNOWN_CARD] == (RESERVED_CARD_NAMES[1],)
+    assert card_table().id(f"{TOKEN_PREFIX}Eldrazi Spawn") > UNKNOWN_CARD
+
+
+def test_every_preset_decklist_hash_has_a_row() -> None:
+    for deck in json.loads(PRESET_DECKS.read_text()):
+        main = [(name, count) for name, count in deck["main"]]
+        sideboard = [(name, count) for name, count in deck["sideboard"]]
+        assert deck_table().id(deck["id"], decklist_sha256(main, sideboard)) >= 0
 
 
 def test_a_changed_row_fails() -> None:
     lines = _lines()
-    lines[5] = lines[5].rstrip("\n") + " Renamed\n"
+    lines[RENAMED_ROW] = lines[RENAMED_ROW].rstrip("\n") + " Renamed\n"
     with pytest.raises(LockMismatchError):
         parse_card_table("".join(lines), CARD_LOCK_TEXT)
 
@@ -56,3 +68,15 @@ def test_an_id_out_of_order_fails() -> None:
     lines[2] = "99" + lines[2][lines[2].index(",") :]
     with pytest.raises(ValueError, match="ids must equal their row number"):
         parse_card_table("".join(lines), CARD_LOCK_TEXT)
+
+
+def test_a_table_accepts_stamps_of_its_prefixes_only() -> None:
+    table = card_table()
+    full = table.stamp()
+    prefix = table.prefix_stamp(full.rows - 1)
+    table.check(full)
+    table.check(prefix)
+    with pytest.raises(TableMismatchError):
+        table.check(TableStamp(prefix.rows, full.sha256))
+    with pytest.raises(TableMismatchError):
+        table.check(TableStamp(full.rows + 1, full.sha256))

@@ -1,6 +1,7 @@
 //! One seat's trajectory through one game: every decision the policy made,
-//! how the game ended and which checkpoint played it. The Arrow columns that
-//! repeat these facts on every row are derived from this type in `ipc.rs`.
+//! how the game ended, who the opponent was and which checkpoint played. The
+//! Arrow columns that repeat these facts on every row are derived from this
+//! type in `batch.rs`.
 
 use std::fmt;
 use std::str::FromStr;
@@ -14,6 +15,10 @@ use crate::vocab::{DecisionKind, Seat};
 
 const CHECKPOINT_UPDATE_MARKER: &str = "-u";
 const CHECKPOINT_UPDATE_DIGITS: usize = 8;
+const OPPONENT_SEPARATOR: char = ':';
+const BOT_VERSION_SEPARATOR: char = '@';
+const CHECKPOINT_OPPONENT: &str = "checkpoint";
+const BOT_OPPONENT: &str = "bot";
 
 /// A UUIDv7, shared by both seats of a game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -78,6 +83,68 @@ impl FromStr for CheckpointId {
     }
 }
 
+/// Who played the other seat, written as `checkpoint:<checkpoint-id>` or
+/// `bot:<name>@<version>`, for example `bot:purposeful@48a5f52`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Opponent {
+    Checkpoint(CheckpointId),
+    Bot { name: String, version: String },
+}
+
+fn is_label(text: &str) -> bool {
+    !text.is_empty()
+        && text.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte == b'.'
+        })
+}
+
+impl Opponent {
+    pub fn bot(name: impl Into<String>, version: impl Into<String>) -> Result<Self, ContractError> {
+        let (name, version) = (name.into(), version.into());
+        if !is_label(&name) || !is_label(&version) {
+            return Err(ContractError::BadOpponent {
+                opponent: format!(
+                    "{BOT_OPPONENT}{OPPONENT_SEPARATOR}{name}{BOT_VERSION_SEPARATOR}{version}"
+                ),
+            });
+        }
+        Ok(Self::Bot { name, version })
+    }
+}
+
+impl fmt::Display for Opponent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Checkpoint(checkpoint) => {
+                write!(f, "{CHECKPOINT_OPPONENT}{OPPONENT_SEPARATOR}{checkpoint}")
+            }
+            Self::Bot { name, version } => write!(
+                f,
+                "{BOT_OPPONENT}{OPPONENT_SEPARATOR}{name}{BOT_VERSION_SEPARATOR}{version}"
+            ),
+        }
+    }
+}
+
+impl FromStr for Opponent {
+    type Err = ContractError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let bad = || ContractError::BadOpponent {
+            opponent: text.to_owned(),
+        };
+        let (kind, value) = text.split_once(OPPONENT_SEPARATOR).ok_or_else(bad)?;
+        match kind {
+            CHECKPOINT_OPPONENT => value.parse().map(Self::Checkpoint).map_err(|_| bad()),
+            BOT_OPPONENT => {
+                let (name, version) = value.split_once(BOT_VERSION_SEPARATOR).ok_or_else(bad)?;
+                Self::bot(name, version).map_err(|_| bad())
+            }
+            _ => Err(bad()),
+        }
+    }
+}
+
 /// The result of a game that the rules ended, for the seat of the episode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -86,11 +153,13 @@ pub enum Outcome {
     Draw,
 }
 
+/// How the game ended. Both ends are terminal for value targets: the turn
+/// cap is a draw with reward 0, and the learner never bootstraps past it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EpisodeEnd {
     Terminal(Outcome),
-    /// The game reached the turn cap. It scores as a draw.
-    Truncated,
+    /// The game reached `TURN_CAP` turns.
+    TurnCap,
 }
 
 impl EpisodeEnd {
@@ -102,21 +171,21 @@ impl EpisodeEnd {
         match self {
             Self::Terminal(Outcome::Win) => Self::WIN_REWARD,
             Self::Terminal(Outcome::Loss) => Self::LOSS_REWARD,
-            Self::Terminal(Outcome::Draw) | Self::Truncated => Self::DRAW_REWARD,
+            Self::Terminal(Outcome::Draw) | Self::TurnCap => Self::DRAW_REWARD,
         }
     }
 
-    pub fn from_flags(reward: f32, terminal: bool, truncated: bool) -> Result<Self, ContractError> {
-        let end = match (terminal, truncated) {
+    pub fn from_flags(reward: f32, terminal: bool, turn_cap: bool) -> Result<Self, ContractError> {
+        let end = match (terminal, turn_cap) {
             (true, false) if reward == Self::WIN_REWARD => Self::Terminal(Outcome::Win),
             (true, false) if reward == Self::LOSS_REWARD => Self::Terminal(Outcome::Loss),
             (true, false) if reward == Self::DRAW_REWARD => Self::Terminal(Outcome::Draw),
-            (false, true) if reward == Self::DRAW_REWARD => Self::Truncated,
+            (false, true) if reward == Self::DRAW_REWARD => Self::TurnCap,
             _ => {
                 return Err(ContractError::BadEnd {
                     reward,
                     terminal,
-                    truncated,
+                    turn_cap,
                 })
             }
         };
@@ -127,6 +196,10 @@ impl EpisodeEnd {
 /// One non-forced decision: the observation and the chosen candidate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decision {
+    /// The decision's position among every decision of the game, both seats
+    /// and forced decisions included, from 0. It is the counter of the
+    /// policy sampling stream.
+    game_step: u32,
     turn: u16,
     kind: DecisionKind,
     obs: ObsRow,
@@ -139,6 +212,7 @@ impl Decision {
     pub const MIN_CANDIDATES: usize = 2;
 
     pub fn new(
+        game_step: u32,
         turn: u16,
         kind: DecisionKind,
         obs: ObsRow,
@@ -155,11 +229,16 @@ impl Decision {
             });
         }
         Ok(Self {
+            game_step,
             turn,
             kind,
             obs,
             action,
         })
+    }
+
+    pub fn game_step(&self) -> u32 {
+        self.game_step
     }
 
     pub fn turn(&self) -> u16 {
@@ -193,7 +272,7 @@ pub struct PolicyStep {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Steps {
     /// The purposeful bot, for behavior cloning. There is no behavior
-    /// probability and no checkpoint.
+    /// probability, no checkpoint and no policy version.
     Cloned(Vec<Decision>),
     Policy {
         checkpoint: CheckpointId,
@@ -232,13 +311,15 @@ impl Steps {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpisodeGame {
     pub id: EpisodeId,
-    pub seed: u64,
+    /// The engine's `GameState` seed. The engine draws the shuffles and
+    /// every in-game random choice from this one stream.
+    pub game_seed: u64,
+    /// The key of the policy sampling stream, see `sampling::policy_uniform`.
+    pub policy_seed: u64,
     pub seat: Seat,
     pub deck: DeckId,
     pub opponent_deck: DeckId,
-    /// `None` when the opponent is not a checkpoint, such as the purposeful
-    /// bot.
-    pub opponent_checkpoint: Option<CheckpointId>,
+    pub opponent: Opponent,
 }
 
 /// One seat's complete trajectory through one game, with at least one
@@ -264,6 +345,10 @@ impl Episode {
                 row: decision.obs().deck().0,
             });
         }
+        let game_steps: Vec<u32> = steps.decisions().map(Decision::game_step).collect();
+        if let Some(position) = game_steps.windows(2).position(|pair| pair[0] >= pair[1]) {
+            return Err(ContractError::GameStepOrder { row: position + 1 });
+        }
         Ok(Self { game, steps, end })
     }
 
@@ -279,9 +364,8 @@ impl Episode {
         self.end
     }
 
-    pub fn policy_version(&self) -> u64 {
-        self.steps
-            .checkpoint()
-            .map_or(0, CheckpointId::policy_version)
+    /// `None` for behavior-cloning data.
+    pub fn policy_version(&self) -> Option<u64> {
+        self.steps.checkpoint().map(CheckpointId::policy_version)
     }
 }

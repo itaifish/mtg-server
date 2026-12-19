@@ -518,5 +518,43 @@
         }
       ]
     }
+  ],
+  "uniforms": [
+    {
+      "policy_seed": 0,
+      "seat": "play",
+      "game_step": 0,
+      "uniform": 0.014470383591820069
+    },
+    {
+      "policy_seed": 0,
+      "seat": "draw",
+      "game_step": 0,
+      "uniform": 0.3548939299890388
+    },
+    {
+      "policy_seed": 0,
+      "seat": "play",
+      "game_step": 1,
+      "uniform": 0.7802152626875135
+    },
+    {
+      "policy_seed": 12345,
+      "seat": "play",
+      "game_step": 4,
+      "uniform": 0.4724539320471548
+    },
+    {
+      "policy_seed": 12345,
+      "seat": "draw",
+      "game_step": 7001,
+      "uniform": 0.30945235258776005
+    },
+    {
+      "policy_seed": 18446744073709551615,
+      "seat": "draw",
+      "game_step": 4294967295,
+      "uniform": 0.7494339509915623
+    }
   ]
 }

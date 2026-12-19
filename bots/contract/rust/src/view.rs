@@ -1,21 +1,20 @@
 //! What one seat can see, and the decision it faces. These are plain data with
 //! no engine types: the environment builds them and the encoder reads them.
 
-use std::num::NonZeroU16;
+use crate::ids::CardId;
+use crate::posterior::Posterior;
+use crate::vocab::{CandKind, Color, DecisionKind, Phase, Seat, StackKind, Zone};
 
-use crate::ids::{CardId, DeckId};
-use crate::vocab::{CandKind, DecisionKind, Phase, Seat, StackKind, Zone};
-
-/// A public object's id within one episode. An object gets a handle when it
-/// first becomes public, and a new one after it passes through a hidden zone.
+/// A public object's id for one observing seat. `HandleAllocator` hands
+/// them out, one allocator per seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Handle(pub u32);
 
-/// A position in `DecisionPoint::candidates`.
+/// A position in `DecisionPoint::candidates`, after `canonicalize`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CandidateIndex(pub u16);
 
-/// What a candidate or a stack object points at.
+/// What a candidate, a prefix pick or an object points at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Ref {
     Object(Handle),
@@ -42,6 +41,7 @@ pub struct PlayerView {
     pub lands_played_this_turn: u16,
     pub poison: u16,
     pub energy: u16,
+    pub mulligans: u16,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -60,15 +60,8 @@ impl Counters {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackTarget {
-    Player(Seat),
-    /// A planeswalker or battle.
-    Object(Handle),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Combat {
-    Attacking(AttackTarget),
+    Attacking(Ref),
     Blocking { attacker: Handle },
 }
 
@@ -86,6 +79,7 @@ pub enum Place {
         tapped: bool,
         summoning_sick: bool,
         face_down: bool,
+        /// `Some` exactly when the permanent is a creature now.
         creature: Option<Creature>,
         attached_to: Option<Handle>,
         combat: Option<Combat>,
@@ -97,9 +91,11 @@ pub enum Place {
         first_target: Option<Ref>,
     },
     Hand,
-    /// A library card its controller knows. 0 is the top card.
+    /// A library card the observing seat can name. `position` is set only
+    /// when the seat knows where the card is, such as after a scry. A card
+    /// the seat sees during a search has no position.
     Library {
-        position: u16,
+        position: Option<u16>,
     },
     Graveyard,
     Exile {
@@ -125,46 +121,20 @@ impl Place {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjectView {
     pub handle: Handle,
-    /// `CardId::UNKNOWN` when the observing seat cannot name the card.
+    /// `CardId::UNKNOWN` when the observing seat cannot name the card. A
+    /// token uses its `token:<name>` row.
     pub card: CardId,
     pub controller: Seat,
     pub owner: Seat,
     pub is_token: bool,
+    pub is_land: bool,
     pub counters: Counters,
+    /// The color chosen as the object entered, such as for Sunken Citadel.
+    pub chosen_color: Option<Color>,
+    /// The object is part of an effect that names it later, such as a card
+    /// exiled "until" something happens.
+    pub has_linked_effect: bool,
     pub place: Place,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum GroupZone {
-    Graveyard,
-    Exile,
-}
-
-impl GroupZone {
-    pub fn zone(self) -> Zone {
-        match self {
-            Self::Graveyard => Zone::Graveyard,
-            Self::Exile => Zone::Exile,
-        }
-    }
-}
-
-/// Identical graveyard or face-up exile cards with no counters and no linked
-/// effect, counted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GroupView {
-    pub zone: GroupZone,
-    pub owner: Seat,
-    pub card: CardId,
-    pub count: NonZeroU16,
-}
-
-/// The probability that the opponent plays one of the manifest's lists, from
-/// the manifest prior and the opponent's revealed cards only.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct DeckBelief {
-    pub deck: DeckId,
-    pub probability: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -173,15 +143,17 @@ pub struct PublicView {
     pub turn: u16,
     pub turns_remaining: u16,
     pub phase: Phase,
+    pub active_player: Seat,
     pub priority: Seat,
     /// Indexed by `Seat::index`.
     pub players: [PlayerView; 2],
-    /// The battlefield, the stack, the seat's hand and the library cards it
-    /// knows.
+    /// Every object the seat can see: the battlefield, the stack, both
+    /// graveyards, exile, the command zone, the seat's hand and the library
+    /// cards it can name. The encoder groups graveyard and exile cards, so
+    /// the environment lists each one here. The order does not matter.
     pub objects: Vec<ObjectView>,
-    pub groups: Vec<GroupView>,
-    pub opponent_posterior: Vec<DeckBelief>,
-    /// The earlier picks of the action being built.
+    pub opponent_posterior: Posterior,
+    /// The earlier picks of the action being built, in pick order.
     pub prefix: Vec<Candidate>,
 }
 
@@ -194,16 +166,21 @@ impl PublicView {
 /// The numbers a candidate commits to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CandidateValues {
-    /// A mode number, an X or other chosen number, a division amount or an
-    /// order position.
+    /// A mode number, an X or other chosen number, a division amount, an
+    /// order position or a color code.
     pub index: u32,
     pub mana_value: u32,
     pub life_paid: u32,
+    /// For `activate_ability`: the ability's position among the activated
+    /// abilities printed on the source, from 0.
+    pub ability: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub kind: CandKind,
+    /// The row a `name_card` or `creature_type` candidate names.
+    pub card: Option<CardId>,
     pub refs: [Option<Ref>; 2],
     pub values: CandidateValues,
 }

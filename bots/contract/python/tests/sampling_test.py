@@ -3,10 +3,11 @@ from typing import Any
 
 import pytest
 
-from mtg_contract.sampling import greedy, masked_log_softmax, sample
-from mtg_contract.spec import CONTRACT_DIR
+from mtg_contract.sampling import greedy, masked_log_softmax, policy_uniform, sample
+from mtg_contract.spec import CONTRACT_DIR, spec
 
-CASES: list[dict[str, Any]] = json.loads((CONTRACT_DIR / "prob_vectors.json").read_text())["cases"]
+VECTORS: dict[str, Any] = json.loads((CONTRACT_DIR / "prob_vectors.json").read_text())
+CASES: list[dict[str, Any]] = VECTORS["cases"]
 NAMES = [case["name"] for case in CASES]
 
 
@@ -20,6 +21,14 @@ def test_actions_match_the_shared_vectors(case: dict[str, Any]) -> None:
     assert greedy(case["log_probs"], case["legal"]) == case["greedy"]
     for entry in case["samples"]:
         assert sample(case["log_probs"], case["legal"], entry["uniform"]) == entry["action"]
+
+
+def test_policy_uniforms_match_the_shared_vectors() -> None:
+    for entry in VECTORS["uniforms"]:
+        seat = spec().code("seat", entry["seat"])
+        uniform = policy_uniform(entry["policy_seed"], seat, entry["game_step"])
+        assert uniform == entry["uniform"]
+        assert 0.0 <= uniform < 1.0
 
 
 def test_a_draw_outside_the_unit_interval_fails() -> None:

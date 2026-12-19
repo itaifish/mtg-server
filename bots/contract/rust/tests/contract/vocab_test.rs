@@ -1,22 +1,28 @@
+use std::fmt::Debug;
+
 use mtg_bots_contract::spec::spec;
 use mtg_bots_contract::vocab::{
-    CandKind, CombatRole, DecisionKind, Mode, Phase, RelativeSeat, Seat, SeatSlot, StackKind,
-    TokenType, Vocabulary, Zone,
+    CandKind, Color, CombatRole, DecisionKind, Mode, Phase, RelativeSeat, Seat, SeatSlot,
+    StackKind, TokenType, Vocabulary, Zone,
 };
 
-fn check<V: Vocabulary + PartialEq + std::fmt::Debug>() {
+fn check<V: Vocabulary + PartialEq + Debug>() {
     let listed = spec()
         .vocabularies
         .get(V::KEY)
         .unwrap_or_else(|| panic!("schema.json has vocabulary {}", V::KEY));
-    assert_eq!(V::NAMES, listed.as_slice(), "{}", V::KEY);
+    assert_eq!(V::NAMES, listed.names.as_slice(), "{}", V::KEY);
+    assert!(
+        listed.names.len() <= listed.capacity,
+        "{} is over capacity",
+        V::KEY
+    );
     for value in V::ALL {
         assert_eq!(V::from_code(value.code()).expect("a listed code"), *value);
         assert_eq!(V::from_name(value.name()).expect("a listed name"), *value);
-        assert_eq!(listed[usize::from(value.code())], value.name());
     }
-    let unused = u8::try_from(listed.len()).expect("vocabularies are small");
-    assert!(V::from_code(unused).is_err());
+    let spare = u8::try_from(listed.names.len()).expect("vocabularies are small");
+    assert!(V::from_code(spare).is_err());
 }
 
 #[test]
@@ -31,14 +37,42 @@ fn every_vocabulary_matches_schema_json() {
     check::<CandKind>();
     check::<CombatRole>();
     check::<StackKind>();
+    check::<Color>();
     check::<Mode>();
 }
 
 #[test]
-fn reserved_none_codes_decode_to_nothing() {
-    assert!(Phase::from_code(0).is_err());
-    assert!(CandKind::from_code(0).is_err());
-    assert_eq!(Seat::from_code(0).expect("play is code 0"), Seat::Play);
+fn every_vocabulary_in_schema_json_has_an_enum() {
+    let keys: Vec<&str> = spec().vocabularies.keys().map(String::as_str).collect();
+    let mut known = vec![
+        Seat::KEY,
+        SeatSlot::KEY,
+        RelativeSeat::KEY,
+        TokenType::KEY,
+        Zone::KEY,
+        Phase::KEY,
+        DecisionKind::KEY,
+        CandKind::KEY,
+        CombatRole::KEY,
+        StackKind::KEY,
+        Color::KEY,
+        Mode::KEY,
+    ];
+    known.sort_unstable();
+    assert_eq!(keys, known);
+}
+
+#[test]
+fn every_vocabulary_has_spare_codes_except_the_closed_ones() {
+    const CLOSED: [&str; 3] = [Seat::KEY, SeatSlot::KEY, RelativeSeat::KEY];
+    for (key, vocabulary) in &spec().vocabularies {
+        if !CLOSED.contains(&key.as_str()) {
+            assert!(
+                vocabulary.capacity > vocabulary.names.len(),
+                "{key} has no spare codes"
+            );
+        }
+    }
 }
 
 #[test]
