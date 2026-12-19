@@ -23,7 +23,7 @@ fn rejected(action: &str, error: ActionError) -> Failure {
 
 /// One lobby or mulligan action through the pregame action functions.
 /// Returns a description of it, or `None` when nobody has one to take.
-pub(crate) fn step(rng: &mut impl Rng, state: &mut GameState) -> Result<Option<String>, Failure> {
+pub fn step(rng: &mut impl Rng, state: &mut GameState) -> Result<Option<String>, Failure> {
     match state.status {
         GameStatus::WaitingForPlayers => {
             let Some(player) = state

@@ -25,7 +25,7 @@ pub(crate) const SEATS: [&str; 2] = [FIRST_SEAT, SECOND_SEAT];
 
 /// The frozen Modern lists in DECKS.md.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Deck {
+pub enum Deck {
     BorosEnergy,
     EldraziTron,
     PinnacleAffinity,
@@ -52,7 +52,7 @@ pub(crate) enum Deck {
 }
 
 /// The name of each deck in the environment variables of the soak tests.
-const DECK_NAMES: [(&str, Deck); 23] = [
+pub const DECK_NAMES: [(&str, Deck); 23] = [
     ("boros", Deck::BorosEnergy),
     ("tron", Deck::EldraziTron),
     ("affinity", Deck::PinnacleAffinity),
@@ -90,15 +90,14 @@ impl Deck {
         Deck::EsperBlink,
     ];
 
-    #[cfg(test)]
-    pub(crate) fn named(name: &str) -> Option<Self> {
+    pub fn named(name: &str) -> Option<Self> {
         DECK_NAMES
             .iter()
             .find(|(known, _)| *known == name)
             .map(|(_, deck)| *deck)
     }
 
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         DECK_NAMES
             .iter()
             .find(|(_, deck)| *deck == self)
@@ -106,7 +105,7 @@ impl Deck {
     }
 
     /// The `id` of the deck in `presetDecks.json`.
-    pub(crate) fn preset_id(self) -> &'static str {
+    pub fn preset_id(self) -> &'static str {
         match self {
             Deck::BorosEnergy => "boros-energy",
             Deck::EldraziTron => "eldrazi-tron",
@@ -147,8 +146,8 @@ impl Deck {
 /// The deck of each seat, in lobby join order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Matchup {
-    pub(crate) first: Deck,
-    pub(crate) second: Deck,
+    pub first: Deck,
+    pub second: Deck,
 }
 
 /// Every ordered pair of the decks in `DECK_NAMES`, mirrors included.

@@ -197,7 +197,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 pub use bot::Bot;
-pub use matchup::Matchup;
+pub use failure::Failure;
 pub use matchup::{
     new_lobby, Lobby, ALLOSAURUS_MATCHUPS, AMULET_MATCHUPS, BELCHER_MATCHUPS, BLINK_MATCHUPS,
     BURN_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS, DOMAIN_MATCHUPS, ELDRAZI_MATCHUPS,
@@ -205,6 +205,8 @@ pub use matchup::{
     PONZA_MATCHUPS, PROWESS_MATCHUPS, RAKDOS_MATCHUPS, REANIMATOR_MATCHUPS, STORM_MATCHUPS,
     TOOLBOX_MATCHUPS, VALAKUT_MATCHUPS,
 };
+pub use matchup::{Deck, Matchup, DECK_NAMES};
+pub use pregame::step as pregame_step;
 pub use runner::TURN_CAP;
 
 use runner::play_traced;
