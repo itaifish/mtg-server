@@ -35,6 +35,9 @@ pub enum Choice {
 
 pub struct GameTable {
     slots: Vec<Option<Game>>,
+    /// The slot `advance_for` starts at, so a budget that ends a pass early
+    /// does not keep the same slots waiting.
+    cursor: usize,
 }
 
 fn ended(game: Game, error: Option<GameError>) -> Ended {
@@ -51,6 +54,7 @@ impl GameTable {
     pub fn new(capacity: usize) -> Self {
         Self {
             slots: (0..capacity).map(|_| None).collect(),
+            cursor: 0,
         }
     }
 
@@ -70,6 +74,30 @@ impl GameTable {
             .find(|slot| slot.is_none())
             .expect("the caller checked for a free slot");
         *slot = Some(game);
+    }
+
+    /// `advance` over at most one pass of the slots, stopping once
+    /// `budget` has passed after a slot. A game whose seats are all scripted
+    /// plays to its end in one advance, so a full pass over 128 such games
+    /// takes minutes, and the actor would see a stop or close a shard only
+    /// that often.
+    pub fn advance_for(&mut self, out: &mut Vec<Ended>, budget: Duration) {
+        let started = Instant::now();
+        let slots = self.slots.len();
+        for step in 0..slots {
+            let position = (self.cursor + step) % slots;
+            if let Some(game) = self.slots[position].as_mut() {
+                let error = game.advance().err();
+                if error.is_some() || game.is_over() {
+                    let game = self.slots[position].take().expect("the slot holds a game");
+                    out.push(ended(game, error));
+                }
+            }
+            if started.elapsed() >= budget {
+                self.cursor = (position + 1) % slots;
+                return;
+            }
+        }
     }
 
     /// Plays every scripted seat to its next network decision, and takes

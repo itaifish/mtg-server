@@ -17,6 +17,9 @@ const MICROS_PER_MILLI: f64 = 1_000.0;
 const P50: f64 = 50.0;
 const P99: f64 = 99.0;
 const HISTOGRAM_DIGITS: u8 = 3;
+/// The slowest run the latency histogram holds, one minute. A slower run is recorded as one
+/// minute.
+const MAX_RUN_MICROS: u64 = 60_000_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct InferBenchOptions {
@@ -79,8 +82,8 @@ pub fn bench_model(
             return Err(InferBenchError::EmptyBatch);
         }
         let inputs = collate(&tile(rows, batch));
-        let mut latency = Histogram::<u64>::new(HISTOGRAM_DIGITS)
-            .expect("three significant digits is a valid histogram precision");
+        let mut latency = Histogram::<u64>::new_with_bounds(1, MAX_RUN_MICROS, HISTOGRAM_DIGITS)
+            .expect("the latency bounds and precision are valid");
         let started = Instant::now();
         let mut runs = 0u64;
         while runs == 0 || started.elapsed() < options.per_batch {

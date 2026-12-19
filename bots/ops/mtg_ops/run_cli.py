@@ -23,6 +23,8 @@ DEFAULT_STATE_DIR: Final = Path.home() / ".mtg-bots" / "exp1"
 
 # Commands that change the fleet. Ctrl-C during one of them stops everything.
 INTERRUPT_STOPS: Final = frozenset({"start", "watch", "finish", "advance"})
+# Commands that print the step table only, so they need no AWS profile.
+LOCAL_COMMANDS: Final = frozenset({"plan"})
 
 
 def parser() -> argparse.ArgumentParser:
@@ -70,6 +72,8 @@ def parser() -> argparse.ArgumentParser:
 def _cloud(args: argparse.Namespace, printer: Callable[[str], None]) -> Cloud:
     if args.offline and not args.dry_run:
         raise SystemExit("--offline needs --dry-run")
+    if args.command in LOCAL_COMMANDS:
+        return OfflineCloud(args.assume_spend)
     reads: Cloud = (
         OfflineCloud(args.assume_spend) if args.offline else BotoCloud(args.profile, STACK.region)
     )

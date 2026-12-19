@@ -26,14 +26,18 @@ class _BenchSettings:
     learner_seconds_per_case: int = 300
     infer_seconds_per_batch: int = 300
     infer_batches: tuple[int, ...] = (64, 256, 1024)
-    clone_games: int = 2000
+    # The learner bench samples rows with replacement, so it needs real padding, not volume. One
+    # purposeful process plays about 0.35 games a second on the Cloud Desktop, so 2,000 games on
+    # one process would take 95 minutes. The clone runs one process per vCPU instead.
+    clone_games: int = 512
     run_id: str = "exp1-bench"
     actor_id: str = "bench"
-    # `mtg-learner bc` stops this long after the last shard arrives, since a game the env drops
-    # never reaches the clone target.
+    # `mtg-learner bc` stops this long after it has read the last shard.
     clone_idle_seconds: int = 120
     actor_timeout_seconds: int = 2700
-    gpu_timeout_seconds: int = 3600
+    # The clone (about 9 minutes on 4 vCPU), four learner cases and three inference batches of
+    # 5 minutes each, the short clone and the image pulls come to about 52 minutes.
+    gpu_timeout_seconds: int = 5400
 
 
 BENCH: Final = _BenchSettings()
@@ -92,17 +96,24 @@ def _gpu_script(fleet: Fleet, day: str, image_tag: str) -> tuple[str, tuple[str,
     lines = [
         *_header(day, image_tag),
         f'work="$out/{instance}-work"',
-        f'run --entrypoint {PATHS.mtg_bot} "$registry/{Repository.LEARNER}:$tag" actor'
-        f" --run-id {BENCH.run_id} --actor-id {BENCH.actor_id} --policy purposeful"
-        f' --max-games {BENCH.clone_games} --data-dir "$work"',
+        "procs=$(nproc)",
+        f"per_proc=$(( ({BENCH.clone_games} + procs - 1) / procs ))",
+        "pids=()",
+        'for i in $(seq 1 "$procs"); do',
+        f'  run --entrypoint {PATHS.mtg_bot} "$registry/{Repository.LEARNER}:$tag" actor'
+        f' --run-id {BENCH.run_id} --actor-id "{BENCH.actor_id}-$i" --policy purposeful'
+        ' --max-games "$per_proc" --data-dir "$work" &',
+        "  pids+=($!)",
+        "done",
+        'for pid in "${pids[@]}"; do wait "$pid"; done',
         f'run --gpus all "$registry/{Repository.LEARNER}:$tag" bench --instance {instance}'
         f' --shards "{run_dir}/shards" --seconds {BENCH.learner_seconds_per_case}'
         f' --out-dir "$out/{instance}-learner"',
         f'find "$out/{instance}-learner" -name {instance}.json -exec cp {{}} "$out/{learner}" \\;',
         # bench-infer times a checkpoint's network, so a short clone of the same games makes one.
         f'run --gpus all "$registry/{Repository.LEARNER}:$tag" bc --run-id {BENCH.run_id}'
-        f' --data-dir "$work" --target-games {BENCH.clone_games}'
-        f" --idle-seconds {BENCH.clone_idle_seconds} --parity-binary {PATHS.mtg_bot}",
+        f' --data-dir "$work" --idle-seconds {BENCH.clone_idle_seconds}'
+        f" --parity-binary {PATHS.mtg_bot}",
         f'checkpoint="{run_dir}/checkpoints/$(jq -r .checkpoint_id'
         f' "{run_dir}/checkpoints/latest.json")"',
         f'run --gpus all "$registry/{Repository.GPU}:$tag" bench-infer --checkpoint "$checkpoint"'

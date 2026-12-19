@@ -55,9 +55,9 @@ The state directory (default `~/.mtg-bots/exp1`, `--state-dir` to change) holds:
 | 0 | prints that it runs on the Cloud Desktop | 0, 0, 0 | $0 | $0 |
 | 1 | checks that the three images carry the tag, and lists the groups | 0, 0, 0 | $0.50 | $5 |
 | 2 | benchmarks over Run Command, saves the output, finishes | 1, 1, 1 | $3 | $15 |
-| 3 | `exp1-bc`: `mtg-learner bc --target-games 1000000`, purposeful actors | 1, 0, 2 | $9.50 | $35 |
-| 4 | `exp1-ppo`: `ppo --init-from <bc-final> --target-games 1000000`, remote actors | 1, 0, 2 | $10.50 | $60 |
-| 5 | `exp1-ppo`: `ppo --target-games 2000000`, resumed from the run's `latest.json` | 1, 0, 2 | $10.50 | $90 |
+| 3 | `exp1-bc`: `mtg-learner bc --target-games 1000000`, purposeful actors | 1, 0, 2 | $21.00 | $35 |
+| 4 | `exp1-ppo`: `ppo --init-from <bc-final> --target-games 1000000`, remote actors | 1, 0, 2 | $7.80 | $60 |
+| 5 | `exp1-ppo`: `ppo --target-games 2000000`, resumed from the run's `latest.json` | 1, 0, 2 | $7.80 | $90 |
 | 6a | `exp1-probe-<name>`: one probe per start, 200k games, warm-started from the milestone and playing against it | 1, 0, 2 | $1.45 each, $11.60 total | $130 |
 | 6b | prints that it runs on the Cloud Desktop | 0, 0, 0 | $0 | $130 |
 | 7 | `stop` | 0, 0, 0 | $0 | $130 |

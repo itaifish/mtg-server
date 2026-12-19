@@ -13,4 +13,5 @@ mod signature_test;
 mod spot_test;
 mod stop_test;
 mod support;
+mod table_test;
 mod upload_test;

@@ -38,7 +38,7 @@ def test_a_spending_step_needs_yes_and_prints_its_cost_first(tmp_path: Path) -> 
     controller, _, lines = make(tmp_path, cloud)
     assert start(controller, StepId.CLONE, yes=False) is Exit.NEEDS_YES
     assert lines[0].startswith("Step 3: Behavior cloning")
-    assert "Expected cost $9.50" in lines[0]
+    assert "Expected cost $21.00" in lines[0]
     assert cloud.calls == []
 
 
@@ -51,7 +51,7 @@ def test_refuses_a_step_whose_expected_cost_passes_its_cumulative_cap(tmp_path: 
 
 
 def test_allows_a_step_that_lands_exactly_on_its_cap(tmp_path: Path) -> None:
-    cloud = FakeCloud(spend=25.5)
+    cloud = FakeCloud(spend=14.0)
     controller, _, _ = make(tmp_path, cloud)
     assert start(controller, StepId.CLONE) is Exit.OK
 
@@ -226,7 +226,7 @@ def test_local_steps_start_nothing(tmp_path: Path) -> None:
 
 
 def test_advance_finishes_the_active_step_and_starts_the_next(tmp_path: Path) -> None:
-    cloud = FakeCloud(spend=20.0, objects={BC_TAG_KEY: pointer("exp1-bc-u00000042")})
+    cloud = FakeCloud(spend=10.0, objects={BC_TAG_KEY: pointer("exp1-bc-u00000042")})
     controller, ledger, _ = make(tmp_path, cloud)
     start(controller, StepId.CLONE)
     assert controller.advance(TAG, yes=True) is Exit.OK

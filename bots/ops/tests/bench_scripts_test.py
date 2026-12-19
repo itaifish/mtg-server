@@ -29,7 +29,8 @@ def test_gpu_script_benches_learner_and_inference_on_its_instance() -> None:
     assert names == ("g6e.xlarge-learner.json", "g6e.xlarge-infer.json")
     assert "bench --instance g6e.xlarge" in script
     assert "--device cuda --batch 64 --batch 256 --batch 1024" in script
-    assert "--actor-id bench --policy purposeful --max-games 2000" in script
+    assert '--actor-id "bench-$i" --policy purposeful --max-games "$per_proc"' in script
+    assert "per_proc=$(( (512 + procs - 1) / procs ))" in script
     assert '--shards "$work/runs/exp1-bench/shards"' in script
     assert 'bench-infer --checkpoint "$checkpoint"' in script
     assert "bc --run-id exp1-bench" in script

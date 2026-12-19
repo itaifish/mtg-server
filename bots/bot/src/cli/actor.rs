@@ -220,6 +220,7 @@ pub fn run(args: ActorArgs) -> anyhow::Result<()> {
             metrics_interval: Duration::from_secs_f64(args.metrics_seconds),
             retry_wait: defaults::RETRY_WAIT,
             max_policy_failures: defaults::MAX_POLICY_FAILURES,
+            advance_budget: defaults::ADVANCE_BUDGET,
             max_games: args.max_games,
         },
         policy: policy(&args)?,

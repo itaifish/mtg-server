@@ -1,6 +1,10 @@
 """The Experiment 1 steps (spec section 2): what each one runs, where, and what it may cost.
 
-Expected costs are the spec's table. Cumulative caps come from the kill-rule report, so the gate
+Expected costs are the spec's table, except Steps 3 to 5, which come from the toy gate's measured
+actor speeds (0.354 purposeful cloning games and 1.0 self-play games per core-second, 100.6 and
+105.1 decisions per seat) with the spec's L4 rates and prices. Both fleets bill for the whole step,
+which lasts as long as the slower of the actors and the GPU. Step 6a moved by under 20%, so it
+keeps the spec's value. Cumulative caps come from the kill-rule report, so the gate
 that refuses a step and the report that judges it read one table. The run arguments are the
 command lines that the host units pass to `mtg-learner`, `mtg-bot infer` and `mtg-bot actor`.
 """
@@ -166,8 +170,8 @@ STEPS: Final = MappingProxyType(
                 StepId.CLONE,
                 "Behavior cloning on 1M purposeful-bot games",
                 StepKind.TRAIN,
-                9.5,
-                15.0,
+                21.0,
+                24.5,
                 _TRAIN_FLEETS,
                 Training(RUNS.clone, ("bc", *_PARITY), GAMES["1M"], _PURPOSEFUL),
             ),
@@ -175,8 +179,8 @@ STEPS: Final = MappingProxyType(
                 StepId.PPO_1M,
                 "PPO from the clone to 1M self-play games",
                 StepKind.TRAIN,
-                10.5,
-                17.0,
+                7.8,
+                9.2,
                 _TRAIN_FLEETS,
                 Training(
                     RUNS.main,
@@ -190,8 +194,8 @@ STEPS: Final = MappingProxyType(
                 StepId.PPO_2M,
                 "PPO from 1M to 2M self-play games",
                 StepKind.TRAIN,
-                10.5,
-                17.0,
+                7.8,
+                9.2,
                 _TRAIN_FLEETS,
                 Training(RUNS.main, ("ppo", *_PARITY), GAMES["2M"], _REMOTE),
             ),

@@ -51,3 +51,10 @@ def test_ctrl_c_stops_everything(tmp_path: Path) -> None:
     assert "Interrupted. Stopping everything." in lines
     assert all(count == 0 for count in cloud.desired.values())
     assert cloud.run.is_idle
+
+
+def test_plan_needs_no_aws_profile(tmp_path: Path) -> None:
+    lines: list[str] = []
+    argv = ["--profile", "no-such-profile", "--state-dir", str(tmp_path), "plan"]
+    assert main(argv, clock=FakeClock(), printer=lines.append) == 0
+    assert any("$ 21.00" in line for line in lines)

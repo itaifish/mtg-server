@@ -2,6 +2,7 @@
 //! fixture checkpoint on the CPU.
 
 use std::path::Path;
+use std::thread::sleep;
 use std::time::Duration;
 
 use mtg_bot::bench_infer::{bench_model, tile, InferBenchError, InferBenchOptions};
@@ -20,14 +21,18 @@ const CANDIDATES: usize = 3;
 const BATCHES: [usize; 2] = [1, 7];
 const SHORT: Duration = Duration::from_millis(20);
 
+const RUN_TIME: Duration = Duration::from_millis(3);
+
 #[derive(Default)]
 struct CountingModel {
     batches: Vec<usize>,
+    delay: Duration,
 }
 
 impl Model for CountingModel {
     fn run(&mut self, inputs: &Collated) -> Result<ModelOutput, ModelError> {
         self.batches.push(inputs.batch);
+        sleep(self.delay);
         Ok(fake_outputs(inputs, 0))
     }
 }
@@ -68,6 +73,25 @@ fn every_batch_size_gets_a_row_with_full_batches() {
     let total: u64 = report.iter().map(|row| row.runs).sum();
     assert_eq!(model.batches.len() as u64, total);
     assert!(model.batches.iter().all(|batch| BATCHES.contains(batch)));
+}
+
+#[test]
+fn latency_is_reported_in_milliseconds() {
+    let rows = vec![row(1, TOKENS, CANDIDATES)];
+    let mut model = CountingModel {
+        delay: RUN_TIME,
+        ..CountingModel::default()
+    };
+    let report = bench_model(&mut model, &rows, &options(SHORT)).expect("the bench runs");
+    let floor = RUN_TIME.as_secs_f64() * 1_000.0;
+    for entry in &report {
+        assert!(
+            entry.p50_ms >= floor,
+            "p50 {} ms under {floor} ms",
+            entry.p50_ms
+        );
+        assert!(entry.p99_ms >= entry.p50_ms);
+    }
 }
 
 #[test]

@@ -13,7 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 use chrono::{TimeZone, Utc};
-use mtg_bot::actor::{Actor, ActorSettings};
+use mtg_bot::actor::{defaults, Actor, ActorSettings};
 use mtg_bot::catalog::{Checkpoints, FixedCatalog};
 use mtg_bot::clock::{Clock, FixedClock};
 use mtg_bot::cloning::DEFAULT_MAX_STEPS;
@@ -92,6 +92,7 @@ pub fn settings(games_in_flight: usize, max_games: u64) -> ActorSettings {
         metrics_interval: Duration::from_secs(3600),
         retry_wait: Duration::from_millis(10),
         max_policy_failures: 3,
+        advance_budget: defaults::ADVANCE_BUDGET,
         max_games: Some(max_games),
     }
 }

@@ -37,6 +37,10 @@ pub mod defaults {
     /// Policy calls that may fail in a row before the actor exits, so
     /// systemd restarts it against a fresh endpoint.
     pub const MAX_POLICY_FAILURES: u32 = 120;
+    /// The most time one round spends advancing games before the actor
+    /// checks for a stop and ticks the open shard. The shard closes every 30
+    /// seconds and the drain is 45 seconds, so a round must be much shorter.
+    pub const ADVANCE_BUDGET: Duration = Duration::from_secs(1);
 }
 
 #[derive(Debug, Clone)]
@@ -47,6 +51,7 @@ pub struct ActorSettings {
     pub metrics_interval: Duration,
     pub retry_wait: Duration,
     pub max_policy_failures: u32,
+    pub advance_budget: Duration,
     /// Stop starting games after this many, for tests and benchmarks.
     pub max_games: Option<u64>,
 }
@@ -239,9 +244,10 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
                 drain_until = Some(Instant::now() + self.settings.drain);
             }
             let ready = self.fill(&mut run)?;
-            run.table.advance(&mut run.ended);
+            let budget = self.settings.advance_budget;
+            run.table.advance_for(&mut run.ended, budget);
             self.decide(&mut run)?;
-            run.table.advance(&mut run.ended);
+            run.table.advance_for(&mut run.ended, budget);
             self.collect(&mut run)?;
             let closed = self.sink.tick();
             self.closed(&mut run, closed)?;
