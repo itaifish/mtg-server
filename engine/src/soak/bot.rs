@@ -181,6 +181,12 @@ impl Bot {
         }
     }
 
+    /// Every engine action the bot applied to the game, in order, with the
+    /// player who took it.
+    pub fn log(&self) -> &[LoggedAction] {
+        &self.log
+    }
+
     fn commit(
         &mut self,
         state: &mut GameState,

@@ -1,0 +1,210 @@
+//! Actor metrics, printed to stdout as CloudWatch embedded metric format
+//! records in the `MtgBots` namespace. The container's log driver ships
+//! stdout to CloudWatch Logs, which turns each record into metrics.
+
+use std::time::Duration;
+
+use hdrhistogram::Histogram;
+use serde_json::{json, Map, Value};
+
+use crate::game::Failure;
+
+pub mod names {
+    pub const NAMESPACE: &str = "MtgBots";
+    pub const GAMES_PER_SECOND: &str = "GamesPerSecond";
+    pub const DECISIONS_PER_SECOND: &str = "DecisionsPerSecond";
+    pub const REFUSAL_RATE: &str = "RefusalRate";
+    pub const TIMEOUT_RATE: &str = "TimeoutRate";
+    pub const TRAJECTORY_BYTES: &str = "TrajectoryBytes";
+    pub const INFERENCE_LATENCY_P99: &str = "InferenceLatencyP99";
+    pub const ENCODER_OVERFLOWS: &str = "EncoderOverflows";
+    pub const ENV_FAULTS: &str = "EnvFault";
+    pub const BC_UNMAPPABLE: &str = "BcUnmappable";
+    pub const BOT_FAILURES: &str = "BotFailures";
+    pub const REFUSALS: &str = "Refusals";
+    pub const ACTOR_BUGS: &str = "ActorBugs";
+    pub const EPISODES: &str = "EpisodesWritten";
+    pub const UPLOAD_FAILURES: &str = "UploadFailures";
+}
+
+mod units {
+    pub const COUNT: &str = "Count";
+    pub const COUNT_PER_SECOND: &str = "Count/Second";
+    pub const BYTES: &str = "Bytes";
+    pub const MILLISECONDS: &str = "Milliseconds";
+    pub const NONE: &str = "None";
+}
+
+const P99: f64 = 99.0;
+const MICROS_PER_MILLI: f64 = 1_000.0;
+const HISTOGRAM_DIGITS: u8 = 3;
+/// A minute is far past any latency an actor should see.
+const MAX_LATENCY_US: u64 = 60_000_000;
+
+/// The counter each failure adds to.
+const FAILURE_METRICS: [(Failure, &str); 6] = [
+    (Failure::EnvFault, names::ENV_FAULTS),
+    (Failure::EncoderOverflow, names::ENCODER_OVERFLOWS),
+    (Failure::BcUnmappable, names::BC_UNMAPPABLE),
+    (Failure::BotFailure, names::BOT_FAILURES),
+    (Failure::Refusal, names::REFUSALS),
+    (Failure::Bug, names::ACTOR_BUGS),
+];
+
+/// The counts since the last report.
+pub struct ActorMetrics {
+    games: u64,
+    turn_caps: u64,
+    decisions: u64,
+    rows: u64,
+    trajectory_bytes: u64,
+    episodes: u64,
+    upload_failures: u64,
+    failures: [u64; FAILURE_METRICS.len()],
+    latency_us: Histogram<u64>,
+}
+
+fn latency_histogram() -> Histogram<u64> {
+    Histogram::new_with_bounds(1, MAX_LATENCY_US, HISTOGRAM_DIGITS)
+        .expect("the bounds and three significant digits are valid")
+}
+
+impl Default for ActorMetrics {
+    fn default() -> Self {
+        Self {
+            games: 0,
+            turn_caps: 0,
+            decisions: 0,
+            rows: 0,
+            trajectory_bytes: 0,
+            episodes: 0,
+            upload_failures: 0,
+            failures: [0; FAILURE_METRICS.len()],
+            latency_us: latency_histogram(),
+        }
+    }
+}
+
+fn rate(count: u64, total: u64) -> f64 {
+    if total == 0 {
+        0.0
+    } else {
+        count as f64 / total as f64
+    }
+}
+
+impl ActorMetrics {
+    pub fn game_finished(&mut self, decisions: u64, turn_cap: bool) {
+        self.games += 1;
+        self.decisions += decisions;
+        self.turn_caps += u64::from(turn_cap);
+    }
+
+    pub fn game_failed(&mut self, failure: Failure) {
+        let slot = FAILURE_METRICS
+            .iter()
+            .position(|(known, _)| *known == failure)
+            .expect("FAILURE_METRICS lists every failure");
+        self.failures[slot] += 1;
+    }
+
+    pub fn failures(&self, failure: Failure) -> u64 {
+        FAILURE_METRICS
+            .iter()
+            .position(|(known, _)| *known == failure)
+            .map_or(0, |slot| self.failures[slot])
+    }
+
+    pub fn policy_called(&mut self, rows: usize, latency: Duration) {
+        self.rows += u64::try_from(rows).unwrap_or(u64::MAX);
+        let micros = u64::try_from(latency.as_micros()).unwrap_or(u64::MAX);
+        self.latency_us.saturating_record(micros);
+    }
+
+    pub fn shard_closed(&mut self, episodes: usize, bytes: usize) {
+        self.episodes += u64::try_from(episodes).unwrap_or(u64::MAX);
+        self.trajectory_bytes += u64::try_from(bytes).unwrap_or(u64::MAX);
+    }
+
+    pub fn upload_failed(&mut self) {
+        self.upload_failures += 1;
+    }
+
+    pub fn games(&self) -> u64 {
+        self.games
+    }
+
+    /// One EMF record for the counts over `window`, after which the counts
+    /// start again from zero.
+    pub fn take(&mut self, window: Duration, timestamp_ms: u64) -> Value {
+        let seconds = window.as_secs_f64().max(f64::MIN_POSITIVE);
+        let refusals = self.failures(Failure::Refusal);
+        let mut metrics: Vec<(&str, &str, Value)> = vec![
+            (
+                names::GAMES_PER_SECOND,
+                units::COUNT_PER_SECOND,
+                json!(self.games as f64 / seconds),
+            ),
+            (
+                names::DECISIONS_PER_SECOND,
+                units::COUNT_PER_SECOND,
+                json!(self.decisions as f64 / seconds),
+            ),
+            (
+                names::REFUSAL_RATE,
+                units::NONE,
+                json!(rate(refusals, self.rows)),
+            ),
+            (
+                names::TIMEOUT_RATE,
+                units::NONE,
+                json!(rate(self.turn_caps, self.games)),
+            ),
+            (
+                names::TRAJECTORY_BYTES,
+                units::BYTES,
+                json!(self.trajectory_bytes),
+            ),
+            (
+                names::INFERENCE_LATENCY_P99,
+                units::MILLISECONDS,
+                json!(self.latency_us.value_at_percentile(P99) as f64 / MICROS_PER_MILLI),
+            ),
+            (names::EPISODES, units::COUNT, json!(self.episodes)),
+            (
+                names::UPLOAD_FAILURES,
+                units::COUNT,
+                json!(self.upload_failures),
+            ),
+        ];
+        for ((_, name), count) in FAILURE_METRICS.iter().zip(self.failures) {
+            metrics.push((name, units::COUNT, json!(count)));
+        }
+        *self = Self::default();
+        emf(&metrics, timestamp_ms)
+    }
+}
+
+/// One CloudWatch embedded metric format record with no dimensions.
+pub fn emf(metrics: &[(&str, &str, Value)], timestamp_ms: u64) -> Value {
+    let definitions: Vec<Value> = metrics
+        .iter()
+        .map(|(name, unit, _)| json!({ "Name": name, "Unit": unit }))
+        .collect();
+    let mut record = Map::new();
+    record.insert(
+        "_aws".to_owned(),
+        json!({
+            "Timestamp": timestamp_ms,
+            "CloudWatchMetrics": [{
+                "Namespace": names::NAMESPACE,
+                "Dimensions": [[]],
+                "Metrics": definitions,
+            }],
+        }),
+    );
+    for (name, _, value) in metrics {
+        record.insert((*name).to_owned(), value.clone());
+    }
+    Value::Object(record)
+}
