@@ -1,22 +1,32 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ApiClientContext } from '@/api/apiClientContext';
 import type { MtgApiClient } from '@/api/client';
-import { getCardImageUrl } from '@/services/cardImageCache';
-import { MAX_RETRIES, RETRY_DELAY_MS, useCardImage } from '../useCardImage';
+import { cachedCardImageUrl, getCardImageUrl } from '@/services/cardImageCache';
+import { useCardImage } from '../useCardImage';
 
-vi.mock('@/services/cardImageCache', () => ({ getCardImageUrl: vi.fn() }));
+vi.mock('@/services/cardImageCache', () => ({ cachedCardImageUrl: vi.fn(), getCardImageUrl: vi.fn() }));
 
 const lookup = vi.mocked(getCardImageUrl);
+const cached = vi.mocked(cachedCardImageUrl);
 const client = {} as MtgApiClient;
 const ORACLE_ID = 'oracle-1';
+const OTHER_ORACLE_ID = 'oracle-2';
 const IMAGE_URL = 'https://example.test/card.jpg';
-/** Long enough for every retry the hook would schedule. */
-const ALL_RETRIES_MS = RETRY_DELAY_MS * MAX_RETRIES * MAX_RETRIES;
 
 function wrapper({ children }: { children: ReactNode }) {
   return <ApiClientContext.Provider value={client}>{children}</ApiClientContext.Provider>;
+}
+
+/** A cache that the mocked lookup fills, the way the real one does. */
+function fillCacheOnLookup(urls: Map<string, string | null>, result: () => Promise<string | null>) {
+  cached.mockImplementation((oracleId) => urls.get(oracleId));
+  lookup.mockImplementation(async (_client, oracleId) => {
+    const url = await result();
+    urls.set(oracleId, url);
+    return url;
+  });
 }
 
 /** Lets the lookup promise settle and the hook react to it. */
@@ -28,46 +38,43 @@ async function settle() {
 
 describe('useCardImage', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
     lookup.mockReset();
+    cached.mockReset();
   });
-  afterEach(() => vi.useRealTimers());
 
   it('returns the image URL the lookup finds', async () => {
-    lookup.mockResolvedValue(IMAGE_URL);
+    fillCacheOnLookup(new Map(), () => Promise.resolve(IMAGE_URL));
     const { result } = renderHook(() => useCardImage(ORACLE_ID), { wrapper });
+    expect(result.current).toBeNull();
     await settle();
     expect(result.current).toBe(IMAGE_URL);
   });
 
-  it('retries a miss up to the retry limit', async () => {
-    lookup.mockResolvedValue(null);
+  it('shows a cached image on the first render and looks nothing up', () => {
+    cached.mockReturnValue(IMAGE_URL);
+    const { result } = renderHook(() => useCardImage(ORACLE_ID), { wrapper });
+    expect(result.current).toBe(IMAGE_URL);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it('shows no image of the previous card while the next one loads', async () => {
+    const urls = new Map<string, string | null>([[ORACLE_ID, IMAGE_URL]]);
+    fillCacheOnLookup(urls, () => new Promise(() => undefined));
+    const { result, rerender } = renderHook(({ oracleId }) => useCardImage(oracleId), {
+      wrapper,
+      initialProps: { oracleId: ORACLE_ID },
+    });
+    rerender({ oracleId: OTHER_ORACLE_ID });
+    expect(result.current).toBeNull();
+  });
+
+  it('shows no image after a failed lookup, and a later mount looks it up again', async () => {
+    fillCacheOnLookup(new Map(), () => Promise.reject(new Error('offline')));
+    const first = renderHook(() => useCardImage(ORACLE_ID), { wrapper });
+    await settle();
+    expect(first.result.current).toBeNull();
+    first.unmount();
     renderHook(() => useCardImage(ORACLE_ID), { wrapper });
-    await settle();
-    for (let retry = 1; retry <= MAX_RETRIES; retry++) {
-      await act(async () => vi.advanceTimersByTime(RETRY_DELAY_MS * retry));
-      await settle();
-    }
-    await act(async () => vi.advanceTimersByTime(ALL_RETRIES_MS));
-    expect(lookup).toHaveBeenCalledTimes(1 + MAX_RETRIES);
-  });
-
-  it('sends no retry after it unmounts', async () => {
-    lookup.mockResolvedValue(null);
-    const { unmount } = renderHook(() => useCardImage(ORACLE_ID), { wrapper });
-    await settle();
-    unmount();
-    await act(async () => vi.advanceTimersByTime(ALL_RETRIES_MS));
-    expect(lookup).toHaveBeenCalledTimes(1);
-  });
-
-  it('treats a failed lookup as a miss and retries it', async () => {
-    lookup.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(IMAGE_URL);
-    const { result } = renderHook(() => useCardImage(ORACLE_ID), { wrapper });
-    await settle();
-    await act(async () => vi.advanceTimersByTime(RETRY_DELAY_MS));
-    await settle();
     expect(lookup).toHaveBeenCalledTimes(2);
-    expect(result.current).toBe(IMAGE_URL);
   });
 });

@@ -27,7 +27,7 @@ test('the opening-hand action begins the game with Leyline of the Guildpact', as
     PRESETS.domainZoo,
     PRESETS.azoriusControl,
     OPENING_HANDS,
-    { beforeFirstTurn: true },
+    { stopAt: 'openingHandActions' },
   );
 
   const begin = alice.getByRole('button', { name: BEGIN_WITH_LEYLINE });

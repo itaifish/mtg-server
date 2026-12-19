@@ -1,46 +1,28 @@
-import { useState, useEffect, useContext } from 'react';
+import { useEffect, useContext, useReducer } from 'react';
 import { ApiClientContext } from '@/api/hooks';
-import { getCardImageUrl } from '@/services/cardImageCache';
+import { cachedCardImageUrl, getCardImageUrl } from '@/services/cardImageCache';
 
-export const MAX_RETRIES = 2;
-export const RETRY_DELAY_MS = 1000;
-
-/** The image URL of a card. A failed lookup is retried, and each retry waits longer than the one before. */
+/**
+ * The image URL of a card, or `null` until it has loaded. The image cache
+ * holds the URL, retries failed downloads and keeps Scryfall's rate limit.
+ */
 export function useCardImage(oracleId?: string): string | null {
   const client = useContext(ApiClientContext);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [, rerender] = useReducer((renders: number) => renders + 1, 0);
 
   useEffect(() => {
-    if (!oracleId || !client) return;
+    if (!oracleId || !client || cachedCardImageUrl(oracleId) !== undefined) return;
     let cancelled = false;
-    let retries = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const retry = () => {
-      if (cancelled || retries >= MAX_RETRIES) return;
-      retries++;
-      timer = setTimeout(attempt, RETRY_DELAY_MS * retries);
-    };
-
-    const attempt = () => {
-      getCardImageUrl(client, oracleId)
-        .then((url) => {
-          if (cancelled) return;
-          if (url) {
-            setImageUrl(url);
-          } else {
-            retry();
-          }
-        })
-        .catch(retry);
-    };
-    attempt();
-
+    getCardImageUrl(client, oracleId)
+      .then(() => {
+        if (!cancelled) rerender();
+      })
+      // The card shows its name instead, and the next mount tries again.
+      .catch(() => undefined);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
   }, [client, oracleId]);
 
-  return oracleId ? imageUrl : null;
+  return oracleId ? cachedCardImageUrl(oracleId) ?? null : null;
 }

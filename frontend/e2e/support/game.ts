@@ -183,9 +183,17 @@ export interface SeededGame {
   close: () => Promise<void>;
 }
 
+/**
+ * Where `startSeededGame` stops before the first turn: `openingHands` while
+ * both players decide on their opening hands, `openingHandActions` after both
+ * hands are kept, while opening-hand actions are offered.
+ */
+export type PregameStop = 'openingHands' | 'openingHandActions';
+
 export interface StartSeededGameOptions {
-  /** Stops after both opening hands are kept, while opening-hand actions are offered. */
-  beforeFirstTurn?: boolean;
+  stopAt?: PregameStop;
+  /** Runs on each player's browser context before its page opens. */
+  prepareContext?: (context: BrowserContext) => Promise<void>;
 }
 
 /** Checks each opening hand `hands` lists, on the page of that player. */
@@ -197,7 +205,8 @@ export async function expectOpeningHands(alice: Page, bob: Page, hands: OpeningH
 /**
  * Opens a page for each player, seats Alice and Bob with the presets, checks
  * the opening hands the spec needs, and keeps them. Alice takes the first
- * turn, and the game is in her first precombat main phase when this returns.
+ * turn, and the game is in her first precombat main phase when this returns,
+ * unless `options.stopAt` names an earlier stop.
  */
 export async function startSeededGame(
   browser: Browser,
@@ -208,6 +217,7 @@ export async function startSeededGame(
   options: StartSeededGameOptions = {},
 ): Promise<SeededGame> {
   const contexts: BrowserContext[] = [await browser.newContext(), await browser.newContext()];
+  if (options.prepareContext) await Promise.all(contexts.map(options.prepareContext));
   const [alice, bob] = await Promise.all(contexts.map((context) => context.newPage()));
   const players = [alice, bob];
 
@@ -244,36 +254,26 @@ export async function startSeededGame(
     PREGAME_TIMEOUT_MS,
   );
   await expectOpeningHands(alice, bob, hands);
+  const close = async () => {
+    await Promise.all(contexts.map((context) => context.close()));
+  };
+  if (options.stopAt === 'openingHands') return { alice, bob, players, close };
 
   // The page refuses a keep made on the state before the other player's keep,
   // so the second keep is pressed again then.
   const keepButtons = players.map((page) => page.getByRole('button', { name: 'Keep', exact: true }));
-  if (options.beforeFirstTurn) {
+  if (options.stopAt === 'openingHandActions') {
     await clickUntil(
       alice.getByRole('region', { name: 'Opening hand' }),
       keepButtons,
       PREGAME_TIMEOUT_MS,
     );
-    return {
-      alice,
-      bob,
-      players,
-      close: async () => {
-        await Promise.all(contexts.map((context) => context.close()));
-      },
-    };
+    return { alice, bob, players, close };
   }
   await clickUntil(mainPhaseHint(alice), keepButtons, PREGAME_TIMEOUT_MS);
   await expect(gameLog(alice)).toContainText(mainPhaseLog(1, ALICE));
 
-  return {
-    alice,
-    bob,
-    players,
-    close: async () => {
-      await Promise.all(contexts.map((context) => context.close()));
-    },
-  };
+  return { alice, bob, players, close };
 }
 
 /** Plays a land from the Actions list. */
