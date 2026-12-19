@@ -906,10 +906,10 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
       "commands": [
         "SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch)",
         "git clone --depth 1 --branch \\"$SMITHY_RS_TAG\\" https://github.com/smithy-lang/smithy-rs.git smithy-rs",
-        "./gradlew assemble",
+        "./gradlew assemble --no-daemon",
         "cd infra",
         "npm ci",
-        "npm test",
+        "npm test -- --maxWorkers=2",
         "npx cdk synth"
       ]
     }
@@ -1233,7 +1233,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
       "commands": [
         "SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch)",
         "git clone --depth 1 --branch \\"$SMITHY_RS_TAG\\" https://github.com/smithy-lang/smithy-rs.git smithy-rs",
-        "./gradlew assemble",
+        "./gradlew assemble --no-daemon",
         "INTEG_TEST_API_KEY=$(aws apigateway get-api-key --api-key \\"$INTEG_TEST_API_KEY_ID\\" --include-value --query value --output text)",
         "cd integration-tests",
         "npm ci",
@@ -1429,7 +1429,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
       "commands": [
         "SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch)",
         "git clone --depth 1 --branch \\"$SMITHY_RS_TAG\\" https://github.com/smithy-lang/smithy-rs.git smithy-rs",
-        "./gradlew assemble",
+        "./gradlew assemble --no-daemon",
         "INTEG_TEST_API_KEY=$(aws apigateway get-api-key --api-key \\"$INTEG_TEST_API_KEY_ID\\" --include-value --query value --output text)",
         "cd integration-tests",
         "npm ci",
@@ -1626,7 +1626,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
       "commands": [
         "SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch)",
         "git clone --depth 1 --branch \\"$SMITHY_RS_TAG\\" https://github.com/smithy-lang/smithy-rs.git smithy-rs",
-        "./gradlew assemble",
+        "./gradlew assemble --no-daemon",
         "cargo test -p mtg-server --locked"
       ]
     }

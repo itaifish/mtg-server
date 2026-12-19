@@ -37,12 +37,16 @@ const RUST_TEST_COMMANDS = ['cargo test -p mtg-server --locked'];
  * Generates the Rust server SDK and the TypeScript client from the Smithy model.
  * The GitHub source artifact is a zip with no submodules, so smithy-rs is cloned at the
  * release tag that `.gitmodules` names.
+ * A Gradle daemon keeps its 2 GB heap (`gradle.properties`) after the build ends.
+ * With that heap still resident, the synth box runs out of memory during the jest run.
  */
 const GENERATE_SDK_COMMANDS = [
 	'SMITHY_RS_TAG=$(git config -f .gitmodules --get submodule.smithy-rs.branch)',
 	'git clone --depth 1 --branch "$SMITHY_RS_TAG" https://github.com/smithy-lang/smithy-rs.git smithy-rs',
-	'./gradlew assemble',
+	'./gradlew assemble --no-daemon',
 ];
+/** Each ts-jest worker type-checks a full CDK app, so the 7 GB synth box runs two at a time. */
+const INFRA_TEST_COMMAND = 'npm test -- --maxWorkers=2';
 
 export interface MtgPipelineStackProps extends cdk.StackProps, AlarmSubscribers {
 	readonly githubOwner: string;
@@ -80,7 +84,13 @@ export class MtgPipelineStack extends cdk.Stack {
 			synth: new pipelines.ShellStep('Synth', {
 				input: source,
 				installCommands: INSTALL_NODE_COMMANDS,
-				commands: [...GENERATE_SDK_COMMANDS, 'cd infra', 'npm ci', 'npm test', 'npx cdk synth'],
+				commands: [
+					...GENERATE_SDK_COMMANDS,
+					'cd infra',
+					'npm ci',
+					INFRA_TEST_COMMAND,
+					'npx cdk synth',
+				],
 				primaryOutputDirectory: 'infra/cdk.out',
 			}),
 			dockerEnabledForSelfMutation: true,
