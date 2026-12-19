@@ -1,10 +1,19 @@
 """Log-probabilities and action choice from one row of logits, as `encoder.md` fixes them."""
 
+import hashlib
 import math
 import struct
 from collections.abc import Sequence
 
 from mtg_contract.spec import spec
+
+POLICY_STREAM_DOMAIN = b"mtg-bots-policy-uniform-v1"
+UNIFORM_BITS = 53
+WORD_BITS = 64
+WORD_BYTES = 8
+SEED_FORMAT = "<Q"
+SEAT_FORMAT = "<B"
+STEP_FORMAT = "<I"
 
 
 def to_float32(value: float) -> float:
@@ -58,3 +67,15 @@ def greedy(log_probs: Sequence[float], legal: Sequence[bool]) -> int:
     if best is None:
         raise ValueError("no candidate is legal")
     return best[0]
+
+
+def policy_uniform(policy_seed: int, seat: int, game_step: int) -> float:
+    """The uniform draw for one decision, as `policy_uniform` in `rust/src/sampling.rs`."""
+    digest = hashlib.sha256(
+        POLICY_STREAM_DOMAIN
+        + struct.pack(SEED_FORMAT, policy_seed)
+        + struct.pack(SEAT_FORMAT, seat)
+        + struct.pack(STEP_FORMAT, game_step)
+    ).digest()
+    bits = int.from_bytes(digest[:WORD_BYTES], "big") >> (WORD_BITS - UNIFORM_BITS)
+    return bits / (1 << UNIFORM_BITS)

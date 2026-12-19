@@ -8,16 +8,17 @@ use std::sync::Arc;
 
 use arrow_array::builder::FixedSizeBinaryBuilder;
 use arrow_array::cast::AsArray;
-use arrow_array::types::{Float32Type, Int32Type, UInt16Type, UInt32Type, UInt64Type, UInt8Type};
+use arrow_array::types::{Float32Type, UInt16Type, UInt32Type, UInt64Type, UInt8Type};
 use arrow_array::{
-    Array, ArrayRef, ArrowPrimitiveType, BooleanArray, DictionaryArray, Float32Array,
-    PrimitiveArray, RecordBatch, StringArray, UInt16Array, UInt32Array, UInt64Array, UInt8Array,
+    Array, ArrayRef, ArrowPrimitiveType, BooleanArray, Float32Array, PrimitiveArray, RecordBatch,
+    StringArray, UInt16Array, UInt32Array, UInt64Array, UInt8Array,
 };
 
 use crate::columns::{batch_column, observation_columns, read_observations};
 use crate::constants::{column, EPISODE_ID_BYTES};
 use crate::episode::{
-    CheckpointId, Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, PolicyStep, Steps,
+    CheckpointId, Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Opponent, PolicyStep,
+    Steps,
 };
 use crate::error::ContractError;
 use crate::ids::DeckId;
@@ -27,12 +28,6 @@ use crate::view::CandidateIndex;
 use crate::vocab::{DecisionKind, Seat, Vocabulary};
 
 const NOT_LAST_REWARD: f32 = 0.0;
-
-fn checkpoint_column(checkpoint: Option<&CheckpointId>, rows: usize) -> ArrayRef {
-    let id = checkpoint.map(ToString::to_string);
-    let array: DictionaryArray<Int32Type> = repeat_n(id.as_deref(), rows).collect();
-    Arc::new(array)
-}
 
 /// The record batch of one episode, with the trajectory schema and no
 /// metadata.
@@ -50,7 +45,11 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
             .unzip(),
     };
     let end = episode.end();
-    let at_last = |row: usize, value: bool| row == last && value;
+    let at_last = |value: bool| {
+        (0..rows)
+            .map(move |row| Some(row == last && value))
+            .collect::<BooleanArray>()
+    };
 
     let mut ids = FixedSizeBinaryBuilder::with_capacity(
         rows,
@@ -59,9 +58,10 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
     for _ in 0..rows {
         ids.append_value(game.id.0)?;
     }
-    let step_numbers: Result<UInt32Array, ContractError> = (0..rows)
+    let step_numbers: UInt32Array = (0..rows)
         .map(|row| u32::try_from(row).map_err(|_| ContractError::ColumnType(column::STEP)))
-        .collect();
+        .collect::<Result<_, _>>()?;
+    let checkpoint = steps.checkpoint().map(ToString::to_string);
 
     let mut columns: Vec<(&'static str, ArrayRef)> = vec![
         (column::EPISODE_ID, Arc::new(ids.finish())),
@@ -69,7 +69,16 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
             column::SEAT,
             Arc::new(repeat_n(game.seat.code(), rows).collect::<UInt8Array>()),
         ),
-        (column::STEP, Arc::new(step_numbers?)),
+        (column::STEP, Arc::new(step_numbers)),
+        (
+            column::GAME_STEP,
+            Arc::new(
+                decisions
+                    .iter()
+                    .map(|decision| decision.game_step())
+                    .collect::<UInt32Array>(),
+            ),
+        ),
         (
             column::TURN,
             Arc::new(
@@ -93,8 +102,12 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
             Arc::new(repeat_n(game.opponent_deck.0, rows).collect::<UInt16Array>()),
         ),
         (
-            column::SEED,
-            Arc::new(repeat_n(game.seed, rows).collect::<UInt64Array>()),
+            column::GAME_SEED,
+            Arc::new(repeat_n(game.game_seed, rows).collect::<UInt64Array>()),
+        ),
+        (
+            column::POLICY_SEED,
+            Arc::new(repeat_n(game.policy_seed, rows).collect::<UInt64Array>()),
         ),
         (
             column::ACTION,
@@ -123,19 +136,11 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
         ),
         (
             column::TERMINAL,
-            Arc::new(
-                (0..rows)
-                    .map(|row| Some(at_last(row, matches!(end, EpisodeEnd::Terminal(_)))))
-                    .collect::<BooleanArray>(),
-            ),
+            Arc::new(at_last(matches!(end, EpisodeEnd::Terminal(_)))),
         ),
         (
-            column::TRUNCATED,
-            Arc::new(
-                (0..rows)
-                    .map(|row| Some(at_last(row, end == EpisodeEnd::Truncated)))
-                    .collect::<BooleanArray>(),
-            ),
+            column::TURN_CAP,
+            Arc::new(at_last(end == EpisodeEnd::TurnCap)),
         ),
         (
             column::POLICY_VERSION,
@@ -143,11 +148,11 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
         ),
         (
             column::CHECKPOINT_ID,
-            checkpoint_column(steps.checkpoint(), rows),
+            Arc::new(repeat_n(checkpoint.as_deref(), rows).collect::<StringArray>()),
         ),
         (
-            column::OPPONENT_CHECKPOINT_ID,
-            checkpoint_column(game.opponent_checkpoint.as_ref(), rows),
+            column::OPPONENT,
+            Arc::new(repeat_n(Some(game.opponent.to_string()), rows).collect::<StringArray>()),
         ),
     ];
     let schema = trajectory_schema();
@@ -155,7 +160,7 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
         &schema,
         decisions.iter().map(|decision| decision.obs()),
     )?);
-    let ordered: Result<Vec<ArrayRef>, ContractError> = schema
+    let ordered: Vec<ArrayRef> = schema
         .fields()
         .iter()
         .map(|field| {
@@ -168,11 +173,11 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
                     name: field.name().clone(),
                 })
         })
-        .collect();
-    Ok(RecordBatch::try_new(schema, ordered?)?)
+        .collect::<Result<_, _>>()?;
+    Ok(RecordBatch::try_new(schema, ordered)?)
 }
 
-/// The record batch `ActRequest` carries: observation rows only.
+/// The record batch of observation rows only, with the observation schema.
 pub fn observations_to_batch(rows: &[ObsRow]) -> Result<RecordBatch, ContractError> {
     let schema = observation_schema();
     let columns = observation_columns(&schema, rows.iter())?;
@@ -187,7 +192,7 @@ pub fn batch_to_observations(batch: &RecordBatch) -> Result<Vec<ObsRow>, Contrac
 }
 
 /// The one value a column holds on every row, or the first row that differs.
-fn constant<T: PartialEq + Copy>(
+fn constant<T: PartialEq>(
     name: &'static str,
     values: impl Iterator<Item = T>,
 ) -> Result<T, ContractError> {
@@ -217,24 +222,75 @@ fn boolean<'a>(
         .ok_or(ContractError::ColumnType(name))
 }
 
-fn checkpoints(
-    batch: &RecordBatch,
+fn strings<'a>(
+    batch: &'a RecordBatch,
     name: &'static str,
-) -> Result<Option<CheckpointId>, ContractError> {
-    let array = batch_column(batch, name)?
-        .as_dictionary_opt::<Int32Type>()
-        .ok_or(ContractError::ColumnType(name))?;
-    let strings = array
-        .values()
-        .as_any()
-        .downcast_ref::<StringArray>()
-        .ok_or(ContractError::ColumnType(name))?;
-    let id = constant(name, array.keys().iter())?;
-    id.map(|key| {
-        let key = usize::try_from(key).map_err(|_| ContractError::ColumnType(name))?;
-        strings.value(key).parse()
-    })
-    .transpose()
+) -> Result<&'a StringArray, ContractError> {
+    batch_column(batch, name)?
+        .as_string_opt::<i32>()
+        .ok_or(ContractError::ColumnType(name))
+}
+
+fn end(batch: &RecordBatch) -> Result<EpisodeEnd, ContractError> {
+    let last = batch.num_rows() - 1;
+    let rewards = primitive::<Float32Type>(batch, column::REWARD)?.values();
+    let terminal = boolean(batch, column::TERMINAL)?;
+    let turn_cap = boolean(batch, column::TURN_CAP)?;
+    if let Some(row) = (0..last).find(|row| rewards[*row] != NOT_LAST_REWARD) {
+        return Err(ContractError::InconsistentColumn {
+            column: column::REWARD,
+            row,
+        });
+    }
+    for (name, flags) in [(column::TERMINAL, terminal), (column::TURN_CAP, turn_cap)] {
+        if let Some(row) = (0..last).find(|row| flags.value(*row)) {
+            return Err(ContractError::InconsistentColumn { column: name, row });
+        }
+    }
+    EpisodeEnd::from_flags(rewards[last], terminal.value(last), turn_cap.value(last))
+}
+
+fn steps(batch: &RecordBatch, decisions: Vec<Decision>) -> Result<Steps, ContractError> {
+    let rows = batch.num_rows();
+    let checkpoint_column = strings(batch, column::CHECKPOINT_ID)?;
+    let checkpoint = constant(column::CHECKPOINT_ID, checkpoint_column.iter())?
+        .map(str::parse::<CheckpointId>)
+        .transpose()?;
+    let logps = primitive::<Float32Type>(batch, column::BEHAVIOR_LOGP)?;
+    let values = primitive::<Float32Type>(batch, column::VALUE)?;
+    let versions = primitive::<UInt64Type>(batch, column::POLICY_VERSION)?;
+    let version = constant(column::POLICY_VERSION, versions.iter())?;
+    if version != checkpoint.as_ref().map(CheckpointId::policy_version) {
+        return Err(ContractError::InconsistentColumn {
+            column: column::POLICY_VERSION,
+            row: 0,
+        });
+    }
+    let Some(checkpoint) = checkpoint else {
+        if let Some(row) = (0..rows).find(|row| logps.is_valid(*row) || values.is_valid(*row)) {
+            return Err(ContractError::InconsistentColumn {
+                column: column::BEHAVIOR_LOGP,
+                row,
+            });
+        }
+        return Ok(Steps::Cloned(decisions));
+    };
+    if let Some(row) = (0..rows).find(|row| logps.is_null(*row)) {
+        return Err(ContractError::InconsistentColumn {
+            column: column::BEHAVIOR_LOGP,
+            row,
+        });
+    }
+    let steps = decisions
+        .into_iter()
+        .enumerate()
+        .map(|(row, decision)| PolicyStep {
+            decision,
+            logp: logps.value(row),
+            value: values.is_valid(row).then(|| values.value(row)),
+        })
+        .collect();
+    Ok(Steps::Policy { checkpoint, steps })
 }
 
 /// Reads one episode, and rejects a batch whose rows disagree about an
@@ -245,15 +301,14 @@ pub fn batch_to_episode(batch: &RecordBatch) -> Result<Episode, ContractError> {
         return Err(ContractError::EmptyEpisode);
     }
     if batch.schema().fields() != trajectory_schema().fields() {
-        return Err(ContractError::ColumnType(column::EPISODE_ID));
+        return Err(ContractError::SchemaMismatch);
     }
-    let last = rows - 1;
     let ids = batch_column(batch, column::EPISODE_ID)?
         .as_fixed_size_binary_opt()
         .ok_or(ContractError::ColumnType(column::EPISODE_ID))?;
     let id: [u8; EPISODE_ID_BYTES] = constant(
         column::EPISODE_ID,
-        ids.iter().map(|id| id.unwrap_or_default()),
+        ids.iter().map(Option::unwrap_or_default),
     )?
     .try_into()
     .map_err(|_| ContractError::ColumnType(column::EPISODE_ID))?;
@@ -271,64 +326,44 @@ pub fn batch_to_episode(batch: &RecordBatch) -> Result<Episode, ContractError> {
             .iter()
             .copied(),
     )?;
-    let seed = constant(
-        column::SEED,
-        primitive::<UInt64Type>(batch, column::SEED)?
+    let game_seed = constant(
+        column::GAME_SEED,
+        primitive::<UInt64Type>(batch, column::GAME_SEED)?
             .values()
             .iter()
             .copied(),
     )?;
-    let policy_version = constant(
-        column::POLICY_VERSION,
-        primitive::<UInt64Type>(batch, column::POLICY_VERSION)?
+    let policy_seed = constant(
+        column::POLICY_SEED,
+        primitive::<UInt64Type>(batch, column::POLICY_SEED)?
             .values()
             .iter()
             .copied(),
     )?;
-    let checkpoint = checkpoints(batch, column::CHECKPOINT_ID)?;
-    let opponent_checkpoint = checkpoints(batch, column::OPPONENT_CHECKPOINT_ID)?;
+    let opponent: Opponent = constant(column::OPPONENT, strings(batch, column::OPPONENT)?.iter())?
+        .ok_or(ContractError::ColumnType(column::OPPONENT))?
+        .parse()?;
 
-    let steps_column = primitive::<UInt32Type>(batch, column::STEP)?.values();
-    if let Some(row) = (0..rows).find(|row| usize::try_from(steps_column[*row]).ok() != Some(*row))
+    let step_numbers = primitive::<UInt32Type>(batch, column::STEP)?.values();
+    if let Some(row) = (0..rows).find(|row| usize::try_from(step_numbers[*row]).ok() != Some(*row))
     {
         return Err(ContractError::InconsistentColumn {
             column: column::STEP,
             row,
         });
     }
-    let rewards = primitive::<Float32Type>(batch, column::REWARD)?.values();
-    let terminal = boolean(batch, column::TERMINAL)?;
-    let truncated = boolean(batch, column::TRUNCATED)?;
-    let flag_rows = |flags: &BooleanArray| (0..last).find(|row| flags.value(*row));
-    if let Some(row) = (0..last).find(|row| rewards[*row] != NOT_LAST_REWARD) {
-        return Err(ContractError::InconsistentColumn {
-            column: column::REWARD,
-            row,
-        });
-    }
-    if let Some(row) = flag_rows(terminal) {
-        return Err(ContractError::InconsistentColumn {
-            column: column::TERMINAL,
-            row,
-        });
-    }
-    if let Some(row) = flag_rows(truncated) {
-        return Err(ContractError::InconsistentColumn {
-            column: column::TRUNCATED,
-            row,
-        });
-    }
-    let end = EpisodeEnd::from_flags(rewards[last], terminal.value(last), truncated.value(last))?;
+    let end = end(batch)?;
 
-    let observations = read_observations(batch)?;
+    let game_steps = primitive::<UInt32Type>(batch, column::GAME_STEP)?.values();
     let turns = primitive::<UInt16Type>(batch, column::TURN)?.values();
     let kinds = primitive::<UInt8Type>(batch, column::DECISION_KIND)?.values();
     let actions = primitive::<UInt16Type>(batch, column::ACTION)?.values();
-    let decisions: Vec<Decision> = observations
+    let decisions: Vec<Decision> = read_observations(batch)?
         .into_iter()
         .enumerate()
         .map(|(row, obs)| {
             Decision::new(
+                game_steps[row],
                 turns[row],
                 DecisionKind::from_code(kinds[row])?,
                 obs,
@@ -340,53 +375,14 @@ pub fn batch_to_episode(batch: &RecordBatch) -> Result<Episode, ContractError> {
         column::DECK_ID,
         decisions.iter().map(|decision| decision.obs().deck().0),
     )?);
-
-    let logps = primitive::<Float32Type>(batch, column::BEHAVIOR_LOGP)?;
-    let values = primitive::<Float32Type>(batch, column::VALUE)?;
-    let steps = match checkpoint {
-        None => {
-            let cloned_extra = (0..rows).find(|row| logps.is_valid(*row) || values.is_valid(*row));
-            if let Some(row) = cloned_extra {
-                return Err(ContractError::InconsistentColumn {
-                    column: column::BEHAVIOR_LOGP,
-                    row,
-                });
-            }
-            Steps::Cloned(decisions)
-        }
-        Some(checkpoint) => {
-            if let Some(row) = (0..rows).find(|row| logps.is_null(*row)) {
-                return Err(ContractError::InconsistentColumn {
-                    column: column::BEHAVIOR_LOGP,
-                    row,
-                });
-            }
-            let steps = decisions
-                .into_iter()
-                .enumerate()
-                .map(|(row, decision)| PolicyStep {
-                    decision,
-                    logp: logps.value(row),
-                    value: values.is_valid(row).then(|| values.value(row)),
-                })
-                .collect();
-            Steps::Policy { checkpoint, steps }
-        }
-    };
     let game = EpisodeGame {
         id: EpisodeId(id),
-        seed,
+        game_seed,
+        policy_seed,
         seat,
         deck,
         opponent_deck: DeckId(opponent_deck),
-        opponent_checkpoint,
+        opponent,
     };
-    let episode = Episode::new(game, steps, end)?;
-    if episode.policy_version() != policy_version {
-        return Err(ContractError::InconsistentColumn {
-            column: column::POLICY_VERSION,
-            row: 0,
-        });
-    }
-    Ok(episode)
+    Episode::new(game, steps(batch, decisions)?, end)
 }

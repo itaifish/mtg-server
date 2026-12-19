@@ -6,7 +6,9 @@ use crate::error::ContractError;
 
 /// A closed set of values with stable integer codes.
 pub trait Vocabulary: Sized + Copy + 'static {
-    /// The vocabulary's key in `schema.json`.
+    /// The vocabulary's key in `schema.json`. Codes from `NAMES.len()` up to
+    /// the vocabulary's `capacity` there are spare, so a later value can be
+    /// appended without changing an embedding size.
     const KEY: &'static str;
     /// Every value in code order.
     const ALL: &'static [Self];
@@ -137,7 +139,7 @@ vocabulary!(
         BeginningOfCombat = "beginning_of_combat", DeclareAttackers = "declare_attackers",
         DeclareBlockers = "declare_blockers", FirstStrikeDamage = "first_strike_damage",
         CombatDamage = "combat_damage", EndOfCombat = "end_of_combat",
-        PostcombatMain = "postcombat_main", End = "end", Cleanup = "cleanup"
+        PostcombatMain = "postcombat_main", End = "end", Cleanup = "cleanup", Pregame = "pregame"
     }
 );
 
@@ -150,7 +152,9 @@ vocabulary!(
         Division = "division", CostObject = "cost_object", ManaSource = "mana_source",
         Attacker = "attacker", AttackTarget = "attack_target", Blocker = "blocker",
         YesNo = "yes_no", ChooseObjects = "choose_objects", ChooseNumber = "choose_number",
-        ChooseMode = "choose_mode", OrderObjects = "order_objects"
+        ChooseMode = "choose_mode", OrderObjects = "order_objects", Mulligan = "mulligan",
+        ChooseColor = "choose_color", ChooseCardName = "choose_card_name",
+        ChooseCreatureType = "choose_creature_type"
     }
 );
 
@@ -167,7 +171,16 @@ vocabulary!(
         ManaSource = "mana_source", Done = "done", Attack = "attack",
         AttackTargetPlayer = "attack_target_player", AttackTargetObject = "attack_target_object",
         Block = "block", NoBlock = "no_block", Yes = "yes", No = "no",
-        ChooseObject = "choose_object", ChoosePlayer = "choose_player", OrderNext = "order_next"
+        ChooseObject = "choose_object", ChoosePlayer = "choose_player", OrderNext = "order_next",
+        Keep = "keep", Mulligan = "mulligan", Color = "color", NameCard = "name_card",
+        CreatureType = "creature_type"
+    }
+);
+
+vocabulary!(
+    /// CR 105.1 colors, for a chosen color.
+    Color, "color", first = 1, ["none",] {
+        White = "white", Blue = "blue", Black = "black", Red = "red", Green = "green"
     }
 );
 

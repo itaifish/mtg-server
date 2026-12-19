@@ -1,9 +1,7 @@
-use std::fs;
-
 use mtg_bots_contract::episode::Episode;
 use mtg_bots_contract::shard::{ShardReader, ShardWriter};
 
-use crate::fixtures::{assert_fixture, episode, fixtures_dir, golden, metadata};
+use crate::fixtures::{episode, golden, metadata, read_fixture, write_fixture};
 
 fn read(bytes: &[u8]) -> Vec<Episode> {
     ShardReader::new(bytes)
@@ -12,9 +10,10 @@ fn read(bytes: &[u8]) -> Vec<Episode> {
         .expect("every episode is valid")
 }
 
-/// Pins the Rust shard bytes of every golden shard first, so one
-/// regenerating run writes all of them, then checks that the Rust and the
-/// Python shards both decode to the golden episodes.
+/// Writes the Rust shard of every golden shard first, so one regenerating
+/// run writes all of them, then checks that the Rust and the Python shards
+/// both decode to the golden episodes. The compressed bytes are not pinned:
+/// a zstd or Arrow upgrade may change them with no contract change.
 #[test]
 fn golden_shards_match_in_both_languages() {
     let shards: Vec<_> = golden()
@@ -28,15 +27,16 @@ fn golden_shards_match_in_both_languages() {
                 writer.write(episode).expect("the episode fits the shard");
             }
             let bytes = writer.finish().expect("the shard closes");
-            assert_fixture(&format!("{}.rust.arrows", shard.name), &bytes);
+            write_fixture(&format!("{}.rust.arrows", shard.name), &bytes);
             assert_eq!(read(&bytes), episodes, "{} written by Rust", shard.name);
             (shard, episodes)
         })
         .collect();
 
     for (shard, episodes) in shards {
-        let python = fs::read(fixtures_dir().join(format!("{}.python.arrows", shard.name)))
-            .expect("the Python tests wrote the shard");
+        let rust = read_fixture(&format!("{}.rust.arrows", shard.name));
+        assert_eq!(read(&rust), episodes, "{} committed by Rust", shard.name);
+        let python = read_fixture(&format!("{}.python.arrows", shard.name));
         let reader = ShardReader::new(python.as_slice()).expect("the Python shard opens");
         assert_eq!(reader.metadata(), &metadata(&shard.metadata));
         assert_eq!(read(&python), episodes, "{} written by Python", shard.name);

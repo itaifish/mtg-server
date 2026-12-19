@@ -1,14 +1,25 @@
-"""`ENCODER_VERSION`: the hex SHA-256 of `sha256(encoder.md) || sha256(schema.json)`."""
+"""The integer encoder version, and the spec hash `encoder_version.lock` pins next to it."""
 
 import hashlib
 
-from mtg_contract.spec import ENCODER_PATH, SCHEMA_PATH
+from mtg_contract.spec import ENCODER_PATH, ENCODER_VERSION_LOCK, SCHEMA_PATH, spec
+
+LOCK_VERSION_KEY = "encoder_version"
+LOCK_SHA_KEY = "spec_sha256"
+
+ENCODER_VERSION = spec().encoder_version
+SCHEMA_VERSION = spec().schema_version
 
 
-def encoder_version(encoder: bytes, schema: bytes) -> str:
-    return hashlib.sha256(
-        hashlib.sha256(encoder).digest() + hashlib.sha256(schema).digest()
-    ).hexdigest()
+def spec_sha256(encoder: bytes, schema: bytes) -> str:
+    """The hex SHA-256 of `sha256(encoder.md) || sha256(schema.json)`."""
+    inner = hashlib.sha256(encoder).digest() + hashlib.sha256(schema).digest()
+    return hashlib.sha256(inner).hexdigest()
 
 
-ENCODER_VERSION = encoder_version(ENCODER_PATH.read_bytes(), SCHEMA_PATH.read_bytes())
+def local_spec_sha256() -> str:
+    return spec_sha256(ENCODER_PATH.read_bytes(), SCHEMA_PATH.read_bytes())
+
+
+def read_lock() -> dict[str, str]:
+    return dict(line.split(" ", 1) for line in ENCODER_VERSION_LOCK.read_text().splitlines())

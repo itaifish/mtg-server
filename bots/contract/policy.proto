@@ -3,7 +3,7 @@ syntax = "proto3";
 package mtg.bots.policy.v1;
 
 // The inference service. Actors send batches of observation rows and get one
-// action per row from the named checkpoint's resident session.
+// result per row from the named checkpoint's resident session.
 service Policy {
   rpc Act(ActRequest) returns (ActResponse);
   rpc Sessions(Empty) returns (SessionList);
@@ -15,20 +15,40 @@ message ActRequest {
   // `<run-id>-u<update>`. A game pins one checkpoint per seat at its start.
   string checkpoint_id = 1;
   // An Arrow IPC stream holding one record batch with the observation schema
-  // of schema.json (the columns in "observation"), one row per decision.
+  // of schema.json, one row per decision, and the compatibility stamp as
+  // schema metadata. The service rejects the request with INVALID_ARGUMENT
+  // when it does not accept the stamp, or when the stamp differs from the
+  // checkpoint's ONNX metadata_props.
   bytes observations = 2;
-  // One draw in [0, 1) per row, from the actor's policy stream. The service
-  // samples each action from its row's draw as encoder.md describes, so a game
-  // replays the same actions from the same seed.
+  // One draw in [0, 1) per row, from sampling::policy_uniform. The service
+  // samples each action from its row's draw as encoder.md describes.
   repeated double uniforms = 3;
+  // Pick the greedy action instead of sampling, for evaluation. The
+  // uniforms are then ignored.
+  bool greedy = 4;
+}
+
+message RowAct {
+  uint32 action = 1;
+  // The log-probability of `action`, from the contract's masked log-softmax
+  // of the network's logits.
+  float logp = 2;
+  float value = 3;
+}
+
+message RowResult {
+  oneof result {
+    RowAct act = 1;
+    // Why this row failed, such as a row the network could not score. The
+    // actor aborts that game and counts it.
+    string error = 2;
+  }
 }
 
 message ActResponse {
   // One entry per request row, in row order.
-  repeated uint32 action = 1;
-  repeated float logp = 2;
-  repeated float value = 3;
-  uint64 policy_version = 4;
+  repeated RowResult results = 1;
+  uint64 policy_version = 2;
 }
 
 message Session {

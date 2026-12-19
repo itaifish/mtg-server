@@ -1,7 +1,8 @@
 """One episode as one Arrow record batch, one row per decision, mirroring `batch.rs`.
 
 The columns that repeat an episode-wide fact on every row are written from `Episode` and
-checked row by row on read, so a batch that disagrees with itself is rejected.
+checked row by row on read, so a batch that disagrees with itself is rejected. This is the
+exact, slow path for tests and tools. The learner reads shards with `columnar.py`.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from mtg_contract.episode import (
     PolicyStep,
     PolicySteps,
     Steps,
+    parse_opponent,
 )
 from mtg_contract.names import ColumnName
 from mtg_contract.schema import observation_schema, trajectory_schema
@@ -63,32 +65,34 @@ def _observation_columns(
     candidates = [candidate for row in rows for candidate in row.candidates]
     token_lengths = [len(row.tokens) for row in rows]
     cand_lengths = [len(row.candidates) for row in rows]
+
+    def tokens_list(name: ColumnName, flat: Sequence[Any]) -> pa.Array[Any]:
+        return _list_column(schema, name, token_lengths, flat)
+
+    def cand_list(name: ColumnName, flat: Sequence[Any]) -> pa.Array[Any]:
+        return _list_column(schema, name, cand_lengths, flat)
+
     return {
         ColumnName.DECK_ID: pa.array([row.deck for row in rows], type=pa.uint16()),
-        ColumnName.TOKENS_CAT: _list_column(
-            schema, ColumnName.TOKENS_CAT, token_lengths, [v for t in tokens for v in t.cat]
+        ColumnName.TOKENS_CAT: tokens_list(
+            ColumnName.TOKENS_CAT, [v for t in tokens for v in t.cat]
         ),
-        ColumnName.TOKENS_NUM: _list_column(
-            schema, ColumnName.TOKENS_NUM, token_lengths, [v for t in tokens for v in t.num]
+        ColumnName.TOKENS_NUM: tokens_list(
+            ColumnName.TOKENS_NUM, [v for t in tokens for v in t.num]
         ),
-        ColumnName.CAND_KIND: _list_column(
-            schema, ColumnName.CAND_KIND, cand_lengths, [c.kind for c in candidates]
+        ColumnName.CAND_KIND: cand_list(ColumnName.CAND_KIND, [c.kind for c in candidates]),
+        ColumnName.CAND_CARD: cand_list(ColumnName.CAND_CARD, [c.card_code for c in candidates]),
+        ColumnName.CAND_REF: cand_list(
+            ColumnName.CAND_REF, [v for c in candidates for v in c.ref_codes()]
         ),
-        ColumnName.CAND_REF: _list_column(
-            schema,
-            ColumnName.CAND_REF,
-            cand_lengths,
-            [v for c in candidates for v in c.ref_codes()],
-        ),
-        ColumnName.CAND_NUM: _list_column(
-            schema, ColumnName.CAND_NUM, cand_lengths, [v for c in candidates for v in c.num]
-        ),
+        ColumnName.CAND_NUM: cand_list(ColumnName.CAND_NUM, [v for c in candidates for v in c.num]),
     }
 
 
-def _checkpoint_column(checkpoint: CheckpointId | None, rows: int) -> pa.Array[Any]:
-    text = None if checkpoint is None else str(checkpoint)
-    return pa.array([text] * rows, type=pa.utf8()).dictionary_encode()
+def _ordered(schema: pa.Schema, columns: dict[ColumnName, pa.Array[Any]]) -> pa.RecordBatch:
+    return pa.RecordBatch.from_arrays(
+        [columns[ColumnName(name)] for name in schema.names], schema=schema
+    )
 
 
 def episode_to_batch(episode: Episode) -> pa.RecordBatch:
@@ -103,14 +107,17 @@ def episode_to_batch(episode: Episode) -> pa.RecordBatch:
         logps = [None] * rows
         values = [None] * rows
     end = episode.end
+    checkpoint = None if episode.checkpoint is None else str(episode.checkpoint)
     columns: dict[ColumnName, pa.Array[Any]] = {
         ColumnName.EPISODE_ID: pa.array([game.id] * rows, type=pa.binary(len(game.id))),
         ColumnName.SEAT: pa.array([game.seat] * rows, type=pa.uint8()),
         ColumnName.STEP: pa.array(range(rows), type=pa.uint32()),
+        ColumnName.GAME_STEP: pa.array([d.game_step for d in decisions], type=pa.uint32()),
         ColumnName.TURN: pa.array([d.turn for d in decisions], type=pa.uint16()),
         ColumnName.DECISION_KIND: pa.array([d.kind for d in decisions], type=pa.uint8()),
         ColumnName.OPPONENT_DECK_ID: pa.array([game.opponent_deck] * rows, type=pa.uint16()),
-        ColumnName.SEED: pa.array([game.seed] * rows, type=pa.uint64()),
+        ColumnName.GAME_SEED: pa.array([game.game_seed] * rows, type=pa.uint64()),
+        ColumnName.POLICY_SEED: pa.array([game.policy_seed] * rows, type=pa.uint64()),
         ColumnName.ACTION: pa.array([d.action for d in decisions], type=pa.uint16()),
         ColumnName.BEHAVIOR_LOGP: pa.array(logps, type=pa.float32()),
         ColumnName.VALUE: pa.array(values, type=pa.float32()),
@@ -119,28 +126,27 @@ def episode_to_batch(episode: Episode) -> pa.RecordBatch:
             type=pa.float32(),
         ),
         ColumnName.TERMINAL: pa.array([row == last and end.terminal for row in range(rows)]),
-        ColumnName.TRUNCATED: pa.array([row == last and end.truncated for row in range(rows)]),
+        ColumnName.TURN_CAP: pa.array([row == last and end.turn_cap for row in range(rows)]),
         ColumnName.POLICY_VERSION: pa.array([episode.policy_version] * rows, type=pa.uint64()),
-        ColumnName.CHECKPOINT_ID: _checkpoint_column(episode.checkpoint, rows),
-        ColumnName.OPPONENT_CHECKPOINT_ID: _checkpoint_column(game.opponent_checkpoint, rows),
+        ColumnName.CHECKPOINT_ID: pa.array([checkpoint] * rows, type=pa.utf8()),
+        ColumnName.OPPONENT: pa.array([str(game.opponent)] * rows, type=pa.utf8()),
     }
     schema = trajectory_schema()
-    columns |= _observation_columns(schema, [d.obs for d in decisions])
-    return pa.RecordBatch.from_arrays(
-        [columns[ColumnName(name)] for name in schema.names], schema=schema
-    )
+    columns |= _observation_columns(schema, [decision.obs for decision in decisions])
+    return _ordered(schema, columns)
 
 
 def observations_to_batch(rows: Sequence[ObsRow]) -> pa.RecordBatch:
     schema = observation_schema()
-    columns = _observation_columns(schema, rows)
-    return pa.RecordBatch.from_arrays(
-        [columns[ColumnName(name)] for name in schema.names], schema=schema
-    )
+    return _ordered(schema, _observation_columns(schema, rows))
 
 
 def _ref(code: int) -> int | None:
     return None if code == spec().constants.NO_REF else code
+
+
+def _card(code: int) -> int | None:
+    return None if code == 0 else code
 
 
 def _observations(columns: Columns, rows: int) -> list[ObsRow]:
@@ -155,9 +161,10 @@ def _observations(columns: Columns, rows: int) -> list[ObsRow]:
             )
         )
         candidates = tuple(
-            EncodedCandidate(kind, (_ref(refs[0]), _ref(refs[1])), tuple(num))
-            for kind, refs, num in zip(
+            EncodedCandidate(kind, _card(card), (_ref(refs[0]), _ref(refs[1])), tuple(num))
+            for kind, card, refs, num in zip(
                 columns[ColumnName.CAND_KIND][row],
+                columns[ColumnName.CAND_CARD][row],
                 columns[ColumnName.CAND_REF][row],
                 columns[ColumnName.CAND_NUM][row],
                 strict=True,
@@ -186,29 +193,28 @@ def _int(columns: Columns, name: ColumnName) -> int:
     return value
 
 
-def _checkpoint(columns: Columns, name: ColumnName) -> CheckpointId | None:
-    text = _constant(name, columns[name])
-    return None if text is None else CheckpointId.parse(str(text))
-
-
 def _end(columns: Columns, rows: int) -> EpisodeEnd:
     last = rows - 1
     for row, step in enumerate(columns[ColumnName.STEP]):
         if step != row:
             raise InconsistentColumnError(ColumnName.STEP, row)
-    for name in (ColumnName.REWARD, ColumnName.TERMINAL, ColumnName.TRUNCATED):
+    for name in (ColumnName.REWARD, ColumnName.TERMINAL, ColumnName.TURN_CAP):
         for row in range(last):
             if columns[name][row]:
                 raise InconsistentColumnError(name, row)
     return EpisodeEnd.from_flags(
         columns[ColumnName.REWARD][last],
         columns[ColumnName.TERMINAL][last],
-        columns[ColumnName.TRUNCATED][last],
+        columns[ColumnName.TURN_CAP][last],
     )
 
 
 def _steps(columns: Columns, decisions: tuple[Decision, ...]) -> Steps:
-    checkpoint = _checkpoint(columns, ColumnName.CHECKPOINT_ID)
+    text = _constant(ColumnName.CHECKPOINT_ID, columns[ColumnName.CHECKPOINT_ID])
+    checkpoint = None if text is None else CheckpointId.parse(str(text))
+    version = _constant(ColumnName.POLICY_VERSION, columns[ColumnName.POLICY_VERSION])
+    if version != (None if checkpoint is None else checkpoint.policy_version):
+        raise InconsistentColumnError(ColumnName.POLICY_VERSION, 0)
     logps = columns[ColumnName.BEHAVIOR_LOGP]
     values = columns[ColumnName.VALUE]
     if checkpoint is None:
@@ -238,8 +244,9 @@ def batch_to_episode(batch: pa.RecordBatch) -> Episode:
     columns: Columns = {name: batch.column(name).to_pylist() for name in batch.schema.names}
     end = _end(columns, rows)
     decisions = tuple(
-        Decision(turn, kind, obs, action)
-        for turn, kind, obs, action in zip(
+        Decision(game_step, turn, kind, obs, action)
+        for game_step, turn, kind, obs, action in zip(
+            columns[ColumnName.GAME_STEP],
             columns[ColumnName.TURN],
             columns[ColumnName.DECISION_KIND],
             _observations(columns, rows),
@@ -252,13 +259,11 @@ def batch_to_episode(batch: pa.RecordBatch) -> Episode:
         raise InconsistentColumnError(ColumnName.EPISODE_ID, 0)
     game = EpisodeGame(
         id=episode_id,
-        seed=_int(columns, ColumnName.SEED),
+        game_seed=_int(columns, ColumnName.GAME_SEED),
+        policy_seed=_int(columns, ColumnName.POLICY_SEED),
         seat=_int(columns, ColumnName.SEAT),
         deck=_int(columns, ColumnName.DECK_ID),
         opponent_deck=_int(columns, ColumnName.OPPONENT_DECK_ID),
-        opponent_checkpoint=_checkpoint(columns, ColumnName.OPPONENT_CHECKPOINT_ID),
+        opponent=parse_opponent(str(_constant(ColumnName.OPPONENT, columns[ColumnName.OPPONENT]))),
     )
-    episode = Episode(game, _steps(columns, decisions), end)
-    if episode.policy_version != _int(columns, ColumnName.POLICY_VERSION):
-        raise InconsistentColumnError(ColumnName.POLICY_VERSION, 0)
-    return episode
+    return Episode(game, _steps(columns, decisions), end)

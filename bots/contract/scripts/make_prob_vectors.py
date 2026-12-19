@@ -8,10 +8,19 @@ import json
 from pathlib import Path
 from typing import Any
 
-from mtg_contract.sampling import greedy, masked_log_softmax, sample, to_float32
+from mtg_contract.sampling import greedy, masked_log_softmax, policy_uniform, sample, to_float32
 
 OUTPUT = Path(__file__).resolve().parent.parent / "prob_vectors.json"
 UNIFORMS = (0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 0.999999)
+SEAT_NAMES = ("play", "draw")
+POLICY_STREAM_KEYS: tuple[tuple[int, int, int], ...] = (
+    (0, 0, 0),
+    (0, 1, 0),
+    (0, 0, 1),
+    (12345, 0, 4),
+    (12345, 1, 7001),
+    (2**64 - 1, 1, 2**32 - 1),
+)
 
 CASES: tuple[tuple[str, list[float], list[bool]], ...] = (
     ("uniform", [0.0, 0.0, 0.0, 0.0], [True, True, True, True]),
@@ -44,7 +53,16 @@ def case(name: str, logits: list[float], legal: list[bool]) -> dict[str, Any]:
 
 def main() -> None:
     cases = [case(*entry) for entry in CASES]
-    OUTPUT.write_text(json.dumps({"cases": cases}, indent=2) + "\n")
+    uniforms = [
+        {
+            "policy_seed": seed,
+            "seat": SEAT_NAMES[seat],
+            "game_step": step,
+            "uniform": policy_uniform(seed, seat, step),
+        }
+        for seed, seat, step in POLICY_STREAM_KEYS
+    ]
+    OUTPUT.write_text(json.dumps({"cases": cases, "uniforms": uniforms}, indent=2) + "\n")
 
 
 if __name__ == "__main__":

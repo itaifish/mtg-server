@@ -11,8 +11,12 @@ METHODS = {
     "Act": (".mtg.bots.policy.v1.ActRequest", ".mtg.bots.policy.v1.ActResponse"),
     "Sessions": (".mtg.bots.policy.v1.Empty", ".mtg.bots.policy.v1.SessionList"),
 }
-ACT_REQUEST_FIELDS = ["checkpoint_id", "observations", "uniforms"]
-ACT_RESPONSE_FIELDS = ["action", "logp", "value", "policy_version"]
+MESSAGE_FIELDS = {
+    "ActRequest": ["checkpoint_id", "observations", "uniforms", "greedy"],
+    "ActResponse": ["results", "policy_version"],
+    "RowResult": ["act", "error"],
+    "RowAct": ["action", "logp", "value"],
+}
 
 
 def _compile(tmp_path: Path) -> descriptor_pb2.FileDescriptorProto:
@@ -37,5 +41,5 @@ def test_the_policy_service_has_the_contract_methods(tmp_path: Path) -> None:
 
 def test_the_messages_have_the_contract_fields(tmp_path: Path) -> None:
     messages = {message.name: message for message in _compile(tmp_path).message_type}
-    assert [field.name for field in messages["ActRequest"].field] == ACT_REQUEST_FIELDS
-    assert [field.name for field in messages["ActResponse"].field] == ACT_RESPONSE_FIELDS
+    for name, fields in MESSAGE_FIELDS.items():
+        assert [field.name for field in messages[name].field] == fields

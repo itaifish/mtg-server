@@ -1,35 +1,13 @@
+use arrow_schema::{DataType, SchemaRef};
 use mtg_bots_contract::constants::{
-    column, onnx_input, onnx_output, ENCODER_VERSION, ONNX_OPSET, SCHEMA_VERSION,
+    column, onnx_input, onnx_output, stamp_key, CAND_NUM, F_CAT, F_NUM,
 };
-use std::fs;
-
-use arrow_schema::SchemaRef;
 use mtg_bots_contract::schema::{
-    decode_schema_message, observation_schema, schema_message, trajectory_schema,
+    decode_schema_message, observation_schema, parity_schema, schema_message, trajectory_schema,
 };
-use mtg_bots_contract::spec::{spec, ENCODER_MD, SCHEMA_JSON};
-use sha2::{Digest, Sha256};
+use mtg_bots_contract::spec::{spec, Size};
 
-use crate::fixtures::{assert_fixture, fixtures_dir};
-
-#[test]
-fn the_encoder_version_hashes_both_spec_files() {
-    let mut outer = Sha256::new();
-    outer.update(Sha256::digest(ENCODER_MD.as_bytes()));
-    outer.update(Sha256::digest(SCHEMA_JSON.as_bytes()));
-    let expected: String = outer
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    assert_eq!(ENCODER_VERSION, expected);
-}
-
-#[test]
-fn the_versions_come_from_schema_json() {
-    assert_eq!(SCHEMA_VERSION, spec().schema_version);
-    assert_eq!(ONNX_OPSET, spec().onnx.opset);
-}
+use crate::fixtures::{assert_fixture, read_fixture};
 
 #[test]
 fn the_trajectory_schema_lists_every_column_in_order() {
@@ -47,16 +25,63 @@ fn the_trajectory_schema_lists_every_column_in_order() {
         .collect();
     assert_eq!(names, listed);
     assert_eq!(names.first(), Some(&column::EPISODE_ID));
+    let checkpoint = schema
+        .field_with_name(column::CHECKPOINT_ID)
+        .expect("listed");
+    assert_eq!(checkpoint.data_type(), &DataType::Utf8);
+    assert!(schema
+        .field_with_name(column::POLICY_VERSION)
+        .expect("listed")
+        .is_nullable());
 }
 
 #[test]
-fn the_observation_schema_is_the_listed_subset() {
+fn the_observation_and_parity_schemas_extend_the_listed_columns() {
     let names: Vec<String> = observation_schema()
         .fields()
         .iter()
         .map(|field| field.name().clone())
         .collect();
     assert_eq!(names, spec().observation.columns);
+    let parity: Vec<String> = parity_schema()
+        .fields()
+        .iter()
+        .map(|field| field.name().clone())
+        .collect();
+    let extra: Vec<String> = spec()
+        .parity
+        .extra_columns
+        .iter()
+        .map(|column| column.name.clone())
+        .collect();
+    assert_eq!(parity, [names, extra].concat());
+}
+
+#[test]
+fn the_privileged_columns_are_not_observations() {
+    for name in [
+        column::OPPONENT_DECK_ID,
+        column::GAME_SEED,
+        column::POLICY_SEED,
+        column::OPPONENT,
+    ] {
+        assert!(
+            !spec()
+                .observation
+                .columns
+                .iter()
+                .any(|listed| listed == name),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_widths_come_from_the_slots() {
+    assert_eq!(spec().size(&Size::Named("F_CAT".to_owned())), Some(F_CAT));
+    assert_eq!(F_CAT, 19);
+    assert_eq!(F_NUM, 107);
+    assert_eq!(CAND_NUM, 8);
 }
 
 /// Pins this crate's schema message, then checks that the Python message
@@ -64,8 +89,7 @@ fn the_observation_schema_is_the_listed_subset() {
 fn check_schema_messages(name: &str, schema: &SchemaRef) {
     let ours = schema_message(schema);
     assert_fixture(&format!("{name}.rust.bin"), &ours);
-    let python = fs::read(fixtures_dir().join(format!("{name}.python.bin")))
-        .expect("the Python tests wrote the fixture");
+    let python = read_fixture(&format!("{name}.python.bin"));
     let decoded = decode_schema_message(&python).expect("the Python schema message decodes");
     assert_eq!(&decoded, schema.as_ref());
     assert!(
@@ -75,17 +99,14 @@ fn check_schema_messages(name: &str, schema: &SchemaRef) {
 }
 
 #[test]
-fn the_trajectory_schema_matches_python() {
+fn the_schemas_match_python() {
     check_schema_messages("trajectory_schema", &trajectory_schema());
-}
-
-#[test]
-fn the_observation_schema_matches_python() {
     check_schema_messages("observation_schema", &observation_schema());
+    check_schema_messages("parity_schema", &parity_schema());
 }
 
 #[test]
-fn the_onnx_names_come_from_schema_json() {
+fn the_onnx_contract_names_logits_and_the_stamp() {
     let inputs: Vec<&str> = spec()
         .onnx
         .inputs
@@ -99,11 +120,16 @@ fn the_onnx_names_come_from_schema_json() {
             onnx_input::TOKENS_NUM,
             onnx_input::TOKEN_MASK,
             onnx_input::CAND_KIND,
+            onnx_input::CAND_CARD,
             onnx_input::CAND_REF,
             onnx_input::CAND_NUM,
             onnx_input::CAND_MASK,
             onnx_input::DECK_ID,
         ]
+    );
+    assert!(
+        spec().onnx.inputs.iter().all(|input| input.pad.is_some()),
+        "every input states its pad value"
     );
     let outputs: Vec<&str> = spec()
         .onnx
@@ -111,5 +137,10 @@ fn the_onnx_names_come_from_schema_json() {
         .iter()
         .map(|output| output.name.as_str())
         .collect();
-    assert_eq!(outputs, [onnx_output::LOG_PROBS, onnx_output::VALUE]);
+    assert_eq!(outputs, [onnx_output::LOGITS, onnx_output::VALUE]);
+    assert_eq!(spec().onnx.metadata_props, "stamp");
+    assert_eq!(
+        spec().stamp.first().map(String::as_str),
+        Some(stamp_key::SCHEMA_VERSION)
+    );
 }
