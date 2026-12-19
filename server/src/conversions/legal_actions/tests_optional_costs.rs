@@ -1,11 +1,11 @@
+use mtg_engine::engine::actions::tests_support::{in_hand, main_phase_game, registered, ALICE};
+use mtg_engine::engine::legal_actions::LegalAction;
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::mana::{ManaCost, ManaType};
+use mtg_engine::game::state::GameState;
 use mtg_server_sdk::model as api;
 
 use super::legal_action_info;
-use crate::engine::actions::tests_support::{in_hand, main_phase_game, registered, ALICE};
-use crate::engine::legal_actions::LegalAction;
-use crate::game::card::ObjectId;
-use crate::game::mana::{ManaCost, ManaType};
-use crate::game::state::GameState;
 
 const TRAINER: &str = "Thundertrap Trainer";
 const BEARS: &str = "Grizzly Bears";

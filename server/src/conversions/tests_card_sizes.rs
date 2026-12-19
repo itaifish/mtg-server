@@ -1,10 +1,11 @@
+use mtg_engine::cards::card_by_name;
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::stack::StackEntry;
+use mtg_engine::game::state::tests_helper::{add_object, add_to_hand, two_player_game};
+use mtg_engine::game::state::GameState;
+
 use super::game_state_output;
 use super::tests_support::{add_permanent, ALICE};
-use crate::cards::card_by_name;
-use crate::game::card::ObjectId;
-use crate::game::stack::StackEntry;
-use crate::game::state::tests_helper::{add_object, add_to_hand, two_player_game};
-use crate::game::state::GameState;
 
 /// Its power and toughness are the domain count of its controller.
 const DOMAIN_CREATURE: &str = "Territorial Kavu";

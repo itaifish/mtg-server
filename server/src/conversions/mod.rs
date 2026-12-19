@@ -4,15 +4,19 @@
 
 mod actions;
 mod cards;
+mod convert;
 mod game_state;
 mod legal_actions;
 mod lobby;
 mod mana;
+#[cfg(test)]
+mod scenarios;
 
 pub use actions::{
     ability_index, announced_x, auto_pass_mode, cast_way, mode_index, object_id, object_ids,
 };
 pub use cards::{card_data, implemented_cards_page, CardRecord};
+pub use convert::{Convert, ConvertInto, TryConvert, TryConvertInto};
 #[cfg(test)]
 pub use game_state::game_state_output;
 pub use game_state::{game_state_output_for_format, pending_decision_info};
@@ -39,6 +43,8 @@ mod tests_decision_source;
 mod tests_decision_source_enters;
 #[cfg(test)]
 mod tests_effective;
+#[cfg(test)]
+mod tests_format;
 #[cfg(test)]
 mod tests_game_state;
 #[cfg(test)]

@@ -1,10 +1,10 @@
+use mtg_engine::game::ability::{chosen_color_counter, EXILED_WITH_COUNTER_PREFIX};
+use mtg_engine::game::counter::CounterType;
+use mtg_engine::game::mana::Color;
+use mtg_engine::game::state::tests_helper::{add_creature, two_player_game};
 use mtg_server_sdk::model as api;
 
 use super::game_state_output;
-use crate::game::ability::{chosen_color_counter, EXILED_WITH_COUNTER_PREFIX};
-use crate::game::counter::CounterType;
-use crate::game::mana::Color;
-use crate::game::state::tests_helper::{add_creature, two_player_game};
 
 const ALICE: &str = "alice";
 const TWO: u32 = 2;

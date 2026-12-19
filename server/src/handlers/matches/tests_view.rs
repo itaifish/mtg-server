@@ -1,6 +1,7 @@
+use mtg_engine::game::match_state::{DeckCard, MatchDeck, MatchLength, MatchSeat, MatchState};
+use mtg_engine::game::state::{GameState, GameStatus, Player};
+
 use super::view::match_view;
-use crate::game::match_state::{DeckCard, MatchDeck, MatchLength, MatchSeat, MatchState};
-use crate::game::state::{GameState, GameStatus, Player};
 use mtg_server_sdk::model as api;
 
 const ALICE: &str = "alice";

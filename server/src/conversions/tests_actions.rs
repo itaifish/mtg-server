@@ -1,10 +1,13 @@
+use mtg_engine::engine::actions::ActionError;
+use mtg_engine::game::phases_and_steps::{CombatStep, Phase};
+use mtg_engine::game::stack::SpellTarget;
+use mtg_engine::game::state::{
+    AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer,
+};
 use mtg_server_sdk::model as api;
 
 use super::{ability_index, auto_pass_mode, object_id, object_ids};
-use crate::engine::actions::ActionError;
-use crate::game::phases_and_steps::{CombatStep, Phase};
-use crate::game::stack::SpellTarget;
-use crate::game::state::{AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer};
+use crate::conversions::TryConvert;
 
 const BOB: &str = "bob";
 const OBJECT_ID: i64 = 7;
@@ -51,11 +54,11 @@ fn attacker_entry_converts_and_rejects_a_negative_id() {
         target_planeswalker_id: None,
     };
 
-    let attacker = AttackerInfo::try_from(&entry(OBJECT_ID)).unwrap();
+    let attacker = AttackerInfo::try_convert(&entry(OBJECT_ID)).unwrap();
     assert_eq!(attacker.object_id, 7);
     assert!(matches!(attacker.target, AttackTarget::Player(id) if id == BOB));
 
-    assert!(is_illegal(AttackerInfo::try_from(&entry(NEGATIVE_ID))));
+    assert!(is_illegal(AttackerInfo::try_convert(&entry(NEGATIVE_ID))));
 }
 
 #[test]
@@ -65,14 +68,14 @@ fn blocker_entry_converts_and_rejects_a_negative_id_in_either_field() {
         blocking_id,
     };
 
-    let blocker = BlockerInfo::try_from(&entry(OBJECT_ID, OTHER_OBJECT_ID)).unwrap();
+    let blocker = BlockerInfo::try_convert(&entry(OBJECT_ID, OTHER_OBJECT_ID)).unwrap();
     assert_eq!((blocker.object_id, blocker.blocking), (7, 9));
 
-    assert!(is_illegal(BlockerInfo::try_from(&entry(
+    assert!(is_illegal(BlockerInfo::try_convert(&entry(
         NEGATIVE_ID,
         OTHER_OBJECT_ID
     ))));
-    assert!(is_illegal(BlockerInfo::try_from(&entry(
+    assert!(is_illegal(BlockerInfo::try_convert(&entry(
         OBJECT_ID,
         NEGATIVE_ID
     ))));
@@ -86,14 +89,14 @@ fn spell_target_converts_and_rejects_a_negative_object_id() {
     let object = |object_id| api::SpellTarget::Object(api::ObjectTarget { object_id });
 
     assert_eq!(
-        SpellTarget::try_from(&player).unwrap(),
+        SpellTarget::try_convert(&player).unwrap(),
         SpellTarget::Player(BOB.into())
     );
     assert_eq!(
-        SpellTarget::try_from(&object(OBJECT_ID)).unwrap(),
+        SpellTarget::try_convert(&object(OBJECT_ID)).unwrap(),
         SpellTarget::Object(7)
     );
-    assert!(is_illegal(SpellTarget::try_from(&object(NEGATIVE_ID))));
+    assert!(is_illegal(SpellTarget::try_convert(&object(NEGATIVE_ID))));
 }
 
 #[test]
@@ -139,7 +142,7 @@ fn auto_pass_mode_covers_every_api_mode() {
 fn every_make_choice_answer_converts() {
     let yes_no = api::MakeChoiceAction::YesNo(api::YesNoAnswer { value: true });
     assert_eq!(
-        DecisionAnswer::try_from(&yes_no).unwrap(),
+        DecisionAnswer::try_convert(&yes_no).unwrap(),
         DecisionAnswer::YesNo(true)
     );
 
@@ -149,13 +152,13 @@ fn every_make_choice_answer_converts() {
         })],
     });
     assert_eq!(
-        DecisionAnswer::try_from(&objects).unwrap(),
+        DecisionAnswer::try_convert(&objects).unwrap(),
         DecisionAnswer::Objects(vec![SpellTarget::Object(OBJECT_ID as u64)])
     );
 
     let number = api::MakeChoiceAction::ChooseNumber(api::ChooseNumberAnswer { value: 3 });
     assert_eq!(
-        DecisionAnswer::try_from(&number).unwrap(),
+        DecisionAnswer::try_convert(&number).unwrap(),
         DecisionAnswer::Number(3)
     );
 
@@ -163,7 +166,7 @@ fn every_make_choice_answer_converts() {
         indices: vec![0, 2],
     });
     assert_eq!(
-        DecisionAnswer::try_from(&modes).unwrap(),
+        DecisionAnswer::try_convert(&modes).unwrap(),
         DecisionAnswer::Modes(vec![0, 2])
     );
 
@@ -171,7 +174,7 @@ fn every_make_choice_answer_converts() {
         object_ids: vec![OTHER_OBJECT_ID, OBJECT_ID],
     });
     assert_eq!(
-        DecisionAnswer::try_from(&order).unwrap(),
+        DecisionAnswer::try_convert(&order).unwrap(),
         DecisionAnswer::Order(vec![OTHER_OBJECT_ID as u64, OBJECT_ID as u64])
     );
 }
@@ -179,15 +182,15 @@ fn every_make_choice_answer_converts() {
 #[test]
 fn negative_choice_numbers_indices_and_order_ids_are_rejected() {
     let number = api::MakeChoiceAction::ChooseNumber(api::ChooseNumberAnswer { value: -1 });
-    assert!(is_illegal(DecisionAnswer::try_from(&number)));
+    assert!(is_illegal(DecisionAnswer::try_convert(&number)));
 
     let modes = api::MakeChoiceAction::ChooseMode(api::ChooseModeAnswer {
         indices: vec![0, -1],
     });
-    assert!(is_illegal(DecisionAnswer::try_from(&modes)));
+    assert!(is_illegal(DecisionAnswer::try_convert(&modes)));
 
     let order = api::MakeChoiceAction::OrderObjects(api::OrderObjectsAnswer {
         object_ids: vec![OBJECT_ID, NEGATIVE_ID],
     });
-    assert!(is_illegal(DecisionAnswer::try_from(&order)));
+    assert!(is_illegal(DecisionAnswer::try_convert(&order)));
 }

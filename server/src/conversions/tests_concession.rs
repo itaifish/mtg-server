@@ -1,8 +1,9 @@
+use mtg_engine::engine::actions::concede;
+use mtg_engine::game::state::tests_helper::two_player_game;
+use mtg_engine::game::state::GameState;
+
 use super::game_state_output;
 use super::tests_support::{ALICE, BOB};
-use crate::engine::actions::concede;
-use crate::game::state::tests_helper::two_player_game;
-use crate::game::state::GameState;
 
 fn conceded_of(state: &GameState, player_id: &str) -> Option<bool> {
     game_state_output(state, Some(BOB))

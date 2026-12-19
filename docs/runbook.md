@@ -219,9 +219,9 @@ After step 2:
 
 A stage that ran a build between `19304c0` and the build that added the switch wrote rows by name with no switch. Treat that stage as past step 2.
 
-Rows stored by name tie stored games to the card registry in `server/src/cards/`:
+Rows stored by name tie stored games to the card registry in `engine/src/cards/`:
 
-- A card that is renamed or removed needs an entry in `RETIRED` in `server/src/cards/registry.rs` in the same change. Without it, every stored game that holds the old name fails to load.
+- A card that is renamed or removed needs an entry in `RETIRED` in `engine/src/cards/registry.rs` in the same change. Without it, every stored game that holds the old name fails to load.
 - A change to a card's definition changes that card in every game stored by name, and in the replay of every logged game that holds it.
 - A row stored by name carries `card_registry`, a fingerprint of the registry that wrote it. `mtg-admin replay-check` logs `the log was saved with another card registry` for a game whose log was written by a build with a different registry. A replay mismatch on such a game may come from a card that changed, not from an engine bug.
 

@@ -3,6 +3,12 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use mtg_engine::action::{GameAction, LoggedAction};
+use mtg_engine::game::match_state::{
+    MatchError, MatchLength, MatchSeat, MatchState, MatchStatus, PlayOrDraw,
+    SIDEBOARDING_TIME_LIMIT,
+};
+use mtg_engine::game::state::{GameState, GameStatus, Timestamp};
 use mtg_server_sdk::error::{
     ChoosePlayOrDrawError, ConcedeMatchError, GetMatchError, SubmitMatchDeckError,
 };
@@ -10,21 +16,16 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 use uuid::Uuid;
 
-use crate::game::match_state::{
-    MatchError, MatchLength, MatchSeat, MatchState, MatchStatus, PlayOrDraw,
-    SIDEBOARDING_TIME_LIMIT,
-};
-use crate::game::state::{GameState, GameStatus, Timestamp};
 use crate::game_seed::GameSeed;
 use crate::handler_helpers::{
     authorize_player, get_game, mutate_game, server_err, Commit, NotFound, ServerErr,
 };
-use crate::store::action::{GameAction, LoggedAction};
 use crate::store::matches::StoredMatch;
 use crate::store::{GameStore, StoredGame, WriteOutcome};
 
 pub use self::rematch::offer_rematch;
 use self::view::{match_view, requested_deck};
+use crate::conversions::Convert;
 
 mod errors;
 mod rematch;
@@ -252,7 +253,7 @@ pub async fn submit_match_deck(
     Extension(game_seed): Extension<GameSeed>,
 ) -> Result<output::SubmitMatchDeckOutput, SubmitMatchDeckError> {
     let deck = requested_deck(input.decklist.inner(), input.sideboard.inner())
-        .map_err(|message| SubmitMatchDeckError::from(MatchError::InvalidDeck(message)))?;
+        .map_err(|message| SubmitMatchDeckError::convert(MatchError::InvalidDeck(message)))?;
     let ((), stored) = mutate_match::<_, SubmitMatchDeckError, _>(
         &store,
         None,
@@ -268,7 +269,7 @@ pub async fn submit_match_deck(
             stored
                 .state
                 .submit_deck(&input.player_id, deck.clone(), format)
-                .map_err(SubmitMatchDeckError::from)
+                .map_err(SubmitMatchDeckError::convert)
         },
     )
     .await?;
@@ -283,7 +284,7 @@ pub async fn choose_play_or_draw(
     Extension(store): Extension<Arc<GameStore>>,
     Extension(game_seed): Extension<GameSeed>,
 ) -> Result<output::ChoosePlayOrDrawOutput, ChoosePlayOrDrawError> {
-    let choice = PlayOrDraw::from(&input.choice);
+    let choice = PlayOrDraw::convert(&input.choice);
     let ((), stored) = mutate_match::<_, ChoosePlayOrDrawError, _>(
         &store,
         None,
@@ -298,7 +299,7 @@ pub async fn choose_play_or_draw(
             stored
                 .state
                 .choose_play_or_draw(&input.player_id, choice)
-                .map_err(ChoosePlayOrDrawError::from)
+                .map_err(ChoosePlayOrDrawError::convert)
         },
     )
     .await?;
@@ -328,7 +329,11 @@ pub async fn concede_match(
         .map_err(server_err::<ConcedeMatchError>)?
         .ok_or_else(|| ConcedeMatchError::from(match_not_found(&input.match_id)))?;
     authorize_player::<ConcedeMatchError>(&found.tokens, &input.player_id, &input.player_token)?;
-    found.state.clone().concede(&input.player_id)?;
+    found
+        .state
+        .clone()
+        .concede(&input.player_id)
+        .map_err(ConcedeMatchError::convert)?;
 
     let game_id = found.state.current_game().game_id.clone();
     let current_game = get_game::<ConcedeMatchError>(&store, &game_id).await?;
@@ -359,7 +364,7 @@ pub async fn concede_match(
             stored
                 .state
                 .concede(&input.player_id)
-                .map_err(ConcedeMatchError::from)
+                .map_err(ConcedeMatchError::convert)
         },
     )
     .await?;

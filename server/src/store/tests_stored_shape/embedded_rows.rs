@@ -11,12 +11,12 @@
 
 use std::collections::BTreeSet;
 
+use mtg_engine::game::card::{write_as, CardDefinition, CardInstance, WriteShape};
+use mtg_engine::game::stack::StackEntryKind;
+use mtg_engine::game::state::{lore_counter, GameState};
 use serde_json::{json, Map, Value};
 
 use super::{load, row};
-use crate::game::card::{write_as, CardDefinition, CardInstance, WriteShape};
-use crate::game::stack::StackEntryKind;
-use crate::game::state::{lore_counter, GameState};
 
 const SPREE: &str = "Shattering Spree";
 const SHADOWSPEAR: &str = "Shadowspear";

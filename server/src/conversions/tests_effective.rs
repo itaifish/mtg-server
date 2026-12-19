@@ -1,12 +1,14 @@
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::continuous::{
+    AffectedSelector, ContinuousEffect, Duration, Layer, Modification,
+};
+use mtg_engine::game::keyword::Keyword;
+use mtg_engine::game::state::tests_helper::two_player_game;
+use mtg_engine::game::state::GameState;
 use mtg_server_sdk::model as api;
 
 use super::game_state_output;
 use super::tests_support::{add_permanent, ALICE, BOB};
-use crate::game::card::ObjectId;
-use crate::game::continuous::{AffectedSelector, ContinuousEffect, Duration, Layer, Modification};
-use crate::game::keyword::Keyword;
-use crate::game::state::tests_helper::two_player_game;
-use crate::game::state::GameState;
 
 fn permanent(state: &GameState, object_id: ObjectId) -> api::PermanentInfo {
     game_state_output(state, None)

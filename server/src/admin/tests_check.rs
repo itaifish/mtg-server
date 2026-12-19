@@ -1,8 +1,8 @@
+use mtg_engine::action::{GameAction, LoggedAction};
+use mtg_engine::game::state::{AutoPassMode, GameState, Player};
 use serde_json::{json, Value};
 
 use super::check::{check, guarded, Failure, GameRow, ACTION_LOG, STARTING_STATE, STATE};
-use crate::game::state::{AutoPassMode, GameState, Player};
-use crate::store::action::{GameAction, LoggedAction};
 
 const ALICE: &str = "alice";
 const BOB: &str = "bob";

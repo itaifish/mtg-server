@@ -1,10 +1,11 @@
+use mtg_engine::engine::actions::ActionError;
 use mtg_server_sdk::error::{
     CreateGameError, GetGameStateError, GetLegalActionsError, LeaveGameError, SetReadyError,
     SubmitActionError,
 };
 
 use super::{authenticate, authorize_player, InvalidInput, NotFound, ServerErr, Unauthorized};
-use crate::engine::actions::ActionError;
+use crate::conversions::Convert;
 use crate::player_tokens::PlayerTokens;
 
 const ALICE: &str = "alice";
@@ -147,11 +148,11 @@ fn helper_errors_map_to_the_matching_api_errors() {
 #[test]
 fn action_errors_map_to_client_errors() {
     assert!(matches!(
-        SubmitActionError::from(ActionError::Illegal("not your turn".into())),
+        SubmitActionError::convert(ActionError::Illegal("not your turn".into())),
         SubmitActionError::IllegalActionError(e) if e.message == "not your turn"
     ));
     assert!(matches!(
-        SetReadyError::from(ActionError::PlayerNotFound(UNKNOWN_PLAYER.into())),
+        SetReadyError::convert(ActionError::PlayerNotFound(UNKNOWN_PLAYER.into())),
         SetReadyError::NotFoundError(e) if e.message == "player carol not found"
     ));
 }

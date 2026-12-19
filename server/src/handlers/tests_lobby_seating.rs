@@ -1,5 +1,6 @@
+use mtg_engine::game::state::{GameState, GameStatus, Player};
+
 use super::lobby::{seating_refusal, MAX_PLAYERS_PER_GAME};
-use crate::game::state::{GameState, GameStatus, Player};
 
 const TEST_RNG_SEED: u64 = 42;
 

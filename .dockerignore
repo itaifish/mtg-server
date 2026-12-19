@@ -3,4 +3,6 @@
 !Cargo.toml
 !Cargo.lock
 !server/
+!engine/
 !mtg-server-sdk/
+!bots/contract/rust/

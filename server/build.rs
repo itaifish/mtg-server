@@ -14,8 +14,17 @@ use std::path::{Path, PathBuf};
 const COMMIT_ENV_VAR: &str = "GIT_SHA";
 const BUILD_ID_VAR: &str = "MTG_BUILD_ID";
 const SOURCE_ID_PREFIX: &str = "src-";
-/// Relative to the package directory, which Cargo runs this script in.
-const HASHED_PATHS: [&str; 4] = ["src", "build.rs", "Cargo.toml", "../Cargo.lock"];
+/// Relative to the package directory, which Cargo runs this script in. The
+/// engine is in the list because a change to it can change how a saved game
+/// replays.
+const HASHED_PATHS: [&str; 6] = [
+    "src",
+    "build.rs",
+    "Cargo.toml",
+    "../Cargo.lock",
+    "../engine/src",
+    "../engine/Cargo.toml",
+];
 
 /// FNV-1a, 64 bits. The standard library hasher may change between Rust
 /// versions, and the id is compared across builds.

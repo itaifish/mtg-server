@@ -1,16 +1,17 @@
 use std::time::SystemTime;
 
+use mtg_engine::action::LoggedAction;
+use mtg_engine::engine::actions::ActionError;
+use mtg_engine::game::card::PlayerId;
+use mtg_engine::game::state::Timestamp;
 use mtg_server_sdk::error::{
     CreateGameError, GetGameStateError, GetLegalActionsError, IllegalActionError, JoinGameError,
     LeaveGameError, ListGamesError, NotFoundError, ServerError, SetReadyError, SubmitActionError,
     UnauthorizedError, ValidationException,
 };
 
-use crate::engine::actions::ActionError;
-use crate::game::card::PlayerId;
-use crate::game::state::Timestamp;
+use crate::conversions::Convert;
 use crate::player_tokens::PlayerTokens;
-use crate::store::action::LoggedAction;
 use crate::store::{GameStore, StoredGame, Unconfirmed, WriteOutcome};
 
 pub const INTERNAL_ERROR_MESSAGE: &str = "internal error";
@@ -234,8 +235,8 @@ impl_from_helper!(
 macro_rules! impl_from_action_error {
     ([$($err:ty),+ $(,)?]) => {
         $(
-            impl From<ActionError> for $err {
-                fn from(e: ActionError) -> Self {
+            impl Convert<ActionError> for $err {
+                fn convert(e: ActionError) -> Self {
                     match e {
                         ActionError::PlayerNotFound(_) => Self::NotFoundError(NotFoundError {
                             message: e.to_string(),

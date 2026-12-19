@@ -1,20 +1,21 @@
-use mtg_server_sdk::model as api;
-use mtg_server_sdk::output::GetGameStateOutput;
-
-use crate::deck::format::Format;
-use crate::game::card::{CardDefinition, CardInstance, CardType, ObjectId};
-use crate::game::continuous::EffectiveCard;
-use crate::game::counter::{CounterEntry, CounterKind};
-use crate::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
-use crate::game::keyword::Keyword;
-use crate::game::mana::{Color, ManaCost};
-use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
-use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
-use crate::game::state::{
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::card::{CardDefinition, CardInstance, CardType, ObjectId};
+use mtg_engine::game::continuous::EffectiveCard;
+use mtg_engine::game::counter::{CounterEntry, CounterKind};
+use mtg_engine::game::effect::extended::{ExtendedAnswer, NameChoicePurpose};
+use mtg_engine::game::keyword::Keyword;
+use mtg_engine::game::mana::{Color, ManaCost};
+use mtg_engine::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
+use mtg_engine::game::stack::{SpellTarget, StackEntry, StackEntryKind};
+use mtg_engine::game::state::{
     is_face_down, AnswerContinuation, AttackTarget, AttackerInfo, BlockerInfo, CombatState,
     DecisionKind, GameState, GameStatus, LogEntry, PendingDecision, Player, ResolutionContext,
 };
-use crate::game::zone::ZoneType;
+use mtg_engine::game::zone::ZoneType;
+use mtg_server_sdk::model as api;
+use mtg_server_sdk::output::GetGameStateOutput;
+
+use crate::conversions::{Convert, ConvertInto};
 
 const UNKNOWN_SOURCE_NAME: &str = "Unknown";
 
@@ -84,8 +85,8 @@ pub fn game_state_output_for_format(
 
     GetGameStateOutput {
         game_id: state.game_id.clone(),
-        format: format.into(),
-        status: state.status.into(),
+        format: format.convert_into(),
+        status: state.status.convert_into(),
         players: state
             .players
             .iter()
@@ -126,16 +127,20 @@ pub fn game_state_output_for_format(
                 .map(|entry| stack_entry_info(state, entry))
                 .collect(),
         ),
-        phase: state.phase.into(),
+        phase: state.phase.convert_into(),
         lands_played_this_turn: state.lands_played_this_turn as i32,
-        combat: state.combat.as_ref().map(Into::into),
+        combat: state.combat.as_ref().map(ConvertInto::convert_into),
         pending_decision: state
             .pending_decision
             .as_ref()
             .filter(|decision| Some(decision.player_id.as_str()) == viewer)
             .map(|decision| pending_decision_info(state, decision)),
         awaiting_decision: state.pending_decision.as_ref().map(awaiting_decision_info),
-        recent_events: state.event_log.entries().map(Into::into).collect(),
+        recent_events: state
+            .event_log
+            .entries()
+            .map(ConvertInto::convert_into)
+            .collect(),
         not_modified: None,
         clock: None,
     }
@@ -250,7 +255,7 @@ fn decision_info(state: &GameState, decision: &PendingDecision) -> api::Decision
             api::Decision::ChooseObjects(api::ChooseObjectsDecision {
                 min: *min as i32,
                 max: *max as i32,
-                legal_targets: legal.iter().map(Into::into).collect(),
+                legal_targets: legal.iter().map(ConvertInto::convert_into).collect(),
                 cards,
                 reveal_hidden: *reveal_hidden,
                 allow_repeats: *allow_repeats,
@@ -341,7 +346,7 @@ fn player_info(player: &Player, state: &GameState) -> api::PlayerInfo {
         mulligan_count: player.pregame.mulligan_count as i32,
         has_kept: player.pregame.has_kept,
         energy: player.energy as i32,
-        mana_pool: (&player.mana_pool).into(),
+        mana_pool: (&player.mana_pool).convert_into(),
         has_lost: player.has_lost,
         conceded: player.conceded.then_some(true),
     }
@@ -379,7 +384,11 @@ fn stack_entry_info(state: &GameState, entry: &StackEntry) -> api::StackEntryInf
         object_id,
         oracle_id: source.map(|card| card.definition.oracle_id.clone()),
         ability_text,
-        targets: entry.targets.iter().map(Into::into).collect(),
+        targets: entry
+            .targets
+            .iter()
+            .map(ConvertInto::convert_into)
+            .collect(),
         effective_power: spell.as_ref().and_then(|spell| spell.power),
         effective_toughness: spell.as_ref().and_then(|spell| spell.toughness),
     }
@@ -393,14 +402,14 @@ fn card_info(card: &CardInstance, effective: &EffectiveCard) -> api::CardInfo {
         effective_power: effective.power,
         effective_toughness: effective.toughness,
         counters: (!counters.is_empty()).then_some(counters),
-        ..card.into()
+        ..card.convert_into()
     }
 }
 
 /// The values printed on the card. `card_info` adds the power and
 /// toughness, which depend on the game.
-impl From<&CardInstance> for api::CardInfo {
-    fn from(card: &CardInstance) -> Self {
+impl Convert<&CardInstance> for api::CardInfo {
+    fn convert(card: &CardInstance) -> Self {
         printed_card_info(card.id, &card.definition)
     }
 }
@@ -508,8 +517,8 @@ fn permanent_info(
     })
 }
 
-impl From<&LogEntry> for api::GameLogEntry {
-    fn from(entry: &LogEntry) -> Self {
+impl Convert<&LogEntry> for api::GameLogEntry {
+    fn convert(entry: &LogEntry) -> Self {
         Self {
             sequence: entry.sequence as i64,
             text: entry.display_text(),
@@ -517,8 +526,8 @@ impl From<&LogEntry> for api::GameLogEntry {
     }
 }
 
-impl From<Phase> for api::GamePhase {
-    fn from(phase: Phase) -> Self {
+impl Convert<Phase> for api::GamePhase {
+    fn convert(phase: Phase) -> Self {
         match phase {
             Phase::Beginning(BeginningStep::Untap) => Self::Untap,
             Phase::Beginning(BeginningStep::Upkeep) => Self::Upkeep,
@@ -537,22 +546,26 @@ impl From<Phase> for api::GamePhase {
     }
 }
 
-impl From<&CombatState> for api::CombatInfo {
-    fn from(combat: &CombatState) -> Self {
+impl Convert<&CombatState> for api::CombatInfo {
+    fn convert(combat: &CombatState) -> Self {
         Self {
-            attackers: combat.attackers.iter().map(Into::into).collect(),
+            attackers: combat
+                .attackers
+                .iter()
+                .map(ConvertInto::convert_into)
+                .collect(),
             blockers: combat
                 .blockers
                 .iter()
                 .filter(|blocker| !blocker.removed)
-                .map(Into::into)
+                .map(ConvertInto::convert_into)
                 .collect(),
         }
     }
 }
 
-impl From<&AttackerInfo> for api::CombatAttackerInfo {
-    fn from(attacker: &AttackerInfo) -> Self {
+impl Convert<&AttackerInfo> for api::CombatAttackerInfo {
+    fn convert(attacker: &AttackerInfo) -> Self {
         Self {
             object_id: attacker.object_id as i64,
             target_player_id: match &attacker.target {
@@ -567,8 +580,8 @@ impl From<&AttackerInfo> for api::CombatAttackerInfo {
     }
 }
 
-impl From<&BlockerInfo> for api::CombatBlockerInfo {
-    fn from(blocker: &BlockerInfo) -> Self {
+impl Convert<&BlockerInfo> for api::CombatBlockerInfo {
+    fn convert(blocker: &BlockerInfo) -> Self {
         Self {
             object_id: blocker.object_id as i64,
             blocking_id: blocker.blocking as i64,
@@ -576,8 +589,8 @@ impl From<&BlockerInfo> for api::CombatBlockerInfo {
     }
 }
 
-impl From<&SpellTarget> for api::SpellTarget {
-    fn from(target: &SpellTarget) -> Self {
+impl Convert<&SpellTarget> for api::SpellTarget {
+    fn convert(target: &SpellTarget) -> Self {
         match target {
             SpellTarget::Player(player_id) => Self::Player(api::PlayerTarget {
                 player_id: player_id.clone(),

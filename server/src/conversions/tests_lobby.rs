@@ -1,9 +1,10 @@
 use std::iter;
 
+use mtg_engine::game::state::GameStatus;
 use mtg_server_sdk::model as api;
 
 use super::{deck_entries, sideboard_entries};
-use crate::game::state::GameStatus;
+use crate::conversions::Convert;
 use crate::store::GameListItem;
 
 const LAND_COUNT: i32 = 17;
@@ -95,7 +96,10 @@ fn game_status_round_trips_through_the_api_type() {
         GameStatus::InProgress,
         GameStatus::Finished,
     ] {
-        assert_eq!(GameStatus::from(api::GameStatus::from(status)), status);
+        assert_eq!(
+            GameStatus::convert(api::GameStatus::convert(status)),
+            status
+        );
     }
 }
 
@@ -106,7 +110,7 @@ fn list_item_keeps_its_status_in_the_summary() {
         name: "Friday Night".into(),
         status: GameStatus::ResolvingMulligans,
         player_count: 2,
-        format: crate::deck::format::Format::Modern,
+        format: mtg_engine::deck::format::Format::Modern,
     });
 
     assert_eq!(summary.status, api::GameStatus::Mulligan);
@@ -125,7 +129,7 @@ fn sideboard_accepts_fifteen_cards_and_rejects_sixteen() {
 
 #[test]
 fn time_bank_presets_convert_to_the_engine_clock() {
-    use crate::game::state::TimeBank;
+    use mtg_engine::game::state::TimeBank;
 
     let presets = [
         (api::TimeBank::TenMinutes, 600_000),
@@ -134,6 +138,6 @@ fn time_bank_presets_convert_to_the_engine_clock() {
     ];
 
     for (preset, millis) in presets {
-        assert_eq!(TimeBank::from(&preset).millis(), millis, "{preset:?}");
+        assert_eq!(TimeBank::convert(&preset).millis(), millis, "{preset:?}");
     }
 }

@@ -1,6 +1,7 @@
+use mtg_engine::game::state::tests_helper::{stack_library, two_player_game};
+
 use super::game_state_output;
 use super::tests_support::{ALICE, BOB};
-use crate::game::state::tests_helper::{stack_library, two_player_game};
 
 #[test]
 fn recent_events_are_sent_oldest_first_with_their_sequence() {

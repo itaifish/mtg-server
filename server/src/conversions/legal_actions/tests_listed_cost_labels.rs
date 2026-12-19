@@ -1,18 +1,18 @@
 //! The costs and descriptions of the legal actions as a player reads
 //! them.
 
+use mtg_engine::engine::actions::cast_spell_with;
+use mtg_engine::engine::actions::tests_support::{
+    in_hand, main_phase_game, on_battlefield, registered, ALICE,
+};
+use mtg_engine::engine::legal_actions::for_player;
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::casting::CastRequest;
+use mtg_engine::game::mana::{ManaCost, ManaSymbol, ManaType, SymbolPayment};
+use mtg_engine::game::state::GameState;
 use mtg_server_sdk::model as api;
 
 use super::{legal_action_info_for, listed_symbols};
-use crate::engine::actions::cast_spell_with;
-use crate::engine::actions::tests_support::{
-    in_hand, main_phase_game, on_battlefield, registered, ALICE,
-};
-use crate::engine::legal_actions::for_player;
-use crate::game::card::ObjectId;
-use crate::game::casting::CastRequest;
-use crate::game::mana::{ManaCost, ManaSymbol, ManaType, SymbolPayment};
-use crate::game::state::GameState;
 
 const MEDALLION: &str = "Ruby Medallion";
 const RITUAL: &str = "Pyretic Ritual";

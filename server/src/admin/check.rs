@@ -1,14 +1,14 @@
 use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+use mtg_engine::action::LoggedAction;
+use mtg_engine::game::state::GameState;
+use mtg_engine::replay::{replay, GameLog, ReplayError};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use thiserror::Error;
 
 use super::diff::{first_difference, Difference};
-use crate::game::state::GameState;
-use crate::store::action::LoggedAction;
-use crate::store::replay::{replay, GameLog, ReplayError};
 
 pub const STARTING_STATE: &str = "starting_state";
 pub const ACTION_LOG: &str = "action log";

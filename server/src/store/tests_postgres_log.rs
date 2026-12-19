@@ -1,14 +1,14 @@
 //! Tests of the action log against a real Postgres. Run them like the
 //! tests in `tests_postgres.rs`.
 
+use mtg_engine::action::{GameAction, LoggedAction};
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{AutoPassMode, GameState, GameStatus, Player};
+use mtg_engine::replay::replay;
 use uuid::Uuid;
 
-use super::action::{GameAction, LoggedAction};
-use super::replay::replay;
 use super::tests_postgres::{connect, remove, store};
 use super::{StoredGame, WriteOutcome};
-use crate::deck::format::Format;
-use crate::game::state::{AutoPassMode, GameState, GameStatus, Player};
 use crate::player_tokens::PlayerTokens;
 
 const ALICE: &str = "alice";

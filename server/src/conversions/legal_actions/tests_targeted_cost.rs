@@ -1,14 +1,14 @@
+use mtg_engine::cards::card_by_name;
+use mtg_engine::engine::actions::tests_support::{in_hand, main_phase_game, ALICE, BOB};
+use mtg_engine::engine::actions::{cast_spell_with, pass_priority};
+use mtg_engine::engine::legal_actions::for_player;
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::casting::CastRequest;
+use mtg_engine::game::mana::ManaType;
+use mtg_engine::game::state::GameState;
 use mtg_server_sdk::model as api;
 
 use super::legal_action_info;
-use crate::cards::card_by_name;
-use crate::engine::actions::tests_support::{in_hand, main_phase_game, ALICE, BOB};
-use crate::engine::actions::{cast_spell_with, pass_priority};
-use crate::engine::legal_actions::for_player;
-use crate::game::card::ObjectId;
-use crate::game::casting::CastRequest;
-use crate::game::mana::ManaType;
-use crate::game::state::GameState;
 
 pub(super) const DISPUTE: &str = "Mystical Dispute";
 

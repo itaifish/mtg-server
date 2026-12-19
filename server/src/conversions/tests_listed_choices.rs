@@ -1,10 +1,10 @@
+use mtg_engine::engine::legal_actions::for_player;
+use mtg_engine::game::phases_and_steps::{CombatStep, Phase};
+use mtg_engine::game::state::tests_helper::{add_to_hand, two_player_game};
 use mtg_server_sdk::model as api;
 
 use super::legal_action_info;
 use super::tests_support::{add_permanent, ALICE, BOB};
-use crate::engine::legal_actions::for_player;
-use crate::game::phases_and_steps::{CombatStep, Phase};
-use crate::game::state::tests_helper::{add_to_hand, two_player_game};
 
 fn player(player_id: &str) -> api::SpellTarget {
     api::SpellTarget::Player(api::PlayerTarget {

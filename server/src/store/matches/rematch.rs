@@ -1,4 +1,5 @@
-use crate::game::state::GameStatus;
+use mtg_engine::game::state::GameStatus;
+
 use crate::store::{status_name, GameStore};
 
 /// One row for each finished game whose players asked for a rematch, with

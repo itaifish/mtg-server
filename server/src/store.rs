@@ -1,30 +1,28 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use mtg_engine::action::LoggedAction;
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{GameState, GameStatus};
+use mtg_engine::replay::{has_started, GameLog};
 use thiserror::Error;
 
-use crate::deck::format::Format;
-use crate::game::state::{GameState, GameStatus};
 use crate::player_tokens::PlayerTokens;
 use crate::reconnect::Db;
 
-use self::action::LoggedAction;
 use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
 use self::matches::{
     delete_games_with_matches, delete_orphan_matches, is_rematch_lobby, MATCH_SCHEMA,
 };
-use self::replay::{has_started, GameLog};
 use self::saved_by::THIS_BUILD;
 use self::search::contains_pattern;
 use self::write::{Base, Landed, Reply, WriteId};
 
-pub mod action;
 mod cache;
 mod cards;
 mod locks;
 pub mod matches;
-pub mod replay;
 pub mod saved_by;
 mod search;
 mod write;
@@ -622,10 +620,6 @@ pub struct UnknownStoredFormat {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_action_priority;
-#[cfg(test)]
-mod tests_action_version;
-#[cfg(test)]
 mod tests_cache;
 #[cfg(test)]
 mod tests_format;
@@ -655,10 +649,6 @@ mod tests_postgres_unconfirmed;
 mod tests_purge;
 #[cfg(test)]
 mod tests_read_back;
-#[cfg(test)]
-mod tests_replay;
-#[cfg(test)]
-mod tests_replay_soak;
 #[cfg(test)]
 mod tests_search;
 #[cfg(test)]

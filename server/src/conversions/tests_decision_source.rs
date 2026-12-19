@@ -1,17 +1,18 @@
-use super::game_state_output;
-use crate::engine::actions::cast_spell_with;
-use crate::engine::actions::tests_support::{
+use mtg_engine::engine::actions::cast_spell_with;
+use mtg_engine::engine::actions::tests_support::{
     cast_and_resolve, in_hand, land, main_phase_game, on_battlefield, push_ability, registered,
     ALICE, BOB, TRIGGER_DESCRIPTION,
 };
-use crate::game::card::{CardDefinition, CardType};
-use crate::game::casting::CastRequest;
-use crate::game::effect::extended::ExtendedEffect;
-use crate::game::effect::{Effect, PlayerSpec, Value};
-use crate::game::event::PendingTrigger;
-use crate::game::state::{
+use mtg_engine::game::card::{CardDefinition, CardType};
+use mtg_engine::game::casting::CastRequest;
+use mtg_engine::game::effect::extended::ExtendedEffect;
+use mtg_engine::game::effect::{Effect, PlayerSpec, Value};
+use mtg_engine::game::event::PendingTrigger;
+use mtg_engine::game::state::{
     AnswerContinuation, Continuation, DecisionKind, GameState, PendingDecision,
 };
+
+use super::game_state_output;
 
 /// A modal instant, so casting it asks for a mode before anything moves.
 const MODAL_INSTANT: &str = "Wear // Tear";

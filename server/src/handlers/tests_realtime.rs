@@ -1,13 +1,14 @@
+use mtg_engine::action::{GameAction, LoggedAction, TimedAction};
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::tests_helper::two_player_game;
+use mtg_engine::game::state::{GameClock, GameState, GameStatus, TimeBank, Timestamp};
+use mtg_engine::replay::{replay, GameLog};
+
 use super::gameplay::{
     clock_info, game_state_view, is_known, legal_actions_view, lose_on_time, submit,
     unmodified_state, OUT_OF_TIME_MESSAGE,
 };
-use crate::deck::format::Format;
-use crate::game::state::tests_helper::two_player_game;
-use crate::game::state::{GameClock, GameState, GameStatus, TimeBank, Timestamp};
 use crate::player_tokens::PlayerTokens;
-use crate::store::action::{GameAction, LoggedAction, TimedAction};
-use crate::store::replay::{replay, GameLog};
 use crate::store::StoredGame;
 use mtg_server_sdk::model::ActionInput;
 use mtg_server_sdk::output::GetGameStateOutput;
@@ -35,13 +36,14 @@ fn stored_game(with_clock: bool) -> StoredGame {
     let mut state = two_player_game();
     for _ in 0..HAND_COPIES {
         for name in ["Mountain", "Lightning Bolt"] {
-            let card = crate::cards::card_by_name(name)
+            let card = mtg_engine::cards::card_by_name(name)
                 .expect("known card")
                 .clone();
             let id = state.new_object_id();
-            state
-                .objects
-                .insert(id, crate::game::card::CardInstance::new(id, ALICE, card));
+            state.objects.insert(
+                id,
+                mtg_engine::game::card::CardInstance::new(id, ALICE, card),
+            );
             state
                 .player_zones
                 .get_mut(ALICE)
@@ -149,12 +151,12 @@ async fn a_not_modified_state_is_far_smaller_than_the_full_state() {
 #[test]
 fn known_legal_actions_answer_without_the_actions_or_the_decision() {
     let mut state = started_state(FIRST_ACTION_COUNT);
-    state.pending_decision = Some(crate::game::state::PendingDecision {
+    state.pending_decision = Some(mtg_engine::game::state::PendingDecision {
         player_id: ALICE.into(),
-        kind: crate::game::state::DecisionKind::YesNo,
+        kind: mtg_engine::game::state::DecisionKind::YesNo,
         prompt: "Answer".into(),
-        continuation: crate::game::state::Continuation::after(
-            crate::game::state::AnswerContinuation::Continue,
+        continuation: mtg_engine::game::state::Continuation::after(
+            mtg_engine::game::state::AnswerContinuation::Continue,
         ),
     });
 

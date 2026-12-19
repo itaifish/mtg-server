@@ -1,13 +1,14 @@
-use super::game_state_output;
-use crate::engine::actions::etb::{enter_battlefield_under, Entry};
-use crate::engine::actions::tests_support::{
+use mtg_engine::engine::actions::etb::{enter_battlefield_under, Entry};
+use mtg_engine::engine::actions::tests_support::{
     in_hand, land, main_phase_game, on_battlefield, with_entry_modification, ALICE,
 };
-use crate::game::ability::AbilityCost;
-use crate::game::card::CardDefinition;
-use crate::game::event::EventModification;
-use crate::game::state::{Continuation, GameState, ResolutionCompletion, ResolutionContext};
-use crate::game::zone::ZoneType;
+use mtg_engine::game::ability::AbilityCost;
+use mtg_engine::game::card::CardDefinition;
+use mtg_engine::game::event::EventModification;
+use mtg_engine::game::state::{Continuation, GameState, ResolutionCompletion, ResolutionContext};
+use mtg_engine::game::zone::ZoneType;
+
+use super::game_state_output;
 
 const ENTERING: &str = "Entering Land";
 const PUTS_IT_THERE: &str = "Carrying Relic";

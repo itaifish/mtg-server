@@ -1,12 +1,12 @@
+use mtg_engine::engine::actions::cast::WAY_NOT_AVAILABLE;
+use mtg_engine::engine::actions::tests_support::{
+    assert_illegal, in_hand, main_phase_game, registered, ALICE,
+};
+use mtg_engine::game::casting::CastWay;
+use mtg_engine::game::zone::ZoneType;
 use mtg_server_sdk::model as api;
 
 use super::cast_way;
-use crate::engine::actions::cast::WAY_NOT_AVAILABLE;
-use crate::engine::actions::tests_support::{
-    assert_illegal, in_hand, main_phase_game, registered, ALICE,
-};
-use crate::game::casting::CastWay;
-use crate::game::zone::ZoneType;
 
 const PHOENIX: &str = "Detective's Phoenix";
 const BESTOW_FROM_HAND: CastWay = CastWay::Alternative(0);

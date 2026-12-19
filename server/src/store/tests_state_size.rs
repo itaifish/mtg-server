@@ -2,15 +2,15 @@
 //! every deck, and checks that card definitions are stored by name.
 
 use hyper::body::to_bytes;
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::card::{write_as, CardDefinition, CardInstance, WriteShape};
+use mtg_engine::game::state::{GameState, GameStatus};
+use mtg_engine::soak::{new_lobby, Bot, Style, MATCHUPS};
 use mtg_server_sdk::server::protocol::rest_json_1::RestJson1;
 use mtg_server_sdk::server::response::IntoResponse;
 use serde_json::{json, Map, Value};
 
 use crate::conversions::game_state_output_for_format;
-use crate::deck::format::Format;
-use crate::game::card::{write_as, CardDefinition, CardInstance, WriteShape};
-use crate::game::state::{GameState, GameStatus};
-use crate::soak::{new_lobby, Bot, Style, MATCHUPS};
 
 const SEED: u64 = 1;
 /// Each player has taken three turns.

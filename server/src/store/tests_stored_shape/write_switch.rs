@@ -1,11 +1,11 @@
 //! The write switch: off, a row has the shape the server saved before
 //! definitions were stored by name, so a build from before can read it.
 
+use mtg_engine::game::card::{write_as, WriteShape};
 use serde_json::Value;
 
 use super::embedded_rows::{embedded_row, first_loss, ROWS};
 use super::{fixture, load, row, stored_object, AJANI, BOLT, EMBEDDED_ROW};
-use crate::game::card::{write_as, WriteShape};
 
 const REGISTRY_FIELD: &str = "card_registry";
 const OTHER_REGISTRY: &str = "0000000000000000";

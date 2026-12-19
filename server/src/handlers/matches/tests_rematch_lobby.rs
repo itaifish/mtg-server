@@ -1,8 +1,8 @@
+use mtg_engine::deck::format::Format;
+use mtg_engine::game::state::{GameState, GameStatus, Player};
 use mtg_server_sdk::error::OfferRematchError;
 
 use super::rematch::{check_offered_lobby, LOBBY_NOT_OPEN};
-use crate::deck::format::Format;
-use crate::game::state::{GameState, GameStatus, Player};
 use crate::handlers::lobby::MAX_PLAYERS_PER_GAME;
 use crate::player_tokens::PlayerTokens;
 use crate::store::StoredGame;

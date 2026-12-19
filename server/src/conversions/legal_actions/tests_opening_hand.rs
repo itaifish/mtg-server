@@ -1,8 +1,8 @@
+use mtg_engine::engine::legal_actions::LegalAction;
+use mtg_engine::game::state::tests_helper::{add_to_hand, two_player_game};
 use mtg_server_sdk::model as api;
 
 use super::legal_action_info;
-use crate::engine::legal_actions::LegalAction;
-use crate::game::state::tests_helper::{add_to_hand, two_player_game};
 
 const ALICE: &str = "alice";
 const LEYLINE: &str = "Leyline of the Guildpact";

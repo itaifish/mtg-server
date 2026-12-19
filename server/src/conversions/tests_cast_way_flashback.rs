@@ -1,17 +1,17 @@
+use mtg_engine::engine::actions::cast::WAY_NOT_AVAILABLE;
+use mtg_engine::engine::actions::cast_spell_with;
+use mtg_engine::engine::actions::tests_support::{
+    assert_illegal, cast_and_resolve, main_phase_game, registered, ALICE,
+};
+use mtg_engine::game::card::{CardType, ObjectId};
+use mtg_engine::game::casting::{CastRequest, CastWay};
+use mtg_engine::game::effect::combo::ComboEffect;
+use mtg_engine::game::mana::ManaType;
+use mtg_engine::game::state::tests_helper::add_object;
+use mtg_engine::game::state::GameState;
 use mtg_server_sdk::model as api;
 
 use super::cast_way;
-use crate::engine::actions::cast::WAY_NOT_AVAILABLE;
-use crate::engine::actions::cast_spell_with;
-use crate::engine::actions::tests_support::{
-    assert_illegal, cast_and_resolve, main_phase_game, registered, ALICE,
-};
-use crate::game::card::{CardType, ObjectId};
-use crate::game::casting::{CastRequest, CastWay};
-use crate::game::effect::combo::ComboEffect;
-use crate::game::mana::ManaType;
-use crate::game::state::tests_helper::add_object;
-use crate::game::state::GameState;
 
 const RITUAL: &str = "Pyretic Ritual";
 const PAST_IN_FLAMES: &str = "Past in Flames";

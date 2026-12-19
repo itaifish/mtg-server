@@ -28,7 +28,7 @@ const players: PlayerInfo[] = [
   { playerId: 'p2', name: 'Bob', lifeTotal: 20, ready: true, handSize: 0, librarySize: 40, poisonCounters: 0, mulliganCount: 0, hasKept: true, energy: 0 },
 ];
 
-/** CR 616.1: the choice as server/src/game/replacement/damage.rs asks it of the player the damage would be dealt to. */
+/** CR 616.1: the choice as engine/src/game/replacement/damage.rs asks it of the player the damage would be dealt to. */
 const ORDER_CHOICE: PendingDecisionInfo = {
   playerId: ME,
   prompt: DAMAGE_EFFECT_ORDER_PROMPT,

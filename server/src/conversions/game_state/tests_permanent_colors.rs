@@ -1,15 +1,15 @@
 use std::collections::BTreeMap;
 
+use mtg_engine::game::ability::Abilities;
+use mtg_engine::game::card::{CardDefinition, CardType, ObjectId};
+use mtg_engine::game::effect::TokenDefinition;
+use mtg_engine::game::mana::Color;
+use mtg_engine::game::state::tests_helper::{add_object, two_player_game};
+use mtg_engine::game::state::GameState;
 use mtg_server_sdk::model as api;
 
 use super::super::tests_support::{add_permanent, ALICE};
 use super::game_state_output;
-use crate::game::ability::Abilities;
-use crate::game::card::{CardDefinition, CardType, ObjectId};
-use crate::game::effect::TokenDefinition;
-use crate::game::mana::Color;
-use crate::game::state::tests_helper::{add_object, two_player_game};
-use crate::game::state::GameState;
 
 const BEARS: &str = "Grizzly Bears";
 const INSECT: &str = "Insect";

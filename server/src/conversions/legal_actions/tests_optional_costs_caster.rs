@@ -1,17 +1,18 @@
 use std::collections::HashMap;
 
-use super::legal_action_info_for;
-use crate::engine::actions::tests_support::{
+use mtg_engine::engine::actions::tests_support::{
     creature, main_phase_game, on_battlefield, registered, ALICE, BOB,
 };
-use crate::engine::legal_actions::LegalAction;
-use crate::game::card::{CardDefinition, ObjectId};
-use crate::game::continuous::{RuleAbility, SpellFilter};
-use crate::game::effect::ControllerFilter;
-use crate::game::mana::ManaCost;
-use crate::game::state::tests_helper::add_object;
-use crate::game::state::GameState;
-use crate::game::zone::ZoneType;
+use mtg_engine::engine::legal_actions::LegalAction;
+use mtg_engine::game::card::{CardDefinition, ObjectId};
+use mtg_engine::game::continuous::{RuleAbility, SpellFilter};
+use mtg_engine::game::effect::ControllerFilter;
+use mtg_engine::game::mana::ManaCost;
+use mtg_engine::game::state::tests_helper::add_object;
+use mtg_engine::game::state::GameState;
+use mtg_engine::game::zone::ZoneType;
+
+use super::legal_action_info_for;
 
 const TRAINER: &str = "Thundertrap Trainer";
 const ISLAND: &str = "Island";

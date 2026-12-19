@@ -1,6 +1,8 @@
 //! Match rows that follow their lobby game, against a real Postgres. Run
 //! them like the tests in `tests_postgres.rs`.
 
+use mtg_engine::game::match_state::MatchStatus;
+use mtg_engine::game::state::GameStatus;
 use mtg_server_sdk::error::JoinGameError;
 use mtg_server_sdk::input::{ConcedeMatchInput, LeaveGameInput};
 use mtg_server_sdk::server::request::extension::Extension;
@@ -10,8 +12,6 @@ use super::tests_lost_reply::{
     create, join_input, remove_match, seed, stored, stored_match, BEST_OF_THREE,
 };
 use super::tests_postgres::{connect, remove, store};
-use crate::game::match_state::MatchStatus;
-use crate::game::state::GameStatus;
 use crate::handlers::{concede_match, join_game, leave_game};
 
 async fn match_exists(match_id: &str) -> bool {

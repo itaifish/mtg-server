@@ -1,0 +1,25 @@
+[package]
+name = "mtg-engine"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+# The seeded soak bot, its matchups and the preset decklists it plays. The
+# decklists come from the frontend's `presetDecks.json` at compile time.
+soak = []
+# The game builders and fixtures that the engine's tests use, so the server's
+# tests can build games the same way.
+test-support = ["soak"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+rand = "0.8"
+rand_chacha = { version = "0.3", features = ["serde1"] }
+thiserror = "1"
+
+[dev-dependencies]
+# Only the id tables, so the engine's tests do not compile arrow-rs.
+mtg-bots-contract = { path = "../bots/contract/rust", default-features = false }
+tracing-subscriber = "0.3"

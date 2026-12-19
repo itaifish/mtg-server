@@ -89,7 +89,7 @@ export const ELDRAZI_TRON: Deck = {
 
 /**
  * Pinnacle Affinity (mtgtop8 deck 923679) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const PINNACLE_AFFINITY: Deck = {
 	decklist: entries([
@@ -131,7 +131,7 @@ export const PINNACLE_AFFINITY: Deck = {
 
 /**
  * Rakdos Delirium (mtgtop8 deck 923565) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const RAKDOS_DELIRIUM: Deck = {
 	decklist: entries([
@@ -172,7 +172,7 @@ export const RAKDOS_DELIRIUM: Deck = {
 
 /**
  * Azorius Control (mtgtop8 deck 923678) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const AZORIUS_CONTROL: Deck = {
 	decklist: entries([
@@ -214,7 +214,7 @@ export const AZORIUS_CONTROL: Deck = {
 
 /**
  * Izzet Prowess (mtgtop8 deck 922813) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const IZZET_PROWESS: Deck = {
 	decklist: entries([
@@ -250,7 +250,7 @@ export const IZZET_PROWESS: Deck = {
 
 /**
  * Esper Blink (mtgtop8 deck 922814) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const ESPER_BLINK: Deck = {
 	decklist: entries([
@@ -291,7 +291,7 @@ export const ESPER_BLINK: Deck = {
 
 /**
  * Dimir Control (mtgtop8 deck 924234) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const DIMIR_CONTROL: Deck = {
 	decklist: entries([
@@ -335,7 +335,7 @@ export const DIMIR_CONTROL: Deck = {
 
 /**
  * Ruby Storm (mtgtop8 deck 924454) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const RUBY_STORM: Deck = {
 	decklist: entries([
@@ -375,7 +375,7 @@ export const RUBY_STORM: Deck = {
 
 /**
  * Amulet Titan (mtgtop8 deck 924449) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const AMULET_TITAN: Deck = {
 	decklist: entries([
@@ -420,7 +420,7 @@ export const AMULET_TITAN: Deck = {
 
 /**
  * Living End (mtgtop8 deck 924330) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const LIVING_END: Deck = {
 	decklist: entries([
@@ -468,7 +468,7 @@ export function cardCount(list: DecklistEntry[]): number {
 
 /**
  * Instant Reanimator (mtgtop8 deck 924447) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const INSTANT_REANIMATOR: Deck = {
 	decklist: entries([
@@ -515,7 +515,7 @@ export const INSTANT_REANIMATOR: Deck = {
 
 /**
  * Domain Zoo (mtgtop8 deck 921894) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const DOMAIN_ZOO: Deck = {
 	decklist: entries([
@@ -558,7 +558,7 @@ export const DOMAIN_ZOO: Deck = {
 
 /**
  * Chord Toolbox (mtgtop8 deck 923567) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const CHORD_TOOLBOX: Deck = {
 	decklist: entries([
@@ -607,7 +607,7 @@ export const CHORD_TOOLBOX: Deck = {
 
 /**
  * Esper Control (mtgtop8 deck 922340) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const ESPER_CONTROL: Deck = {
 	decklist: entries([
@@ -653,7 +653,7 @@ export const ESPER_CONTROL: Deck = {
 
 /**
  * Boros Ponza (mtgtop8 deck 924640) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const BOROS_PONZA: Deck = {
 	decklist: entries([
@@ -691,7 +691,7 @@ export const BOROS_PONZA: Deck = {
 
 /**
  * Allosaurus Combo (mtgtop8 deck 924328) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const ALLOSAURUS_COMBO: Deck = {
 	decklist: entries([
@@ -737,7 +737,7 @@ export const ALLOSAURUS_COMBO: Deck = {
 
 /**
  * Landless Belcher (mtgtop8 deck 923687) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const LANDLESS_BELCHER: Deck = {
 	decklist: entries([
@@ -771,7 +771,7 @@ export const LANDLESS_BELCHER: Deck = {
 
 /**
  * Gruul Valakut (mtgtop8 deck 923551) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const GRUUL_VALAKUT: Deck = {
 	decklist: entries([
@@ -813,7 +813,7 @@ export const GRUUL_VALAKUT: Deck = {
 
 /**
  * Burn (mtgtop8 deck 924748) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const BURN: Deck = {
 	decklist: entries([
@@ -852,7 +852,7 @@ export const BURN: Deck = {
 
 /**
  * Grixis Reanimator (mtgtop8 deck 924938) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const GRIXIS_REANIMATOR: Deck = {
 	decklist: entries([
@@ -895,7 +895,7 @@ export const GRIXIS_REANIMATOR: Deck = {
 
 /**
  * Eldrazi Aggro (mtgtop8 deck 922805) as frozen in
- * server/src/cards/tests_decklists.rs.
+ * engine/src/cards/tests_decklists.rs.
  */
 export const ELDRAZI_AGGRO: Deck = {
 	decklist: entries([

@@ -3,11 +3,12 @@ use std::sync::Arc;
 use mtg_server_sdk::error::SubmitActionError;
 use tracing::{error, info, subscriber};
 
-use crate::engine::actions::ActionError;
+use mtg_engine::engine::actions::ActionError;
 
 use super::metrics::{DATABASE_ERRORS, UNIMPLEMENTED_HITS};
 use super::signals::{collect, Signal, SIGNAL_MESSAGES};
 use super::test_support::{signal_subscriber, CapturingSink, TEST_STAGE};
+use crate::conversions::Convert;
 
 /// The files that log the signal messages.
 const SIGNAL_SOURCES: [&str; 2] = [
@@ -74,9 +75,10 @@ async fn an_unimplemented_action_error_counts_as_a_hit() {
     let sink = Arc::new(CapturingSink::default());
     let _guard = subscriber::set_default(signal_subscriber(sink));
 
-    let (_, counts) =
-        collect(async { SubmitActionError::from(ActionError::Unimplemented("the cost X".into())) })
-            .await;
+    let (_, counts) = collect(async {
+        SubmitActionError::convert(ActionError::Unimplemented("the cost X".into()))
+    })
+    .await;
 
     assert_eq!(counts.get(Signal::Unimplemented), 1);
 }

@@ -1,15 +1,16 @@
-use mtg_server_sdk::model as api;
-
-use crate::engine::actions::cast::WAY_NOT_AVAILABLE;
-use crate::engine::actions::legality::illegal;
-use crate::engine::actions::ActionError;
-use crate::game::card::ObjectId;
-use crate::game::casting::{AlternativeCostKind, CastWay, CastZone};
-use crate::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
-use crate::game::stack::SpellTarget;
-use crate::game::state::{
+use mtg_engine::engine::actions::cast::WAY_NOT_AVAILABLE;
+use mtg_engine::engine::actions::legality::illegal;
+use mtg_engine::engine::actions::ActionError;
+use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::casting::{AlternativeCostKind, CastWay, CastZone};
+use mtg_engine::game::phases_and_steps::{BeginningStep, CombatStep, EndingStep, Phase};
+use mtg_engine::game::stack::SpellTarget;
+use mtg_engine::game::state::{
     AttackTarget, AttackerInfo, AutoPassMode, BlockerInfo, DecisionAnswer, GameState,
 };
+use mtg_server_sdk::model as api;
+
+use crate::conversions::{Convert, ConvertInto, TryConvert, TryConvertInto};
 
 /// The alternative cost that each way of the API names.
 pub(crate) const ALTERNATIVE_WAYS: [(api::CastWayEnum, AlternativeCostKind); 10] = [
@@ -41,10 +42,10 @@ pub fn ability_index(raw: i32) -> Result<usize, ActionError> {
         .map_err(|_| ActionError::Illegal(format!("ability index {raw} must not be negative")))
 }
 
-impl TryFrom<&api::AttackerEntry> for AttackerInfo {
+impl TryConvert<&api::AttackerEntry> for AttackerInfo {
     type Error = ActionError;
 
-    fn try_from(entry: &api::AttackerEntry) -> Result<Self, Self::Error> {
+    fn try_convert(entry: &api::AttackerEntry) -> Result<Self, Self::Error> {
         Ok(Self {
             object_id: object_id(entry.object_id)?,
             target: match entry.target_planeswalker_id {
@@ -55,10 +56,10 @@ impl TryFrom<&api::AttackerEntry> for AttackerInfo {
     }
 }
 
-impl TryFrom<&api::BlockerEntry> for BlockerInfo {
+impl TryConvert<&api::BlockerEntry> for BlockerInfo {
     type Error = ActionError;
 
-    fn try_from(entry: &api::BlockerEntry) -> Result<Self, Self::Error> {
+    fn try_convert(entry: &api::BlockerEntry) -> Result<Self, Self::Error> {
         Ok(Self {
             object_id: object_id(entry.object_id)?,
             blocking: object_id(entry.blocking_id)?,
@@ -67,10 +68,10 @@ impl TryFrom<&api::BlockerEntry> for BlockerInfo {
     }
 }
 
-impl TryFrom<&api::SpellTarget> for SpellTarget {
+impl TryConvert<&api::SpellTarget> for SpellTarget {
     type Error = ActionError;
 
-    fn try_from(target: &api::SpellTarget) -> Result<Self, Self::Error> {
+    fn try_convert(target: &api::SpellTarget) -> Result<Self, Self::Error> {
         Ok(match target {
             api::SpellTarget::Player(player) => Self::Player(player.player_id.clone()),
             api::SpellTarget::Object(object) => Self::Object(object_id(object.object_id)?),
@@ -136,17 +137,17 @@ fn non_negative(raw: i32, what: &str) -> Result<u32, ActionError> {
         .map_err(|_| ActionError::Illegal(format!("{what} {raw} must not be negative")))
 }
 
-impl TryFrom<&api::MakeChoiceAction> for DecisionAnswer {
+impl TryConvert<&api::MakeChoiceAction> for DecisionAnswer {
     type Error = ActionError;
 
-    fn try_from(action: &api::MakeChoiceAction) -> Result<Self, Self::Error> {
+    fn try_convert(action: &api::MakeChoiceAction) -> Result<Self, Self::Error> {
         Ok(match action {
             api::MakeChoiceAction::YesNo(answer) => Self::YesNo(answer.value),
             api::MakeChoiceAction::ChooseObjects(answer) => Self::Objects(
                 answer
                     .targets
                     .iter()
-                    .map(TryInto::try_into)
+                    .map(TryConvertInto::try_convert_into)
                     .collect::<Result<_, _>>()?,
             ),
             api::MakeChoiceAction::ChooseNumber(answer) => {
@@ -167,8 +168,8 @@ impl TryFrom<&api::MakeChoiceAction> for DecisionAnswer {
     }
 }
 
-impl From<api::GamePhase> for Phase {
-    fn from(phase: api::GamePhase) -> Self {
+impl Convert<api::GamePhase> for Phase {
+    fn convert(phase: api::GamePhase) -> Self {
         match phase {
             api::GamePhase::Untap => Self::Beginning(BeginningStep::Untap),
             api::GamePhase::Upkeep => Self::Beginning(BeginningStep::Upkeep),
@@ -198,7 +199,7 @@ pub fn auto_pass_mode(action: &api::SetAutoPassAction, current_turn: u32) -> Aut
             action
                 .stop_at_phase
                 .clone()
-                .map_or(Phase::PrecombatMain, Into::into),
+                .map_or(Phase::PrecombatMain, ConvertInto::convert_into),
         ),
     }
 }

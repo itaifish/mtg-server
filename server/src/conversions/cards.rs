@@ -3,8 +3,8 @@ use mtg_server_sdk::output::ListImplementedCardsOutput;
 use serde_json::Value;
 use tokio_postgres::Row;
 
-use crate::cards::{all_card_names, card_by_name};
-use crate::game::card::CardDefinition;
+use mtg_engine::cards::{all_card_names, card_by_name};
+use mtg_engine::game::card::CardDefinition;
 
 const DEFAULT_PAGE_SIZE: usize = 100;
 const MAX_PAGE_SIZE: usize = 250;

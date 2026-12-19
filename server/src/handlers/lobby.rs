@@ -1,6 +1,14 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use mtg_engine::deck::format::Format;
+use mtg_engine::deck::loader::{load_deck, load_sideboard};
+use mtg_engine::deck::validation::validate_deck;
+use mtg_engine::engine::actions::pregame;
+use mtg_engine::game::match_state::{MatchLength, MatchSeat};
+use mtg_engine::game::state::{
+    GameClock, GameState, GameStatus, Player, Timestamp, LOBBY_IDLE_LIMIT,
+};
 use mtg_server_sdk::error::{
     CreateGameError, GameFullError, IllegalActionError, JoinGameError, LeaveGameError,
     ListGamesError, SetReadyError,
@@ -10,13 +18,7 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 use uuid::Uuid;
 
-use crate::conversions::{deck_entries, entry_parts, sideboard_entries};
-use crate::deck::format::Format;
-use crate::deck::loader::{load_deck, load_sideboard};
-use crate::deck::validation::validate_deck;
-use crate::engine::actions::pregame;
-use crate::game::match_state::{MatchLength, MatchSeat};
-use crate::game::state::{GameClock, GameState, GameStatus, Player, Timestamp, LOBBY_IDLE_LIMIT};
+use crate::conversions::{deck_entries, entry_parts, sideboard_entries, Convert, ConvertInto};
 use crate::game_seed::GameSeed;
 use crate::handler_helpers::{
     authorize_player, mutate_game, server_err, update_game, Commit, InvalidInput,
@@ -149,7 +151,7 @@ pub async fn create_game(
         vec![Player::new(player_id.clone(), player_name.clone())],
         game_seed.next_seed(),
     );
-    let format = Format::from(input.format.clone());
+    let format = Format::convert(input.format.clone());
     let sideboard = input
         .sideboard
         .as_ref()
@@ -165,14 +167,14 @@ pub async fn create_game(
     state.timing.clock = input
         .time_bank
         .as_ref()
-        .map(|bank| GameClock::new(bank.into()));
+        .map(|bank| GameClock::new(bank.convert_into()));
     state.touch_lobby(Timestamp::from(SystemTime::now()));
 
     let mut tokens = PlayerTokens::default();
     let player_token = tokens.issue(&player_id);
 
     let game = StoredGame::new(state, tokens, format);
-    let match_id = match input.match_length.as_ref().map(MatchLength::from) {
+    let match_id = match input.match_length.as_ref().map(MatchLength::convert) {
         Some(length) => {
             let deck = requested_deck(input.decklist.inner(), sideboard.unwrap_or_default())
                 .map_err(InvalidInput)?;
@@ -294,7 +296,7 @@ pub async fn list_games(
 
     let games = store
         .list(
-            input.status.map(Into::into),
+            input.status.map(ConvertInto::convert_into),
             input.search.as_ref().map(|search| search.as_str()),
             limit,
             offset,
@@ -313,7 +315,8 @@ pub async fn set_ready(
 ) -> Result<output::SetReadyOutput, SetReadyError> {
     let (all_ready, status) = update_game::<_, SetReadyError, _>(&store, &input.game_id, |game| {
         authorize_player::<SetReadyError>(&game.tokens, &input.player_id, &input.player_token)?;
-        let all_ready = pregame::set_ready(&mut game.state, &input.player_id, input.ready)?;
+        let all_ready = pregame::set_ready(&mut game.state, &input.player_id, input.ready)
+            .map_err(SetReadyError::convert)?;
         Ok((all_ready, game.state.status))
     })
     .await?;
@@ -321,6 +324,6 @@ pub async fn set_ready(
     Ok(output::SetReadyOutput {
         game_id: input.game_id,
         all_ready,
-        status: status.into(),
+        status: status.convert_into(),
     })
 }

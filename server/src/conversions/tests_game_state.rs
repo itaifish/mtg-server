@@ -1,12 +1,12 @@
+use mtg_engine::game::stack::SpellTarget;
+use mtg_engine::game::state::tests_helper::{add_to_hand, two_player_game};
+use mtg_engine::game::state::{
+    AnswerContinuation, Continuation, DecisionKind, GameState, GameStatus, PendingDecision,
+};
 use mtg_server_sdk::model as api;
 
 use super::game_state_output;
 use super::tests_support::{add_permanent, ALICE, BOB};
-use crate::game::stack::SpellTarget;
-use crate::game::state::tests_helper::{add_to_hand, two_player_game};
-use crate::game::state::{
-    AnswerContinuation, Continuation, DecisionKind, GameState, GameStatus, PendingDecision,
-};
 
 const UNKNOWN_PLAYER: &str = "carol";
 

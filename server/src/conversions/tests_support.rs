@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
-use crate::cards::card_by_name;
-use crate::game::ability::{Abilities, AbilityCost, ActivatedAbility};
-use crate::game::card::{CardDefinition, CardType, ObjectId};
-use crate::game::mana::ManaType;
-use crate::game::state::tests_helper::add_object;
-use crate::game::state::GameState;
-use crate::game::zone::ZoneType;
+use mtg_engine::cards::card_by_name;
+use mtg_engine::game::ability::{Abilities, AbilityCost, ActivatedAbility};
+use mtg_engine::game::card::{CardDefinition, CardType, ObjectId};
+use mtg_engine::game::mana::ManaType;
+use mtg_engine::game::state::tests_helper::add_object;
+use mtg_engine::game::state::GameState;
+use mtg_engine::game::zone::ZoneType;
 
 pub const ALICE: &str = "alice";
 pub const BOB: &str = "bob";
