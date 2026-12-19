@@ -1,0 +1,10 @@
+[Unit]
+Description=mtg-bots inference endpoint publisher
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/mtg-bots-publish-endpoint
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=mtg-bots learner
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+ExecStartPre=/usr/local/bin/mtg-bots-checkpoint-sync restore
+ExecStart=/usr/local/bin/mtg-bots-container learner
+ExecStop=-/usr/bin/docker stop --time @@STOP_SECONDS@@ mtg-bots-learner-0
+TimeoutStopSec=@@STOP_TIMEOUT_SECONDS@@
+Restart=on-failure
+RestartSec=@@RESTART_SECONDS@@
+
+[Install]
+WantedBy=multi-user.target
