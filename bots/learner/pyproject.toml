@@ -1,0 +1,74 @@
+[project]
+name = "mtg-learner"
+version = "0.1.0"
+description = "The PyTorch learner for the mtg-server bots: behavior cloning, decoupled PPO with V-trace, checkpoints and ONNX export"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mtg-contract",
+    "numpy>=2",
+    "pyarrow>=22",
+    "onnx>=1.17",
+    "onnxscript>=0.3",
+    "onnxruntime>=1.20",
+    "boto3>=1.35",
+]
+
+[project.optional-dependencies]
+cpu = ["torch>=2.16"]
+cuda = ["torch>=2.16"]
+
+[project.scripts]
+mtg-learner = "mtg_learner.cli:main"
+
+[dependency-groups]
+dev = ["mypy>=1.15", "pyarrow-stubs>=20", "pytest>=8", "ruff>=0.9"]
+
+[tool.uv.sources]
+mtg-contract = { path = "../contract/python", editable = true }
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cuda", extra = "cuda" },
+]
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cuda"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mtg_learner"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "ANN", "PL"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+
+[[tool.mypy.overrides]]
+module = ["onnxruntime", "onnxruntime.*", "onnxscript", "onnxscript.*", "boto3", "boto3.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+# mtg_contract ships no py.typed marker. Its source is fully typed, so mypy reads it.
+[[tool.mypy.overrides]]
+module = ["mtg_contract", "mtg_contract.*"]
+follow_untyped_imports = true
