@@ -16,6 +16,7 @@ import * as sns from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
 import { AlarmSubscribers, subscribeToAlarms } from './alarm-subscriptions';
 import { OS_PATCH_EPOCH_BUILD_ARG } from './os-patch-epoch';
+import { STAGE_CAPACITY } from './stage-capacity';
 import { STAGE_DURABILITY } from './stage-durability';
 
 export type StageName = 'test' | 'beta' | 'gamma' | 'prod' | 'scratch';
@@ -188,15 +189,15 @@ export class MtgServerStack extends cdk.Stack {
 			removalPolicy: stage === 'prod' ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
 		});
 
-		const desiredCount = prodLike ? 2 : 1;
+		const { cpu, memoryLimitMiB, desiredCount } = STAGE_CAPACITY[stage];
 
 		this.fargateService = new ecs_patterns.ApplicationLoadBalancedFargateService(
 			this,
 			'MtgService',
 			{
 				cluster,
-				cpu: prodLike ? 1024 : 256,
-				memoryLimitMiB: prodLike ? 2048 : 512,
+				cpu,
+				memoryLimitMiB,
 				desiredCount,
 				taskImageOptions: {
 					image: ecs.ContainerImage.fromAsset('..', {

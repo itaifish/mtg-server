@@ -11,6 +11,7 @@ const TRON_PRESET = 'Preset: Eldrazi Tron (Jumba)';
 const ALICE_LAND = 'Sacred Foundry';
 const BOB_LAND = 'Swamp';
 const PAY_LIFE_PROMPT = 'Pay 2 life?';
+const ALICE_DECIDING_HINT = `Waiting for ${ALICE} to make a choice.`;
 const YES_SHORTCUT = '1';
 const STARTING_LIFE = 20;
 const SHOCK_LAND_LIFE_COST = 2;
@@ -144,7 +145,7 @@ test('two browsers play three seeded turns, answer a decision and concede', asyn
   await playLand(alice, ALICE_LAND);
   const decision = alice.getByRole('dialog', { name: 'Game decision' });
   await expect(decision).toContainText(PAY_LIFE_PROMPT);
-  await expect(bob.locator('.turn-guide')).toContainText(`${ALICE}'s turn: main phase.`);
+  await expect(bob.locator('.turn-guide')).toContainText(ALICE_DECIDING_HINT);
   await expect(decision.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-keyshortcuts', YES_SHORTCUT);
   await alice.keyboard.press(YES_SHORTCUT);
   await expect(decision).toBeHidden();

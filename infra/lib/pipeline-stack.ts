@@ -18,7 +18,7 @@ const NODE_VERSION = '20.20.1';
 const INSTALL_NODE_COMMANDS = [`n ${NODE_VERSION}`];
 
 /** Stages the pipeline deploys, in order. */
-const PIPELINE_STAGES: readonly StageName[] = ['test', 'beta'];
+export const PIPELINE_STAGES: readonly StageName[] = ['test', 'beta'];
 
 /**
  * The CI workflow pins Rust 1.100.0, so the pipeline tests with the same compiler. The image

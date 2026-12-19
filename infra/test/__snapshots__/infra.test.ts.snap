@@ -1480,7 +1480,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
             ],
           },
         ],
-        "Cpu": "256",
+        "Cpu": "1024",
         "ExecutionRoleArn": {
           "Fn::GetAtt": [
             "MtgServiceTaskDefExecutionRole657C40A4",
@@ -1488,7 +1488,7 @@ exports[`MtgServerStack (beta) matches snapshot 1`] = `
           ],
         },
         "Family": "MtgServerbetaMtgServiceTaskDef0493D01C",
-        "Memory": "512",
+        "Memory": "2048",
         "NetworkMode": "awsvpc",
         "RequiresCompatibilities": [
           "FARGATE",
@@ -7996,7 +7996,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
             ],
           },
         ],
-        "Cpu": "256",
+        "Cpu": "1024",
         "ExecutionRoleArn": {
           "Fn::GetAtt": [
             "MtgServiceTaskDefExecutionRole657C40A4",
@@ -8004,7 +8004,7 @@ exports[`MtgServerStack (test) matches snapshot 1`] = `
           ],
         },
         "Family": "MtgServertestMtgServiceTaskDefCFF1035F",
-        "Memory": "512",
+        "Memory": "2048",
         "NetworkMode": "awsvpc",
         "RequiresCompatibilities": [
           "FARGATE",
