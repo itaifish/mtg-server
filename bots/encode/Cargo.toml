@@ -1,0 +1,22 @@
+[package]
+name = "mtg-encode"
+version = "0.1.0"
+edition = "2021"
+description = "Observation encoder and episode writer for the mtg-server bots"
+
+[dependencies]
+arrow-array = "60"
+arrow-schema = "60"
+mtg-bots-contract = { path = "../contract/rust" }
+rand = "0.8"
+rand_chacha = "0.3"
+thiserror = "2"
+
+[dev-dependencies]
+arrow-ipc = "60"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[test]]
+name = "encode"
+path = "tests/encode/main.rs"
