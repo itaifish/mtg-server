@@ -1,0 +1,16 @@
+//! Tests of `mtg-bot infer`. The ONNX Runtime tests load the library that
+//! `bots/bot/scripts/onnxruntime.sh` installs, or the one ORT_DYLIB_PATH
+//! names.
+
+mod batching_test;
+mod config_test;
+mod latency_test;
+mod metrics_test;
+mod ort_test;
+mod parity_test;
+mod round_trip_test;
+mod sampling_test;
+mod scoring_test;
+mod stamp_test;
+mod support;
+mod swap_test;

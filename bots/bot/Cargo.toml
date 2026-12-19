@@ -1,0 +1,39 @@
+[package]
+name = "mtg-bot"
+version = "0.1.0"
+edition = "2021"
+description = "The mtg-server bot binary: the inference service for the policy network"
+
+[dependencies]
+anyhow = "1"
+arrow-array = "60"
+arrow-ipc = "60"
+arrow-schema = "60"
+clap = { version = "4", features = ["derive"] }
+hdrhistogram = "7"
+mtg-bots-contract = { path = "../contract/rust" }
+# ONNX Runtime is loaded at run time from the library that `--onnxruntime` or
+# ORT_DYLIB_PATH names. The static archive `ort` downloads needs glibc 2.38,
+# and Amazon Linux 2023 has 2.34.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "cuda", "api-31", "tracing"] }
+prost = "0.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tonic = "0.14"
+tonic-prost = "0.14"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[build-dependencies]
+protox = "0.10"
+tonic-prost-build = "0.14"
+
+[dev-dependencies]
+arrow-buffer = "60"
+tempfile = "3"
+
+[[test]]
+name = "infer"
+path = "tests/infer/main.rs"
