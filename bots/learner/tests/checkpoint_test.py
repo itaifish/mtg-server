@@ -22,8 +22,8 @@ from mtg_learner.checkpoint import (
 from mtg_learner.cursor import ShardCursor
 from mtg_learner.model import PolicyNet
 from mtg_learner.parity import POLICY_FILE, AllParity, OnnxRuntimeParity, ParityResult, file_sha256
+from mtg_learner.placeholder import placeholder_sample
 from mtg_learner.shards import ShardKey
-from mtg_learner.synthetic import Shape, random_padded
 
 RUN = "run"
 UPDATE = 3
@@ -56,7 +56,7 @@ def _snapshot(update: int, full: bool, **extra: object) -> Snapshot:
 
 
 def _sample() -> Padded:
-    return random_padded(np.random.default_rng(0), Shape(4, 6, 3))
+    return placeholder_sample(np.random.default_rng(0), 4, 3)
 
 
 GATES = AllParity((OnnxRuntimeParity(),))

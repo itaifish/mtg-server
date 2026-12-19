@@ -26,6 +26,8 @@ From `bots/eval`: `uv run ruff format --check .`, `uv run ruff check .`,
 
 ## Report manifest
 
+`FORMATS.md` gives the exact format of every file below.
+
 Paths are relative to the manifest. Every key but `eval_id` is optional, and a rule with no
 input reports `not_measured`.
 

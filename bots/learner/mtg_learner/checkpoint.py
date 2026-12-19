@@ -2,8 +2,8 @@
 
 Layout, written in this order:
 
-1. `<checkpoint-id>/policy.onnx` and `cursor.json`, plus `state.pt` in a full checkpoint, staged
-   and renamed into place.
+1. `<checkpoint-id>/policy.onnx`, `parity.arrow` and `cursor.json`, plus `state.pt` in a full
+   checkpoint, staged and renamed into place.
 2. Parity runs on the renamed directory.
 3. `<checkpoint-id>/manifest.json`, with each file's SHA-256 and the parity results.
 4. If parity passed: `tags/<tag>.json` for each tag, `past_pool.json`, `resume.json` for a full
@@ -39,6 +39,7 @@ from mtg_learner.config import RunConfig
 from mtg_learner.cursor import ShardCursor
 from mtg_learner.export import export_onnx
 from mtg_learner.parity import POLICY_FILE, AllParity, ParityResult, file_sha256
+from mtg_learner.parity_file import PARITY_FILE, write_parity_file
 
 CHECKPOINTS = "checkpoints"
 STATE_FILE = "state.pt"
@@ -54,7 +55,7 @@ ORPHAN_SUFFIX = ".orphan-"
 IMAGE_DIGEST_VAR = "MTG_BOTS_IMAGE_DIGEST"
 TIME_FORMAT = "%Y%m%dT%H%M%SZ"
 TEMP_SUFFIX = ".tmp"
-POLICY_FILES = (POLICY_FILE, CURSOR_FILE)
+POLICY_FILES = (POLICY_FILE, PARITY_FILE, CURSOR_FILE)
 KEEP_POLICY_ONLY = 16
 
 
@@ -215,6 +216,7 @@ class CheckpointStore:
         if snapshot.full:
             torch.save(_state(snapshot, model), staging / STATE_FILE)
         export_onnx(model, staging / POLICY_FILE)
+        write_parity_file(staging / PARITY_FILE, model, sample)
         write_atomic(staging / CURSOR_FILE, snapshot.cursor.to_json())
 
         target = self.path(name)

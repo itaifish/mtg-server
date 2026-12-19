@@ -35,15 +35,16 @@ from mtg_learner.cursor import ShardCursor
 from mtg_learner.data import LoadedShard, Mode, ShardFeed
 from mtg_learner.metrics import Count, Counters, EmfSink
 from mtg_learner.parity import AllParity
+from mtg_learner.placeholder import placeholder_sample
 from mtg_learner.runtime import Runtime, build_runtime
 from mtg_learner.shards import ShardKey, ShardStore
-from mtg_learner.synthetic import Shape, random_padded
 from mtg_learner.update import UpdateStats, ppo_update
 
 STAGE_MODES = {Stage.CLONING: Mode.CLONING, Stage.PPO: Mode.POLICY}
 BC_FINAL = "bc-final"
 FINAL_TAGS: dict[Stage, tuple[str, ...]] = {Stage.CLONING: (BC_FINAL,), Stage.PPO: ()}
-PLACEHOLDER_SAMPLE = Shape(batch=8, max_tokens=16, max_cands=6)
+PLACEHOLDER_ROWS = 8
+PLACEHOLDER_CANDS = 6
 
 
 class Clock(Protocol):
@@ -145,7 +146,9 @@ class Learner:
         self.runtime = self._build()
         self.cursor = ShardCursor()
         self.progress = Progress(stage, 0, 0, 0, None)
-        self.sample: Padded = random_padded(np.random.default_rng(config.seed), PLACEHOLDER_SAMPLE)
+        self.sample: Padded = placeholder_sample(
+            np.random.default_rng(config.seed), PLACEHOLDER_ROWS, PLACEHOLDER_CANDS
+        )
         self.engine_commit: str | None = None
         self.summary = Summary()
         self._started = False

@@ -32,7 +32,8 @@ runs/<run-id>/
   config.json                  pinned on the first start; a restart keeps it
   shards/yyyy/MM/dd/<actor-id>-<seq>.arrows
   checkpoints/
-    <run-id>-u<00000000>/      policy.onnx, cursor.json, manifest.json, and state.pt when full
+    <run-id>-u<00000000>/      policy.onnx, parity.arrow, cursor.json, manifest.json,
+                               and state.pt when full
     tags/<tag>.json            bc-final, milestone-1M, milestone-2M
     past_pool.json             {"checkpoints": [...]}, one entry per 100k games
     resume.json                newest full checkpoint
@@ -44,6 +45,12 @@ checkpoint is published only when every parity gate passes. The learner publishe
 every update, because an episode more than 8 updates behind is dropped, and writes a full
 checkpoint (with `state.pt` and the optimizer) every 15 minutes, at each milestone and past-pool
 entry, and on stop. It keeps the newest 16 policy-only checkpoints and the ones a pointer names.
+
+`parity.arrow` is an Arrow IPC stream with the `schema.json` parity schema: the observation
+columns of the checkpoint's sample rows, the PyTorch `logits` of each row's real candidates and
+the PyTorch `expected_value`. `mtg-bot infer` checks the network against it before it serves the
+checkpoint. A new PPO run's update 0 has no data yet, so its rows are the placeholder
+observations of `placeholder.py`.
 
 ## Modules
 
@@ -58,4 +65,5 @@ entry, and on stop. It keeps the newest 16 policy-only checkpoints and the ones 
 | `loop.py` | Both stages: collect whole shards, train, publish, checkpoint, resume |
 | `data.py`, `shards.py`, `s3_store.py`, `cursor.py` | Listing, reading, rejecting and tracking shards |
 | `checkpoint.py`, `export.py`, `parity.py` | The checkpoint directory, ONNX export, parity gates |
+| `parity_file.py`, `placeholder.py` | `parity.arrow`, and the sample rows of update 0 |
 | `bench.py`, `smoke.py`, `toy.py`, `synthetic.py` | Benchmark, smoke run, toy task, random batches |
