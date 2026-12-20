@@ -89,13 +89,6 @@ impl<B: Behavior> EpisodeWriter<B> {
         encoded: EncodedDecision,
         action: CandidateIndex,
     ) -> Result<Decision, EncodeError> {
-        let deck = encoded.row().deck();
-        if deck != self.game.deck {
-            return Err(EncodeError::DeckMismatch {
-                episode: self.game.deck.0,
-                row: deck.0,
-            });
-        }
         if let Some(previous) = self.steps.last().map(|step| B::decision(step).game_step()) {
             if encoded.game_step() <= previous {
                 return Err(EncodeError::GameStepOrder {

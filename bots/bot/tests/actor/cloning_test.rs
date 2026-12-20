@@ -9,7 +9,7 @@ use mtg_bot::spot::StopFlag;
 use mtg_bots_contract::episode::{Opponent, Steps};
 use mtg_bots_contract::vocab::Mode;
 use mtg_engine::soak::{Bot, Deck, Matchup, Style};
-use mtg_env::Env;
+use mtg_env::{preset_lists, Env};
 use tempfile::TempDir;
 
 use crate::support::{actor, dir_store, settings, shard_episodes, short_games, SharedOutput};
@@ -62,7 +62,8 @@ fn a_cloning_actor_writes_purposeful_rows_with_no_behavior_probability() {
 #[test]
 fn every_path_the_search_finds_applies_the_bot_actions() {
     for seed in 0..SEEDS {
-        let mut env = Env::new(CELL, seed, &short_games().env).expect("the game starts");
+        let mut env =
+            Env::new(&preset_lists(CELL), seed, &short_games().env).expect("the game starts");
         let mut bot = Bot::new(seed, Style::Purposeful);
         let mut mapped = 0;
         while let Some(seat) = env.to_act() {

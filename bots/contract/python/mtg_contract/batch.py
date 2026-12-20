@@ -24,6 +24,7 @@ from mtg_contract.episode import (
     Steps,
     parse_opponent,
 )
+from mtg_contract.labels import PrivilegedLabels
 from mtg_contract.names import ColumnName
 from mtg_contract.schema import observation_schema, trajectory_schema
 from mtg_contract.spec import spec
@@ -73,7 +74,6 @@ def _observation_columns(
         return _list_column(schema, name, cand_lengths, flat)
 
     return {
-        ColumnName.DECK_ID: pa.array([row.deck for row in rows], type=pa.uint16()),
         ColumnName.TOKENS_CAT: tokens_list(
             ColumnName.TOKENS_CAT, [v for t in tokens for v in t.cat]
         ),
@@ -82,6 +82,7 @@ def _observation_columns(
         ),
         ColumnName.CAND_KIND: cand_list(ColumnName.CAND_KIND, [c.kind for c in candidates]),
         ColumnName.CAND_CARD: cand_list(ColumnName.CAND_CARD, [c.card_code for c in candidates]),
+        ColumnName.CAND_PART: cand_list(ColumnName.CAND_PART, [c.part for c in candidates]),
         ColumnName.CAND_REF: cand_list(
             ColumnName.CAND_REF, [v for c in candidates for v in c.ref_codes()]
         ),
@@ -108,6 +109,8 @@ def episode_to_batch(episode: Episode) -> pa.RecordBatch:
         values = [None] * rows
     end = episode.end
     checkpoint = None if episode.checkpoint is None else str(episode.checkpoint)
+    labels = game.labels
+    hash_type = pa.binary(spec().constants.LIST_SHA256_BYTES)
     columns: dict[ColumnName, pa.Array[Any]] = {
         ColumnName.EPISODE_ID: pa.array([game.id] * rows, type=pa.binary(len(game.id))),
         ColumnName.SEAT: pa.array([game.seat] * rows, type=pa.uint8()),
@@ -115,7 +118,14 @@ def episode_to_batch(episode: Episode) -> pa.RecordBatch:
         ColumnName.GAME_STEP: pa.array([d.game_step for d in decisions], type=pa.uint32()),
         ColumnName.TURN: pa.array([d.turn for d in decisions], type=pa.uint16()),
         ColumnName.DECISION_KIND: pa.array([d.kind for d in decisions], type=pa.uint8()),
-        ColumnName.OPPONENT_DECK_ID: pa.array([game.opponent_deck] * rows, type=pa.uint16()),
+        ColumnName.LIST_SHA256: pa.array([labels.list_sha256] * rows, type=hash_type),
+        ColumnName.OPPONENT_LIST_SHA256: pa.array(
+            [labels.opponent_list_sha256] * rows, type=hash_type
+        ),
+        ColumnName.PRESET_DECK_ID: pa.array([labels.preset] * rows, type=pa.uint16()),
+        ColumnName.OPPONENT_PRESET_DECK_ID: pa.array(
+            [labels.opponent_preset] * rows, type=pa.uint16()
+        ),
         ColumnName.GAME_SEED: pa.array([game.game_seed] * rows, type=pa.uint64()),
         ColumnName.POLICY_SEED: pa.array([game.policy_seed] * rows, type=pa.uint64()),
         ColumnName.ACTION: pa.array([d.action for d in decisions], type=pa.uint16()),
@@ -161,16 +171,19 @@ def _observations(columns: Columns, rows: int) -> list[ObsRow]:
             )
         )
         candidates = tuple(
-            EncodedCandidate(kind, _card(card), (_ref(refs[0]), _ref(refs[1])), tuple(num))
-            for kind, card, refs, num in zip(
+            EncodedCandidate(
+                kind, _card(card), (_ref(refs[0]), _ref(refs[1])), tuple(num), part=part
+            )
+            for kind, card, part, refs, num in zip(
                 columns[ColumnName.CAND_KIND][row],
                 columns[ColumnName.CAND_CARD][row],
+                columns[ColumnName.CAND_PART][row],
                 columns[ColumnName.CAND_REF][row],
                 columns[ColumnName.CAND_NUM][row],
                 strict=True,
             )
         )
-        observations.append(ObsRow(columns[ColumnName.DECK_ID][row], tokens, candidates))
+        observations.append(ObsRow(tokens, candidates))
     return observations
 
 
@@ -189,6 +202,20 @@ def _constant[T](name: ColumnName, values: Sequence[T]) -> T:
 def _int(columns: Columns, name: ColumnName) -> int:
     value = _constant(name, columns[name])
     if not isinstance(value, int):
+        raise InconsistentColumnError(name, 0)
+    return value
+
+
+def _optional_int(columns: Columns, name: ColumnName) -> int | None:
+    value = _constant(name, columns[name])
+    if value is not None and not isinstance(value, int):
+        raise InconsistentColumnError(name, 0)
+    return value
+
+
+def _bytes(columns: Columns, name: ColumnName) -> bytes:
+    value = _constant(name, columns[name])
+    if not isinstance(value, bytes):
         raise InconsistentColumnError(name, 0)
     return value
 
@@ -262,8 +289,12 @@ def batch_to_episode(batch: pa.RecordBatch) -> Episode:
         game_seed=_int(columns, ColumnName.GAME_SEED),
         policy_seed=_int(columns, ColumnName.POLICY_SEED),
         seat=_int(columns, ColumnName.SEAT),
-        deck=_int(columns, ColumnName.DECK_ID),
-        opponent_deck=_int(columns, ColumnName.OPPONENT_DECK_ID),
+        labels=PrivilegedLabels(
+            list_sha256=_bytes(columns, ColumnName.LIST_SHA256),
+            opponent_list_sha256=_bytes(columns, ColumnName.OPPONENT_LIST_SHA256),
+            preset=_optional_int(columns, ColumnName.PRESET_DECK_ID),
+            opponent_preset=_optional_int(columns, ColumnName.OPPONENT_PRESET_DECK_ID),
+        ),
         opponent=parse_opponent(str(_constant(ColumnName.OPPONENT, columns[ColumnName.OPPONENT]))),
     )
     return Episode(game, _steps(columns, decisions), end)

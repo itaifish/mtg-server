@@ -24,10 +24,20 @@ const TERMINATE: &str = "-TERM";
 
 /// Takes the candidate each row's uniform falls in, and asks the actor to
 /// stop after a number of calls, as a SIGTERM would.
-struct StopAfter {
+pub struct StopAfter {
     calls: usize,
     stop_at: usize,
     stop: StopFlag,
+}
+
+impl StopAfter {
+    pub fn new(stop_at: usize, stop: StopFlag) -> Self {
+        Self {
+            calls: 0,
+            stop_at,
+            stop,
+        }
+    }
 }
 
 impl Policy for StopAfter {

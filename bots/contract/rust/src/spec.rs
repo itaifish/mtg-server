@@ -43,9 +43,11 @@ pub struct Spec {
     pub vocabularies: BTreeMap<String, VocabularySpec>,
     pub tokens: TokenSlots,
     pub candidates: CandidateSlots,
+    pub card_features: CardFeatureSpec,
     pub stamp: Vec<String>,
     pub trajectory: Trajectory,
     pub observation: Observation,
+    pub privileged: Privileged,
     pub parity: Parity,
     pub onnx: Onnx,
 }
@@ -152,6 +154,24 @@ pub struct Trajectory {
 #[derive(Debug, Deserialize)]
 pub struct Observation {
     pub columns: Vec<String>,
+}
+
+/// The trajectory columns no model input may read.
+#[derive(Debug, Deserialize)]
+pub struct Privileged {
+    pub columns: Vec<String>,
+}
+
+/// The layout of `card_features.csv`: the named fixed columns, spare fixed
+/// columns, then the hashed path and amount buckets.
+#[derive(Debug, Deserialize)]
+pub struct CardFeatureSpec {
+    pub fixed: Vec<String>,
+    pub reserved_fixed: usize,
+    pub path_buckets: usize,
+    pub amount_buckets: usize,
+    pub hashes_per_path: usize,
+    pub hash_domain: String,
 }
 
 #[derive(Debug, Deserialize)]

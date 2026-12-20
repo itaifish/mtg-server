@@ -22,11 +22,11 @@ use mtg_bots_contract::vocab::{DecisionKind, Vocabulary};
 use mtg_bots_contract::ContractError;
 use mtg_encode::{EncodedDecision, ReferenceEncoder};
 use mtg_env::fuzz::play_random;
-use mtg_env::{Env, EnvConfig};
+use mtg_env::{preset_lists, EnvConfig};
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::decks::{deck_id, experiment_cells, UnknownDeck};
+use crate::decks::{experiment_cells, UnknownDeck};
 
 /// The spec's golden set size.
 pub const GOLDEN_ROWS: usize = 4096;
@@ -75,37 +75,24 @@ fn pool(rows: usize, first_seed: u64) -> Result<(Vec<(DecisionKind, ObsRow)>, u6
     let mut seed = first_seed;
     while pool.len() < target {
         for cell in &cells {
-            let deck = |env: &Env, seat| deck_id(env.deck(seat));
-            let mut failure: Option<GoldenError> = None;
             // A game that faults still gave valid rows before the fault.
-            let _played = play_random(*cell, seed, &config, |env| {
-                if failure.is_some() || env.game_step() % STRIDE != 0 || pool.len() >= target {
+            let _played = play_random(&preset_lists(*cell), seed, &config, |env| {
+                if env.game_step() % STRIDE != 0 || pool.len() >= target {
                     return;
                 }
                 let Some(seat) = env.to_act() else {
                     return;
-                };
-                let deck = match deck(env, seat) {
-                    Ok(deck) => deck,
-                    Err(error) => {
-                        failure = Some(error.into());
-                        return;
-                    }
                 };
                 let mut point = env.legal(seat).clone();
                 if let Ok(decision) = EncodedDecision::new(
                     &ReferenceEncoder,
                     &env.observe(seat),
                     &mut point,
-                    deck,
                     env.game_step(),
                 ) {
                     pool.push((decision.kind(), decision.into_row()));
                 }
             });
-            if let Some(error) = failure {
-                return Err(error);
-            }
             games += 1;
         }
         seed += 1;

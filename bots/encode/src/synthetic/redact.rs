@@ -6,16 +6,14 @@ use std::collections::{BTreeMap, HashMap};
 
 use mtg_bots_contract::handles::{HandleAllocator, Sighting};
 use mtg_bots_contract::ids::CardId;
-use mtg_bots_contract::posterior::Posterior;
+use mtg_bots_contract::lists::{OwnList, RevealedCards};
 use mtg_bots_contract::view::{
     Combat, Creature, Handle, ObjectView, Place, PlayerView, PublicView, Ref,
 };
 use mtg_bots_contract::vocab::{RelativeSeat, Seat, Vocabulary};
 
 use crate::synthetic::cards::{CardBook, CardKind};
-use crate::synthetic::table::{
-    EngineId, Table, TableCombat, TableObject, TableRef, TableZone, LIMITS,
-};
+use crate::synthetic::table::{EngineId, Table, TableCombat, TableObject, TableRef, TableZone};
 
 /// What every observer can see about a new object, which orders handles
 /// among objects that became public together: zone, controller and card.
@@ -203,21 +201,23 @@ pub fn observe(table: &Table, observer: Seat, book: &CardBook) -> PublicView {
             owner: visible.object.owner,
             is_token: visible.object.is_token,
             is_land: book.traits(visible.object.card).kind == CardKind::Land,
+            transformed: false,
             counters: visible.object.counters,
             chosen_color: None,
             has_linked_effect: visible.object.linked,
             place: place(table, book, visible, &resolver),
         })
         .collect();
-    let revealed: Vec<CardId> = seen
-        .iter()
-        .filter(|visible| {
-            visible.object.owner != observer
-                && !visible.object.is_token
-                && !matches!(visible.object.zone, TableZone::Hand | TableZone::Library)
-        })
-        .map(|visible| visible.card)
-        .collect();
+    let mut opponent_revealed = RevealedCards::default();
+    opponent_revealed.observe(
+        seen.iter()
+            .filter(|visible| {
+                visible.object.owner != observer
+                    && !visible.object.is_token
+                    && !matches!(visible.object.zone, TableZone::Hand | TableZone::Library)
+            })
+            .map(|visible| visible.card),
+    );
     PublicView {
         seat: observer,
         turn: table.turn,
@@ -227,11 +227,8 @@ pub fn observe(table: &Table, observer: Seat, book: &CardBook) -> PublicView {
         priority: table.priority,
         players: [player(table, Seat::Play), player(table, Seat::Draw)],
         objects,
-        opponent_posterior: Posterior::from_revealed(
-            &book.manifest(),
-            LIMITS.other_prior,
-            &revealed,
-        ),
+        own_list: OwnList::default(),
+        opponent_revealed,
         prefix: Vec::new(),
     }
 }

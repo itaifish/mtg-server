@@ -233,6 +233,12 @@ pub struct CardInstance {
         skip_serializing_if = "Option::is_none"
     )]
     pub copied_card: Option<Box<CardDefinition>>,
+    /// CR 400.7: the id the card had when it was created, once the card has
+    /// become a new object under a fresh id in a hidden zone. Read it through
+    /// `copy_key()`. Both stored shapes leave it out until it is set, so a
+    /// row saved before the field existed writes back unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_id: Option<ObjectId>,
 }
 
 // Each of these leaves a field with its starting value out of a row that
@@ -300,6 +306,7 @@ impl CardInstance {
             is_bestowed: false,
             is_emblem: false,
             copied_card: None,
+            first_id: None,
         }
     }
 
@@ -368,6 +375,19 @@ impl CardInstance {
             self.definition = *original;
             self.keywords = self.definition.keywords.clone();
         }
+    }
+
+    /// The id that names this physical card for the whole game: the id it
+    /// was created with, which a new id in a hidden zone does not change.
+    pub fn copy_key(&self) -> ObjectId {
+        self.first_id.unwrap_or(self.id)
+    }
+
+    /// CR 400.7: the card becomes a new object under `renewed`, and keeps
+    /// its copy key.
+    pub(crate) fn renew_id(&mut self, renewed: ObjectId) {
+        self.first_id = Some(self.copy_key());
+        self.id = renewed;
     }
 
     /// CR 108.4, 110.2

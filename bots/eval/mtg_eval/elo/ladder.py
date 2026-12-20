@@ -74,9 +74,9 @@ class _Games:
 
 
 def _games(records: Iterable[GameRecord], anchor: str) -> _Games:
-    rows = list(records)
+    rows = [row for row in records if not row.faulted]
     if not rows:
-        raise ValueError("a ladder needs at least one game")
+        raise ValueError("a ladder needs at least one game without an oracle fault")
     matchups = [
         Matchup(row.play_player, row.play_deck, row.draw_player, row.draw_deck) for row in rows
     ]
@@ -138,6 +138,8 @@ def fit_ladder(
     records: Iterable[GameRecord], anchor: str, options: LadderOptions | None = None
 ) -> Ladder:
     """Point fit plus percentile intervals from resampling seed bundles with replacement.
+
+    A game with an oracle fault is left out, since it was neither won nor lost.
 
     A seed bundle is one seat-cell and bundle number of one evaluation, so the seat-swapped games
     on one seed move together.

@@ -64,11 +64,11 @@ impl SeatHandles {
             .zip(handles)
             .collect();
         let mut at_once: BTreeMap<CardId, u32> = BTreeMap::new();
-        for object in visible
+        for card in visible
             .iter()
-            .filter(|object| object.reveals_opponent_list(seat))
+            .filter_map(|object| object.reveals_opponent_list(seat))
         {
-            *at_once.entry(object.card).or_default() += 1;
+            *at_once.entry(card).or_default() += 1;
         }
         for (card, count) in at_once {
             let most = self.revealed.entry(card).or_default();
@@ -80,7 +80,7 @@ impl SeatHandles {
         self.current.get(&id).copied()
     }
 
-    /// One entry per revealed copy, as `Posterior::from_revealed` reads them.
+    /// One entry per revealed copy, the most copies of each card seen at once.
     pub(crate) fn revealed(&self) -> Vec<CardId> {
         self.revealed
             .iter()

@@ -2,6 +2,8 @@
 use arrow_schema::ArrowError;
 use thiserror::Error;
 
+use crate::constants::{MAX_CANDIDATES, MAX_TOKENS};
+
 #[derive(Debug, Error)]
 pub enum ContractError {
     #[error("{vocabulary} has no code {code}")]
@@ -42,8 +44,12 @@ pub enum ContractError {
         rows: usize,
         local: usize,
     },
+    #[error("card_features.csv was computed for features_version {table}, and this build is features_version {contract}")]
+    FeatureTableVersion { table: u32, contract: u32 },
     #[error("the stamp's {file} is not a prefix of this build's table; rows were renumbered")]
     TableMismatch { file: &'static str },
+    #[error("the checkpoint knows {checkpoint} rows of card_ids.csv and the request only {request}; the client must be rebuilt with the newer contract")]
+    RequestTableOlder { checkpoint: usize, request: usize },
 
     #[error("{values} values but {mask} mask entries")]
     MaskLength { values: usize, mask: usize },
@@ -95,8 +101,21 @@ pub enum ContractError {
     ActionOutOfRange { action: u16, candidates: usize },
     #[error("an episode needs at least one decision")]
     EmptyEpisode,
-    #[error("the episode plays deck {episode} but a row plays deck {row}")]
-    DeckMismatch { episode: u16, row: u16 },
+    #[error("{hash:?} is not a hex SHA-256")]
+    BadListHash { hash: String },
+
+    #[error("the {section} entry for card {card} has {count} copies; an entry needs at least one copy of a card the seat can name")]
+    BadListEntry {
+        section: &'static str,
+        card: u32,
+        count: u16,
+    },
+    #[error("two copies of a list have the same key")]
+    DuplicateListCopy,
+    #[error("the list has {entries} distinct entries, main deck and sideboard counted apart, and the observation has room for {max}")]
+    ListTooWide { entries: usize, max: usize },
+    #[error("the global token, the player tokens, the referenced objects and the prefix need {tokens} tokens, and the observation has room for {max}; no other token can be dropped")]
+    StateTokenCount { tokens: usize, max: usize },
 
     #[error("the batch has no column {0:?}")]
     MissingColumn(&'static str),
@@ -135,4 +154,18 @@ pub enum ContractError {
     #[cfg(feature = "arrow")]
     #[error(transparent)]
     Arrow(#[from] ArrowError),
+}
+
+impl ContractError {
+    /// True when a valid view or point is too large to encode: more tokens
+    /// than the overflow policy can make room for, or more candidates than
+    /// `MAX_CANDIDATES`.
+    pub fn is_overflow(&self) -> bool {
+        match self {
+            Self::StateTokenCount { .. } => true,
+            Self::TokenCount { tokens } => *tokens > MAX_TOKENS,
+            Self::CandidateCount { candidates } => *candidates > MAX_CANDIDATES,
+            _ => false,
+        }
+    }
 }

@@ -4,13 +4,15 @@ use mtg_bots_contract::episode::{
 };
 use mtg_bots_contract::error::ContractError;
 use mtg_bots_contract::ids::DeckId;
+use mtg_bots_contract::labels::{ListHash, PrivilegedLabels};
+use mtg_bots_contract::parts::PartId;
 use mtg_bots_contract::tensors::{EncodedCandidate, ObsRow, Token};
 use mtg_bots_contract::view::CandidateIndex;
 use mtg_bots_contract::vocab::{CandKind, DecisionKind, Seat, TokenType, Vocabulary};
 
-const DECK: DeckId = DeckId(8);
+const PRESET: DeckId = DeckId(8);
 
-fn obs(deck: DeckId, candidates: usize) -> ObsRow {
+fn obs(candidates: usize) -> ObsRow {
     let mut cat = [0; F_CAT];
     cat[cat_slot::TOKEN_TYPE] = i32::from(TokenType::Global.code());
     cat[cat_slot::LINK] = NO_REF;
@@ -22,12 +24,12 @@ fn obs(deck: DeckId, candidates: usize) -> ObsRow {
         .map(|kind| EncodedCandidate {
             kind: *kind,
             card: None,
+            part: PartId::NONE,
             refs: [None, None],
             num: [0.0; CAND_NUM],
         })
         .collect();
     ObsRow::new(
-        deck,
         vec![Token {
             cat,
             num: [0.0; F_NUM],
@@ -37,15 +39,8 @@ fn obs(deck: DeckId, candidates: usize) -> ObsRow {
     .expect("valid")
 }
 
-fn decision(game_step: u32, deck: DeckId) -> Decision {
-    Decision::new(
-        game_step,
-        1,
-        DecisionKind::YesNo,
-        obs(deck, 2),
-        CandidateIndex(1),
-    )
-    .expect("valid")
+fn decision(game_step: u32) -> Decision {
+    Decision::new(game_step, 1, DecisionKind::YesNo, obs(2), CandidateIndex(1)).expect("valid")
 }
 
 fn game() -> EpisodeGame {
@@ -54,8 +49,12 @@ fn game() -> EpisodeGame {
         game_seed: 1,
         policy_seed: 2,
         seat: Seat::Play,
-        deck: DECK,
-        opponent_deck: DeckId(22),
+        labels: PrivilegedLabels {
+            list_sha256: ListHash([1; 32]),
+            opponent_list_sha256: ListHash([2; 32]),
+            preset: Some(PRESET),
+            opponent_preset: None,
+        },
         opponent: Opponent::bot("purposeful", "48a5f52").expect("valid"),
     }
 }
@@ -135,11 +134,11 @@ fn episode_ends_map_to_rewards_and_flags() {
 
 #[test]
 fn forced_and_out_of_range_decisions_fail() {
-    let forced = Decision::new(0, 1, DecisionKind::YesNo, obs(DECK, 1), CandidateIndex(0))
-        .expect_err("invalid");
+    let forced =
+        Decision::new(0, 1, DecisionKind::YesNo, obs(1), CandidateIndex(0)).expect_err("invalid");
     assert!(matches!(forced, ContractError::ForcedDecision));
-    let out_of_range = Decision::new(0, 1, DecisionKind::YesNo, obs(DECK, 2), CandidateIndex(2))
-        .expect_err("invalid");
+    let out_of_range =
+        Decision::new(0, 1, DecisionKind::YesNo, obs(2), CandidateIndex(2)).expect_err("invalid");
     assert!(matches!(
         out_of_range,
         ContractError::ActionOutOfRange {
@@ -150,23 +149,13 @@ fn forced_and_out_of_range_decisions_fail() {
 }
 
 #[test]
-fn episodes_need_decisions_of_their_deck_in_game_order() {
+fn episodes_need_decisions_in_game_order() {
     let empty =
         Episode::new(game(), Steps::Cloned(vec![]), EpisodeEnd::TurnCap).expect_err("invalid");
     assert!(matches!(empty, ContractError::EmptyEpisode));
-    let mismatch = Episode::new(
-        game(),
-        Steps::Cloned(vec![decision(0, DeckId(9))]),
-        EpisodeEnd::TurnCap,
-    )
-    .expect_err("invalid");
-    assert!(matches!(
-        mismatch,
-        ContractError::DeckMismatch { episode: 8, row: 9 }
-    ));
     let backwards = Episode::new(
         game(),
-        Steps::Cloned(vec![decision(5, DECK), decision(5, DECK)]),
+        Steps::Cloned(vec![decision(5), decision(5)]),
         EpisodeEnd::TurnCap,
     );
     assert!(matches!(
@@ -175,7 +164,7 @@ fn episodes_need_decisions_of_their_deck_in_game_order() {
     ));
     let cloned = Episode::new(
         game(),
-        Steps::Cloned(vec![decision(0, DECK), decision(3, DECK)]),
+        Steps::Cloned(vec![decision(0), decision(3)]),
         EpisodeEnd::TurnCap,
     )
     .expect("valid");

@@ -1,12 +1,14 @@
 //! The facts every episode of one shard shares, stored as the shard's Arrow
-//! schema metadata together with the compatibility stamp.
+//! schema metadata together with the compatibility stamp. The deck table
+//! stamp names the table the shard's preset labels index. It is not part of
+//! the model stamp, because no model input reads a preset.
 
 use arrow_schema::Metadata;
 
 use crate::constants::metadata_key;
 use crate::episode::Steps;
 use crate::error::ContractError;
-use crate::ids::Tables;
+use crate::ids::{TableStamp, Tables};
 use crate::stamp::Stamp;
 use crate::vocab::{Mode, Vocabulary};
 
@@ -42,6 +44,12 @@ impl ShardMetadata {
             (metadata_key::ACTOR_ID, self.actor_id.clone()),
             (metadata_key::MODE, self.mode.name().to_owned()),
         ];
+        let decks = Tables::embedded().decks.table().stamp();
+        map.insert(
+            metadata_key::DECK_TABLE_ROWS.to_owned(),
+            decks.rows.to_string(),
+        );
+        map.insert(metadata_key::DECK_TABLE_SHA256.to_owned(), decks.sha256);
         for (key, value) in facts {
             map.insert(key, value);
         }
@@ -53,6 +61,14 @@ impl ShardMetadata {
     pub fn from_map(map: &Metadata, tables: &Tables) -> Result<Self, ContractError> {
         check_stamp(map, tables)?;
         let get = |key: &'static str| map.get(key).ok_or(ContractError::MissingMetadata(key));
+        let deck_rows = get(metadata_key::DECK_TABLE_ROWS)?;
+        tables.decks.table().check(&TableStamp {
+            rows: deck_rows.parse().map_err(|_| ContractError::BadMetadata {
+                key: metadata_key::DECK_TABLE_ROWS,
+                value: deck_rows.clone(),
+            })?,
+            sha256: get(metadata_key::DECK_TABLE_SHA256)?.clone(),
+        })?;
         let macro_version = get(metadata_key::MACRO_VERSION)?;
         Ok(Self {
             engine_commit: get(metadata_key::ENGINE_COMMIT)?.clone(),

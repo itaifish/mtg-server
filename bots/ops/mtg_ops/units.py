@@ -18,9 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
-from mtg_eval.report.shards import SeatKey, count_shards
+from mtg_eval.report.shards import count_shards
 from mtg_eval.report.unit_cost import UnitCosts
-from mtg_eval.scores import Seat
 
 from mtg_ops.stack import FLEETS, Fleet
 from mtg_ops.usage import SECONDS_PER_HOUR, Usage
@@ -74,11 +73,10 @@ def actor_counts_from_bench(path: Path) -> ActorCounts:
 
 
 def actor_counts_from_shards(roots: list[Path], usage: Usage) -> ActorCounts:
-    """A game is counted once per seat-cell from whichever seat has more episodes, since a seat
-    whose decisions were all forced writes no episode."""
+    """A game is one episode id, which both of its seats share, so a seat whose decisions were
+    all forced and a list that is not a preset both count."""
     counts = count_shards(roots)
-    cells = {key.cell for key in counts.episodes}
-    games = sum(max(counts.episodes.get(SeatKey(cell, seat), 0) for seat in Seat) for cell in cells)
+    games = counts.games
     actors = FLEETS[Fleet.ACTORS]
     core_seconds = usage.hours_of(actors.instance_type) * actors.vcpus * SECONDS_PER_HOUR
     return ActorCounts(games, counts.decisions, core_seconds, f"{counts.shards} shards")

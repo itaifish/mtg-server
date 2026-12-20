@@ -7,12 +7,12 @@
 use std::collections::BTreeMap;
 
 use mtg_bots_contract::ids::{CardId, Tables};
-use mtg_bots_contract::posterior::{ManifestList, Posterior};
+use mtg_bots_contract::lists::RevealedCards;
 use mtg_bots_contract::view::{
     Candidate, Combat, Counters, Creature, ManaPool, ObjectView, Place, PlayerView, PublicView, Ref,
 };
 use mtg_bots_contract::vocab::{Color, Phase, Seat, StackKind, Vocabulary, Zone};
-use mtg_engine::game::card::{CardInstance, CardType, ObjectId};
+use mtg_engine::game::card::{CardDefinition, CardInstance, CardType, ObjectId};
 use mtg_engine::game::counter::CounterKind;
 use mtg_engine::game::mana::{Color as EngineColor, ManaPool as EnginePool, ManaPoolSlot};
 use mtg_engine::game::phases_and_steps::{
@@ -23,6 +23,7 @@ use mtg_engine::game::state::{is_face_down, AttackTarget, DecisionKind, GameStat
 use mtg_engine::game::zone::ZoneType;
 
 use crate::handles::SeatHandles;
+use crate::lists::{own_list, SeatCopies};
 use crate::seats::Seats;
 
 /// The contract color of each engine color.
@@ -88,15 +89,43 @@ fn contract_phase(state: &GameState) -> Phase {
         .expect("PHASES lists every engine step")
 }
 
-/// The row of a card name, or `<unknown>` for a name the table does not hold.
-pub(crate) fn card_id(tables: &Tables, card: &CardInstance) -> CardId {
-    let name = &card.definition.name;
+fn row(tables: &Tables, card: &CardInstance, definition: &CardDefinition) -> CardId {
+    let name = &definition.name;
     let row = if card.is_token() {
         tables.cards.token(name)
     } else {
         tables.cards.id(name)
     };
     row.unwrap_or(CardId::UNKNOWN)
+}
+
+/// The face that is down while the back face of a double-faced card is up
+/// (CR 712.2). `card_ids.csv` has a row for the front face only.
+fn front_face(card: &CardInstance) -> Option<&CardDefinition> {
+    card.other_face.as_deref().filter(|_| card.transformed)
+}
+
+/// The row of the card an object is now, or `<unknown>` for a name the table
+/// does not hold. A double-faced card with its back face up is the row of
+/// its front face.
+pub(crate) fn card_id(tables: &Tables, card: &CardInstance) -> CardId {
+    row(tables, card, front_face(card).unwrap_or(&card.definition))
+}
+
+/// The row of the card an object was printed as: the card a copy permanent
+/// copies over (CR 707.2), or the front face of a transformed card. A token
+/// and a spell copy (CR 707.10) were not printed as a card of the list, and
+/// a face-down permanent is hidden, so they have none.
+fn printed_card(tables: &Tables, card: &CardInstance) -> Option<CardId> {
+    if card.is_token() || card.is_copy || is_face_down(card) {
+        return None;
+    }
+    let printed = card
+        .copied_card
+        .as_deref()
+        .or_else(|| front_face(card))
+        .unwrap_or(&card.definition);
+    Some(row(tables, card, printed)).filter(|row| *row != CardId::UNKNOWN)
 }
 
 /// A zone a seat looks into, with where it sits.
@@ -137,7 +166,8 @@ pub(crate) struct Visible {
     pub(crate) card: CardId,
     pub(crate) controller: Seat,
     pub(crate) owner: Seat,
-    pub(crate) is_token: bool,
+    /// The card the object was printed as, by `printed_card`.
+    pub(crate) printed: Option<CardId>,
 }
 
 /// The public sort key that orders objects a seat first sees at the same
@@ -158,13 +188,13 @@ impl Visible {
         )
     }
 
-    /// Whether this is a card of the opponent that tells the seat which
-    /// list the opponent plays.
-    pub(crate) fn reveals_opponent_list(&self, seat: Seat) -> bool {
-        self.owner != seat
-            && !self.is_token
-            && self.card != CardId::UNKNOWN
-            && self.id == self.card_object
+    /// The card of the opponent's list this object shows the seat. A storm
+    /// copy of the opponent's Grapeshot shows none. The opponent's Vesuva
+    /// copying the seat's land shows Vesuva, and a transformed card shows its
+    /// front face.
+    pub(crate) fn reveals_opponent_list(&self, seat: Seat) -> Option<CardId> {
+        self.printed
+            .filter(|_| self.owner != seat && self.id == self.card_object)
     }
 }
 
@@ -212,7 +242,8 @@ pub(crate) fn visible(
             return;
         }
         let controller = seat_of(card.controller());
-        let card_row = if hidden_face && controller != seat {
+        let hidden = hidden_face && controller != seat;
+        let card_row = if hidden {
             CardId::UNKNOWN
         } else {
             card_id(tables, card)
@@ -224,7 +255,7 @@ pub(crate) fn visible(
             card: card_row,
             controller,
             owner: seat_of(&card.owner),
-            is_token: card.is_token(),
+            printed: printed_card(tables, card).filter(|_| !hidden),
         });
     };
     for object_id in &state.battlefield {
@@ -450,8 +481,9 @@ impl ObjectViews<'_> {
             card: visible.card,
             controller: visible.controller,
             owner: visible.owner,
-            is_token: visible.is_token,
+            is_token: card.is_token(),
             is_land,
+            transformed: !is_ability && front_face(card).is_some(),
             counters: if is_ability {
                 Counters::default()
             } else {
@@ -470,16 +502,21 @@ impl ObjectViews<'_> {
 }
 
 /// The inputs of a view besides the game: who looks, with which handles,
-/// what they believe about the opponent and the picks of the current action.
+/// the copies of the seat's list, and the picks of the current action.
 pub(crate) struct ViewInputs<'a> {
     pub(crate) seats: &'a Seats,
     pub(crate) seat: Seat,
     pub(crate) handles: &'a SeatHandles,
+    pub(crate) copies: &'a SeatCopies,
     pub(crate) tables: &'a Tables,
-    pub(crate) manifest: &'a [ManifestList],
-    pub(crate) other_prior: f32,
     pub(crate) turn_cap: u32,
     pub(crate) prefix: &'a [Candidate],
+}
+
+fn opponent_revealed(handles: &SeatHandles) -> RevealedCards {
+    let mut revealed = RevealedCards::default();
+    revealed.observe(handles.revealed());
+    revealed
 }
 
 pub(crate) fn public_view(state: &GameState, inputs: &ViewInputs) -> PublicView {
@@ -487,9 +524,8 @@ pub(crate) fn public_view(state: &GameState, inputs: &ViewInputs) -> PublicView 
         seats,
         seat,
         handles,
+        copies,
         tables,
-        manifest,
-        other_prior,
         turn_cap,
         prefix,
     } = *inputs;
@@ -498,7 +534,8 @@ pub(crate) fn public_view(state: &GameState, inputs: &ViewInputs) -> PublicView 
         seats,
         handles,
     };
-    let objects = visible(state, seats, seat, tables)
+    let seen = visible(state, seats, seat, tables);
+    let objects = seen
         .iter()
         .filter_map(|visible| views.object(visible))
         .collect();
@@ -530,7 +567,8 @@ pub(crate) fn public_view(state: &GameState, inputs: &ViewInputs) -> PublicView 
             player_view(state, seats.id(Seat::Draw)),
         ],
         objects,
-        opponent_posterior: Posterior::from_revealed(manifest, other_prior, &handles.revealed()),
+        own_list: own_list(state, seat, seats.id(seat), copies, &seen),
+        opponent_revealed: opponent_revealed(handles),
         prefix: prefix.to_vec(),
     }
 }

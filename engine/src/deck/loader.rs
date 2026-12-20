@@ -5,6 +5,7 @@ use crate::game::card::{CardInstance, ObjectId};
 use crate::game::state::GameState;
 
 /// A decklist entry from the client.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeckEntry {
     pub card_name: String,
     pub count: u32,

@@ -1,12 +1,14 @@
 {
-  "schema_version": 2,
-  "encoder_version": 2,
+  "schema_version": 3,
+  "encoder_version": 3,
+  "features_version": 2,
   "constants": {
-    "MAX_TOKENS": 256,
+    "MAX_TOKENS": 512,
+    "LIST_MAX_TOKENS": 128,
     "MAX_CANDIDATES": 1024,
     "CARD_CAPACITY": 4096,
-    "DECK_CAPACITY": 64,
-    "POSTERIOR_OTHER_SLOT": 63,
+    "DECK_TABLE_CAPACITY": 65535,
+    "LIST_SHA256_BYTES": 32,
     "TURN_CAP": 150,
     "NO_REF": -1,
     "REF_SHIFT": 1,
@@ -18,7 +20,7 @@
     "seat": {"capacity": 2, "names": ["play", "draw"]},
     "seat_slot": {"capacity": 3, "names": ["none", "play", "draw"]},
     "relative_seat": {"capacity": 3, "names": ["none", "self", "opponent"]},
-    "token_type": {"capacity": 8, "names": ["pad", "global", "player", "object", "group", "prefix"]},
+    "token_type": {"capacity": 8, "names": ["pad", "global", "player", "object", "group", "prefix", "deck"]},
     "zone": {"capacity": 16, "names": ["none", "battlefield", "stack", "hand", "library", "graveyard", "exile", "command"]},
     "phase": {
       "capacity": 24,
@@ -107,11 +109,13 @@
         "mulligan",
         "color",
         "name_card",
-        "creature_type"
+        "creature_type",
+        "name_card_letter"
       ]
     },
     "combat": {"capacity": 4, "names": ["none", "attacking", "blocking"]},
     "stack_kind": {"capacity": 8, "names": ["none", "spell", "activated_ability", "triggered_ability"]},
+    "section": {"capacity": 4, "names": ["none", "main", "sideboard"]},
     "color": {"capacity": 8, "names": ["none", "white", "blue", "black", "red", "green"]},
     "mode": {"capacity": 8, "names": ["bc", "selfplay", "probe"]}
   },
@@ -133,7 +137,8 @@
       {"name": "combat", "vocabulary": "combat"},
       {"name": "stack_kind", "vocabulary": "stack_kind"},
       {"name": "chosen_color", "vocabulary": "color"},
-      {"name": "reserved_cat", "vocabulary": "reserved", "width": 3}
+      {"name": "section", "vocabulary": "section"},
+      {"name": "reserved_cat", "vocabulary": "reserved", "width": 2}
     ],
     "num": [
       {"name": "turn", "scale": 150},
@@ -171,8 +176,13 @@
       {"name": "prefix_position", "scale": 16},
       {"name": "prefix_index", "scale": 20},
       {"name": "prefix_ability", "scale": 1},
-      {"name": "posterior", "scale": 1, "width": 64},
-      {"name": "reserved_num", "scale": 1, "width": 8}
+      {"name": "list_count", "scale": 4},
+      {"name": "unseen_main_count", "scale": 4},
+      {"name": "available_sideboard_count", "scale": 4},
+      {"name": "revealed_copies", "scale": 4},
+      {"name": "dropped_tokens", "scale": 16},
+      {"name": "transformed", "scale": 1},
+      {"name": "reserved_num", "scale": 1, "width": 6}
     ]
   },
   "candidates": {
@@ -185,9 +195,67 @@
       {"name": "reserved_cand_num", "scale": 1, "width": 3}
     ]
   },
-  "stamp": ["schema_version", "encoder_version", "card_table_rows", "card_table_sha256", "deck_table_rows", "deck_table_sha256"],
+  "card_features": {
+    "fixed": [
+      "unknown_card",
+      "unrecognized",
+      "token_row",
+      "creature_type_row",
+      "mana_value",
+      "generic",
+      "x",
+      "pip_white",
+      "pip_blue",
+      "pip_black",
+      "pip_red",
+      "pip_green",
+      "pip_colorless",
+      "pip_hybrid",
+      "pip_phyrexian",
+      "pip_snow",
+      "color_white",
+      "color_blue",
+      "color_black",
+      "color_red",
+      "color_green",
+      "type_artifact",
+      "type_battle",
+      "type_creature",
+      "type_enchantment",
+      "type_instant",
+      "type_land",
+      "type_planeswalker",
+      "type_sorcery",
+      "type_tribal",
+      "supertype_basic",
+      "supertype_legendary",
+      "supertype_snow",
+      "supertype_world",
+      "land_plains",
+      "land_island",
+      "land_swamp",
+      "land_mountain",
+      "land_forest",
+      "has_power",
+      "power",
+      "has_toughness",
+      "toughness",
+      "has_loyalty",
+      "loyalty",
+      "has_defense",
+      "defense",
+      "modal",
+      "back_face"
+    ],
+    "reserved_fixed": 15,
+    "path_buckets": 4096,
+    "amount_buckets": 256,
+    "hashes_per_path": 3,
+    "hash_domain": "mtg-card-feature-v1"
+  },
+  "stamp": ["schema_version", "encoder_version", "features_version", "card_table_rows", "card_table_sha256", "card_features_rows", "card_features_sha256", "card_parts_rows", "card_parts_sha256"],
   "trajectory": {
-    "metadata": ["engine_commit", "macro_version", "run_id", "actor_id", "mode"],
+    "metadata": ["engine_commit", "macro_version", "run_id", "actor_id", "mode", "deck_table_rows", "deck_table_sha256"],
     "columns": [
       {"name": "episode_id", "type": {"fixed_size_binary": "EPISODE_ID_BYTES"}},
       {"name": "seat", "type": "uint8"},
@@ -195,14 +263,17 @@
       {"name": "game_step", "type": "uint32"},
       {"name": "turn", "type": "uint16"},
       {"name": "decision_kind", "type": "uint8"},
-      {"name": "deck_id", "type": "uint16"},
-      {"name": "opponent_deck_id", "type": "uint16"},
+      {"name": "list_sha256", "type": {"fixed_size_binary": "LIST_SHA256_BYTES"}},
+      {"name": "opponent_list_sha256", "type": {"fixed_size_binary": "LIST_SHA256_BYTES"}},
+      {"name": "preset_deck_id", "type": "uint16", "nullable": true},
+      {"name": "opponent_preset_deck_id", "type": "uint16", "nullable": true},
       {"name": "game_seed", "type": "uint64"},
       {"name": "policy_seed", "type": "uint64"},
       {"name": "tokens_cat", "type": {"list": {"fixed_size_list": {"item": "int32", "size": "F_CAT"}}}},
       {"name": "tokens_num", "type": {"list": {"fixed_size_list": {"item": "float32", "size": "F_NUM"}}}},
       {"name": "cand_kind", "type": {"list": "int32"}},
       {"name": "cand_card", "type": {"list": "int32"}},
+      {"name": "cand_part", "type": {"list": "int32"}},
       {"name": "cand_ref", "type": {"list": {"fixed_size_list": {"item": "int32", "size": "CAND_REFS"}}}},
       {"name": "cand_num", "type": {"list": {"fixed_size_list": {"item": "float32", "size": "CAND_NUM"}}}},
       {"name": "action", "type": "uint16"},
@@ -217,7 +288,10 @@
     ]
   },
   "observation": {
-    "columns": ["deck_id", "tokens_cat", "tokens_num", "cand_kind", "cand_card", "cand_ref", "cand_num"]
+    "columns": ["tokens_cat", "tokens_num", "cand_kind", "cand_card", "cand_part", "cand_ref", "cand_num"]
+  },
+  "privileged": {
+    "columns": ["list_sha256", "opponent_list_sha256", "preset_deck_id", "opponent_preset_deck_id", "game_seed", "policy_seed", "opponent", "checkpoint_id", "policy_version"]
   },
   "parity": {
     "extra_columns": [
@@ -237,10 +311,10 @@
       {"name": "token_mask", "dtype": "bool", "shape": ["B", "T"], "pad": false},
       {"name": "cand_kind", "dtype": "int64", "shape": ["B", "C"], "pad": 0},
       {"name": "cand_card", "dtype": "int64", "shape": ["B", "C"], "pad": 0},
+      {"name": "cand_part", "dtype": "int64", "shape": ["B", "C"], "pad": 0},
       {"name": "cand_ref", "dtype": "int64", "shape": ["B", "C", "CAND_REFS"], "pad": 0},
       {"name": "cand_num", "dtype": "float32", "shape": ["B", "C", "CAND_NUM"], "pad": 0.0},
-      {"name": "cand_mask", "dtype": "bool", "shape": ["B", "C"], "pad": false},
-      {"name": "deck_id", "dtype": "int64", "shape": ["B"], "pad": 0}
+      {"name": "cand_mask", "dtype": "bool", "shape": ["B", "C"], "pad": false}
     ],
     "outputs": [
       {"name": "logits", "dtype": "float32", "shape": ["B", "C"]},

@@ -9,6 +9,7 @@ use mtg_bot::eval::manifest::Manifest;
 use mtg_bot::eval::results::write_records;
 use mtg_bot::eval::run::{run_eval, EvalOptions};
 use mtg_bot::game::GameSettings;
+use mtg_bot::game_encoder::GameEncoder;
 use mtg_bot::infer::config::Device;
 use mtg_bot::infer::loader::DirectorySource;
 use mtg_bot::infer::ort_model::environment;
@@ -45,6 +46,7 @@ pub fn run(args: EvalArgs) -> anyhow::Result<()> {
         settings: GameSettings {
             env: EnvConfig::default(),
             search_steps: DEFAULT_MAX_STEPS,
+            encoder: GameEncoder::default(),
         },
     };
     let records = run_eval(&manifest, &mut policy, &options)?;

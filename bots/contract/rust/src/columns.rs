@@ -4,17 +4,18 @@
 use std::sync::Arc;
 
 use arrow_array::cast::AsArray;
-use arrow_array::types::{Float32Type, Int32Type, UInt16Type};
+use arrow_array::types::{Float32Type, Int32Type};
 use arrow_array::{
     Array, ArrayRef, ArrowPrimitiveType, FixedSizeListArray, Float32Array, Int32Array, ListArray,
-    RecordBatch, UInt16Array,
+    RecordBatch,
 };
 use arrow_buffer::OffsetBuffer;
 use arrow_schema::{DataType, Field, Schema};
 
 use crate::constants::{column, CAND_NUM, CAND_REFS, F_CAT, F_NUM};
 use crate::error::ContractError;
-use crate::ids::{CardId, DeckId};
+use crate::ids::CardId;
+use crate::parts::PartId;
 use crate::tensors::{EncodedCandidate, ObsRow, Token, TokenIndex};
 use crate::vocab::{CandKind, Vocabulary};
 
@@ -82,7 +83,6 @@ pub(crate) fn observation_columns<'a>(
     schema: &Schema,
     rows: impl Iterator<Item = &'a ObsRow> + Clone,
 ) -> Result<Vec<(&'static str, ArrayRef)>, ContractError> {
-    let decks: UInt16Array = rows.clone().map(|row| row.deck().0).collect();
     let tokens = || rows.clone().flat_map(ObsRow::tokens);
     let candidates = || rows.clone().flat_map(ObsRow::candidates);
     let token_lengths: Vec<usize> = rows.clone().map(|row| row.tokens().len()).collect();
@@ -94,13 +94,13 @@ pub(crate) fn observation_columns<'a>(
         .map(|candidate| i32::from(candidate.kind.code()))
         .collect();
     let cards: Int32Array = candidates().map(EncodedCandidate::card_code).collect();
+    let parts: Int32Array = candidates().map(EncodedCandidate::part_code).collect();
     let refs: Int32Array = candidates()
         .flat_map(|candidate| candidate.refs.map(TokenIndex::code))
         .collect();
     let cand_num: Float32Array = candidates().flat_map(|candidate| candidate.num).collect();
 
     Ok(vec![
-        (column::DECK_ID, Arc::new(decks) as ArrayRef),
         (
             column::TOKENS_CAT,
             list_of_fixed(
@@ -130,6 +130,15 @@ pub(crate) fn observation_columns<'a>(
                 column::CAND_CARD,
                 cand_lengths.clone(),
                 Arc::new(cards),
+            )?,
+        ),
+        (
+            column::CAND_PART,
+            list(
+                schema,
+                column::CAND_PART,
+                cand_lengths.clone(),
+                Arc::new(parts),
             )?,
         ),
         (
@@ -229,8 +238,7 @@ fn same_offsets(name: &'static str, left: &[i32], right: &[i32]) -> Result<(), C
 }
 
 fn candidate(
-    kind: i32,
-    card: i32,
+    (kind, card, part): (i32, i32, i32),
     refs: &[i32],
     num: &[f32],
 ) -> Result<EncodedCandidate, ContractError> {
@@ -241,9 +249,11 @@ fn candidate(
         })
         .and_then(CandKind::from_code)?;
     let card = u32::try_from(card).map_err(|_| ContractError::ColumnType(column::CAND_CARD))?;
+    let part = u32::try_from(part).map_err(|_| ContractError::ColumnType(column::CAND_PART))?;
     Ok(EncodedCandidate {
         kind,
         card: (card != CardId::PAD.0).then_some(CardId(card)),
+        part: PartId(part),
         refs: [
             TokenIndex::from_code(refs[0])?,
             TokenIndex::from_code(refs[1])?,
@@ -254,9 +264,6 @@ fn candidate(
 
 /// Reads every observation row of a batch with the observation columns.
 pub(crate) fn read_observations(batch: &RecordBatch) -> Result<Vec<ObsRow>, ContractError> {
-    let decks = batch_column(batch, column::DECK_ID)?
-        .as_primitive_opt::<UInt16Type>()
-        .ok_or(ContractError::ColumnType(column::DECK_ID))?;
     let (token_offsets, cat) = fixed_values::<Int32Type>(batch, column::TOKENS_CAT, F_CAT)?;
     let (num_offsets, num) = fixed_values::<Float32Type>(batch, column::TOKENS_NUM, F_NUM)?;
     let (cand_offsets, refs) = fixed_values::<Int32Type>(batch, column::CAND_REF, CAND_REFS)?;
@@ -264,10 +271,12 @@ pub(crate) fn read_observations(batch: &RecordBatch) -> Result<Vec<ObsRow>, Cont
         fixed_values::<Float32Type>(batch, column::CAND_NUM, CAND_NUM)?;
     let (kind_offsets, kinds) = flat_values::<Int32Type>(batch, column::CAND_KIND)?;
     let (card_offsets, cards) = flat_values::<Int32Type>(batch, column::CAND_CARD)?;
+    let (part_offsets, parts) = flat_values::<Int32Type>(batch, column::CAND_PART)?;
     same_offsets(column::TOKENS_NUM, token_offsets, num_offsets)?;
     same_offsets(column::CAND_NUM, cand_offsets, cand_num_offsets)?;
     same_offsets(column::CAND_KIND, cand_offsets, kind_offsets)?;
     same_offsets(column::CAND_CARD, cand_offsets, card_offsets)?;
+    same_offsets(column::CAND_PART, cand_offsets, part_offsets)?;
 
     (0..batch.num_rows())
         .map(|row| {
@@ -286,14 +295,13 @@ pub(crate) fn read_observations(batch: &RecordBatch) -> Result<Vec<ObsRow>, Cont
             let candidates = (cand_start..cand_end)
                 .map(|index| {
                     candidate(
-                        kinds[index],
-                        cards[index],
+                        (kinds[index], cards[index], parts[index]),
                         &refs[index * CAND_REFS..(index + 1) * CAND_REFS],
                         &cand_num[index * CAND_NUM..(index + 1) * CAND_NUM],
                     )
                 })
                 .collect::<Result<Vec<_>, ContractError>>()?;
-            ObsRow::new(DeckId(decks.value(row)), tokens, candidates)
+            ObsRow::new(tokens, candidates)
         })
         .collect()
 }

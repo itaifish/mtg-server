@@ -1,24 +1,27 @@
-use mtg_bots_contract::constants::{
-    cand_num_slot, cat_slot, num_slot, MAX_TOKENS, NO_REF, POSTERIOR_OTHER_SLOT,
-};
+use mtg_bots_contract::constants::{cand_num_slot, cat_slot, num_slot, NO_REF};
 use mtg_bots_contract::encode::{canonicalize, encode};
 use mtg_bots_contract::error::ContractError;
 use mtg_bots_contract::handles::{HandleAllocator, Sighting};
-use mtg_bots_contract::ids::{CardId, DeckId};
-use mtg_bots_contract::posterior::{DeckBelief, Posterior};
+use mtg_bots_contract::ids::CardId;
+use mtg_bots_contract::lists::{DeckList, RevealedCards};
 use mtg_bots_contract::tensors::{ObsRow, TokenIndex};
 use mtg_bots_contract::view::{
     Candidate, CandidateValues, Combat, Counters, Creature, DecisionPoint, Handle, ManaPool,
     ObjectView, Place, PlayerView, PublicView, Ref,
 };
 use mtg_bots_contract::vocab::{
-    CandKind, Color, DecisionKind, Phase, Seat, StackKind, TokenType, Vocabulary, Zone,
+    CandKind, Color, DecisionKind, Phase, RelativeSeat, Seat, Section, StackKind, TokenType,
+    Vocabulary, Zone,
 };
 use serde_json::{json, Value};
 
 use crate::fixtures::assert_fixture;
+use crate::views::own_list;
 
-const DECK: DeckId = DeckId(8);
+const SIDEBOARD_CARD: CardId = CardId(122);
+const LANDS: u16 = 20;
+const SPELLS: u16 = 4;
+const SEARCHED: u16 = 2;
 const LAND: CardId = CardId(310);
 const SPELL: CardId = CardId(200);
 const GRAVE_CARD: CardId = CardId(120);
@@ -203,12 +206,39 @@ fn game(objects: Vec<Seen>) -> Game {
             owner: object.controller,
             is_token: false,
             is_land: object.card == LAND,
+            transformed: false,
             counters: object.counters,
             chosen_color: (object.card == LAND).then_some(Color::Red),
             has_linked_effect: false,
             place: object.place.clone(),
         })
-        .collect();
+        .collect::<Vec<ObjectView>>();
+    let list = DeckList::new(
+        [
+            (LAND, LANDS),
+            (SPELL, SPELLS),
+            (SEARCH_A, SEARCHED),
+            (SEARCH_B, SEARCHED),
+        ],
+        [(SIDEBOARD_CARD, 1)],
+    )
+    .expect("a narrow list");
+    let accounted = views
+        .iter()
+        .filter(|object| {
+            object.controller == Seat::Play && !matches!(object.place, Place::Library { .. })
+        })
+        .map(|object| (Section::Main, object.card))
+        .filter(|(section, card)| list.count(*section, *card) > 0)
+        .collect::<Vec<_>>();
+    let own_list = own_list(&list, &accounted);
+    let mut opponent_revealed = RevealedCards::default();
+    opponent_revealed.observe(
+        views
+            .iter()
+            .filter(|object| object.owner == Seat::Draw)
+            .map(|object| object.card),
+    );
     let view = PublicView {
         seat: Seat::Play,
         turn: 3,
@@ -218,13 +248,8 @@ fn game(objects: Vec<Seen>) -> Game {
         priority: Seat::Play,
         players: [player(18), player(20)],
         objects: views,
-        opponent_posterior: Posterior {
-            beliefs: vec![DeckBelief {
-                deck: DeckId(22),
-                probability: 0.75,
-            }],
-            other: 0.25,
-        },
+        own_list,
+        opponent_revealed,
         prefix: vec![],
     };
     Game {
@@ -291,7 +316,7 @@ fn encoded(library_order: [EngineId; 2], search_first: u32) -> (Game, DecisionPo
     let game = game(seen(library_order, 0));
     let mut point = point(&game, search_first);
     canonicalize(&game.view, &mut point).expect("the point canonicalizes");
-    let row = encode(&game.view, &point, DECK).expect("the view encodes");
+    let row = encode(&game.view, &point).expect("the view encodes");
     (game, point, row)
 }
 
@@ -313,10 +338,7 @@ fn view_object_order_does_not_change_the_encoding() {
     let (game, point, row) = encoded([EngineId(20), EngineId(21)], 20);
     let mut reversed = game.view.clone();
     reversed.objects.reverse();
-    assert_eq!(
-        encode(&reversed, &point, DECK).expect("the view encodes"),
-        row
-    );
+    assert_eq!(encode(&reversed, &point).expect("the view encodes"), row);
 }
 
 #[test]
@@ -378,8 +400,10 @@ fn the_global_and_object_slots_follow_the_view() {
         global.cat[cat_slot::PHASE],
         i32::from(Phase::PrecombatMain.code())
     );
-    assert_eq!(global.num[num_slot::POSTERIOR + 22], 0.75);
-    assert_eq!(global.num[num_slot::POSTERIOR + POSTERIOR_OTHER_SLOT], 0.25);
+    assert_eq!(
+        global.num[num_slot::TURN],
+        3.0 / num_slot::SCALES[num_slot::TURN]
+    );
     let attacker = row
         .tokens()
         .iter()
@@ -423,7 +447,7 @@ fn a_player_reference_resolves_to_that_player_token() {
         ],
     };
     canonicalize(&game.view, &mut point).expect("canonical");
-    let row = encode(&game.view, &point, DECK).expect("encodes");
+    let row = encode(&game.view, &point).expect("encodes");
     assert_eq!(row.candidates()[0].refs[0], Some(TokenIndex(1)));
     assert_eq!(row.candidates()[1].refs[0], Some(TokenIndex(2)));
     assert_eq!(point.candidates[0].refs[0], Some(Ref::Player(Seat::Play)));
@@ -434,7 +458,7 @@ fn a_point_out_of_canonical_order_fails_to_encode() {
     let game = game(seen([EngineId(20), EngineId(21)], 0));
     let point = point(&game, 20);
     assert!(matches!(
-        encode(&game.view, &point, DECK),
+        encode(&game.view, &point),
         Err(ContractError::NotCanonical { .. })
     ));
 }
@@ -471,15 +495,70 @@ fn identical_candidates_and_unknown_handles_fail() {
 }
 
 #[test]
-fn a_view_over_max_tokens_fails() {
-    let extra = u32::try_from(MAX_TOKENS).expect("small");
-    let game = game(seen([EngineId(20), EngineId(21)], extra));
-    let mut point = point(&game, 20);
-    canonicalize(&game.view, &mut point).expect("canonical");
-    assert!(matches!(
-        encode(&game.view, &point, DECK),
-        Err(ContractError::TokenCount { .. })
-    ));
+fn deck_tokens_follow_the_groups_main_deck_then_sideboard_then_revealed() {
+    let (_, _, row) = encoded([EngineId(20), EngineId(21)], 20);
+    let deck_code = i32::from(TokenType::Deck.code());
+    let decks: Vec<_> = row
+        .tokens()
+        .iter()
+        .filter(|token| token.cat[cat_slot::TOKEN_TYPE] == deck_code)
+        .collect();
+    let keys: Vec<(i32, i32, i32)> = decks
+        .iter()
+        .map(|token| {
+            (
+                token.cat[cat_slot::OWNER],
+                token.cat[cat_slot::SECTION],
+                token.cat[cat_slot::CARD_ID],
+            )
+        })
+        .collect();
+    let agent = i32::from(RelativeSeat::Myself.code());
+    let opponent = i32::from(RelativeSeat::Opponent.code());
+    let main = i32::from(Section::Main.code());
+    let sideboard = i32::from(Section::Sideboard.code());
+    let code = |card: CardId| i32::try_from(card.0).expect("small");
+    assert_eq!(
+        keys,
+        [
+            (agent, main, code(SEARCH_A)),
+            (agent, main, code(SEARCH_B)),
+            (agent, main, code(SPELL)),
+            (agent, main, code(LAND)),
+            (agent, sideboard, code(SIDEBOARD_CARD)),
+            (opponent, 0, code(GRAVE_CARD)),
+            (opponent, 0, code(TARGET_CARD)),
+            (opponent, 0, 150),
+        ]
+    );
+    let scale = num_slot::SCALES[num_slot::LIST_COUNT];
+    let land = decks[3];
+    assert_eq!(land.num[num_slot::LIST_COUNT], f32::from(LANDS) / scale);
+    assert_eq!(
+        land.num[num_slot::UNSEEN_MAIN_COUNT],
+        f32::from(LANDS - 1) / scale,
+        "the land on the battlefield is accounted for"
+    );
+    assert_eq!(
+        decks[0].num[num_slot::UNSEEN_MAIN_COUNT],
+        f32::from(SEARCHED) / scale,
+        "a library card the search shows is still in the library, so it is still unseen"
+    );
+    assert_eq!(
+        decks[4].num[num_slot::AVAILABLE_SIDEBOARD_COUNT],
+        1.0 / scale
+    );
+    assert_eq!(decks[4].num[num_slot::UNSEEN_MAIN_COUNT], 0.0);
+    assert_eq!(
+        decks[5].num[num_slot::REVEALED_COPIES],
+        3.0 / scale,
+        "three graveyard copies were seen at once"
+    );
+    let last_deck = row
+        .tokens()
+        .iter()
+        .rposition(|token| token.cat[cat_slot::TOKEN_TYPE] == deck_code);
+    assert_eq!(last_deck, Some(row.tokens().len() - 1), "no prefix follows");
 }
 
 #[test]
@@ -493,6 +572,7 @@ fn a_stack_object_targeting_a_graveyard_card_keeps_it_an_object() {
         owner: Seat::Draw,
         is_token: false,
         is_land: false,
+        transformed: false,
         counters: Counters::default(),
         chosen_color: None,
         has_linked_effect: false,
@@ -510,7 +590,7 @@ fn a_stack_object_targeting_a_graveyard_card_keeps_it_an_object() {
         ],
     };
     canonicalize(&game.view, &mut point).expect("canonical");
-    let row = encode(&game.view, &point, DECK).expect("encodes");
+    let row = encode(&game.view, &point).expect("encodes");
     let spell = row
         .tokens()
         .iter()
@@ -526,7 +606,6 @@ fn a_stack_object_targeting_a_graveyard_card_keeps_it_an_object() {
 
 fn row_json(row: &ObsRow) -> Value {
     json!({
-        "deck": row.deck().0,
         "tokens": row.tokens().iter().map(|token| json!({"cat": token.cat.to_vec(), "num": token.num.to_vec()})).collect::<Vec<_>>(),
         "candidates": row.candidates().iter().map(|candidate| json!({
             "kind": candidate.kind.name(),

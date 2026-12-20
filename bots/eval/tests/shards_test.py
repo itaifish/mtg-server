@@ -13,14 +13,16 @@ CLONING = FIXTURES / "bc.python.arrows"
 
 
 def test_counts_the_contract_fixtures() -> None:
+    """The second self-play episode plays a list that is not a preset, so it has no seat-cell."""
     counts = count_shards([SELFPLAY, CLONING])
     storm_play = SeatKey(SeatCell(8, 22), Seat.PLAY)
-    goryos_mirror_draw = SeatKey(SeatCell(22, 22), Seat.DRAW)
     storm_mirror_draw = SeatKey(SeatCell(8, 8), Seat.DRAW)
     assert counts.shards == 2
     assert counts.decisions == 3 + 1 + 2
-    assert counts.episodes == {storm_play: 1, goryos_mirror_draw: 1, storm_mirror_draw: 1}
-    assert counts.turn_caps == {storm_play: 0, goryos_mirror_draw: 1, storm_mirror_draw: 0}
+    assert counts.episodes == {storm_play: 1, storm_mirror_draw: 1}
+    assert counts.turn_caps == {storm_play: 0, storm_mirror_draw: 0}
+    assert (counts.sampled_episodes, counts.sampled_turn_caps) == (1, 1)
+    assert counts.games == 3
 
 
 def test_walks_the_dated_layout(tmp_path: Path) -> None:
@@ -37,7 +39,9 @@ def test_walks_the_dated_layout(tmp_path: Path) -> None:
     assert len(shard_paths([tmp_path])) == 3
     counts = count_shards([tmp_path])
     assert counts.decisions == 12
-    assert sum(counts.turn_caps.values()) == 3
+    assert sum(counts.episodes.values()) == 3
+    assert (counts.sampled_episodes, counts.sampled_turn_caps) == (3, 3)
+    assert counts.games == 2, "the copies hold the same episodes, so the same games"
 
 
 def test_rejects_a_shard_with_another_stamp(tmp_path: Path) -> None:

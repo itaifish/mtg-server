@@ -18,12 +18,38 @@ from mtg_contract.spec import spec
 
 IPC_CONTINUATION = b"\xff\xff\xff\xff"
 LENGTH_FORMAT = "<i"
+OBSERVATION_ALLOWLIST = (
+    ColumnName.TOKENS_CAT,
+    ColumnName.TOKENS_NUM,
+    ColumnName.CAND_KIND,
+    ColumnName.CAND_CARD,
+    ColumnName.CAND_PART,
+    ColumnName.CAND_REF,
+    ColumnName.CAND_NUM,
+)
+ONNX_ALLOWLIST = (
+    "tokens_cat",
+    "tokens_num",
+    "token_mask",
+    "cand_kind",
+    "cand_card",
+    "cand_part",
+    "cand_ref",
+    "cand_num",
+    "cand_mask",
+)
 PRIVILEGED = (
-    ColumnName.OPPONENT_DECK_ID,
+    ColumnName.LIST_SHA256,
+    ColumnName.OPPONENT_LIST_SHA256,
+    ColumnName.PRESET_DECK_ID,
+    ColumnName.OPPONENT_PRESET_DECK_ID,
     ColumnName.GAME_SEED,
     ColumnName.POLICY_SEED,
     ColumnName.OPPONENT,
+    ColumnName.CHECKPOINT_ID,
+    ColumnName.POLICY_VERSION,
 )
+LABEL_WORDS = ("deck", "list", "preset", "family")
 
 
 def test_the_trajectory_schema_lists_every_column_in_order() -> None:
@@ -37,9 +63,18 @@ def test_the_observation_and_parity_schemas_extend_the_listed_columns() -> None:
     assert parity_schema().names == [*spec().observation_columns, *extra]
 
 
+def test_the_model_inputs_are_exactly_the_allowlists() -> None:
+    assert spec().observation_columns == tuple(name.value for name in OBSERVATION_ALLOWLIST)
+    assert tuple(tensor.name for tensor in spec().onnx_inputs) == ONNX_ALLOWLIST
+    for name in (*spec().observation_columns, *ONNX_ALLOWLIST):
+        assert all(word not in name for word in LABEL_WORDS), name
+
+
 def test_the_privileged_columns_are_not_observations() -> None:
+    assert spec().privileged_columns == tuple(name.value for name in PRIVILEGED)
     for name in PRIVILEGED:
         assert name.value not in spec().observation_columns
+        assert spec().column(name.value).name == name.value
 
 
 def _decode(message: bytes) -> pa.Schema:

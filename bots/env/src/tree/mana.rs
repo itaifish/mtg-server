@@ -13,6 +13,7 @@ use mtg_engine::game::card::ObjectId;
 use mtg_engine::game::mana::{ManaCost, ManaProduction, ManaType, SpendPurpose, SymbolPayment};
 use mtg_engine::game::state::GameState;
 
+use super::parts::ability_part;
 use super::{candidate, Build, Child, Ctx, PaidAction, Planned};
 use crate::fault::EnvFault;
 use crate::oracle::flow::{assignment, payable, Source, Supply, TypeSet};
@@ -468,6 +469,7 @@ pub(crate) fn source_candidate(ctx: &Ctx, option: &ManaOption) -> Result<Candida
     );
     source.values.index = option.produced_code();
     source.values.ability = Some(u16::try_from(option.ability).unwrap_or(u16::MAX));
+    source.values.part = ability_part(ctx, option.object, option.ability);
     Ok(source)
 }
 

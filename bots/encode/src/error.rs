@@ -3,9 +3,11 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum EncodeError {
-    /// `encoder.md` forbids dropping a token to fit. The actor aborts the
-    /// game, logs the view and counts it in `EncoderOverflows`.
-    #[error("the view needs {tokens} tokens, more than MAX_TOKENS ({MAX_TOKENS})")]
+    /// The tokens the overflow policy in `encoder.md` never drops (the
+    /// global, player, deck and prefix tokens and every referenced object)
+    /// do not fit. The seat that decides loses the game, and the actor
+    /// counts it in `EncoderOverflows`.
+    #[error("the view needs {tokens} tokens it cannot drop, more than MAX_TOKENS ({MAX_TOKENS})")]
     TokenOverflow { tokens: usize },
     #[error("the point has {candidates} candidates, more than MAX_CANDIDATES ({MAX_CANDIDATES})")]
     CandidateOverflow { candidates: usize },
@@ -13,8 +15,6 @@ pub enum EncodeError {
     NoCandidates,
     #[error("the decision has game_step {game_step}, which is not after the previous decision's {previous}")]
     GameStepOrder { previous: u32, game_step: u32 },
-    #[error("the writer records deck {episode}, but the decision was encoded for deck {row}")]
-    DeckMismatch { episode: u16, row: u16 },
     #[error(transparent)]
     Contract(ContractError),
 }
@@ -23,10 +23,11 @@ impl EncodeError {
     /// True when the view or point is valid but too large to encode. Any
     /// other error is a bug in the environment or the encoder.
     pub fn is_overflow(&self) -> bool {
-        matches!(
-            self,
-            Self::TokenOverflow { .. } | Self::CandidateOverflow { .. }
-        )
+        match self {
+            Self::TokenOverflow { .. } | Self::CandidateOverflow { .. } => true,
+            Self::Contract(error) => error.is_overflow(),
+            Self::NoCandidates | Self::GameStepOrder { .. } => false,
+        }
     }
 }
 
@@ -36,6 +37,7 @@ impl From<ContractError> for EncodeError {
             ContractError::TokenCount { tokens } if tokens > MAX_TOKENS => {
                 Self::TokenOverflow { tokens }
             }
+            ContractError::StateTokenCount { tokens, .. } => Self::TokenOverflow { tokens },
             ContractError::CandidateCount { candidates } if candidates > MAX_CANDIDATES => {
                 Self::CandidateOverflow { candidates }
             }

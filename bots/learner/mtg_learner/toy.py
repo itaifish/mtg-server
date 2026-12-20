@@ -32,6 +32,7 @@ from mtg_contract.episode import (
     PolicySteps,
     Steps,
 )
+from mtg_contract.labels import PrivilegedLabels
 from mtg_contract.metadata import ShardMetadata
 from mtg_contract.sampling import masked_log_softmax, sample
 from mtg_contract.shard import write_shard
@@ -48,7 +49,8 @@ LINK_SLOTS = ("link", "link_second")
 GLOBAL_TOKEN = "global"
 DECISION_KIND = "priority_action"
 CAND_KIND = "pass_priority"
-TOY_DECK = 0
+TOY_LIST_HASH = bytes(spec().constants.LIST_SHA256_BYTES)
+TOY_LABELS = PrivilegedLabels(TOY_LIST_HASH, TOY_LIST_HASH, None, None)
 TOY_OPPONENT = BotOpponent("toy", "1")
 TOY_ENGINE = "toy"
 ORT_PROVIDERS = ("CPUExecutionProvider",)
@@ -86,7 +88,7 @@ def observation(task: ToyTask, step: int, good: int) -> ObsRow:
         num[slot(contract.cand_num_slots, INDEX_SLOT).start] = float(index)
         num[slot(contract.cand_num_slots, GOOD_SLOT).start] = float(index == good)
         candidates.append(EncodedCandidate(kind, None, (None, None), tuple(num)))
-    return ObsRow(TOY_DECK, (_global_token(step),), tuple(candidates))
+    return ObsRow((_global_token(step),), tuple(candidates))
 
 
 @dataclass(frozen=True)
@@ -196,8 +198,7 @@ def play(
             int(rng.integers(1 << 62)),
             int(rng.integers(1 << 62)),
             SEAT_PLAY,
-            TOY_DECK,
-            TOY_DECK,
+            TOY_LABELS,
             TOY_OPPONENT,
         )
         episodes.append(Episode(identity, steps, end))

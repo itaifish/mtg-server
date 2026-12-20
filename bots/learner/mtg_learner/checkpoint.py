@@ -31,15 +31,16 @@ import torch
 from mtg_contract.columnar import Padded
 from mtg_contract.episode import CheckpointId
 from mtg_contract.spec import SCHEMA_PATH, spec
-from mtg_contract.stamp import Stamp
 from mtg_contract.version import ENCODER_VERSION, SCHEMA_VERSION, local_spec_sha256
 from torch import nn
 
 from mtg_learner.config import RunConfig
 from mtg_learner.cursor import ShardCursor
-from mtg_learner.export import export_onnx
+from mtg_learner.export import export_onnx, model_stamp
+from mtg_learner.model import PolicyNet
 from mtg_learner.parity import POLICY_FILE, AllParity, ParityResult, file_sha256
 from mtg_learner.parity_file import PARITY_FILE, write_parity_file
+from mtg_learner.trained_features import TrainedFeatures
 
 CHECKPOINTS = "checkpoints"
 STATE_FILE = "state.pt"
@@ -70,6 +71,7 @@ class StateKey(StrEnum):
     PROGRESS = "progress"
     CONFIG = "config"
     TORCH_RNG = "torch_rng"
+    FEATURES = "features"
 
 
 @dataclass(frozen=True)
@@ -171,6 +173,13 @@ def _is_checkpoint(path: Path, run_id: str) -> bool:
 
 def _raw_module(model: nn.Module) -> nn.Module:
     raw: nn.Module = getattr(model, "_orig_mod", model)
+    return raw
+
+
+def _policy_net(model: nn.Module) -> PolicyNet:
+    raw = _raw_module(model)
+    if not isinstance(raw, PolicyNet):
+        raise TypeError(f"cannot checkpoint a {type(raw).__name__}")
     return raw
 
 
@@ -279,6 +288,7 @@ def _state(snapshot: Snapshot, model: nn.Module) -> dict[str, Any]:
         StateKey.PROGRESS.value: snapshot.progress.to_dict(),
         StateKey.CONFIG.value: snapshot.config.to_json(),
         StateKey.TORCH_RNG.value: torch.get_rng_state(),
+        StateKey.FEATURES.value: _policy_net(model).features.to_state(),
     }
 
 
@@ -301,7 +311,7 @@ def _manifest(snapshot: Snapshot, written: Written) -> str:
         "encoder_version": ENCODER_VERSION,
         "schema_sha256": file_sha256(SCHEMA_PATH),
         "encoder_spec_sha256": local_spec_sha256(),
-        "stamp": Stamp.local().pairs(),
+        "stamp": model_stamp(_policy_net(snapshot.model)).pairs(),
         "opset": spec().onnx_opset,
         "torch_version": torch.__version__,
         "full": snapshot.full,
@@ -320,6 +330,11 @@ def load_checkpoint(path: Path, device: torch.device) -> Restored:
 
 def restore_rng(state: dict[str, Any]) -> None:
     torch.set_rng_state(state[StateKey.TORCH_RNG].cpu())
+
+
+def saved_features(state: dict[str, Any]) -> TrainedFeatures:
+    """The feature table the checkpoint's network trained with."""
+    return TrainedFeatures.from_state(state[StateKey.FEATURES])
 
 
 def model_state(state: dict[str, Any]) -> dict[str, Any]:

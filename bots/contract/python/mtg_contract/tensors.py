@@ -45,10 +45,14 @@ class Token:
 
 @dataclass(frozen=True)
 class EncodedCandidate:
+    """`part` is the `card_parts.csv` row of the mode or activated ability the candidate picks,
+    0 for none."""
+
     kind: int
     card: int | None
     refs: tuple[int | None, int | None]
     num: tuple[float, ...]
+    part: int = 0
 
     def __post_init__(self) -> None:
         spec().name("cand_kind", self.kind)
@@ -69,11 +73,12 @@ class EncodedCandidate:
         first, second = (no_ref if ref is None else ref for ref in self.refs)
         return first, second
 
-    def canonical_key(self) -> tuple[int, int, tuple[int, int], tuple[int, ...]]:
+    def canonical_key(self) -> tuple[int, int, int, tuple[int, int], tuple[int, ...]]:
         """The canonical candidate order of `EncodedCandidate::canonical_cmp`."""
         return (
             self.kind,
             self.card_code,
+            self.part,
             self.ref_codes(),
             tuple(total_order_key(value) for value in self.num),
         )
@@ -81,7 +86,6 @@ class EncodedCandidate:
 
 @dataclass(frozen=True)
 class ObsRow:
-    deck: int
     tokens: tuple[Token, ...]
     candidates: tuple[EncodedCandidate, ...]
 

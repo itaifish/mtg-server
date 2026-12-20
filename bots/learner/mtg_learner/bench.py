@@ -84,7 +84,7 @@ class Batches:
 def _step(runtime: Runtime, padded: Padded, config: PpoConfig, rng: np.random.Generator) -> None:
     out = runtime.forward(padded)
     log_probs = masked_log_softmax(out.logits, out.cand_mask)
-    size = len(padded.deck_id)
+    size = len(padded.cand_mask)
     counts = torch.from_numpy(padded.cand_mask.sum(axis=1)).to(runtime.device)
     action = (torch.rand(size, device=runtime.device) * counts).long()
     targets = StepTargets(
@@ -102,7 +102,7 @@ def run_case(
 ) -> BenchRow:
     config = replace(base, compile=case.compile, bf16=case.bf16)
     ppo = base.ppo
-    runtime = build_runtime(config, device, ppo.learning_rate, ppo.adam_eps, ppo.grad_clip)
+    runtime = build_runtime(config, device, ppo)
     rng = np.random.default_rng(base.seed)
     for _ in range(WARMUP_STEPS):
         _step(runtime, batches.next(case.batch), ppo, rng)
@@ -170,7 +170,7 @@ def run_bench(
         for compiled in options.compile_settings
         for batch in options.batches
     )
-    probe = build_runtime(base, torch.device("cpu"), 1e-3, 1e-8, 1.0)
+    probe = build_runtime(base, torch.device("cpu"), base.ppo)
     report = BenchReport(
         instance=options.instance,
         device=_device_name(device),

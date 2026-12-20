@@ -91,6 +91,10 @@ pub struct CellReport {
     /// Games given up, by reason.
     pub failures: BTreeMap<String, u64>,
     pub tokens: HistogramSummary,
+    /// Tokens the overflow policy dropped, over every encoded decision, and
+    /// the decisions that lost any.
+    pub dropped_tokens: u64,
+    pub truncated_decisions: u64,
     pub candidates: HistogramSummary,
     /// Shard bytes of one game's episodes, zstd compressed.
     pub bytes_per_encoded_game: f64,
@@ -118,6 +122,8 @@ struct Totals {
     oracle_nodes: u64,
     most_oracle_nodes: u32,
     tokens: Histogram,
+    dropped_tokens: u64,
+    truncated_decisions: u64,
     candidates: Histogram,
     shard_bytes: u64,
     encoded_games: u64,
@@ -143,6 +149,8 @@ impl Totals {
         for (size, count) in other.candidates.buckets() {
             (0..count).for_each(|_| self.candidates.record(size));
         }
+        self.dropped_tokens += other.dropped_tokens;
+        self.truncated_decisions += other.truncated_decisions;
         self.shard_bytes += other.shard_bytes;
         self.encoded_games += other.encoded_games;
     }
@@ -230,6 +238,9 @@ fn run_thread(cell: Matchup, thread: u64, options: &BenchOptions) -> Result<Tota
         for episode in &finished.episodes {
             for decision in episode.steps().decisions() {
                 totals.tokens.record(decision.obs().tokens().len());
+                let dropped = decision.obs().dropped_tokens();
+                totals.dropped_tokens += u64::from(dropped);
+                totals.truncated_decisions += u64::from(dropped > 0);
                 totals.candidates.record(decision.obs().candidates().len());
             }
         }
@@ -270,6 +281,8 @@ fn cell_report(cell: Matchup, totals: &Totals, options: &BenchOptions) -> CellRe
             .map(|(failure, count)| (format!("{failure:?}"), *count))
             .collect(),
         tokens: HistogramSummary::of(&totals.tokens),
+        dropped_tokens: totals.dropped_tokens,
+        truncated_decisions: totals.truncated_decisions,
         candidates: HistogramSummary::of(&totals.candidates),
         bytes_per_encoded_game: ratio(totals.shard_bytes as f64, totals.encoded_games as f64),
     }

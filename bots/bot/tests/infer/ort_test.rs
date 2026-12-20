@@ -14,6 +14,7 @@ use mtg_bot::infer::sessions::Refresh;
 use mtg_bots_contract::collate::{collate, Collated};
 use mtg_bots_contract::constants::{cat_slot, CAND_NUM, CAND_REFS, F_CAT, F_NUM, NO_REF};
 use mtg_bots_contract::ids::CardId;
+use mtg_bots_contract::parts::PartId;
 use mtg_bots_contract::sampling::{masked_log_softmax, sample};
 use mtg_bots_contract::stamp::Stamp;
 use mtg_bots_contract::tensors::{EncodedCandidate, ObsRow, Token, TokenIndex};
@@ -21,14 +22,13 @@ use mtg_bots_contract::vocab::{CandKind, TokenType, Vocabulary};
 use tokio::task::JoinSet;
 
 use crate::support::{
-    acts, checkpoint, config, deck, eventually, limits, request, row, serve, write_parity,
-    CheckpointDir,
+    acts, checkpoint, config, eventually, limits, request, row, serve, write_parity, CheckpointDir,
 };
 
 const KIND_WEIGHT: f32 = 0.25;
 const CARD_WEIGHT: f32 = 0.01;
+const PART_WEIGHT: f32 = 0.02;
 const REF_WEIGHT: f32 = 0.001;
-const DECK_WEIGHT: f32 = 0.05;
 const TOKEN_NUM_WEIGHT: f32 = 0.001;
 const TOKEN_CAT_WEIGHT: f32 = 0.0001;
 const TOKEN_COUNT_WEIGHT: f32 = 0.01;
@@ -79,6 +79,7 @@ fn rich_row(seed: usize) -> ObsRow {
         EncodedCandidate {
             kind: CandKind::TargetObject,
             card: Some(CardId(u32::try_from(seed).expect("small"))),
+            part: PartId(u32::try_from(position + 2).expect("small")),
             refs: [
                 Some(TokenIndex(
                     u16::try_from(1 + position % (tokens - 1)).expect("small"),
@@ -92,7 +93,7 @@ fn rich_row(seed: usize) -> ObsRow {
         .map(candidate)
         .collect();
     candidates.sort_by(EncodedCandidate::canonical_cmp);
-    ObsRow::new(deck(), (0..tokens).map(token).collect(), candidates).expect("the row is valid")
+    ObsRow::new((0..tokens).map(token).collect(), candidates).expect("the row is valid")
 }
 
 /// The fixture model's outputs, computed from the collated inputs.
@@ -108,6 +109,7 @@ fn expected(inputs: &Collated) -> (Vec<f32>, Vec<f32>) {
                 .sum();
             KIND_WEIGHT * inputs.cand_kind[position] as f32
                 + CARD_WEIGHT * inputs.cand_card[position] as f32
+                + PART_WEIGHT * inputs.cand_part[position] as f32
                 + num
                 + REF_WEIGHT * refs as f32
         })
@@ -125,8 +127,7 @@ fn expected(inputs: &Collated) -> (Vec<f32>, Vec<f32>) {
                 .iter()
                 .filter(|real| **real)
                 .count();
-            (DECK_WEIGHT * inputs.deck_id[b] as f32
-                + TOKEN_NUM_WEIGHT * num
+            (TOKEN_NUM_WEIGHT * num
                 + TOKEN_CAT_WEIGHT * cat as f32
                 + TOKEN_COUNT_WEIGHT * count as f32)
                 .tanh()

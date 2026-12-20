@@ -35,7 +35,7 @@ fn decklist_converts_names_and_counts() {
 fn negative_count_is_rejected_and_does_not_wrap() {
     let result = deck_entries([entry("Forest", LAND_COUNT), entry("Grizzly Bears", -1)]);
 
-    let message = result.err().expect("negative count is an error");
+    let message = result.expect_err("negative count is an error");
     assert!(message.contains("Grizzly Bears"), "{message}");
 }
 
@@ -55,9 +55,7 @@ fn deck_over_the_size_limit_is_rejected() {
 
 #[test]
 fn zero_count_is_rejected() {
-    let message = deck_entries([entry("Forest", 0)])
-        .err()
-        .expect("zero count is an error");
+    let message = deck_entries([entry("Forest", 0)]).expect_err("zero count is an error");
 
     assert!(message.contains("Forest"), "{message}");
 }
@@ -69,8 +67,7 @@ fn too_many_entries_are_rejected_before_any_is_read() {
         .collect();
 
     let message = deck_entries(names.iter().map(|name| (name.as_str(), 1)))
-        .err()
-        .expect("too many entries is an error");
+        .expect_err("too many entries is an error");
 
     assert!(message.contains("entries"), "{message}");
 }

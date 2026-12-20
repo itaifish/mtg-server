@@ -17,6 +17,7 @@ mod guests;
 mod invariants;
 #[cfg(test)]
 mod legal_sets;
+mod list_lobby;
 mod mana;
 mod matchup;
 mod modal_sources;
@@ -32,6 +33,10 @@ mod summary;
 mod sweepers;
 mod trace;
 
+#[cfg(test)]
+mod card_modules;
+#[cfg(test)]
+mod card_rows;
 #[cfg(test)]
 mod tests_allosaurus_plan_bot;
 #[cfg(test)]
@@ -65,6 +70,10 @@ mod tests_bot_trample;
 #[cfg(test)]
 mod tests_capped_games;
 #[cfg(test)]
+mod tests_card_features;
+#[cfg(test)]
+mod tests_card_parts;
+#[cfg(test)]
 mod tests_contract_ids;
 #[cfg(test)]
 mod tests_coverage;
@@ -86,6 +95,8 @@ mod tests_legal_sets;
 mod tests_legal_sets_attackers;
 #[cfg(test)]
 mod tests_legal_sets_bestow;
+#[cfg(test)]
+mod tests_list_lobby;
 #[cfg(test)]
 mod tests_matchup_lists;
 #[cfg(test)]
@@ -198,6 +209,7 @@ use std::thread;
 
 pub use bot::Bot;
 pub use failure::Failure;
+pub use list_lobby::{new_lobby_with_lists, ListLobbyError, SeatList, LIST_FORMAT};
 pub use matchup::{
     new_lobby, Lobby, ALLOSAURUS_MATCHUPS, AMULET_MATCHUPS, BELCHER_MATCHUPS, BLINK_MATCHUPS,
     BURN_MATCHUPS, CONTROL_MATCHUPS, DIMIR_MATCHUPS, DOMAIN_MATCHUPS, ELDRAZI_MATCHUPS,

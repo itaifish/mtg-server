@@ -7,19 +7,18 @@ use std::iter::once;
 use mtg_bots_contract::episode::{
     CheckpointId, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Outcome as SeatOutcome,
 };
-use mtg_bots_contract::ids::DeckId;
+use mtg_bots_contract::labels::PrivilegedLabels;
 use mtg_bots_contract::sampling::policy_uniform;
 use mtg_bots_contract::tensors::ObsRow;
 use mtg_bots_contract::view::CandidateIndex;
 use mtg_bots_contract::vocab::Seat;
-use mtg_encode::{
-    Checkpoint, Cloned, EncodeError, EncodedDecision, EpisodeWriter, ReferenceEncoder,
-};
+use mtg_encode::{Checkpoint, Cloned, EncodeError, EncodedDecision, EpisodeWriter};
 use mtg_engine::action::LoggedAction;
-use mtg_env::{Env, EnvConfig, EnvFault, Matchup, Outcome};
+use mtg_env::{preset_lists, Env, EnvConfig, EnvFault, Matchup, Outcome};
 use thiserror::Error;
 
-use crate::decks::{deck_id, UnknownDeck};
+use crate::decks::{labels, UnknownDeck};
+use crate::game_encoder::GameEncoder;
 use crate::players::{BotKind, Player};
 use crate::policy::random::random_choice;
 use crate::policy::soak::{BotError, PurposefulBot};
@@ -52,6 +51,7 @@ pub struct GameSettings {
     pub env: EnvConfig,
     /// The step budget of one behavior-cloning path search.
     pub search_steps: usize,
+    pub encoder: GameEncoder,
 }
 
 #[derive(Debug, Error)]
@@ -86,6 +86,8 @@ pub enum Failure {
 impl GameError {
     pub fn failure(&self) -> Failure {
         match self {
+            Self::Fault(EnvFault::Encode { overflow: true, .. }) => Failure::EncoderOverflow,
+            Self::Fault(EnvFault::Encode { .. }) => Failure::Bug,
             Self::Fault(_) => Failure::EnvFault,
             Self::Encode(error) if error.is_overflow() => Failure::EncoderOverflow,
             Self::Bot(BotError::Unmappable(_)) => Failure::BcUnmappable,
@@ -140,7 +142,21 @@ pub struct FinishedGame {
     pub actions: Vec<LoggedAction>,
 }
 
-/// A game given up part way. Its episodes are dropped.
+impl FinishedGame {
+    /// The tokens the encoder's overflow policy dropped over every recorded
+    /// decision, for the `EncoderTruncations` metric.
+    pub fn dropped_tokens(&self) -> u64 {
+        self.episodes
+            .iter()
+            .flat_map(|episode| episode.steps().decisions())
+            .map(|decision| u64::from(decision.obs().dropped_tokens()))
+            .sum()
+    }
+}
+
+/// A game given up part way, including one with a decision that did not
+/// encode. Its episodes are dropped, so neither seat learns from a game the
+/// encoder could not see whole, and evaluation records it as a fault.
 #[derive(Debug, Clone)]
 pub struct AbandonedGame {
     pub spec: GameSpec,
@@ -156,20 +172,19 @@ pub struct Game {
     env: Env,
     bot: Option<PurposefulBot>,
     recorders: [Option<Recorder>; 2],
-    decks: [DeckId; 2],
     waiting: Option<Waiting>,
+    encoder: GameEncoder,
 }
 
 fn encode(
+    encoder: &GameEncoder,
     env: &Env,
     seat: Seat,
-    deck: DeckId,
 ) -> Result<(EncodedDecision, Vec<CandidateIndex>), GameError> {
     let view = env.observe(seat);
     let listed = env.legal(seat);
     let mut point = listed.clone();
-    let decision =
-        EncodedDecision::new(&ReferenceEncoder, &view, &mut point, deck, env.game_step())?;
+    let decision = EncodedDecision::new(encoder, &view, &mut point, env.game_step())?;
     let order = point
         .candidates
         .iter()
@@ -197,8 +212,9 @@ fn seat_end(outcome: &Outcome, seat: Seat) -> EpisodeEnd {
 
 impl Game {
     pub fn new(spec: GameSpec, settings: &GameSettings) -> Result<Self, GameError> {
-        let env = Env::new(spec.matchup, spec.game_seed, &settings.env)?;
-        let decks = [deck_id(spec.matchup.first)?, deck_id(spec.matchup.second)?];
+        let env = Env::new(&preset_lists(spec.matchup), spec.game_seed, &settings.env)?;
+        let (first, second) = (spec.matchup.first, spec.matchup.second);
+        let seat_labels: [PrivilegedLabels; 2] = [labels(first, second)?, labels(second, first)?];
         let purposeful = spec
             .seats
             .iter()
@@ -214,8 +230,7 @@ impl Game {
                 game_seed: spec.game_seed,
                 policy_seed: env.policy_seed(),
                 seat,
-                deck: decks[seat.index()],
-                opponent_deck: decks[seat.opponent().index()],
+                labels: seat_labels[seat.index()],
                 opponent: spec.seat(seat.opponent()).player.opponent(),
             };
             match &plan.player {
@@ -235,8 +250,8 @@ impl Game {
             env,
             bot,
             recorders,
-            decks,
             waiting: None,
+            encoder: settings.encoder.clone(),
         })
     }
 
@@ -270,26 +285,30 @@ impl Game {
             let Some(seat) = self.env.to_act() else {
                 return Ok(());
             };
-            match self.spec.seat(seat).player.clone() {
-                Player::Checkpoint(_) => {
-                    let (decision, order) = encode(&self.env, seat, self.decks[seat.index()])?;
-                    let uniform =
-                        policy_uniform(self.env.policy_seed(), seat, self.env.game_step());
-                    self.waiting = Some(Waiting {
-                        seat,
-                        decision,
-                        order,
-                        uniform,
-                    });
-                }
-                Player::Bot(BotKind::Random) => {
-                    let choice = random_choice(&self.env, seat);
-                    self.step(seat, choice)?;
-                }
-                Player::Bot(BotKind::Purposeful) => self.play_purposeful(seat)?,
-            }
+            self.act(seat)?;
         }
         Ok(())
+    }
+
+    fn act(&mut self, seat: Seat) -> Result<(), GameError> {
+        match self.spec.seat(seat).player.clone() {
+            Player::Checkpoint(_) => {
+                let (decision, order) = encode(&self.encoder, &self.env, seat)?;
+                let uniform = policy_uniform(self.env.policy_seed(), seat, self.env.game_step());
+                self.waiting = Some(Waiting {
+                    seat,
+                    decision,
+                    order,
+                    uniform,
+                });
+                Ok(())
+            }
+            Player::Bot(BotKind::Random) => {
+                let choice = random_choice(&self.env, seat);
+                self.step(seat, choice)
+            }
+            Player::Bot(BotKind::Purposeful) => self.play_purposeful(seat),
+        }
     }
 
     fn play_purposeful(&mut self, seat: Seat) -> Result<(), GameError> {
@@ -298,11 +317,10 @@ impl Game {
             .as_mut()
             .expect("a game with a purposeful seat holds the bot");
         let path = bot.plan(&self.env, seat)?;
-        let deck = self.decks[seat.index()];
         if let Some(Recorder::Cloned(writer)) = &mut self.recorders[seat.index()] {
             let before = once(&self.env).chain(path.steps.iter().map(|(_, env)| env));
             for ((choice, _), env) in path.steps.iter().zip(before) {
-                let (decision, order) = encode(env, seat, deck)?;
+                let (decision, order) = encode(&self.encoder, env, seat)?;
                 let canonical = order
                     .iter()
                     .position(|index| index == choice)
@@ -404,3 +422,7 @@ fn abandoned(spec: GameSpec, env: &Env, error: &GameError) -> AbandonedGame {
         spec,
     }
 }
+
+#[cfg(test)]
+#[path = "game_failure_test.rs"]
+mod failure_test;

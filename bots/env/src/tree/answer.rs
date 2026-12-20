@@ -2,6 +2,7 @@
 //! targets, the cards to discard, a search, a color or a card name. A
 //! choice of several objects or modes is one pick per sub-point.
 
+use mtg_bots_contract::constants::MAX_CANDIDATES;
 use mtg_bots_contract::ids::CardId;
 use mtg_bots_contract::view::Candidate;
 use mtg_bots_contract::vocab::{CandKind, Color, DecisionKind, Vocabulary};
@@ -14,7 +15,9 @@ use mtg_engine::game::state::{
 };
 use mtg_engine::game::zone::ZoneType;
 
+use super::card_names::{name_choices, OptionChoice};
 use super::cast::ORDERED_TARGETS;
+use super::parts::option_part;
 use super::{candidate, may_stop, with_index, Build, Child, Ctx, Expansion};
 use crate::fault::EnvFault;
 
@@ -69,6 +72,8 @@ pub(crate) struct AnswerBuild {
     /// after the other, so the picks are in order rather than a set.
     targets: bool,
     picks: Vec<Pick>,
+    /// The letters of a card name picked so far.
+    name_prefix: String,
 }
 
 impl AnswerBuild {
@@ -81,6 +86,7 @@ impl AnswerBuild {
                 AnswerContinuation::TriggerTargets { .. }
             ),
             picks: vec![],
+            name_prefix: String::new(),
         }
     }
 
@@ -147,13 +153,46 @@ impl AnswerBuild {
         )
     }
 
+    /// The options a `ChooseMode` sub-point lists. A card name decision
+    /// lists the names after the letters picked so far, or the next letters
+    /// when those names do not fit `MAX_CANDIDATES`.
+    fn choices(&self, options: &[String]) -> Vec<OptionChoice> {
+        match self.options {
+            Options::CardNames => name_choices(options, &self.name_prefix, MAX_CANDIDATES),
+            Options::Modes | Options::Colors | Options::CreatureTypes => (0..options.len())
+                .filter_map(|index| u32::try_from(index).ok())
+                .map(OptionChoice::Index)
+                .collect(),
+        }
+    }
+
+    /// A pick of the next letter of a card name. The candidate's `index` is
+    /// the letter's Unicode scalar value.
+    fn letter_child(&self, letter: char) -> Child {
+        let mut next = self.clone();
+        next.name_prefix.push(letter);
+        Child::build(
+            with_index(
+                candidate(CandKind::NameCardLetter, [None, None]),
+                u32::from(letter),
+            ),
+            Build::Answer(next),
+        )
+    }
+
     fn option_candidate(&self, ctx: &Ctx, options: &[String], index: u32) -> Candidate {
         let name = options
             .get(index as usize)
             .map(String::as_str)
             .unwrap_or_default();
         match self.options {
-            Options::Modes => with_index(candidate(CandKind::Mode, [None, None]), index),
+            Options::Modes => {
+                let mut picked = with_index(candidate(CandKind::Mode, [None, None]), index);
+                if let Some(decision) = &ctx.state.pending_decision {
+                    picked.values.part = option_part(ctx.tables, ctx.state, decision, name, index);
+                }
+                picked
+            }
             Options::Colors => {
                 let color = Color::ALL
                     .iter()
@@ -237,7 +276,14 @@ impl AnswerBuild {
                     _ => None,
                 });
                 let max = *max as usize;
-                for index in 0..u32::try_from(options.len()).unwrap_or(u32::MAX) {
+                for choice in self.choices(options) {
+                    let index = match choice {
+                        OptionChoice::Index(index) => index,
+                        OptionChoice::Letter(letter) => {
+                            children.push(self.letter_child(letter));
+                            continue;
+                        }
+                    };
                     if last.is_some_and(|last| index <= last) || self.picks.len() >= max {
                         continue;
                     }

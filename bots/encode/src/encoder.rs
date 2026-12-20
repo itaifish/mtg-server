@@ -2,7 +2,6 @@
 //! policy reads.
 
 use mtg_bots_contract::encode::{canonicalize, encode};
-use mtg_bots_contract::ids::DeckId;
 use mtg_bots_contract::tensors::ObsRow;
 use mtg_bots_contract::view::{DecisionPoint, PublicView};
 use mtg_bots_contract::vocab::DecisionKind;
@@ -13,12 +12,7 @@ use crate::error::EncodeError;
 /// `point` into canonical order in place, so the index the policy returns
 /// names the same candidate in `point`.
 pub trait ObservationEncoder {
-    fn encode(
-        &self,
-        view: &PublicView,
-        point: &mut DecisionPoint,
-        deck: DeckId,
-    ) -> Result<ObsRow, EncodeError>;
+    fn encode(&self, view: &PublicView, point: &mut DecisionPoint) -> Result<ObsRow, EncodeError>;
 }
 
 /// The encoding `bots/contract/encoder.md` defines, through the reference
@@ -27,14 +21,9 @@ pub trait ObservationEncoder {
 pub struct ReferenceEncoder;
 
 impl ObservationEncoder for ReferenceEncoder {
-    fn encode(
-        &self,
-        view: &PublicView,
-        point: &mut DecisionPoint,
-        deck: DeckId,
-    ) -> Result<ObsRow, EncodeError> {
+    fn encode(&self, view: &PublicView, point: &mut DecisionPoint) -> Result<ObsRow, EncodeError> {
         canonicalize(view, point)?;
-        Ok(encode(view, point, deck)?)
+        Ok(encode(view, point)?)
     }
 }
 
@@ -56,10 +45,9 @@ impl EncodedDecision {
         encoder: &E,
         view: &PublicView,
         point: &mut DecisionPoint,
-        deck: DeckId,
         game_step: u32,
     ) -> Result<Self, EncodeError> {
-        let row = encoder.encode(view, point, deck)?;
+        let row = encoder.encode(view, point)?;
         Ok(Self {
             game_step,
             turn: view.turn,

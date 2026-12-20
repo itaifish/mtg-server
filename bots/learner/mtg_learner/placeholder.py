@@ -23,7 +23,6 @@ from mtg_contract.tensors import (
 CAND_KIND = "cand_kind"
 NO_CARD = None
 NO_REFS = (None, None)
-PLACEHOLDER_DECK = 0
 
 
 def _global_token(rng: np.random.Generator) -> Token:
@@ -55,9 +54,7 @@ def placeholder_rows(rng: np.random.Generator, rows: int, max_cands: int) -> lis
     """Rows with one global token and 1 to `max_cands` candidates, the first row at the most."""
     counts = rng.integers(1, max_cands + 1, size=rows)
     counts[0] = max_cands
-    return [
-        ObsRow(PLACEHOLDER_DECK, (_global_token(rng),), _candidates(rng, int(n))) for n in counts
-    ]
+    return [ObsRow((_global_token(rng),), _candidates(rng, int(n))) for n in counts]
 
 
 def placeholder_sample(rng: np.random.Generator, rows: int, max_cands: int) -> Padded:

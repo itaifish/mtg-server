@@ -1,7 +1,8 @@
 //! The contract between the mtg-server bot components: the plain-data view
 //! the environment produces, the reference encoder, the encoded observation
 //! rows, the trajectory schema the actors write and the learner reads, the
-//! ONNX input collate, and the card and deck id tables. `schema.json` and
+//! ONNX input collate, the card and deck id tables and the card feature
+//! table. `schema.json` and
 //! `encoder.md` in the parent directory are the source of every constant
 //! here.
 
@@ -10,10 +11,15 @@ pub mod constants;
 pub mod encode;
 pub mod episode;
 pub mod error;
+pub mod features;
 pub mod handles;
 pub mod ids;
+pub mod labels;
+pub mod lists;
+pub mod modules;
 pub mod parity;
-pub mod posterior;
+pub mod parts;
+pub mod prefix_hash;
 pub mod sampling;
 pub mod spec;
 pub mod stamp;

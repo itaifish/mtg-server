@@ -3,7 +3,9 @@
 
 mod corpus;
 mod leak_test;
+mod list_leak_test;
 mod oracle_accepted_test;
 mod oracle_listed_test;
 mod replay_test;
 mod setup_test;
+mod tally_test;

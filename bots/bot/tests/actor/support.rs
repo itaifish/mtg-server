@@ -19,6 +19,7 @@ use mtg_bot::clock::{Clock, FixedClock};
 use mtg_bot::cloning::DEFAULT_MAX_STEPS;
 use mtg_bot::decks::experiment_cells;
 use mtg_bot::game::GameSettings;
+use mtg_bot::game_encoder::GameEncoder;
 use mtg_bot::infer::ort_model::environment as ort_environment;
 use mtg_bot::infer::proto::policy_server::{Policy as PolicyRpc, PolicyServer};
 use mtg_bot::infer::proto::{
@@ -81,6 +82,7 @@ pub fn short_games() -> GameSettings {
             ..EnvConfig::default()
         },
         search_steps: DEFAULT_MAX_STEPS,
+        encoder: GameEncoder::default(),
     }
 }
 
@@ -163,6 +165,7 @@ pub fn actor<P: Policy>(
         clock,
         stop,
         metrics_out: Box::new(output),
+        throttle: None,
     }
 }
 

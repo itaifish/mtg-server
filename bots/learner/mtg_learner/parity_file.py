@@ -37,13 +37,14 @@ def _ref(code: int) -> int | None:
     return None if raw == spec().constants.NO_REF else raw
 
 
-def _candidate(kind: int, card: int, refs: Ints, num: Floats) -> EncodedCandidate:
+def _candidate(kind: int, card: int, part: int, refs: Ints, num: Floats) -> EncodedCandidate:
     first, second = (_ref(int(code)) for code in refs)
     return EncodedCandidate(
         kind,
         None if card == 0 else int(card),
         (first, second),
         tuple(float(value) for value in num),
+        part=part,
     )
 
 
@@ -54,12 +55,11 @@ def padded_rows(padded: Padded) -> list[ObsRow]:
     collates to the same inputs the network saw.
     """
     rows = []
-    for row in range(len(padded.deck_id)):
+    for row in range(len(padded.cand_mask)):
         tokens = int(padded.token_mask[row].sum())
         cands = int(padded.cand_mask[row].sum())
         rows.append(
             ObsRow(
-                int(padded.deck_id[row]),
                 tuple(
                     _token(padded.tokens_cat[row, t], padded.tokens_num[row, t])
                     for t in range(tokens)
@@ -68,6 +68,7 @@ def padded_rows(padded: Padded) -> list[ObsRow]:
                     _candidate(
                         int(padded.cand_kind[row, c]),
                         int(padded.cand_card[row, c]),
+                        int(padded.cand_part[row, c]),
                         padded.cand_ref[row, c],
                         padded.cand_num[row, c],
                     )

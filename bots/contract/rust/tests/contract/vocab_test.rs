@@ -2,7 +2,7 @@ use std::fmt::Debug;
 
 use mtg_bots_contract::spec::spec;
 use mtg_bots_contract::vocab::{
-    CandKind, Color, CombatRole, DecisionKind, Mode, Phase, RelativeSeat, Seat, SeatSlot,
+    CandKind, Color, CombatRole, DecisionKind, Mode, Phase, RelativeSeat, Seat, SeatSlot, Section,
     StackKind, TokenType, Vocabulary, Zone,
 };
 
@@ -39,6 +39,7 @@ fn every_vocabulary_matches_schema_json() {
     check::<StackKind>();
     check::<Color>();
     check::<Mode>();
+    check::<Section>();
 }
 
 #[test]
@@ -57,6 +58,7 @@ fn every_vocabulary_in_schema_json_has_an_enum() {
         StackKind::KEY,
         Color::KEY,
         Mode::KEY,
+        Section::KEY,
     ];
     known.sort_unstable();
     assert_eq!(keys, known);

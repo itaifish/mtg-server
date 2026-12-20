@@ -579,6 +579,17 @@ pub struct Mode {
     pub effect: ModeEffect,
 }
 
+impl Mode {
+    /// A mode with one effect, such as an option of a choice of modes an
+    /// ability makes as it resolves or goes on the stack (CR 700.2).
+    pub fn fixed(label: String, effect: Effect) -> Self {
+        Self {
+            label,
+            effect: ModeEffect::Fixed(effect),
+        }
+    }
+}
+
 /// The effect of one mode. Its target indexes start at zero.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ModeEffect {

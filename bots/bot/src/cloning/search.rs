@@ -117,32 +117,75 @@ impl Search {
         order.into_iter().map(|(_, index)| index).collect()
     }
 
-    fn descend(&mut self, env: &Env, path: &mut Path) -> Result<bool, Unmappable> {
+    fn visit(&self, env: &Env) -> Visit {
         match self.prefix(env) {
-            Prefix::Complete => return Ok(true),
-            Prefix::Differs => return Ok(false),
-            Prefix::Partial => {}
+            Prefix::Complete => Visit::Found,
+            Prefix::Differs => Visit::Dead,
+            Prefix::Partial if env.outcome().is_some() || env.to_act() != Some(self.seat) => {
+                Visit::Dead
+            }
+            Prefix::Partial => Visit::Open(self.order(env)),
         }
-        if env.outcome().is_some() || env.to_act() != Some(self.seat) {
-            return Ok(false);
-        }
-        for index in self.order(env) {
+    }
+
+    /// Depth-first over the decision tree from `root`, children in `order`.
+    /// The open branch lives in heap vectors, so a path of `max_steps`
+    /// sub-points needs no more thread stack than a path of one. A recursive
+    /// walk would keep an `Env` clone on the stack per sub-point, and a storm
+    /// turn with dozens of mana and target sub-points needs more than the
+    /// 2 MiB stack Rust gives a spawned thread.
+    fn search(&mut self, root: &Env) -> Result<Option<Path>, Unmappable> {
+        let order = match self.visit(root) {
+            Visit::Found => return Ok(Some(Path::default())),
+            Visit::Dead => return Ok(None),
+            Visit::Open(order) => order,
+        };
+        let mut frames = vec![Frame { order, next: 0 }];
+        let mut path = Path::default();
+        while let Some(frame) = frames.last_mut() {
+            let Some(index) = frame.order.get(frame.next).copied() else {
+                frames.pop();
+                path.steps.pop();
+                continue;
+            };
+            frame.next += 1;
             if self.steps_left == 0 {
                 return Err(Unmappable::NoPath(self.max_steps));
             }
             self.steps_left -= 1;
-            let mut next = env.clone();
+            let mut next = path.steps.last().map_or(root, |(_, env)| env).clone();
             if next.step(self.seat, CandidateIndex(index)).is_err() {
                 continue;
             }
-            let found = self.descend(&next, path)?;
-            if found {
-                path.steps.push((CandidateIndex(index), next));
-                return Ok(true);
+            match self.visit(&next) {
+                Visit::Dead => {}
+                Visit::Found => {
+                    path.steps.push((CandidateIndex(index), next));
+                    return Ok(Some(path));
+                }
+                Visit::Open(order) => {
+                    path.steps.push((CandidateIndex(index), next));
+                    frames.push(Frame { order, next: 0 });
+                }
             }
         }
-        Ok(false)
+        Ok(None)
     }
+}
+
+/// What the search does with one game: stop there, give it up, or try its
+/// candidates in this order.
+enum Visit {
+    Found,
+    Dead,
+    Open(Vec<u16>),
+}
+
+/// One open decision of the branch the search is on, and the next of its
+/// candidates to try.
+struct Frame {
+    order: Vec<u16>,
+    next: usize,
 }
 
 fn handles(env: &Env, seat: Seat) -> HashMap<u32, ObjectId> {
@@ -198,11 +241,8 @@ pub fn path_for(
         steps_left: max_steps,
         max_steps,
     };
-    let mut path = Path::default();
-    if search.descend(env, &mut path)? && !path.steps.is_empty() {
-        path.steps.reverse();
-        Ok(path)
-    } else {
-        Err(Unmappable::NoPath(max_steps))
+    match search.search(env)? {
+        Some(path) if !path.steps.is_empty() => Ok(path),
+        _ => Err(Unmappable::NoPath(max_steps)),
     }
 }

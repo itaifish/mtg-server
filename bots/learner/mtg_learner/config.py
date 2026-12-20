@@ -72,6 +72,14 @@ class RunConfig:
     seed: int = 0
     bf16: bool = True
     compile: bool = False
+    # Padded row-tokens in one backward pass. A minibatch is split into backward passes of at
+    # most this many rows times their widest token count, and their gradients add up before the
+    # optimizer step, so the minibatch size stays a training choice and not a memory limit.
+    # For the default model, autograd keeps about 55 KB per padded row-token in bf16 and 91 KB
+    # in fp32 (measured on CPU). At those rates 131,072 row-tokens keep about 7 GB in bf16, and
+    # one backward pass over a 4,096-row minibatch padded to 173 tokens would keep about 39 GB,
+    # more than an L4's 24 GB.
+    backward_tokens: int = 131_072
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2, sort_keys=True)
@@ -88,6 +96,7 @@ class RunConfig:
             seed=raw["seed"],
             bf16=raw["bf16"],
             compile=raw["compile"],
+            backward_tokens=raw.get("backward_tokens", cls.backward_tokens),
         )
 
     def write(self, path: Path) -> None:

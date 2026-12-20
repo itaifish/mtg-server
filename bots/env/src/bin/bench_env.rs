@@ -7,7 +7,7 @@ use std::env;
 use std::time::{Duration, Instant};
 
 use mtg_env::fuzz::play_random;
-use mtg_env::{Deck, EnvConfig, Matchup};
+use mtg_env::{preset_lists, Deck, EnvConfig, Matchup};
 
 const DEFAULT_SECONDS: u64 = 20;
 
@@ -45,7 +45,7 @@ fn main() {
         let start = Instant::now();
         let mut seed = 0;
         while start.elapsed() < Duration::from_secs(seconds) {
-            let (env, result) = play_random(matchup, seed, &config, |_| {});
+            let (env, result) = play_random(&preset_lists(matchup), seed, &config, |_| {});
             seed += 1;
             totals.games += 1;
             match result {

@@ -20,6 +20,7 @@ use crate::shard::{ClosedShard, ShardError, ShardSink};
 use crate::spot::StopFlag;
 use crate::store::StoreError;
 use crate::table::{Choice, Ended, GameTable};
+use crate::throttle::Throttle;
 
 /// The spec's actor settings.
 pub mod defaults {
@@ -92,6 +93,8 @@ pub struct Actor<P: Policy, C: Catalog> {
     pub clock: Arc<dyn Clock>,
     pub stop: StopFlag,
     pub metrics_out: Box<dyn Write>,
+    /// Stops new games while the learner is behind, for a self-play actor.
+    pub throttle: Option<Throttle>,
 }
 
 struct Run {
@@ -114,9 +117,12 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
     }
 
     /// Fills free slots with new games. Returns false when the learner has
-    /// published no checkpoint yet.
+    /// published no checkpoint yet or the throttle holds new games back.
     fn fill(&mut self, run: &mut Run) -> Result<bool, ActorError> {
         while run.table.free() > 0 && self.starting(run) {
+            if !self.throttle_allows(run) {
+                return Ok(false);
+            }
             let checkpoints = self.catalog.checkpoints()?;
             let spec = match self
                 .schedule
@@ -136,6 +142,16 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
         Ok(true)
     }
 
+    /// Asks the throttle before each game, so a game just started reserves
+    /// its rows before the next one is considered.
+    fn throttle_allows(&mut self, run: &Run) -> bool {
+        let Some(throttle) = &mut self.throttle else {
+            return true;
+        };
+        let in_flight = run.table.recorded_decisions();
+        throttle.allows(Instant::now(), self.sink.open_rows(), &in_flight)
+    }
+
     fn failed(&mut self, run: &mut Run, failure: Failure, message: &str) {
         tracing::warn!("game given up ({failure:?}): {message}");
         *run.summary.failures.entry(failure).or_default() += 1;
@@ -153,7 +169,16 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
                         .sum();
                     run.metrics
                         .game_finished(decisions, finished.outcome.turn_cap);
+                    run.metrics.tokens_dropped(finished.dropped_tokens());
                     run.summary.games_finished += 1;
+                    if let Some(throttle) = &mut self.throttle {
+                        let rows = finished
+                            .episodes
+                            .iter()
+                            .map(|episode| episode.steps().decisions().count())
+                            .sum::<usize>();
+                        throttle.finished(u64::try_from(rows).unwrap_or(u64::MAX));
+                    }
                     let closed = self.sink.add(&finished);
                     self.closed(run, closed)?;
                 }
@@ -172,6 +197,9 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
     ) -> Result<(), ActorError> {
         match closed {
             Ok(Some(shard)) => {
+                if let Some(throttle) = &mut self.throttle {
+                    throttle.wrote(shard.sequence, shard.rows);
+                }
                 run.summary.shards += 1;
                 run.summary.episodes += u64::try_from(shard.episodes).unwrap_or(u64::MAX);
                 run.metrics.shard_closed(shard.episodes, shard.bytes);
@@ -218,6 +246,9 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
         let window = run.metrics_since.elapsed();
         if !force && window < self.settings.metrics_interval {
             return Ok(());
+        }
+        if let Some(throttle) = &mut self.throttle {
+            run.metrics.backlog(throttle.take(Instant::now()));
         }
         let record = run.metrics.take(window, self.clock.unix_ms());
         run.metrics_since = Instant::now();

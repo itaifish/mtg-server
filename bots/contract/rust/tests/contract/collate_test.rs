@@ -67,10 +67,10 @@ fn the_collate_of_the_golden_rows_matches_the_fixture() {
         "token_mask": out.token_mask,
         "cand_kind": out.cand_kind,
         "cand_card": out.cand_card,
+        "cand_part": out.cand_part,
         "cand_ref": out.cand_ref,
         "cand_num": out.cand_num,
         "cand_mask": out.cand_mask,
-        "deck_id": out.deck_id,
     }))
     .expect("serializes")
         + "\n";

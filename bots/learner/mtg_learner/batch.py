@@ -28,10 +28,10 @@ FIELD_AXES = {
     "token_mask": Axis.TOKEN,
     "cand_kind": Axis.CANDIDATE,
     "cand_card": Axis.CANDIDATE,
+    "cand_part": Axis.CANDIDATE,
     "cand_ref": Axis.CANDIDATE,
     "cand_num": Axis.CANDIDATE,
     "cand_mask": Axis.CANDIDATE,
-    "deck_id": Axis.ROW,
 }
 PADDED_FIELDS = tuple(entry.name for entry in fields(Padded))
 
@@ -49,10 +49,6 @@ class Episode:
     @property
     def length(self) -> int:
         return len(self.arrays.action)
-
-    @property
-    def deck(self) -> int:
-        return int(self.arrays.inputs.deck_id[0])
 
     @property
     def policy_version(self) -> int | None:
@@ -165,3 +161,28 @@ class FlatIndex:
 class Minibatch:
     selections: list[Selection]
     flat: Rows
+
+
+def token_counts(episodes: Sequence[Episode]) -> Rows:
+    """The token count of every row, in `FlatIndex` order."""
+    return np.concatenate([episode.token_counts for episode in episodes])
+
+
+def split_by_padded_tokens(flat: Rows, tokens: Rows, budget: int) -> list[Rows]:
+    """Splits flat row positions into groups whose row count times widest token count is at
+    most `budget`. A row wider than `budget` gets a group with no other row.
+
+    Rows go in order of token count, so each group pads to a width close to its rows. For
+    example, with a budget of 1,000, 20 rows of 30 tokens and 10 rows of 90 tokens make one
+    group of the 20 short rows (600) and one of the 10 long rows (900).
+    """
+    ordered = flat[np.argsort(tokens[flat], kind="stable")]
+    groups: list[Rows] = []
+    start = 0
+    for end in range(1, len(ordered) + 1):
+        if end - start > 1 and (end - start) * int(tokens[ordered[end - 1]]) > budget:
+            groups.append(ordered[start : end - 1])
+            start = end - 1
+    if start < len(ordered):
+        groups.append(ordered[start:])
+    return groups

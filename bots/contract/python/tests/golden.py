@@ -19,6 +19,7 @@ from mtg_contract.episode import (
     parse_opponent,
 )
 from mtg_contract.ids import deck_table, latest_deck
+from mtg_contract.labels import PrivilegedLabels
 from mtg_contract.metadata import ShardMetadata
 from mtg_contract.spec import CONTRACT_DIR, Slot, slot, spec
 from mtg_contract.tensors import EncodedCandidate, ObsRow, Token
@@ -93,22 +94,35 @@ def _candidate(raw: dict[str, Any]) -> EncodedCandidate:
         raw["card"],
         (_ref(raw["refs"][0]), _ref(raw["refs"][1])),
         tuple(num),
+        part=raw.get("part", 0),
     )
 
 
-def _obs(raw: dict[str, Any], deck: int) -> ObsRow:
+def _obs(raw: dict[str, Any]) -> ObsRow:
     candidates = tuple(_candidate(entry) for entry in raw["candidates"])
-    return ObsRow(deck, tuple(_token(token) for token in raw["tokens"]), candidates)
+    return ObsRow(tuple(_token(token) for token in raw["tokens"]), candidates)
+
+
+def _preset(slug: str | None) -> int | None:
+    return None if slug is None else latest_deck(deck_table(), slug)
+
+
+def labels(raw: dict[str, Any]) -> PrivilegedLabels:
+    return PrivilegedLabels(
+        list_sha256=bytes.fromhex(raw["list_sha256"]),
+        opponent_list_sha256=bytes.fromhex(raw["opponent_list_sha256"]),
+        preset=_preset(raw["preset"]),
+        opponent_preset=_preset(raw["opponent_preset"]),
+    )
 
 
 def episode(raw: dict[str, Any]) -> Episode:
-    deck = latest_deck(deck_table(), raw["deck"])
     decisions = [
         Decision(
             step["game_step"],
             step["turn"],
             spec().code("decision_kind", step["decision_kind"]),
-            _obs(step["obs"], deck),
+            _obs(step["obs"]),
             step["action"],
         )
         for step in raw["steps"]
@@ -129,8 +143,7 @@ def episode(raw: dict[str, Any]) -> Episode:
         game_seed=raw["game_seed"],
         policy_seed=raw["policy_seed"],
         seat=spec().code("seat", raw["seat"]),
-        deck=deck,
-        opponent_deck=latest_deck(deck_table(), raw["opponent_deck"]),
+        labels=labels(raw["labels"]),
         opponent=parse_opponent(raw["opponent"]),
     )
     return Episode(game, steps, ENDS[raw["end"]])

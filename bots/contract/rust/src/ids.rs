@@ -1,4 +1,6 @@
 //! The append-only card and deck id tables, `card_ids.csv` and `deck_ids.csv`.
+//! `card_features.csv` follows the same lock and prefix rules, in
+//! `features.rs`.
 //! Each table has a lock file with its row count and the SHA-256 of the CSV
 //! file. A table that does not match its lock was edited by hand: rows may be
 //! appended only through `bots/contract/scripts/update_ids.py`.
@@ -14,8 +16,11 @@ use std::sync::LazyLock;
 use csv::ReaderBuilder;
 use sha2::{Digest, Sha256};
 
-use crate::constants::{CARD_CAPACITY, POSTERIOR_OTHER_SLOT};
+use crate::constants::{CARD_CAPACITY, DECK_TABLE_CAPACITY};
 use crate::error::ContractError;
+use crate::features::FeatureTable;
+use crate::parts::PartTable;
+use crate::prefix_hash::PrefixHashes;
 
 const CARD_IDS_CSV: &str = include_str!("../../card_ids.csv");
 const CARD_IDS_LOCK: &str = include_str!("../../card_ids.lock");
@@ -24,7 +29,7 @@ const DECK_IDS_LOCK: &str = include_str!("../../deck_ids.lock");
 
 const LOCK_ROWS_KEY: &str = "rows";
 const LOCK_SHA_KEY: &str = "sha256";
-const LINE_END: char = '\n';
+pub(crate) const LINE_END: char = '\n';
 const MAIN_SECTION: &str = "main";
 const SIDEBOARD_SECTION: &str = "sideboard";
 
@@ -41,8 +46,8 @@ impl CardId {
     pub const RESERVED_NAMES: [&'static str; 2] = ["<pad>", "<unknown>"];
 }
 
-/// A row of `deck_ids.csv`. The id is also the deck's slot in the global
-/// token's `posterior`, and deck ids stop below `POSTERIOR_OTHER_SLOT`.
+/// A row of `deck_ids.csv`: a preset list, an evaluation label that no model
+/// input reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DeckId(pub u16);
 
@@ -72,6 +77,14 @@ impl Lock {
             rows,
             sha256: field(LOCK_SHA_KEY)?.to_owned(),
         })
+    }
+
+    /// The lock file text.
+    pub fn render(&self) -> String {
+        format!(
+            "{LOCK_ROWS_KEY} {}{LINE_END}{LOCK_SHA_KEY} {}{LINE_END}",
+            self.rows, self.sha256
+        )
     }
 }
 
@@ -110,7 +123,7 @@ pub struct TableStamp {
 #[derive(Debug, Clone)]
 pub struct IdTable {
     file: &'static str,
-    text: String,
+    text: PrefixHashes,
     rows: Vec<Vec<String>>,
     ids: HashMap<String, u32>,
 }
@@ -162,7 +175,7 @@ impl IdTable {
             .collect();
         Ok(Self {
             file,
-            text: csv_text.to_owned(),
+            text: PrefixHashes::new(csv_text, lock.rows, &lock.sha256),
             rows,
             ids,
         })
@@ -190,14 +203,9 @@ impl IdTable {
                 local: self.rows.len(),
             });
         }
-        let end = self
-            .text
-            .match_indices(LINE_END)
-            .nth(rows)
-            .map_or(self.text.len(), |(index, _)| index + 1);
         Ok(TableStamp {
             rows,
-            sha256: sha256_hex(&self.text.as_bytes()[..end]),
+            sha256: self.text.sha256(rows),
         })
     }
 
@@ -293,11 +301,11 @@ impl DeckTable {
                 message: format!("row {position} needs id, slug and list_sha256"),
             });
         }
-        if table.len() > POSTERIOR_OTHER_SLOT {
+        if table.len() > DECK_TABLE_CAPACITY {
             return Err(ContractError::TableFull {
                 file: Self::FILE,
                 rows: table.len(),
-                capacity: POSTERIOR_OTHER_SLOT,
+                capacity: DECK_TABLE_CAPACITY,
             });
         }
         Ok(Self(table))
@@ -332,11 +340,13 @@ impl DeckTable {
     }
 }
 
-/// Both tables compiled into this crate.
+/// The tables compiled into this crate.
 #[derive(Debug, Clone)]
 pub struct Tables {
     pub cards: CardTable,
     pub decks: DeckTable,
+    pub features: FeatureTable,
+    pub parts: PartTable,
 }
 
 static EMBEDDED: LazyLock<Tables> = LazyLock::new(|| Tables {
@@ -344,6 +354,10 @@ static EMBEDDED: LazyLock<Tables> = LazyLock::new(|| Tables {
         .expect("card_ids.csv matches its lock; tests/contract/ids_test.rs checks it"),
     decks: DeckTable::embedded()
         .expect("deck_ids.csv matches its lock; tests/contract/ids_test.rs checks it"),
+    features: FeatureTable::embedded()
+        .expect("card_features.csv matches its lock; tests/contract/features_test.rs checks it"),
+    parts: PartTable::embedded()
+        .expect("card_parts.csv matches its lock; tests/contract/parts_test.rs checks it"),
 });
 
 impl Tables {

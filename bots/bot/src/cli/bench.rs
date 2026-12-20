@@ -9,6 +9,7 @@ use mtg_bot::bench_env::{bench, BenchOptions};
 use mtg_bot::cloning::DEFAULT_MAX_STEPS;
 use mtg_bot::decks::{experiment_cells, parse_cell};
 use mtg_bot::game::GameSettings;
+use mtg_bot::game_encoder::GameEncoder;
 use mtg_bot::players::BotKind;
 use mtg_env::EnvConfig;
 
@@ -57,6 +58,7 @@ pub fn run(args: BenchEnvArgs) -> anyhow::Result<()> {
         settings: GameSettings {
             env: EnvConfig::default(),
             search_steps: args.search_steps,
+            encoder: GameEncoder::default(),
         },
         first_seed: args.first_seed,
         engine_commit: ENGINE_COMMIT.map(str::to_owned),

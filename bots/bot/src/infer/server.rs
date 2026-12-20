@@ -65,9 +65,13 @@ impl PolicyService {
         };
         let job = Job::new(observations.rows, selection)?;
         let resident = self.sessions.resolve(&checkpoint).await?;
-        if resident.stamp() != &observations.stamp {
-            return Err(ServiceError::StampDiffers { checkpoint });
-        }
+        resident
+            .stamp()
+            .serves(&observations.stamp, self.tables)
+            .map_err(|source| ServiceError::StampDiffers {
+                checkpoint: checkpoint.clone(),
+                source,
+            })?;
         let results = resident.batcher().submit(job).await?;
         Ok(ActResponse {
             results: results.into_iter().map(row_result).collect(),

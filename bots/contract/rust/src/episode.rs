@@ -8,7 +8,7 @@ use std::str::FromStr;
 
 use crate::constants::EPISODE_ID_BYTES;
 use crate::error::ContractError;
-use crate::ids::DeckId;
+use crate::labels::PrivilegedLabels;
 use crate::tensors::ObsRow;
 use crate::view::CandidateIndex;
 use crate::vocab::{DecisionKind, Seat};
@@ -317,8 +317,7 @@ pub struct EpisodeGame {
     /// The key of the policy sampling stream, see `sampling::policy_uniform`.
     pub policy_seed: u64,
     pub seat: Seat,
-    pub deck: DeckId,
-    pub opponent_deck: DeckId,
+    pub labels: PrivilegedLabels,
     pub opponent: Opponent,
 }
 
@@ -335,15 +334,6 @@ impl Episode {
     pub fn new(game: EpisodeGame, steps: Steps, end: EpisodeEnd) -> Result<Self, ContractError> {
         if steps.is_empty() {
             return Err(ContractError::EmptyEpisode);
-        }
-        if let Some(decision) = steps
-            .decisions()
-            .find(|decision| decision.obs().deck() != game.deck)
-        {
-            return Err(ContractError::DeckMismatch {
-                episode: game.deck.0,
-                row: decision.obs().deck().0,
-            });
         }
         let game_steps: Vec<u32> = steps.decisions().map(Decision::game_step).collect();
         if let Some(position) = game_steps.windows(2).position(|pair| pair[0] >= pair[1]) {

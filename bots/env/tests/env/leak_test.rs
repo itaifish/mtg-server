@@ -1,20 +1,12 @@
 use mtg_bots_contract::encode::encode;
-use mtg_bots_contract::ids::{DeckId, Tables};
 use mtg_bots_contract::vocab::Vocabulary;
 use mtg_env::fuzz::play_random;
-use mtg_env::{Env, EnvConfig, Seat};
+use mtg_env::{preset_lists, Env, EnvConfig, Seat};
 
 use crate::corpus::{experiment, games, smoke};
 
 /// Mixed into each perturbation seed, so it differs from the game seed.
 const PERTURB_STREAM: u64 = 0x1EA4_7E57;
-
-fn deck_id(env: &Env, seat: Seat) -> DeckId {
-    Tables::embedded()
-        .decks
-        .latest(env.deck(seat).preset_id())
-        .expect("every preset deck has an id")
-}
 
 /// The seat's view and decision point, and the encoded row the policy
 /// reads, after its hidden information is changed. `None` when a decision
@@ -37,7 +29,7 @@ fn observation(env: &Env, seat: Seat) -> (String, String) {
     } else {
         format!(
             "{:?}",
-            encode(&view, point, deck_id(env, seat)).expect("the observation encodes")
+            encode(&view, point).expect("the observation encodes")
         )
     };
     (format!("{view:?}{point:?}"), encoded)
@@ -54,7 +46,7 @@ fn hidden_information_does_not_change_the_observation() {
     for matchup in experiment().into_iter().chain(smoke()) {
         for seed in 0..games(1) {
             let mut step = 0u64;
-            let (_, result) = play_random(matchup, seed, &config, |env| {
+            let (_, result) = play_random(&preset_lists(matchup), seed, &config, |env| {
                 step += 1;
                 for seat in [Seat::Play, Seat::Draw] {
                     let perturb_seed = seed ^ PERTURB_STREAM ^ (step << 1) ^ u64::from(seat.code());

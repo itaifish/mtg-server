@@ -40,7 +40,6 @@ class TokenLayout:
     card_column: int
     pointer_columns: tuple[int, ...]
     card_rows: int
-    deck_rows: int
     cand_kind_rows: int
     f_num: int
     cand_num: int
@@ -82,7 +81,6 @@ def token_layout(contract: Spec | None = None) -> TokenLayout:
         card_column=cards[0],
         pointer_columns=tuple(pointers),
         card_rows=constants.CARD_CAPACITY,
-        deck_rows=constants.DECK_CAPACITY,
         cand_kind_rows=contract.vocabularies["cand_kind"].capacity,
         f_num=constants.F_NUM,
         cand_num=constants.CAND_NUM,

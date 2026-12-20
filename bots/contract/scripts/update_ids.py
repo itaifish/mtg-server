@@ -1,8 +1,11 @@
 """Append new rows to the contract id tables. Existing rows never change or move.
 
-Cards and decks come from presetDecks.json. Tokens and creature types cannot be read from
-that file, so the server test `soak::tests_contract_ids` prints the missing ones, and they
-are added with `--add`, for example `--add 'token:Eldrazi Spawn' 'creature_type:Eldrazi'`.
+Cards and decks come from presetDecks.json. Registry cards that no preset plays, tokens and
+creature types cannot be read from that file, so the engine test `soak::tests_contract_ids`
+prints the missing ones, and they are added with `--add`, for example
+`--add 'Grizzly Bears' 'token:Eldrazi Spawn' 'creature_type:Eldrazi'`. A new row also needs
+its `card_features.csv` row: run the engine test `soak::tests_card_features` with
+`MTG_CONTRACT_REGENERATE=1`.
 
 The script checks every table against its lock before it appends. It refuses to run when a
 table was edited by hand, when a lock exists without its table, or when a table would grow
@@ -28,7 +31,6 @@ SCHEMA = CONTRACT_DIR / "schema.json"
 RESERVED_CARD_NAMES = ("<pad>", "<unknown>")
 LOCK_ROWS_KEY = "rows"
 LOCK_SHA_KEY = "sha256"
-ADDABLE_PREFIXES = ("token:", "creature_type:")
 MAIN_SECTION = "main"
 SIDEBOARD_SECTION = "sideboard"
 
@@ -111,17 +113,16 @@ DECK_TABLE = Table(
     CONTRACT_DIR / "deck_ids.lock",
     ("id", "slug", "list_sha256"),
     (),
-    "POSTERIOR_OTHER_SLOT",
+    "DECK_TABLE_CAPACITY",
 )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--add", nargs="*", default=[], help="token: or creature_type: rows")
+    parser.add_argument(
+        "--add", nargs="*", default=[], help="registry card, token: or creature_type: rows"
+    )
     names: list[str] = parser.parse_args().add
-    bad = [name for name in names if not name.startswith(ADDABLE_PREFIXES)]
-    if bad:
-        sys.exit(f"--add takes token: and creature_type: rows only, not {bad}")
     constants = json.loads(SCHEMA.read_text())["constants"]
     presets = json.loads(PRESET_DECKS.read_text())
     decks: list[Row] = [

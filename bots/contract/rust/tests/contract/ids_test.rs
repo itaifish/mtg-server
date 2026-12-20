@@ -1,4 +1,4 @@
-use mtg_bots_contract::constants::POSTERIOR_OTHER_SLOT;
+use mtg_bots_contract::constants::DECK_TABLE_CAPACITY;
 use mtg_bots_contract::error::ContractError;
 use mtg_bots_contract::ids::{
     decklist_sha256, CardId, CardTable, DeckTable, Lock, TableStamp, Tables,
@@ -23,7 +23,7 @@ fn the_committed_tables_match_their_locks() {
         tables.cards.table().len(),
         Lock::parse(CARD_LOCK).expect("valid").rows
     );
-    assert!(tables.decks.table().len() < POSTERIOR_OTHER_SLOT);
+    assert!(tables.decks.table().len() <= DECK_TABLE_CAPACITY);
     let storm = tables
         .decks
         .latest("ruby-storm")

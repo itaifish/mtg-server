@@ -2,7 +2,7 @@ use mtg_bots_contract::constants::stamp_key;
 use mtg_bots_contract::episode::{
     CheckpointId, EpisodeEnd, EpisodeGame, EpisodeId, Opponent, Outcome, Steps,
 };
-use mtg_bots_contract::ids::DeckId;
+use mtg_bots_contract::labels::{ListHash, PrivilegedLabels};
 use mtg_bots_contract::metadata::ShardMetadata;
 use mtg_bots_contract::shard::{ShardReader, ShardWriter};
 use mtg_bots_contract::view::CandidateIndex;
@@ -26,22 +26,22 @@ const UPDATE: u64 = 42;
 const LOGP: f32 = -0.25;
 const VALUE: f32 = 0.5;
 const CHOSEN: CandidateIndex = CandidateIndex(1);
+const STORM_LIST: ListHash = ListHash([3; 32]);
 
 fn decision(seed: u32, kind: DecisionKind) -> EncodedDecision {
     let sample = generator().sample_with(u64::from(seed), STORM_MIRROR, kind);
     let mut point = sample.point.clone();
-    EncodedDecision::new(
-        &ReferenceEncoder,
-        &sample.view,
-        &mut point,
-        sample.deck,
-        seed,
-    )
-    .expect("encodes")
+    EncodedDecision::new(&ReferenceEncoder, &sample.view, &mut point, seed).expect("encodes")
 }
 
-fn storm_deck() -> DeckId {
-    generator().book().deck(SyntheticDeck::RubyStorm).id
+fn storm_labels() -> PrivilegedLabels {
+    let storm = generator().book().deck(SyntheticDeck::RubyStorm).id;
+    PrivilegedLabels {
+        list_sha256: STORM_LIST,
+        opponent_list_sha256: STORM_LIST,
+        preset: Some(storm),
+        opponent_preset: Some(storm),
+    }
 }
 
 fn game() -> EpisodeGame {
@@ -50,8 +50,7 @@ fn game() -> EpisodeGame {
         game_seed: 1,
         policy_seed: 2,
         seat: Seat::Play,
-        deck: storm_deck(),
-        opponent_deck: storm_deck(),
+        labels: storm_labels(),
         opponent: Opponent::bot("purposeful", "82d07dd").expect("a valid bot"),
     }
 }
@@ -164,17 +163,6 @@ fn a_decision_out_of_game_step_order_fails_at_push() {
             game_step: 3
         }
     ));
-}
-
-#[test]
-fn a_decision_for_another_deck_fails_at_push() {
-    let mut game = game();
-    game.deck = generator().book().deck(SyntheticDeck::EsperGoryos).id;
-    let mut writer = EpisodeWriter::new(game, Cloned);
-    let error = writer
-        .push(decision(0, DecisionKind::YesNo), CHOSEN)
-        .expect_err("the row plays Ruby Storm");
-    assert!(matches!(error, EncodeError::DeckMismatch { .. }));
 }
 
 #[test]

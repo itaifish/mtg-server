@@ -12,6 +12,8 @@ mod parity_test;
 mod round_trip_test;
 mod sampling_test;
 mod scoring_test;
+mod serve_parts_test;
+mod serve_stamp_test;
 mod stamp_test;
 mod support;
 mod swap_test;

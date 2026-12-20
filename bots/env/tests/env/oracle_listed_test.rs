@@ -1,6 +1,6 @@
 use mtg_bots_contract::view::CandidateIndex;
 use mtg_env::fuzz::play_random;
-use mtg_env::{Env, EnvConfig, EnvFault};
+use mtg_env::{preset_lists, Env, EnvConfig, EnvFault};
 
 use crate::corpus::{experiment, games, smoke};
 
@@ -28,7 +28,7 @@ fn every_listed_candidate_is_accepted(matchups: Vec<mtg_env::Matchup>, every: u6
     for matchup in matchups {
         for seed in 0..games(1) {
             let mut step = 0u64;
-            let (_, _) = play_random(matchup, seed, &config, |env| {
+            let (_, _) = play_random(&preset_lists(matchup), seed, &config, |env| {
                 step += 1;
                 if !step.is_multiple_of(every) {
                     return;

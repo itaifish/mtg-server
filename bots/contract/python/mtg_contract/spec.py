@@ -15,15 +15,18 @@ type Size = int | str
 type ColumnType = str | dict[str, Any]
 
 WIDTH_NAMES = ("F_CAT", "F_NUM", "CAND_NUM")
+LIST_SEGMENTS = 2
+"""The agent's list and the opponent's revealed cards each get `LIST_MAX_TOKENS` tokens."""
 
 
 @dataclass(frozen=True)
 class Constants:
     MAX_TOKENS: int
+    LIST_MAX_TOKENS: int
     MAX_CANDIDATES: int
     CARD_CAPACITY: int
-    DECK_CAPACITY: int
-    POSTERIOR_OTHER_SLOT: int
+    DECK_TABLE_CAPACITY: int
+    LIST_SHA256_BYTES: int
     TURN_CAP: int
     NO_REF: int
     REF_SHIFT: int
@@ -33,6 +36,8 @@ class Constants:
     F_CAT: int
     F_NUM: int
     CAND_NUM: int
+    F_CARD: int
+    STATE_MAX_TOKENS: int
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,20 @@ class Tensor:
 
 
 @dataclass(frozen=True)
+class CardFeatureLayout:
+    fixed: tuple[str, ...]
+    reserved_fixed: int
+    path_buckets: int
+    amount_buckets: int
+    hashes_per_path: int
+    hash_domain: str
+
+    @property
+    def width(self) -> int:
+        return len(self.fixed) + self.reserved_fixed + self.path_buckets + self.amount_buckets
+
+
+@dataclass(frozen=True)
 class Parity:
     extra_columns: tuple[Column, ...]
     max_abs_diff: float
@@ -77,15 +96,18 @@ class Parity:
 class Spec:
     schema_version: int
     encoder_version: int
+    features_version: int
     constants: Constants
     vocabularies: dict[str, Vocabulary]
     cat_slots: tuple[Slot, ...]
     num_slots: tuple[Slot, ...]
     cand_num_slots: tuple[Slot, ...]
+    card_features: CardFeatureLayout
     stamp_keys: tuple[str, ...]
     metadata_keys: tuple[str, ...]
     columns: tuple[Column, ...]
     observation_columns: tuple[str, ...]
+    privileged_columns: tuple[str, ...]
     parity: Parity
     onnx_opset: int
     onnx_inputs: tuple[Tensor, ...]
@@ -151,10 +173,25 @@ def parse(text: str) -> Spec:
         zip(WIDTH_NAMES, map(_width, (cat_slots, num_slots, cand_num_slots)), strict=True)
     )
     parity = raw["parity"]
+    features = raw["card_features"]
+    layout = CardFeatureLayout(
+        fixed=tuple(features["fixed"]),
+        reserved_fixed=features["reserved_fixed"],
+        path_buckets=features["path_buckets"],
+        amount_buckets=features["amount_buckets"],
+        hashes_per_path=features["hashes_per_path"],
+        hash_domain=features["hash_domain"],
+    )
+    constants = raw["constants"]
+    derived = {
+        "F_CARD": layout.width,
+        "STATE_MAX_TOKENS": constants["MAX_TOKENS"] - LIST_SEGMENTS * constants["LIST_MAX_TOKENS"],
+    }
     return Spec(
         schema_version=raw["schema_version"],
         encoder_version=raw["encoder_version"],
-        constants=Constants(**raw["constants"], **widths),
+        features_version=raw["features_version"],
+        constants=Constants(**constants, **widths, **derived),
         vocabularies={
             key: Vocabulary(entry["capacity"], tuple(entry["names"]))
             for key, entry in raw["vocabularies"].items()
@@ -162,10 +199,12 @@ def parse(text: str) -> Spec:
         cat_slots=cat_slots,
         num_slots=num_slots,
         cand_num_slots=cand_num_slots,
+        card_features=layout,
         stamp_keys=tuple(raw["stamp"]),
         metadata_keys=tuple(raw["trajectory"]["metadata"]),
         columns=_columns(raw["trajectory"]["columns"]),
         observation_columns=tuple(raw["observation"]["columns"]),
+        privileged_columns=tuple(raw["privileged"]["columns"]),
         parity=Parity(
             _columns(parity["extra_columns"]),
             parity["max_abs_diff"],

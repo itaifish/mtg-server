@@ -92,13 +92,18 @@ struct EpisodeLine<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClosedShard {
     pub key: String,
+    /// The shard's sequence number, as the learner's cursor names it.
+    pub sequence: u64,
     pub episodes: usize,
+    /// The decisions of its episodes, which are the rows the learner reads.
+    pub rows: u64,
     pub bytes: usize,
 }
 
 struct OpenShard {
     writer: ShardWriter<Vec<u8>>,
     episodes: usize,
+    rows: u64,
     log: Vec<u8>,
     opened: Instant,
 }
@@ -137,6 +142,7 @@ impl ShardSink {
             self.open = Some(OpenShard {
                 writer: ShardWriter::new(Vec::new(), self.metadata.clone())?,
                 episodes: 0,
+                rows: 0,
                 log: Vec::new(),
                 opened: Instant::now(),
             });
@@ -169,6 +175,7 @@ impl ShardSink {
         let open = self.open()?;
         for episode in &game.episodes {
             open.writer.write(episode)?;
+            open.rows += u64::try_from(episode.steps().decisions().count()).unwrap_or(u64::MAX);
         }
         open.episodes += game.episodes.len();
         open.log.extend(text);
@@ -176,6 +183,11 @@ impl ShardSink {
             return self.flush();
         }
         Ok(None)
+    }
+
+    /// The rows of the shard not yet closed.
+    pub fn open_rows(&self) -> u64 {
+        self.open.as_ref().map_or(0, |open| open.rows)
     }
 
     /// Closes the shard if it is older than `max_age`.
@@ -215,7 +227,9 @@ impl ShardSink {
         self.store.put(&log_key, log, DataTag::Episode)?;
         Ok(Some(ClosedShard {
             key,
+            sequence,
             episodes: open.episodes,
+            rows: open.rows,
             bytes: size,
         }))
     }

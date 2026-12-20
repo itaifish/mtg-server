@@ -1,7 +1,5 @@
 //! The settings of an environment and the constants every run shares.
 
-use mtg_engine::soak::Deck;
-
 /// CR 104.4: the game is a draw once this many turns have been played.
 /// Experiment 1 fixes it at 150.
 pub const TURN_CAP: u32 = 150;
@@ -23,9 +21,6 @@ pub struct EnvConfig {
     pub turn_cap: u32,
     pub oracle_node_budget: u32,
     pub macro_version: u32,
-    /// The lists the observing seat believes the opponent may play, with
-    /// their prior weights. The rest of the mass is on an unnamed list.
-    pub opponent_prior: Vec<(Deck, f32)>,
 }
 
 impl Default for EnvConfig {
@@ -34,7 +29,6 @@ impl Default for EnvConfig {
             turn_cap: TURN_CAP,
             oracle_node_budget: ORACLE_NODE_BUDGET,
             macro_version: MACRO_VERSION,
-            opponent_prior: vec![],
         }
     }
 }

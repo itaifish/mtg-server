@@ -82,6 +82,12 @@ class GameRecord:
     def timed_out(self) -> bool:
         return self.result is GameResult.TIMEOUT
 
+    @property
+    def faulted(self) -> bool:
+        """The environment or the encoder gave the game up, so it was neither won nor lost. The
+        record scores it as a draw for the paired statistics."""
+        return self.oracle_faults > 0
+
 
 _FIELD_NAMES = tuple(field.name for field in fields(GameRecord))
 

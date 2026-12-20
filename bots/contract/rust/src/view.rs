@@ -2,7 +2,8 @@
 //! no engine types: the environment builds them and the encoder reads them.
 
 use crate::ids::CardId;
-use crate::posterior::Posterior;
+use crate::lists::{OwnList, RevealedCards};
+use crate::parts::PartId;
 use crate::vocab::{CandKind, Color, DecisionKind, Phase, Seat, StackKind, Zone};
 
 /// A public object's id for one observing seat. `HandleAllocator` hands
@@ -128,6 +129,10 @@ pub struct ObjectView {
     pub owner: Seat,
     pub is_token: bool,
     pub is_land: bool,
+    /// The back face of a double-faced card is up (CR 712.2), as for a
+    /// flipped Ajani or a modal double-faced card played as its land face.
+    /// `card` is then the front face's row, the only row the card has.
+    pub transformed: bool,
     pub counters: Counters,
     /// The color chosen as the object entered, such as for Sunken Citadel.
     pub chosen_color: Option<Color>,
@@ -152,7 +157,11 @@ pub struct PublicView {
     /// cards it can name. The encoder groups graveyard and exile cards, so
     /// the environment lists each one here. The order does not matter.
     pub objects: Vec<ObjectView>,
-    pub opponent_posterior: Posterior,
+    /// The observing seat's decklist, main deck and sideboard, with the
+    /// copies of each entry it cannot point at yet.
+    pub own_list: OwnList,
+    /// The opponent's cards the seat has seen, never the opponent's list.
+    pub opponent_revealed: RevealedCards,
     /// The earlier picks of the action being built, in pick order.
     pub prefix: Vec<Candidate>,
 }
@@ -174,6 +183,9 @@ pub struct CandidateValues {
     /// For `activate_ability`: the ability's position among the activated
     /// abilities printed on the source, from 0.
     pub ability: Option<u16>,
+    /// The `card_parts.csv` row of the mode or activated ability the
+    /// candidate picks, or `PartId::NONE`.
+    pub part: PartId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

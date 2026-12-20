@@ -32,6 +32,10 @@ kill_delay_seconds="${KILL_DELAY_SECONDS:-20}"
 eval_bundles="${EVAL_BUNDLES:-50}"
 ppo_update_batch="${PPO_UPDATE_BATCH:-8192}"
 ppo_minibatch="${PPO_MINIBATCH:-1024}"
+# Unread rows each self-play actor may have before it waits for the learner: two update batches
+# across the actors, so episodes reach the learner well inside its lag limit and every paused
+# actor still leaves a full update batch to read.
+max_unread_rows="${MAX_UNREAD_ROWS:-$((2 * ppo_update_batch / selfplay_actors))}"
 checkpoint_seconds="${CHECKPOINT_SECONDS:-60}"
 idle_seconds="${IDLE_SECONDS:-60}"
 
@@ -114,6 +118,7 @@ start_actor() {
 	local id=$1
 	"$bot" actor --run-id "$ppo_run" --actor-id "$id" --policy remote \
 		--endpoint "$loopback:$infer_port" --games-per-proc "$selfplay_games_in_flight" \
+		--max-unread-rows "$max_unread_rows" \
 		--data-dir "$data" --no-imds --metrics-seconds 30 >"$logs/sp-actor-$id.out" 2>"$logs/sp-actor-$id.err" &
 	actors+=($!)
 }

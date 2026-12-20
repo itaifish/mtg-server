@@ -56,7 +56,7 @@ observations of `placeholder.py`.
 
 | Module | Contents |
 |---|---|
-| `model.py` | `PolicyNet`: the entity transformer, candidate scorer and per-deck value heads |
+| `model.py` | `PolicyNet`: the entity transformer, `embed_card` over the id embedding and the feature table it trained with, the candidate scorer and the value head |
 | `layout.py` | How each `schema.json` categorical slot is embedded |
 | `distributions.py` | Masked log-softmax and entropy as `encoder.md` defines them |
 | `vtrace.py` | V-trace(lambda) targets and advantages over whole episodes |

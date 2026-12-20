@@ -21,6 +21,7 @@ use mtg_engine::game::stack::SpellTarget;
 use mtg_engine::game::state::{AnswerContinuation, DecisionAnswer, DecisionKind as EngineKind};
 
 use super::mana::Payment;
+use super::parts::mode_part;
 use super::targets::TargetSlots;
 use super::{candidate, may_stop, with_index, Build, Child, Ctx, Expansion, PaidAction};
 use crate::fault::EnvFault;
@@ -331,15 +332,21 @@ impl CastBuild {
                 let way = ways.get(position).copied().unwrap_or(CastWay::Normal);
                 with_index(candidate(self.way_kind(ctx, way), [None, None]), index)
             }
-            CastChoice::OfferedModes { offered } => with_index(
-                candidate(CandKind::Mode, [None, None]),
-                offered.get(position).copied().unwrap_or(index),
-            ),
+            CastChoice::OfferedModes { offered } => {
+                let mode = offered.get(position).copied().unwrap_or(index);
+                let mut picked = with_index(candidate(CandKind::Mode, [None, None]), mode);
+                picked.values.part = mode_part(ctx, self.object, mode);
+                picked
+            }
             CastChoice::OptionalCosts { indexes } => with_index(
                 candidate(CandKind::PayOptionalCost, [None, None]),
                 indexes.get(position).copied().unwrap_or(index),
             ),
-            _ => with_index(candidate(CandKind::Mode, [None, None]), index),
+            _ => {
+                let mut picked = with_index(candidate(CandKind::Mode, [None, None]), index);
+                picked.values.part = mode_part(ctx, self.object, index);
+                picked
+            }
         }
     }
 

@@ -10,6 +10,7 @@ use crate::game::state::{GameState, Player};
 
 use super::coverage::Line;
 use super::guests::add_guests;
+use super::list_lobby::SeatList;
 use super::sideboarding::sideboarded;
 use super::style::Style;
 
@@ -130,6 +131,15 @@ impl Deck {
             Deck::GrixisReanimator => "grixis-reanimator",
             Deck::EldraziAggro => "eldrazi-aggro",
             Deck::EsperGoryos => "esper-goryos",
+        }
+    }
+
+    /// The frozen list as explicit entries, for `new_lobby_with_lists`.
+    pub fn seat_list(self) -> SeatList {
+        let (main, sideboard) = self.lists();
+        SeatList {
+            main: entries(main),
+            sideboard: entries(sideboard),
         }
     }
 
@@ -281,11 +291,16 @@ pub struct Lobby {
     pub(crate) lines: Vec<Line>,
 }
 
+/// A game with both seats and no cards. The game RNG starts from `seed`.
+pub(crate) fn lobby_state(seed: u64) -> GameState {
+    let players = SEATS.iter().map(|seat| Player::new(*seat, *seat)).collect();
+    GameState::new(format!("soak-{seed}"), "soak", players, seed)
+}
+
 /// A lobby with both decks loaded through the deck loader, as `create_game`
 /// and `join_game` load them. The game RNG starts from `seed`.
 pub fn new_lobby(matchup: Matchup, seed: u64, style: Style) -> Lobby {
-    let players = SEATS.iter().map(|seat| Player::new(*seat, *seat)).collect();
-    let mut state = GameState::new(format!("soak-{seed}"), "soak", players, seed);
+    let mut state = lobby_state(seed);
     let mut setup = ChaCha8Rng::seed_from_u64(seed ^ SETUP_STREAM);
     let mut lines = vec![];
     for (seat, deck) in SEATS.into_iter().zip([matchup.first, matchup.second]) {

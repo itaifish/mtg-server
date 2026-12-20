@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from mtg_contract.episode import ClonedSteps, Steps
+from mtg_contract.ids import TableStamp, deck_table
 from mtg_contract.names import MetadataKey
 from mtg_contract.spec import spec
 from mtg_contract.stamp import Stamp, check_stamp, stamp_metadata
@@ -31,6 +32,8 @@ class ShardMetadata:
             MetadataKey.RUN_ID: self.run_id,
             MetadataKey.ACTOR_ID: self.actor_id,
             MetadataKey.MODE: self.mode,
+            MetadataKey.DECK_TABLE_ROWS: str(deck_table().stamp().rows),
+            MetadataKey.DECK_TABLE_SHA256: deck_table().stamp().sha256,
         }
         encoded = {key.encode(): value.encode() for key, value in facts.items()}
         return stamp_metadata(Stamp.local()) | encoded
@@ -43,6 +46,11 @@ class ShardMetadata:
         missing = [key for key in MetadataKey if key not in values]
         if missing:
             raise ValueError(f"shard metadata has no {missing[0].value!r}")
+        deck_table().check(
+            TableStamp(
+                int(values[MetadataKey.DECK_TABLE_ROWS]), values[MetadataKey.DECK_TABLE_SHA256]
+            )
+        )
         return cls(
             engine_commit=values[MetadataKey.ENGINE_COMMIT],
             macro_version=int(values[MetadataKey.MACRO_VERSION]),

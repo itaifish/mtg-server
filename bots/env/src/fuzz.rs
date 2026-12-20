@@ -4,7 +4,8 @@
 
 use mtg_bots_contract::sampling::policy_uniform;
 use mtg_bots_contract::view::CandidateIndex;
-use mtg_engine::soak::{Deck, Matchup, DECK_NAMES};
+use mtg_bots_contract::vocab::Seat;
+use mtg_engine::soak::{Deck, Matchup, SeatList, DECK_NAMES};
 
 use crate::config::EnvConfig;
 use crate::env::{Env, Outcome, StepOutcome};
@@ -38,25 +39,21 @@ pub fn experiment_cells() -> Vec<Matchup> {
 }
 
 /// The candidate a uniform policy takes from `count` candidates.
-pub fn uniform_choice(
-    env: &Env,
-    seat: mtg_bots_contract::vocab::Seat,
-    count: usize,
-) -> CandidateIndex {
+pub fn uniform_choice(env: &Env, seat: Seat, count: usize) -> CandidateIndex {
     let draw = policy_uniform(env.policy_seed(), seat, env.game_step());
     let index = ((draw * count as f64) as usize).min(count.saturating_sub(1));
     CandidateIndex(u16::try_from(index).unwrap_or(u16::MAX))
 }
 
-/// Plays one game with the uniform policy. `observer` sees the game before
-/// each policy decision.
+/// Plays one game of `lists` with the uniform policy. `observer` sees the
+/// game before each policy decision.
 pub fn play_random(
-    matchup: Matchup,
+    lists: &[SeatList; 2],
     seed: u64,
     config: &EnvConfig,
     mut observer: impl FnMut(&Env),
 ) -> (Option<Env>, Result<Outcome, EnvFault>) {
-    let mut env = match Env::new(matchup, seed, config) {
+    let mut env = match Env::new(lists, seed, config) {
         Ok(env) => env,
         Err(fault) => return (None, Err(fault)),
     };

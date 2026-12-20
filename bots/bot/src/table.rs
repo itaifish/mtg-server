@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use mtg_bots_contract::episode::CheckpointId;
 use mtg_bots_contract::tensors::ObsRow;
+use mtg_bots_contract::vocab::{Seat, Vocabulary};
 
 use crate::game::{AbandonedGame, FinishedGame, Game, GameError};
 use crate::policy::{Policy, PolicyError, Selection};
@@ -60,6 +61,23 @@ impl GameTable {
 
     pub fn in_flight(&self) -> usize {
         self.slots.iter().filter(|slot| slot.is_some()).count()
+    }
+
+    /// The decisions the recorded seats of each game in flight have made,
+    /// which become rows once the game ends.
+    pub fn recorded_decisions(&self) -> Vec<u64> {
+        self.slots
+            .iter()
+            .flatten()
+            .map(|game| {
+                let counts = game.env().counts().policy;
+                Seat::ALL
+                    .iter()
+                    .filter(|seat| game.spec().seat(**seat).record)
+                    .map(|seat| u64::from(counts[seat.index()]))
+                    .sum::<u64>()
+            })
+            .collect()
     }
 
     pub fn free(&self) -> usize {

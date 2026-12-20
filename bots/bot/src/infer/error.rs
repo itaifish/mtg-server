@@ -30,6 +30,15 @@ pub enum LoadError {
     Runtime { path: PathBuf, message: String },
     #[error("the network has no input named {0:?}, which schema.json requires")]
     MissingInput(&'static str),
+    #[error("the network has an input named {0:?}, which schema.json does not list")]
+    ExtraInput(String),
+    #[error(
+        "the network's inputs are {found:?}, and schema.json lists them in the order {expected:?}"
+    )]
+    InputOrder {
+        expected: Vec<&'static str>,
+        found: Vec<String>,
+    },
     #[error("the network has no output named {0:?}, which schema.json requires")]
     MissingOutput(&'static str),
     #[error("checkpoint {checkpoint} has no parity file, and parity is required")]
@@ -57,8 +66,11 @@ pub enum ServiceError {
     Observations(ContractError),
     #[error("{uniforms} uniform draws for {rows} rows; a sampled request needs one per row")]
     UniformCount { rows: usize, uniforms: usize },
-    #[error("the request's compatibility stamp differs from checkpoint {checkpoint}'s")]
-    StampDiffers { checkpoint: CheckpointId },
+    #[error("checkpoint {checkpoint} cannot serve the request's compatibility stamp: {source}")]
+    StampDiffers {
+        checkpoint: CheckpointId,
+        source: ContractError,
+    },
     #[error("cannot serve the checkpoint: {0}")]
     Load(#[from] LoadError),
     #[error(transparent)]

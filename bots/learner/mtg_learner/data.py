@@ -93,8 +93,13 @@ def decode_shard(key: ShardKey, data: bytes, mode: Mode) -> LoadedShard:
     return LoadedShard(key, metadata, tuple(episodes))
 
 
-def _arrival_order(key: ShardKey) -> tuple[str, int, str]:
-    return (key.day, key.seq, key.actor_id)
+# The actor's `SEQUENCES_PER_START` in bots/bot/src/shard.rs. A shard's sequence number is the
+# actor's start time in milliseconds times this, plus the shards that actor closed before it.
+SEQUENCES_PER_START = 1_000_000
+
+
+def _arrival_order(key: ShardKey) -> tuple[str, int, str, int]:
+    return (key.day, key.seq % SEQUENCES_PER_START, key.actor_id, key.seq)
 
 
 @dataclass
@@ -104,8 +109,10 @@ class ShardFeed:
 
     Key order would put every shard of actor `a` before any of actor `b` on the same day. When
     the actors write faster than the learner reads, the learner would then never reach `b`'s
-    shards, and they would age past the lag limit. Taking shard number before actor interleaves
-    the actors, which each close a shard every 30 seconds.
+    shards, and they would age past the lag limit. The raw sequence number has the same problem,
+    because it starts at the actor's start time: an actor that started one millisecond later
+    sorts after every shard of the earlier ones. Taking the count of shards the actor closed
+    before actor id interleaves the actors, which each close a shard every 30 seconds.
 
     Listing starts one day before the oldest unconsumed shard of the last listing, so an S3
     listing does not grow with the run. A shard that lands in an older day folder after that

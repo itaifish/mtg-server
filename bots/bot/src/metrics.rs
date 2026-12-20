@@ -8,6 +8,7 @@ use hdrhistogram::Histogram;
 use serde_json::{json, Map, Value};
 
 use crate::game::Failure;
+use crate::throttle::Backlog;
 
 pub mod names {
     pub const NAMESPACE: &str = "MtgBots";
@@ -18,6 +19,7 @@ pub mod names {
     pub const TRAJECTORY_BYTES: &str = "TrajectoryBytes";
     pub const INFERENCE_LATENCY_P99: &str = "InferenceLatencyP99";
     pub const ENCODER_OVERFLOWS: &str = "EncoderOverflows";
+    pub const ENCODER_TRUNCATIONS: &str = "EncoderTruncations";
     pub const ENV_FAULTS: &str = "EnvFault";
     pub const BC_UNMAPPABLE: &str = "BcUnmappable";
     pub const BOT_FAILURES: &str = "BotFailures";
@@ -25,6 +27,10 @@ pub mod names {
     pub const ACTOR_BUGS: &str = "ActorBugs";
     pub const EPISODES: &str = "EpisodesWritten";
     pub const UPLOAD_FAILURES: &str = "UploadFailures";
+    pub const UNREAD_SHARDS: &str = "LearnerBacklogShards";
+    pub const UNREAD_ROWS: &str = "LearnerBacklogRows";
+    pub const PENDING_ROWS: &str = "PendingRows";
+    pub const THROTTLED_SECONDS: &str = "ThrottledSeconds";
 }
 
 mod units {
@@ -32,6 +38,7 @@ mod units {
     pub const COUNT_PER_SECOND: &str = "Count/Second";
     pub const BYTES: &str = "Bytes";
     pub const MILLISECONDS: &str = "Milliseconds";
+    pub const SECONDS: &str = "Seconds";
     pub const NONE: &str = "None";
 }
 
@@ -60,8 +67,11 @@ pub struct ActorMetrics {
     trajectory_bytes: u64,
     episodes: u64,
     upload_failures: u64,
+    dropped_tokens: u64,
     failures: [u64; FAILURE_METRICS.len()],
     latency_us: Histogram<u64>,
+    /// The learner backlog, for an actor with a throttle.
+    backlog: Option<Backlog>,
 }
 
 fn latency_histogram() -> Histogram<u64> {
@@ -79,8 +89,10 @@ impl Default for ActorMetrics {
             trajectory_bytes: 0,
             episodes: 0,
             upload_failures: 0,
+            dropped_tokens: 0,
             failures: [0; FAILURE_METRICS.len()],
             latency_us: latency_histogram(),
+            backlog: None,
         }
     }
 }
@@ -98,6 +110,11 @@ impl ActorMetrics {
         self.games += 1;
         self.decisions += decisions;
         self.turn_caps += u64::from(turn_cap);
+    }
+
+    /// Tokens the encoder's overflow policy dropped from a finished game.
+    pub fn tokens_dropped(&mut self, tokens: u64) {
+        self.dropped_tokens += tokens;
     }
 
     pub fn game_failed(&mut self, failure: Failure) {
@@ -128,6 +145,10 @@ impl ActorMetrics {
 
     pub fn upload_failed(&mut self) {
         self.upload_failures += 1;
+    }
+
+    pub fn backlog(&mut self, backlog: Backlog) {
+        self.backlog = Some(backlog);
     }
 
     pub fn games(&self) -> u64 {
@@ -176,9 +197,34 @@ impl ActorMetrics {
                 units::COUNT,
                 json!(self.upload_failures),
             ),
+            (
+                names::ENCODER_TRUNCATIONS,
+                units::COUNT,
+                json!(self.dropped_tokens),
+            ),
         ];
         for ((_, name), count) in FAILURE_METRICS.iter().zip(self.failures) {
             metrics.push((name, units::COUNT, json!(count)));
+        }
+        if let Some(backlog) = self.backlog {
+            metrics.extend([
+                (
+                    names::UNREAD_SHARDS,
+                    units::COUNT,
+                    json!(backlog.unread_shards),
+                ),
+                (names::UNREAD_ROWS, units::COUNT, json!(backlog.unread_rows)),
+                (
+                    names::PENDING_ROWS,
+                    units::COUNT,
+                    json!(backlog.pending_rows),
+                ),
+                (
+                    names::THROTTLED_SECONDS,
+                    units::SECONDS,
+                    json!(backlog.paused.as_secs_f64()),
+                ),
+            ]);
         }
         *self = Self::default();
         emf(&metrics, timestamp_ms)

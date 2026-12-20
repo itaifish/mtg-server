@@ -2,10 +2,11 @@
 //! seed and returns one record per game, ordered by seat-cell, bundle and
 //! pairing, so a rerun of a manifest writes the same file.
 //!
-//! A game the environment or a bot gives up still gets a record, scored as
-//! a draw, with the cause in `oracle_faults` or `refusals`. The paired
-//! statistics need every game of a bundle, and the report's K5 rule counts
-//! these columns.
+//! A game the environment, the encoder or a bot gives up still gets a
+//! record, scored as a draw, with the cause in `oracle_faults` or
+//! `refusals`. The paired statistics need every game of a bundle, and the
+//! report's K5 rule counts these columns. The Bradley-Terry fit leaves out a
+//! game with an oracle fault, since it was neither won nor lost.
 
 use std::collections::HashMap;
 

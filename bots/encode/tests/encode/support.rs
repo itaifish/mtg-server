@@ -15,7 +15,7 @@ pub fn generator() -> &'static Generator {
 
 pub fn encode_view(sample: &Sample, view: &PublicView) -> Result<ObsRow, EncodeError> {
     let mut point: DecisionPoint = sample.point.clone();
-    ReferenceEncoder.encode(view, &mut point, sample.deck)
+    ReferenceEncoder.encode(view, &mut point)
 }
 
 pub fn encode_sample(sample: &Sample) -> ObsRow {

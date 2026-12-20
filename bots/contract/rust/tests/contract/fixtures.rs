@@ -11,7 +11,9 @@ use mtg_bots_contract::episode::{
     Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Outcome, PolicyStep, Steps,
 };
 use mtg_bots_contract::ids::{CardId, DeckId, Tables};
+use mtg_bots_contract::labels::{ListHash, PrivilegedLabels};
 use mtg_bots_contract::metadata::ShardMetadata;
+use mtg_bots_contract::parts::PartId;
 use mtg_bots_contract::spec::{spec, Slot};
 use mtg_bots_contract::tensors::{EncodedCandidate, ObsRow, Token, TokenIndex};
 use mtg_bots_contract::view::CandidateIndex;
@@ -79,12 +81,19 @@ pub struct GoldenEpisode {
     pub game_seed: u64,
     pub policy_seed: u64,
     pub seat: String,
-    pub deck: String,
-    pub opponent_deck: String,
+    pub labels: GoldenLabels,
     pub checkpoint: Option<String>,
     pub opponent: String,
     pub end: String,
     pub steps: Vec<GoldenStep>,
+}
+
+#[derive(Deserialize)]
+pub struct GoldenLabels {
+    pub list_sha256: String,
+    pub opponent_list_sha256: String,
+    pub preset: Option<String>,
+    pub opponent_preset: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -114,6 +123,8 @@ pub struct GoldenSlots {
 pub struct GoldenCandidate {
     pub kind: String,
     pub card: Option<u32>,
+    #[serde(default)]
+    pub part: u32,
     pub refs: [i32; 2],
     pub num: Map<String, Value>,
 }
@@ -174,6 +185,7 @@ fn candidate(golden: &GoldenCandidate) -> EncodedCandidate {
     EncodedCandidate {
         kind: CandKind::from_name(&golden.kind).expect("a known cand_kind"),
         card: golden.card.map(CardId),
+        part: PartId(golden.part),
         refs: golden
             .refs
             .map(|code| TokenIndex::from_code(code).expect("a valid ref")),
@@ -181,9 +193,8 @@ fn candidate(golden: &GoldenCandidate) -> EncodedCandidate {
     }
 }
 
-pub fn obs(golden: &GoldenObs, deck: DeckId) -> ObsRow {
+pub fn obs(golden: &GoldenObs) -> ObsRow {
     ObsRow::new(
-        deck,
         golden.tokens.iter().map(token).collect(),
         golden.candidates.iter().map(candidate).collect(),
     )
@@ -209,8 +220,16 @@ pub fn deck(slug: &str) -> DeckId {
     Tables::embedded().decks.latest(slug).expect("a known deck")
 }
 
+pub fn labels(golden: &GoldenLabels) -> PrivilegedLabels {
+    PrivilegedLabels {
+        list_sha256: ListHash::from_hex(&golden.list_sha256).expect("a hex hash"),
+        opponent_list_sha256: ListHash::from_hex(&golden.opponent_list_sha256).expect("a hex hash"),
+        preset: golden.preset.as_deref().map(deck),
+        opponent_preset: golden.opponent_preset.as_deref().map(deck),
+    }
+}
+
 pub fn episode(golden: &GoldenEpisode) -> Episode {
-    let own_deck = deck(&golden.deck);
     let decisions: Vec<(Decision, &GoldenStep)> = golden
         .steps
         .iter()
@@ -220,7 +239,7 @@ pub fn episode(golden: &GoldenEpisode) -> Episode {
                 step.game_step,
                 step.turn,
                 kind,
-                obs(&step.obs, own_deck),
+                obs(&step.obs),
                 CandidateIndex(step.action),
             );
             (decision.expect("valid"), step)
@@ -250,8 +269,7 @@ pub fn episode(golden: &GoldenEpisode) -> Episode {
         game_seed: golden.game_seed,
         policy_seed: golden.policy_seed,
         seat: Seat::from_name(&golden.seat).expect("a known seat"),
-        deck: own_deck,
-        opponent_deck: deck(&golden.opponent_deck),
+        labels: labels(&golden.labels),
         opponent: golden.opponent.parse().expect("a valid opponent"),
     };
     let end = ENDS

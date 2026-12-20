@@ -134,7 +134,8 @@ def test_report_from_files(tmp_path: Path) -> None:
     assert report.faults.decisions == 4 + sum(r.decisions for r in _records())
     # Sorted seat-cells: 8v8, 8v22, 22v8, 22v22.
     assert [row.timeouts for row in report.eval_timeouts] == [0, 1, 0, 0]
-    assert report.shard_timeouts[-1].timeouts == 1
+    # The fixture's turn-capped self-play episode plays a list that is not a preset.
+    assert sum(row.timeouts for row in report.shard_timeouts) == 0
 
 
 def test_cli_writes_both_files(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -23,9 +23,11 @@ use crate::seats::Seats;
 
 mod activate;
 mod answer;
+mod card_names;
 mod cast;
 mod combat;
 mod mana;
+mod parts;
 mod priority;
 mod targets;
 
@@ -193,7 +195,7 @@ impl<'a> Ctx<'a> {
 
     pub(crate) fn context(&self, decision: DecisionKind, card: Option<ObjectId>) -> FaultContext {
         FaultContext {
-            deck: self.seats.deck(self.seat),
+            seat: self.seat,
             card: card
                 .and_then(|id| self.state.objects.get(&id))
                 .map(|card| card.definition.name.clone()),

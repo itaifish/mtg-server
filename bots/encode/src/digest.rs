@@ -6,13 +6,12 @@ use mtg_bots_contract::ids::sha256_hex;
 use mtg_bots_contract::tensors::{ObsRow, TokenIndex};
 use mtg_bots_contract::vocab::Vocabulary;
 
-/// Little-endian throughout: the deck id, the token count, each token's
+/// Little-endian throughout: the token count, each token's
 /// categorical then numeric slots (floats as IEEE bits), the candidate
 /// count, then each candidate's kind code, card code, references and
 /// numbers.
 pub fn row_bytes(row: &ObsRow) -> Vec<u8> {
     let mut bytes = Vec::new();
-    bytes.extend(row.deck().0.to_le_bytes());
     bytes.extend(length(row.tokens().len()));
     for token in row.tokens() {
         token

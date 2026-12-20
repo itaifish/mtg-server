@@ -10,16 +10,18 @@ from mtg_contract.episode import (
     EpisodeGame,
     parse_opponent,
 )
+from mtg_contract.labels import PrivilegedLabels
 from mtg_contract.spec import slot, spec
 from mtg_contract.tensors import EncodedCandidate, ObsRow, Token
 
-DECK = 8
+PRESET = 8
+LIST_HASH = bytes(32)
 YES = spec().code("cand_kind", "yes")
 NO = spec().code("cand_kind", "no")
 YES_NO = spec().code("decision_kind", "yes_no")
 
 
-def _obs(deck: int, candidates: int) -> ObsRow:
+def _obs(candidates: int) -> ObsRow:
     constants = spec().constants
     cat = [0] * constants.F_CAT
     cat[slot(spec().cat_slots, "token_type").start] = spec().code("token_type", "global")
@@ -28,7 +30,6 @@ def _obs(deck: int, candidates: int) -> ObsRow:
     token = Token(tuple(cat), (0.0,) * constants.F_NUM)
     kinds = (YES, NO)[:candidates]
     return ObsRow(
-        deck,
         (token,),
         tuple(
             EncodedCandidate(kind, None, (None, None), (0.0,) * constants.CAND_NUM)
@@ -37,12 +38,13 @@ def _obs(deck: int, candidates: int) -> ObsRow:
     )
 
 
-def _decision(game_step: int, deck: int = DECK) -> Decision:
-    return Decision(game_step, 1, YES_NO, _obs(deck, 2), 1)
+def _decision(game_step: int) -> Decision:
+    return Decision(game_step, 1, YES_NO, _obs(2), 1)
 
 
 def _game() -> EpisodeGame:
-    return EpisodeGame(bytes(16), 1, 2, 0, DECK, 22, BotOpponent("purposeful", "48a5f52"))
+    labels = PrivilegedLabels(LIST_HASH, LIST_HASH, PRESET, None)
+    return EpisodeGame(bytes(16), 1, 2, 0, labels, BotOpponent("purposeful", "48a5f52"))
 
 
 def test_checkpoint_ids_carry_the_policy_version() -> None:
@@ -85,16 +87,14 @@ def test_episode_ends_map_to_rewards_and_flags() -> None:
 
 def test_forced_and_out_of_range_decisions_fail() -> None:
     with pytest.raises(ValueError, match="at least two"):
-        Decision(0, 1, YES_NO, _obs(DECK, 1), 0)
+        Decision(0, 1, YES_NO, _obs(1), 0)
     with pytest.raises(ValueError, match="not one of the candidates"):
-        Decision(0, 1, YES_NO, _obs(DECK, 2), 2)
+        Decision(0, 1, YES_NO, _obs(2), 2)
 
 
-def test_episodes_need_decisions_of_their_deck_in_game_order() -> None:
+def test_episodes_need_decisions_in_game_order() -> None:
     with pytest.raises(ValueError, match="at least one decision"):
         Episode(_game(), ClonedSteps(()), EpisodeEnd.TURN_CAP)
-    with pytest.raises(ValueError, match="episode's deck"):
-        Episode(_game(), ClonedSteps((_decision(0, 9),)), EpisodeEnd.TURN_CAP)
     with pytest.raises(ValueError, match="game_step"):
         Episode(_game(), ClonedSteps((_decision(5), _decision(5))), EpisodeEnd.TURN_CAP)
     cloned = Episode(_game(), ClonedSteps((_decision(0), _decision(3))), EpisodeEnd.TURN_CAP)

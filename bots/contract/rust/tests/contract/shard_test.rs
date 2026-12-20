@@ -30,9 +30,17 @@ fn policy_batch() -> RecordBatch {
 }
 
 fn stale_shard(key: &'static str, value: &str) -> Vec<u8> {
+    shard_with(&[(key, value.to_owned())])
+}
+
+/// An empty shard of the golden policy shard's metadata with `pairs` in
+/// place of the values it has.
+pub fn shard_with(pairs: &[(&'static str, String)]) -> Vec<u8> {
     let golden = golden();
     let mut map: Metadata = metadata(&golden.shards[POLICY_SHARD].metadata).to_map();
-    map.insert(key, value);
+    for (key, value) in pairs {
+        map.insert((*key).to_owned(), value.clone());
+    }
     let schema = Arc::new(Schema::new_with_metadata(
         trajectory_schema().fields().clone(),
         map,

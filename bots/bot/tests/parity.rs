@@ -20,7 +20,7 @@ use tempfile::TempDir;
 
 const FIXTURE: &str = "fixtures/parity/fixture-u00000001";
 const PERTURBED: &str = "policy_perturbed.onnx";
-const GOLDEN_SET: &str = "fixtures/parity/v2/golden.arrow";
+const GOLDEN_SET: &str = "fixtures/parity/v3/golden.arrow";
 const GOLDEN_FIXTURE_ROWS: usize = 128;
 const ORT_LIBRARY_VARIABLE: &str = "ORT_DYLIB_PATH";
 const ORT_CACHE: &str =

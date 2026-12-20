@@ -6,12 +6,17 @@ from dataclasses import dataclass
 
 import torch
 import torch.nn.functional as F  # noqa: N812
+from mtg_contract.ids import UNKNOWN_CARD
+from mtg_contract.parts import UNKNOWN_PART
 from torch import Tensor, nn
 
 from mtg_learner.config import ModelConfig
 from mtg_learner.layout import TokenLayout, token_layout
+from mtg_learner.trained_features import TrainedFeatures
 
 QKV = 3
+CARD_FEATURES = "card_features"
+CARD_PARTS = "card_parts"
 
 
 @dataclass(frozen=True)
@@ -69,16 +74,35 @@ class Block(nn.Module):
 
 
 class PolicyNet(nn.Module):
-    """The forward pass takes the ONNX inputs of `schema.json` in their listed order."""
+    """The forward pass takes the ONNX inputs of `schema.json` in their listed order.
+
+    `features` is the feature table the network trains with, this build's by default. Its rows
+    are a buffer, so the ONNX export writes them as a constant and a checkpoint never reads a
+    newer table. A card id at or above its row count reads as `<unknown>`. The projection's input
+    width is the table's column count, so a network from another `features_version` is built from
+    the table its checkpoint saved.
+    """
 
     vocabulary_columns: Tensor
     vocabulary_offsets: Tensor
+    card_features: Tensor
+    card_parts: Tensor
 
-    def __init__(self, config: ModelConfig, layout: TokenLayout | None = None) -> None:
+    def __init__(
+        self,
+        config: ModelConfig,
+        layout: TokenLayout | None = None,
+        features: TrainedFeatures | None = None,
+    ) -> None:
         super().__init__()
         self.config = config
         self.layout = layout or token_layout()
+        self.features = features or TrainedFeatures.local()
         width = config.d_model
+        table = self.features.model_input()
+        self.register_buffer(CARD_FEATURES, table, persistent=True)
+        parts = self.features.parts.model_input()
+        self.register_buffer(CARD_PARTS, parts, persistent=True)
         self.register_buffer(
             "vocabulary_columns",
             torch.tensor(self.layout.vocabulary_columns, dtype=torch.int64),
@@ -91,6 +115,8 @@ class PolicyNet(nn.Module):
         )
         self.vocabulary = nn.Embedding(self.layout.vocabulary_rows, width)
         self.cards = nn.Embedding(self.layout.card_rows, width)
+        self.card_projection = nn.Linear(table.shape[1], width, bias=False)
+        self.part_projection = nn.Linear(parts.shape[1], width, bias=False)
         self.token_num = nn.Linear(self.layout.f_num, width)
         self.pointers = nn.ModuleList(
             nn.Linear(width, width, bias=False) for _ in self.layout.pointer_columns
@@ -105,24 +131,50 @@ class PolicyNet(nn.Module):
         self.policy_cand = nn.Linear(width, config.head_hidden, bias=False)
         self.policy_out = nn.Linear(config.head_hidden, 1)
 
-        self.decks = nn.Embedding(self.layout.deck_rows, width)
         self.value_hidden = nn.Linear(width, config.head_hidden)
-        self.value_out = nn.Linear(config.head_hidden, self.layout.deck_rows)
+        self.value_out = nn.Linear(config.head_hidden, 1)
         self._init_weights()
 
     def _init_weights(self) -> None:
-        for table in (self.vocabulary, self.cards, self.cand_kinds, self.decks):
+        for table in (self.vocabulary, self.cards, self.cand_kinds):
             nn.init.normal_(table.weight, std=INIT.embedding_std)
         nn.init.normal_(self.policy_out.weight, std=INIT.policy_out_std)
         nn.init.zeros_(self.policy_out.bias)
         nn.init.orthogonal_(self.value_out.weight, gain=INIT.value_out_std)
         nn.init.zeros_(self.value_out.bias)
 
-    def encode_tokens(self, tokens_cat: Tensor, tokens_num: Tensor, token_mask: Tensor) -> Tensor:
+    def project_cards(self) -> Tensor:
+        """The feature projection of every row of the table, [rows, d_model]. Projecting the
+        table once and gathering rows costs rows x F_CARD x d_model multiply-adds a forward pass,
+        where projecting each token's gathered row would cost B x T x F_CARD x d_model and hold a
+        [B, T, F_CARD] tensor for the backward pass."""
+        projected: Tensor = self.card_projection(self.card_features)
+        return projected
+
+    def embed_card(self, card_id: Tensor, projected: Tensor) -> Tensor:
+        """The id embedding plus the projected feature row, for every slot that names a card.
+        `projected` is `project_cards()`."""
+        rows = self.card_features.shape[0]
+        known = torch.where(card_id < rows, card_id, torch.full_like(card_id, UNKNOWN_CARD))
+        embedded: Tensor = self.cards(known) + F.embedding(known, projected)
+        return embedded
+
+    def embed_part(self, cand_part: Tensor) -> Tensor:
+        """The projection of the `card_parts.csv` row of the mode or ability each candidate
+        picks. A row at or above the table's row count reads as `<unknown>`; row 0, no part,
+        is all zeros and adds nothing."""
+        rows = self.card_parts.shape[0]
+        known = torch.where(cand_part < rows, cand_part, torch.full_like(cand_part, UNKNOWN_PART))
+        embedded: Tensor = F.embedding(known, self.part_projection(self.card_parts))
+        return embedded
+
+    def encode_tokens(
+        self, tokens_cat: Tensor, tokens_num: Tensor, token_mask: Tensor, projected: Tensor
+    ) -> Tensor:
         codes = tokens_cat.index_select(2, self.vocabulary_columns) + self.vocabulary_offsets
         embedded = (
             self.vocabulary(codes).sum(dim=2)
-            + self.cards(tokens_cat[:, :, self.layout.card_column])
+            + self.embed_card(tokens_cat[:, :, self.layout.card_column], projected)
             + self.token_num(tokens_num)
         )
         hidden = embedded
@@ -141,24 +193,29 @@ class PolicyNet(nn.Module):
         token_mask: Tensor,
         cand_kind: Tensor,
         cand_card: Tensor,
+        cand_part: Tensor,
         cand_ref: Tensor,
         cand_num: Tensor,
         cand_mask: Tensor,
-        deck_id: Tensor,
     ) -> tuple[Tensor, Tensor]:
         """Returns float32 logits [B, C] and value [B]. `cand_mask` is accepted so the graph
         takes every ONNX input; padded logits are raw and every reader masks them."""
         del cand_mask
-        hidden = self.encode_tokens(tokens_cat, tokens_num, token_mask)
+        projected = self.project_cards()
+        hidden = self.encode_tokens(tokens_cat, tokens_num, token_mask, projected)
         summary = hidden[:, 0]
-        cand = self.cand_kinds(cand_kind) + self.cards(cand_card) + self.cand_num(cand_num)
+        cand = (
+            self.cand_kinds(cand_kind)
+            + self.embed_card(cand_card, projected)
+            + self.embed_part(cand_part)
+            + self.cand_num(cand_num)
+        )
         for slot, project in enumerate(self.cand_refs):
             cand = cand + project(gather_tokens(hidden, cand_ref[:, :, slot]))
         joint = self.policy_global(summary).unsqueeze(1) + self.policy_cand(cand)
         logits = self.policy_out(F.gelu(joint)).squeeze(-1)
 
-        per_deck = self.value_out(F.gelu(self.value_hidden(summary + self.decks(deck_id))))
-        value = torch.tanh(per_deck.gather(1, deck_id.unsqueeze(1)).squeeze(1))
+        value = torch.tanh(self.value_out(F.gelu(self.value_hidden(summary))).squeeze(-1))
         return logits.float(), value.float()
 
     def output(self, *inputs: Tensor) -> PolicyOutput:

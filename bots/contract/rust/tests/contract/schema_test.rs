@@ -1,6 +1,6 @@
 use arrow_schema::{DataType, SchemaRef};
 use mtg_bots_contract::constants::{
-    column, onnx_input, onnx_output, stamp_key, CAND_NUM, F_CAT, F_NUM,
+    column, onnx_input, onnx_output, stamp_key, CAND_NUM, F_CARD, F_CAT, F_NUM,
 };
 use mtg_bots_contract::schema::{
     decode_schema_message, observation_schema, parity_schema, schema_message, trajectory_schema,
@@ -57,21 +57,89 @@ fn the_observation_and_parity_schemas_extend_the_listed_columns() {
     assert_eq!(parity, [names, extra].concat());
 }
 
+/// No list, deck, preset or label name may reach a model input.
+const LABEL_WORDS: [&str; 4] = ["deck", "list", "preset", "family"];
+
 #[test]
-fn the_privileged_columns_are_not_observations() {
-    for name in [
-        column::OPPONENT_DECK_ID,
-        column::GAME_SEED,
-        column::POLICY_SEED,
-        column::OPPONENT,
-    ] {
+fn the_observation_columns_are_exactly_the_allowlist() {
+    assert_eq!(
+        spec().observation.columns,
+        [
+            column::TOKENS_CAT,
+            column::TOKENS_NUM,
+            column::CAND_KIND,
+            column::CAND_CARD,
+            column::CAND_PART,
+            column::CAND_REF,
+            column::CAND_NUM,
+        ]
+    );
+}
+
+#[test]
+fn the_privileged_columns_are_trajectory_columns_and_never_observations() {
+    assert_eq!(
+        spec().privileged.columns,
+        [
+            column::LIST_SHA256,
+            column::OPPONENT_LIST_SHA256,
+            column::PRESET_DECK_ID,
+            column::OPPONENT_PRESET_DECK_ID,
+            column::GAME_SEED,
+            column::POLICY_SEED,
+            column::OPPONENT,
+            column::CHECKPOINT_ID,
+            column::POLICY_VERSION,
+        ]
+    );
+    for name in &spec().privileged.columns {
         assert!(
-            !spec()
-                .observation
-                .columns
-                .iter()
-                .any(|listed| listed == name),
-            "{name}"
+            spec().column(name).is_some(),
+            "{name} is a trajectory column"
+        );
+        assert!(
+            !spec().observation.columns.contains(name),
+            "{name} is privileged"
+        );
+    }
+}
+
+/// The ONNX inputs, exactly and in order. A new input is a contract change
+/// that this list must name.
+const ONNX_INPUTS: [&str; 9] = [
+    "tokens_cat",
+    "tokens_num",
+    "token_mask",
+    "cand_kind",
+    "cand_card",
+    "cand_part",
+    "cand_ref",
+    "cand_num",
+    "cand_mask",
+];
+
+#[test]
+fn the_onnx_inputs_are_exactly_the_allowlist() {
+    let names: Vec<&str> = spec()
+        .onnx
+        .inputs
+        .iter()
+        .map(|input| input.name.as_str())
+        .collect();
+    assert_eq!(names, ONNX_INPUTS);
+}
+
+#[test]
+fn no_model_input_is_named_for_a_list_or_a_label() {
+    let names = spec()
+        .observation
+        .columns
+        .iter()
+        .chain(spec().onnx.inputs.iter().map(|input| &input.name));
+    for name in names {
+        assert!(
+            LABEL_WORDS.iter().all(|word| !name.contains(word)),
+            "{name} names a list or a label"
         );
     }
 }
@@ -80,8 +148,9 @@ fn the_privileged_columns_are_not_observations() {
 fn the_widths_come_from_the_slots() {
     assert_eq!(spec().size(&Size::Named("F_CAT".to_owned())), Some(F_CAT));
     assert_eq!(F_CAT, 19);
-    assert_eq!(F_NUM, 107);
+    assert_eq!(F_NUM, 47);
     assert_eq!(CAND_NUM, 8);
+    assert_eq!(F_CARD, 4416);
 }
 
 /// Pins this crate's schema message, then checks that the Python message
@@ -121,10 +190,10 @@ fn the_onnx_contract_names_logits_and_the_stamp() {
             onnx_input::TOKEN_MASK,
             onnx_input::CAND_KIND,
             onnx_input::CAND_CARD,
+            onnx_input::CAND_PART,
             onnx_input::CAND_REF,
             onnx_input::CAND_NUM,
             onnx_input::CAND_MASK,
-            onnx_input::DECK_ID,
         ]
     );
     assert!(

@@ -29,6 +29,7 @@ from mtg_learner.checkpoint import (
     load_checkpoint,
     model_state,
     restore_rng,
+    saved_features,
 )
 from mtg_learner.config import RunConfig
 from mtg_learner.cursor import ShardCursor
@@ -38,6 +39,7 @@ from mtg_learner.parity import AllParity
 from mtg_learner.placeholder import placeholder_sample
 from mtg_learner.runtime import Runtime, build_runtime
 from mtg_learner.shards import ShardKey, ShardStore
+from mtg_learner.trained_features import TrainedFeatures
 from mtg_learner.update import UpdateStats, ppo_update
 
 STAGE_MODES = {Stage.CLONING: Mode.CLONING, Stage.PPO: Mode.POLICY}
@@ -153,11 +155,9 @@ class Learner:
         self.summary = Summary()
         self._started = False
 
-    def _build(self) -> Runtime:
+    def _build(self, features: TrainedFeatures | None = None) -> Runtime:
         settings = self.config.bc if self.stage is Stage.CLONING else self.config.ppo
-        return build_runtime(
-            self.config, self.device, settings.learning_rate, settings.adam_eps, settings.grad_clip
-        )
+        return build_runtime(self.config, self.device, settings, features)
 
     def start(self) -> None:
         """Resumes, or begins a run. A new PPO run publishes update 0 for the actors."""
@@ -166,6 +166,7 @@ class Learner:
         self._started = True
         restored = self.deps.checkpoints.restore(self.device)
         if restored is not None:
+            self.runtime = self._build(saved_features(restored.state))
             self.runtime.raw.load_state_dict(model_state(restored.state))
             self.runtime.optimizer.load_state_dict(restored.state[StateKey.OPTIMIZER])
             restore_rng(restored.state)
@@ -177,6 +178,7 @@ class Learner:
             return
         if self.init_from is not None:
             source = load_checkpoint(self.init_from, self.device)
+            self.runtime = self._build(saved_features(source.state))
             self.runtime.raw.load_state_dict(model_state(source.state))
             self.progress = replace(self.progress, parent=source.checkpoint_id)
         if self.stage is Stage.PPO:

@@ -15,8 +15,12 @@
           "game_seed": 18446744073709551615,
           "policy_seed": 12345,
           "seat": "play",
-          "deck": "ruby-storm",
-          "opponent_deck": "esper-goryos",
+          "labels": {
+            "list_sha256": "06c300c81056d429ff3ecc856dd8b9a9a80bea7d8b4785756ce3dedcd62a2869",
+            "opponent_list_sha256": "f4f70b38634e1a97ce6ef5c10b42523fbffbe33ee708186af4d84187ce787e4b",
+            "preset": "ruby-storm",
+            "opponent_preset": "esper-goryos"
+          },
           "checkpoint": "golden-u00000007",
           "opponent": "checkpoint:golden-u00000003",
           "end": "win",
@@ -32,7 +36,10 @@
                 "tokens": [
                   {"cat": {"token_type": 1, "phase": 14, "decision_kind": 18, "priority": 1, "active_player": 1, "seat": 1}, "num": {"turns_remaining": 1.0}},
                   {"cat": {"token_type": 2, "controller": 1, "link": -1, "link_second": -1}, "num": {"life": 1.0, "hand_size": 1.0, "library_size": 0.88333333333}},
-                  {"cat": {"token_type": 2, "controller": 2, "link": -1, "link_second": -1}, "num": {"life": 1.0, "hand_size": 1.0, "library_size": 0.88333333333}}
+                  {"cat": {"token_type": 2, "controller": 2, "link": -1, "link_second": -1}, "num": {"life": 1.0, "hand_size": 1.0, "library_size": 0.88333333333}},
+                  {"cat": {"token_type": 6, "card_id": 120, "owner": 1, "section": 1, "link": -1, "link_second": -1}, "num": {"list_count": 1.0, "unseen_main_count": 0.75}},
+                  {"cat": {"token_type": 6, "card_id": 121, "owner": 1, "section": 2, "link": -1, "link_second": -1}, "num": {"list_count": 0.25, "available_sideboard_count": 0.25}},
+                  {"cat": {"token_type": 6, "card_id": 200, "owner": 2, "link": -1, "link_second": -1}, "num": {"revealed_copies": 0.5}}
                 ],
                 "candidates": [
                   {"kind": "keep", "card": null, "refs": [-1, -1], "num": {}},
@@ -49,7 +56,7 @@
               "value": 0.125,
               "obs": {
                 "tokens": [
-                  {"cat": {"token_type": 1, "phase": 4, "decision_kind": 1, "priority": 1, "active_player": 1, "seat": 1, "link": -1, "link_second": -1}, "num": {"turn": 0.00666666666, "turns_remaining": 0.99333333333, "posterior": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.75]}},
+                  {"cat": {"token_type": 1, "phase": 4, "decision_kind": 1, "priority": 1, "active_player": 1, "seat": 1, "link": -1, "link_second": -1}, "num": {"turn": 0.00666666666, "turns_remaining": 0.99333333333}},
                   {"cat": {"token_type": 2, "controller": 1, "link": -1, "link_second": -1}, "num": {"life": 1.0, "hand_size": 1.0, "library_size": 0.88333333333}},
                   {"cat": {"token_type": 2, "controller": 2, "link": -1, "link_second": -1}, "num": {"life": 1.0, "hand_size": 1.0, "library_size": 0.88333333333}},
                   {"cat": {"token_type": 3, "card_id": 310, "zone": 1, "controller": 1, "owner": 1, "link": -1, "link_second": -1}, "num": {"is_land": 1.0}},
@@ -59,8 +66,8 @@
                 "candidates": [
                   {"kind": "pass_priority", "card": null, "refs": [-1, -1], "num": {}},
                   {"kind": "cast_spell", "card": null, "refs": [4, 2], "num": {"mana_value": 0.1}},
-                  {"kind": "activate_ability", "card": null, "refs": [3, -1], "num": {"ability_index": 1.0}},
-                  {"kind": "activate_ability", "card": null, "refs": [3, -1], "num": {"ability_index": 2.0, "life_paid": 0.05}}
+                  {"kind": "activate_ability", "card": null, "part": 7, "refs": [3, -1], "num": {"ability_index": 1.0}},
+                  {"kind": "activate_ability", "card": null, "part": 12, "refs": [3, -1], "num": {"ability_index": 2.0, "life_paid": 0.05}}
                 ]
               }
             },
@@ -92,8 +99,12 @@
           "game_seed": 42,
           "policy_seed": 0,
           "seat": "draw",
-          "deck": "esper-goryos",
-          "opponent_deck": "esper-goryos",
+          "labels": {
+            "list_sha256": "f4f70b38634e1a97ce6ef5c10b42523fbffbe33ee708186af4d84187ce787e4b",
+            "opponent_list_sha256": "5d41402abc4b2a76b9719d911017c592ae0b3f6d8fbd2c5b7a6a1d0d9f1e2c3b",
+            "preset": "esper-goryos",
+            "opponent_preset": null
+          },
           "checkpoint": "golden-u00000007",
           "opponent": "bot:purposeful@48a5f52",
           "end": "turn_cap",
@@ -137,8 +148,12 @@
           "game_seed": 7,
           "policy_seed": 7,
           "seat": "draw",
-          "deck": "ruby-storm",
-          "opponent_deck": "ruby-storm",
+          "labels": {
+            "list_sha256": "06c300c81056d429ff3ecc856dd8b9a9a80bea7d8b4785756ce3dedcd62a2869",
+            "opponent_list_sha256": "06c300c81056d429ff3ecc856dd8b9a9a80bea7d8b4785756ce3dedcd62a2869",
+            "preset": "ruby-storm",
+            "opponent_preset": "ruby-storm"
+          },
           "checkpoint": null,
           "opponent": "bot:purposeful@48a5f52",
           "end": "loss",

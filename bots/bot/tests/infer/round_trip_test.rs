@@ -3,16 +3,18 @@ use std::time::Duration;
 use mtg_bot::infer::config::ParityPolicy;
 use mtg_bot::infer::proto::{row_result, Empty};
 use mtg_bots_contract::collate::collate;
-use mtg_bots_contract::ids::DeckId;
+use mtg_bots_contract::constants::cat_slot;
+use mtg_bots_contract::ids::CardId;
 use mtg_bots_contract::sampling::{masked_log_softmax, sample};
 use mtg_bots_contract::tensors::ObsRow;
 use tonic::Code;
 
 use crate::support::{
-    acts, checkpoint, config, deck, fake_outputs, limits, request, row, serve, FakeCheckpoint,
-    FakeSource,
+    acts, checkpoint, config, fake_outputs, limits, request, row, serve, FakeCheckpoint, FakeSource,
 };
 
+/// A card no test row's global token names.
+const POISON_CARD: CardId = CardId(7);
 const LATEST: u64 = 7;
 const PAST: u64 = 3;
 const MISSING: u64 = 99;
@@ -97,7 +99,7 @@ async fn a_past_checkpoint_loads_on_request_and_sessions_lists_the_latest_first(
 
 #[tokio::test]
 async fn a_row_the_network_cannot_score_fails_alone() {
-    let poisoned = DeckId(deck().0 + 1);
+    let poisoned = POISON_CARD;
     let fake = FakeCheckpoint {
         poison: Some(poisoned),
         ..FakeCheckpoint::default()
@@ -108,8 +110,9 @@ async fn a_row_the_network_cannot_score_fails_alone() {
     )
     .await;
     let good = row(1, TOKENS, CANDIDATES);
-    let bad = ObsRow::new(poisoned, good.tokens().to_vec(), good.candidates().to_vec())
-        .expect("the row is valid");
+    let mut tokens = good.tokens().to_vec();
+    tokens[0].cat[cat_slot::CARD_ID] = i32::try_from(poisoned.0).expect("small");
+    let bad = ObsRow::new(tokens, good.candidates().to_vec()).expect("the row is valid");
     let response = client
         .act(request(
             LATEST,

@@ -17,6 +17,7 @@ use mtg_bot::clock::{Clock, SystemClock};
 use mtg_bot::cloning::DEFAULT_MAX_STEPS;
 use mtg_bot::decks::{deck_named, experiment_cells, parse_cell};
 use mtg_bot::game::GameSettings;
+use mtg_bot::game_encoder::GameEncoder;
 use mtg_bot::infer::config::{defaults as infer_defaults, Device};
 use mtg_bot::infer::loader::DirectorySource;
 use mtg_bot::infer::ort_model::environment;
@@ -27,6 +28,7 @@ use mtg_bot::schedule::{ActorMode, Schedule, PAST_SHARE};
 use mtg_bot::shard::{ShardLimits, ShardSink};
 use mtg_bot::spot::{imds, stop_on_signals, watch_spot_notice, StopFlag};
 use mtg_bot::store::{DirStore, ObjectStore, S3Store};
+use mtg_bot::throttle::{defaults as throttle_defaults, StoreCursor, Throttle, ThrottleSettings};
 use mtg_bots_contract::metadata::ShardMetadata;
 use mtg_env::{EnvConfig, MACRO_VERSION};
 
@@ -113,6 +115,18 @@ pub struct ActorArgs {
     /// fake for tests.
     #[arg(long, hide = true)]
     s3_endpoint: Option<String>,
+    /// Stop starting games while this actor's shards hold more than this
+    /// many rows the learner has not read. At least the learner's
+    /// `ppo.update_batch` divided by the number of actors. Without it the
+    /// actor never waits for the learner.
+    #[arg(long, env = "MTG_BOTS_MAX_UNREAD_ROWS")]
+    max_unread_rows: Option<u64>,
+    #[arg(long, default_value_t = throttle_defaults::POLL.as_secs_f64())]
+    throttle_poll_seconds: f64,
+    /// The rows a game in flight counts as against `--max-unread-rows` until
+    /// this actor has finished a game.
+    #[arg(long, default_value_t = throttle_defaults::EXPECTED_GAME_ROWS)]
+    expected_game_rows: u64,
 }
 
 fn store(args: &ActorArgs) -> anyhow::Result<Box<dyn ObjectStore>> {
@@ -174,6 +188,19 @@ fn policy(args: &ActorArgs) -> anyhow::Result<Box<dyn Policy>> {
     })
 }
 
+fn throttle(args: &ActorArgs) -> anyhow::Result<Option<Throttle>> {
+    let Some(max_unread_rows) = args.max_unread_rows else {
+        return Ok(None);
+    };
+    let cursor = StoreCursor::new(store(args)?, &args.run_id, &args.actor_id);
+    let settings = ThrottleSettings {
+        max_unread_rows,
+        poll: Duration::from_secs_f64(args.throttle_poll_seconds),
+        expected_game_rows: args.expected_game_rows,
+    };
+    Ok(Some(Throttle::new(settings, Box::new(cursor))))
+}
+
 pub fn run(args: ActorArgs) -> anyhow::Result<()> {
     let cells = if args.cell.is_empty() {
         experiment_cells()
@@ -215,6 +242,7 @@ pub fn run(args: ActorArgs) -> anyhow::Result<()> {
             game: GameSettings {
                 env: EnvConfig::default(),
                 search_steps: args.search_steps,
+                encoder: GameEncoder::default(),
             },
             drain: Duration::from_secs_f64(args.drain_seconds),
             metrics_interval: Duration::from_secs_f64(args.metrics_seconds),
@@ -229,6 +257,7 @@ pub fn run(args: ActorArgs) -> anyhow::Result<()> {
         clock,
         stop,
         metrics_out: Box::new(stdout()),
+        throttle: throttle(&args)?,
     };
     let summary = actor.run()?;
     tracing::info!(

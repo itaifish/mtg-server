@@ -14,7 +14,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from mtg_learner.batch import Episode, FlatIndex, gather
+from mtg_learner.batch import Episode, FlatIndex, gather, split_by_padded_tokens, token_counts
 from mtg_learner.config import BcConfig
 from mtg_learner.distributions import action_log_prob, masked_log_softmax
 from mtg_learner.runtime import Forward, Runtime
@@ -77,14 +77,20 @@ def bc_pass(
     ).to(device)
     chunks = max(1, -(-len(index) // config.minibatch))
     totals = np.zeros(3)
+    tokens = token_counts(episodes)
     for chunk in np.array_split(rng.permutation(len(index)), chunks):
-        batch = index.minibatch(chunk.astype(np.int64))
-        rows = torch.from_numpy(batch.flat).to(device)
-        out = runtime.forward(gather(episodes, batch.selections))
-        loss = bc_loss(out, BcTargets(actions[rows], outcomes[rows]), config.value_coef)
-        runtime.step(loss.total)
-        parts = (loss.cross_entropy, loss.value, loss.accuracy)
-        totals += np.array([float(part.detach()) for part in parts])
+        for piece in split_by_padded_tokens(
+            chunk.astype(np.int64), tokens, runtime.backward_tokens
+        ):
+            weight = len(piece) / len(chunk)
+            batch = index.minibatch(piece)
+            rows = torch.from_numpy(batch.flat).to(device)
+            out = runtime.forward(gather(episodes, batch.selections))
+            loss = bc_loss(out, BcTargets(actions[rows], outcomes[rows]), config.value_coef)
+            runtime.backward(loss.total, weight)
+            parts = (loss.cross_entropy, loss.value, loss.accuracy)
+            totals += weight * np.array([float(part.detach()) for part in parts])
+        runtime.apply()
     if device.type == "cuda":
         torch.cuda.synchronize(device)
     cross_entropy, value, accuracy = totals / chunks

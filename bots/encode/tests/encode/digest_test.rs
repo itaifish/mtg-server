@@ -34,7 +34,7 @@ fn the_byte_form_holds_every_slot() {
             + size_of::<i32>()
             + candidate.refs.len() * size_of::<i32>()
             + candidate.num.len() * size_of::<f32>());
-    let header = size_of::<u16>() + 2 * size_of::<u32>();
+    let header = 2 * size_of::<u32>();
     assert_eq!(
         row_bytes(&row).len(),
         header + token_bytes + candidate_bytes

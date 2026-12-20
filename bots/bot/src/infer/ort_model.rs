@@ -5,7 +5,7 @@ use std::env;
 use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
-use mtg_bots_contract::collate::Collated;
+use mtg_bots_contract::collate::{CheckpointRows, Collated};
 use mtg_bots_contract::constants::{onnx_input, onnx_output, CAND_NUM, CAND_REFS, F_CAT, F_NUM};
 use mtg_bots_contract::stamp::Stamp;
 use ort::environment::Environment;
@@ -24,10 +24,10 @@ const INPUTS: [&str; 9] = [
     onnx_input::TOKEN_MASK,
     onnx_input::CAND_KIND,
     onnx_input::CAND_CARD,
+    onnx_input::CAND_PART,
     onnx_input::CAND_REF,
     onnx_input::CAND_NUM,
     onnx_input::CAND_MASK,
-    onnx_input::DECK_ID,
 ];
 const OUTPUTS: [&str; 2] = [onnx_output::LOGITS, onnx_output::VALUE];
 
@@ -55,6 +55,9 @@ pub fn environment(library: Option<&Path>) -> Result<Environment, LoadError> {
 
 pub struct OrtModel {
     session: Session,
+    /// The rows of the feature and part tables the checkpoint was trained
+    /// with.
+    rows: CheckpointRows,
 }
 
 fn runtime(path: &Path) -> impl Fn(String) -> LoadError + '_ {
@@ -78,17 +81,35 @@ fn builder(environment: &Environment, device: Device) -> Result<SessionBuilder, 
     }
 }
 
-fn check_names(session: &Session) -> Result<(), LoadError> {
-    let has = |outlets: &[Outlet], name: &str| outlets.iter().any(|outlet| outlet.name() == name);
-    let missing_input = INPUTS.into_iter().find(|name| !has(session.inputs(), name));
-    let missing_output = OUTPUTS
-        .into_iter()
-        .find(|name| !has(session.outputs(), name));
-    match (missing_input, missing_output) {
-        (Some(name), _) => Err(LoadError::MissingInput(name)),
-        (None, Some(name)) => Err(LoadError::MissingOutput(name)),
-        (None, None) => Ok(()),
+/// The network takes exactly the inputs `schema.json` lists, in that order,
+/// and has every listed output. An extra input is a model input the
+/// contract never fills, such as a deck id, so it fails the load.
+pub(crate) fn check_names<'a>(
+    inputs: impl IntoIterator<Item = &'a str>,
+    outputs: impl IntoIterator<Item = &'a str>,
+) -> Result<(), LoadError> {
+    let found: Vec<&str> = inputs.into_iter().collect();
+    if let Some(extra) = found.iter().find(|name| !INPUTS.contains(name)) {
+        return Err(LoadError::ExtraInput((*extra).to_owned()));
     }
+    if let Some(missing) = INPUTS.into_iter().find(|name| !found.contains(name)) {
+        return Err(LoadError::MissingInput(missing));
+    }
+    if found != INPUTS {
+        return Err(LoadError::InputOrder {
+            expected: INPUTS.to_vec(),
+            found: found.into_iter().map(str::to_owned).collect(),
+        });
+    }
+    let outputs: Vec<&str> = outputs.into_iter().collect();
+    match OUTPUTS.into_iter().find(|name| !outputs.contains(name)) {
+        Some(name) => Err(LoadError::MissingOutput(name)),
+        None => Ok(()),
+    }
+}
+
+fn outlet_names(outlets: &[Outlet]) -> impl Iterator<Item = &str> {
+    outlets.iter().map(Outlet::name)
 }
 
 fn read_stamp(session: &Session, path: &Path) -> Result<Stamp, LoadError> {
@@ -119,9 +140,16 @@ impl OrtModel {
                     .map_err(|error| error.to_string())
             })
             .map_err(runtime(path))?;
-        check_names(&session)?;
+        check_names(
+            outlet_names(session.inputs()),
+            outlet_names(session.outputs()),
+        )?;
         let stamp = read_stamp(&session, path)?;
-        Ok((Self { session }, stamp))
+        let rows = CheckpointRows {
+            cards: stamp.card_features.rows,
+            parts: stamp.card_parts.rows,
+        };
+        Ok((Self { session, rows }, stamp))
     }
 }
 
@@ -140,6 +168,8 @@ fn input<'v, T: PrimitiveTensorElementType + Clone + Debug + 'static, const N: u
 
 impl Model for OrtModel {
     fn run(&mut self, inputs: &Collated) -> Result<ModelOutput, ModelError> {
+        let clamped = inputs.clamp(self.rows);
+        let inputs = clamped.as_ref();
         let (b, t, c) = (inputs.batch, inputs.tokens, inputs.candidates);
         let values = vec![
             input(onnx_input::TOKENS_CAT, [b, t, F_CAT], &inputs.tokens_cat)?,
@@ -147,10 +177,10 @@ impl Model for OrtModel {
             input(onnx_input::TOKEN_MASK, [b, t], &inputs.token_mask)?,
             input(onnx_input::CAND_KIND, [b, c], &inputs.cand_kind)?,
             input(onnx_input::CAND_CARD, [b, c], &inputs.cand_card)?,
+            input(onnx_input::CAND_PART, [b, c], &inputs.cand_part)?,
             input(onnx_input::CAND_REF, [b, c, CAND_REFS], &inputs.cand_ref)?,
             input(onnx_input::CAND_NUM, [b, c, CAND_NUM], &inputs.cand_num)?,
             input(onnx_input::CAND_MASK, [b, c], &inputs.cand_mask)?,
-            input(onnx_input::DECK_ID, [b], &inputs.deck_id)?,
         ];
         let outputs = self.session.run(values).map_err(runtime_error)?;
         let extract = |name: &str| -> Result<Vec<f32>, ModelError> {

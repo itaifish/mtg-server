@@ -1,5 +1,6 @@
 use mtg_engine::replay::{replay, GameLog};
 use mtg_env::fuzz::play_random;
+use mtg_env::preset_lists;
 use mtg_env::EnvConfig;
 
 use crate::corpus::{experiment, games};
@@ -11,7 +12,7 @@ fn action_log_replays_to_the_final_state() {
     let config = EnvConfig::default();
     for matchup in experiment() {
         for seed in 0..games(1) {
-            let (env, result) = play_random(matchup, seed, &config, |_| {});
+            let (env, result) = play_random(&preset_lists(matchup), seed, &config, |_| {});
             result.expect("the game ends without a fault");
             let env = env.expect("the game starts");
             let log = GameLog {
@@ -34,7 +35,7 @@ fn a_seed_plays_the_same_game() {
     let matchup = experiment()[0];
     let play = || {
         let mut views = vec![];
-        let (env, result) = play_random(matchup, 11, &config, |env| {
+        let (env, result) = play_random(&preset_lists(matchup), 11, &config, |env| {
             let seat = env.to_act().expect("a seat acts");
             views.push((env.observe(seat), env.legal(seat).clone()));
         });

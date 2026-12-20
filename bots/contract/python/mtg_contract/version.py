@@ -1,4 +1,4 @@
-"""The integer encoder version, and the spec hash `encoder_version.lock` pins next to it."""
+"""The integer versions, and the spec hash `encoder_version.lock` pins next to `encoder_version`."""
 
 import hashlib
 
@@ -8,6 +8,7 @@ LOCK_VERSION_KEY = "encoder_version"
 LOCK_SHA_KEY = "spec_sha256"
 
 ENCODER_VERSION = spec().encoder_version
+FEATURES_VERSION = spec().features_version
 SCHEMA_VERSION = spec().schema_version
 
 

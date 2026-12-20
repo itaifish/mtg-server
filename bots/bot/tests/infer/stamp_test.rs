@@ -25,7 +25,7 @@ const CANDIDATES: usize = 3;
 const UNIFORM: f64 = 0.5;
 const MAX_ROWS: usize = 64;
 const WAIT: Duration = Duration::from_millis(1);
-const EXTRA_ROWS: usize = 1;
+pub const EXTRA_ROWS: usize = 1;
 
 fn with_encoder_version(version: u32) -> Stamp {
     Stamp {
@@ -34,7 +34,7 @@ fn with_encoder_version(version: u32) -> Stamp {
     }
 }
 
-fn card_rows(rows: usize) -> Stamp {
+pub fn card_rows(rows: usize) -> Stamp {
     let cards = &Tables::embedded().cards;
     let card_table = if rows > cards.table().len() {
         TableStamp {
@@ -55,7 +55,7 @@ fn card_rows(rows: usize) -> Stamp {
 
 /// Loads a checkpoint stamped with `pairs` from disk and returns why it was
 /// rejected.
-async fn rejection(pairs: &[(&str, String)]) -> LoadError {
+pub async fn rejection(pairs: &[(&str, String)]) -> LoadError {
     let dir = CheckpointDir::new();
     dir.add(LATEST, pairs, None);
     dir.point_at(LATEST);
@@ -111,35 +111,7 @@ async fn a_checkpoint_without_a_stamp_is_rejected() {
     );
 }
 
-#[tokio::test]
-async fn a_request_stamp_that_differs_from_the_checkpoint_stamp_is_rejected() {
-    let older = card_rows(Tables::embedded().cards.table().len() - EXTRA_ROWS);
-    let fake = FakeCheckpoint {
-        stamp: older,
-        ..FakeCheckpoint::default()
-    };
-    let (server, mut client) = serve(
-        &config(limits(MAX_ROWS, WAIT), ParityPolicy::IfPresent),
-        FakeSource::with([(LATEST, fake)], Some(LATEST)),
-    )
-    .await;
-    assert!(
-        server.sessions().latest().is_some(),
-        "a prefix stamp is accepted"
-    );
-    let status = client
-        .act(request(
-            LATEST,
-            &[row(1, TOKENS, CANDIDATES)],
-            vec![UNIFORM],
-        ))
-        .await
-        .expect_err("the stamps differ");
-    assert_eq!(status.code(), Code::InvalidArgument);
-    server.shutdown().await.expect("the server stops");
-}
-
-fn stamped_stream(rows: &[ObsRow], stamp: &Stamp) -> Vec<u8> {
+pub fn stamped_stream(rows: &[ObsRow], stamp: &Stamp) -> Vec<u8> {
     let schema = Arc::new(Schema::new_with_metadata(
         observation_schema().fields().clone(),
         stamp_metadata(stamp),

@@ -8,6 +8,8 @@ pub mod loader;
 pub mod metrics;
 pub mod model;
 pub mod ort_model;
+#[cfg(test)]
+mod ort_names_test;
 pub mod parity;
 pub mod proto;
 pub mod request;

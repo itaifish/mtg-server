@@ -32,6 +32,7 @@ under `--data-dir`, laid out like the bucket.
 runs/<run-id>/shards/yyyy/MM/dd/<actor-id>-<seq>.arrows     tag mtg-bots-data=shard
 runs/<run-id>/episodes/yyyy/MM/dd/<actor-id>-<seq>.zst      tag mtg-bots-data=episode
 runs/<run-id>/checkpoints/latest.json, past_pool.json       read by the actor
+runs/<run-id>/checkpoints/<checkpoint-id>/cursor.json       read by a throttled actor
 ```
 
 A shard is an Arrow IPC stream with zstd buffers, one record batch per episode. It closes after
@@ -40,14 +41,25 @@ seed, decks, players, result and the engine action log. `<seq>` is the actor's s
 milliseconds times 1,000,000 plus the shards it closed before, so a restarted actor never reuses
 a key.
 
+With `--max-unread-rows <rows>` (`MTG_BOTS_MAX_UNREAD_ROWS`) a self-play actor waits for the
+learner. Every 5 seconds it reads the learner's cursor from the checkpoint `latest.json` names,
+and counts the rows of the shards it wrote that the cursor has not consumed. Past the limit it starts no
+new game, plays the games in flight to the end, and starts games again once the learner has read
+enough. A game in flight counts as the mean rows of the games the actor finished, and as
+`--expected-game-rows` (206 by default, the toy gate's mean) until the first one ends. The learner drops an episode older than `ppo.max_lag` updates, so without the limit an
+actor faster than the learner writes shards that are dropped unread. Set the limit to at least
+`ppo.update_batch` divided by the number of actors, or the learner waits for rows no actor
+writes. The `LearnerBacklogShards`, `LearnerBacklogRows` and `ThrottledSeconds` metrics report
+it.
+
 On SIGTERM, SIGINT or a Spot notice (IMDSv2, polled every 5 seconds) the actor starts no new
 game, plays the games in flight for up to `--drain-seconds` (45 by default), drops the ones still
 running, and flushes the open shard.
 
 ## Fixtures
 
-- `fixtures/parity/v2/golden.arrow`: 128 golden rows, written by
-  `mtg-bot golden --rows 128 --out bots/bot/fixtures/parity/v2/golden.arrow`.
+- `fixtures/parity/v3/golden.arrow`: 128 golden rows, written by
+  `mtg-bot golden --rows 128 --out bots/bot/fixtures/parity/v3/golden.arrow`.
 - `fixtures/parity/fixture-u00000001/`: a random-weight PolicyNet (d_model 16) exported by the
   learner, with its PyTorch outputs on those rows, and `policy_perturbed.onnx` with one
   value-head bias raised by 1e-2. `scripts/make_parity_fixture.py` writes it.

@@ -120,8 +120,14 @@ impl RelativeSeat {
 
 vocabulary!(
     TokenType, "token_type", first = 1, ["pad",] {
-        Global = "global", Player = "player", Object = "object", Group = "group", Prefix = "prefix"
+        Global = "global", Player = "player", Object = "object", Group = "group", Prefix = "prefix",
+        Deck = "deck"
     }
+);
+
+vocabulary!(
+    /// CR 100.4: the part of a decklist a card starts the game in.
+    Section, "section", first = 1, ["none",] { Main = "main", Sideboard = "sideboard" }
 );
 
 vocabulary!(
@@ -173,7 +179,7 @@ vocabulary!(
         Block = "block", NoBlock = "no_block", Yes = "yes", No = "no",
         ChooseObject = "choose_object", ChoosePlayer = "choose_player", OrderNext = "order_next",
         Keep = "keep", Mulligan = "mulligan", Color = "color", NameCard = "name_card",
-        CreatureType = "creature_type"
+        CreatureType = "creature_type", NameCardLetter = "name_card_letter"
     }
 );
 

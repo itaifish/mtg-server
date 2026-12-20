@@ -34,8 +34,9 @@ use mtg_bots_contract::batch::observations_to_batch;
 use mtg_bots_contract::collate::{collate, Collated};
 use mtg_bots_contract::constants::{cand_num_slot, cat_slot, CAND_NUM, F_CAT, F_NUM, NO_REF};
 use mtg_bots_contract::episode::CheckpointId;
-use mtg_bots_contract::ids::{DeckId, Tables};
+use mtg_bots_contract::ids::CardId;
 use mtg_bots_contract::observations::encode_observations;
+use mtg_bots_contract::parts::PartId;
 use mtg_bots_contract::schema::parity_schema;
 use mtg_bots_contract::stamp::Stamp;
 use mtg_bots_contract::tensors::{EncodedCandidate, ObsRow, Token};
@@ -46,7 +47,6 @@ use tempfile::TempDir;
 use tonic::transport::Channel;
 
 pub const RUN_ID: &str = "test-run";
-pub const DECK: &str = "ruby-storm";
 const FIXTURE_MODEL: &str = "fixtures/fake_policy.onnx";
 const ORT_LIBRARY_VARIABLE: &str = "ORT_DYLIB_PATH";
 const ORT_CACHE: &str =
@@ -64,13 +64,6 @@ const NEVER: Duration = Duration::from_secs(3600);
 
 pub fn checkpoint(update: u64) -> CheckpointId {
     CheckpointId::new(RUN_ID, update).expect("the run id is not empty")
-}
-
-pub fn deck() -> DeckId {
-    Tables::embedded()
-        .decks
-        .latest(DECK)
-        .expect("ruby-storm is in deck_ids.csv")
 }
 
 fn mix(seed: u64, slot: u64) -> f32 {
@@ -103,12 +96,12 @@ pub fn row(seed: u64, tokens: usize, candidates: usize) -> ObsRow {
         EncodedCandidate {
             kind: CandKind::Number,
             card: None,
+            part: PartId::NONE,
             refs: [None, None],
             num,
         }
     };
     ObsRow::new(
-        deck(),
         (0..tokens).map(token).collect(),
         (0..candidates).map(candidate).collect(),
     )
@@ -142,8 +135,8 @@ pub struct FakeModel {
     version: u64,
     delay: Duration,
     calls: Arc<Calls>,
-    /// Rows from this deck get a NaN logit.
-    poison: Option<DeckId>,
+    /// Rows whose global token names this card get a NaN logit.
+    poison: Option<CardId>,
 }
 
 impl Model for FakeModel {
@@ -156,8 +149,9 @@ impl Model for FakeModel {
         thread::sleep(self.delay);
         let mut output = fake_outputs(inputs, self.version);
         if let Some(poison) = self.poison {
-            for (b, deck) in inputs.deck_id.iter().enumerate() {
-                if *deck == i64::from(poison.0) {
+            for b in 0..inputs.batch {
+                let global = b * inputs.tokens * F_CAT;
+                if inputs.tokens_cat[global + cat_slot::CARD_ID] == i64::from(poison.0) {
                     output.logits[b * inputs.candidates] = f32::NAN;
                 }
             }
@@ -171,7 +165,7 @@ pub struct FakeCheckpoint {
     pub stamp: Stamp,
     pub parity: Option<ParitySet>,
     pub delay: Duration,
-    pub poison: Option<DeckId>,
+    pub poison: Option<CardId>,
 }
 
 impl Default for FakeCheckpoint {

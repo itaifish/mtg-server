@@ -5,7 +5,6 @@
 use std::collections::{BTreeMap, HashMap};
 
 use mtg_bots_contract::ids::{CardId, DeckId, Tables, CREATURE_TYPE_PREFIX, TOKEN_PREFIX};
-use mtg_bots_contract::posterior::ManifestList;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SyntheticDeck {
@@ -32,7 +31,6 @@ struct DeckList {
     deck: SyntheticDeck,
     slug: &'static str,
     main: &'static [(&'static str, u32)],
-    sideboard: &'static [(&'static str, u32)],
 }
 
 const DECK_LISTS: [DeckList; 2] = [
@@ -62,15 +60,6 @@ const DECK_LISTS: [DeckList; 2] = [
             ("Wrenn's Resolve", 4),
             ("Wooded Foothills", 3),
             ("Mountain", 3),
-        ],
-        sideboard: &[
-            ("Past in Flames", 1),
-            ("Grapeshot", 1),
-            ("Empty the Warrens", 1),
-            ("Prismatic Ending", 4),
-            ("Wear // Tear", 3),
-            ("Thoughtseize", 4),
-            ("Brotherhood's End", 1),
         ],
     },
     DeckList {
@@ -104,16 +93,6 @@ const DECK_LISTS: [DeckList; 2] = [
             ("Undercity Sewers", 1),
             ("Watery Grave", 1),
             ("Wrath of the Skies", 1),
-        ],
-        sideboard: &[
-            ("Celestial Purge", 1),
-            ("Consign to Memory", 4),
-            ("High Noon", 1),
-            ("Mystical Dispute", 3),
-            ("Nihil Spellbomb", 2),
-            ("Spell Snare", 1),
-            ("Teferi, Time Raveler", 1),
-            ("Wrath of the Skies", 2),
         ],
     },
 ];
@@ -265,16 +244,12 @@ pub(crate) const KEY_CARDS: KeyCards = KeyCards {
 
 const GOBLIN_TRAITS: CardTraits = creature(1, 1, 0, 0);
 
-/// Every opponent list the manifest names gets the same prior weight.
-const MANIFEST_PRIOR: f32 = 1.0;
-
 #[derive(Debug, Clone)]
 pub struct ResolvedDeck {
     pub deck: SyntheticDeck,
     pub id: DeckId,
     /// One entry per physical card of the main deck.
     pub main: Vec<CardId>,
-    pub manifest: ManifestList,
 }
 
 /// The decks and card traits resolved against the embedded card table.
@@ -305,10 +280,6 @@ fn resolve(tables: &Tables, list: &DeckList) -> ResolvedDeck {
         .iter()
         .flat_map(|(name, count)| (0..*count).map(move |_| card(tables, name)))
         .collect();
-    let mut cards = BTreeMap::new();
-    for (name, count) in list.main.iter().chain(list.sideboard) {
-        *cards.entry(card(tables, name)).or_insert(0) += count;
-    }
     let id = tables
         .decks
         .latest(list.slug)
@@ -317,11 +288,6 @@ fn resolve(tables: &Tables, list: &DeckList) -> ResolvedDeck {
         deck: list.deck,
         id,
         main,
-        manifest: ManifestList {
-            deck: id,
-            prior: MANIFEST_PRIOR,
-            cards,
-        },
     }
 }
 
@@ -377,12 +343,5 @@ impl CardBook {
 
     pub fn deck(&self, deck: SyntheticDeck) -> &ResolvedDeck {
         &self.decks[&deck]
-    }
-
-    pub fn manifest(&self) -> Vec<ManifestList> {
-        self.decks
-            .values()
-            .map(|deck| deck.manifest.clone())
-            .collect()
     }
 }

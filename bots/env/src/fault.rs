@@ -1,14 +1,13 @@
 //! Why the environment stopped a game. A fault is never resampled: the actor
 //! aborts the game and counts it.
 
-use mtg_bots_contract::vocab::DecisionKind;
-use mtg_engine::soak::Deck;
+use mtg_bots_contract::vocab::{DecisionKind, Seat};
 
 /// Where the fault happened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FaultContext {
-    /// The deck of the seat that was deciding.
-    pub deck: Deck,
+    /// The seat that was deciding.
+    pub seat: Seat,
     /// The card the decision is about, when there is one.
     pub card: Option<String>,
     pub decision: DecisionKind,
@@ -31,6 +30,21 @@ pub enum EnvFault {
         context: FaultContext,
         reason: String,
     },
+    /// The decision point does not encode, for example a view with more
+    /// referenced objects than `MAX_TOKENS` holds. The seat that decides
+    /// loses the game, and the actor counts the fault.
+    #[error("the decision does not encode ({context:?}): {reason}")]
+    Encode {
+        context: FaultContext,
+        reason: String,
+        /// The point is valid and too large, rather than a bug.
+        overflow: bool,
+    },
+    /// A seat's list cannot start a game: it is not a legal Modern deck, it
+    /// is wider than the observation reads, or it names a card the card
+    /// table has no row for.
+    #[error("the list for {seat:?} cannot start a game: {reason}")]
+    IllegalList { seat: Seat, reason: String },
     /// The game waits on a player and nothing is legal, or the setup failed.
     #[error("the game cannot go on ({context:?}): {reason}")]
     DeadEnd {
@@ -40,12 +54,16 @@ pub enum EnvFault {
 }
 
 impl EnvFault {
-    pub fn context(&self) -> &FaultContext {
+    /// Where a fault during a game happened. A list that cannot start a
+    /// game has no decision.
+    pub fn context(&self) -> Option<&FaultContext> {
         match self {
             Self::Refusal { context, .. }
             | Self::OracleBudget { context }
             | Self::OracleUnsupported { context, .. }
-            | Self::DeadEnd { context, .. } => context,
+            | Self::Encode { context, .. }
+            | Self::DeadEnd { context, .. } => Some(context),
+            Self::IllegalList { .. } => None,
         }
     }
 }

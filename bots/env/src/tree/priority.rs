@@ -6,6 +6,7 @@ use mtg_bots_contract::vocab::{CandKind, DecisionKind};
 use mtg_engine::action::GameAction;
 use mtg_engine::engine::legal_actions::LegalAction;
 
+use super::parts::ability_part;
 use super::{candidate, ActivateBuild, Build, CastBuild, Child, Ctx, Expansion};
 use crate::fault::EnvFault;
 
@@ -61,6 +62,7 @@ pub(super) fn expand(ctx: &Ctx) -> Result<Expansion, EnvFault> {
                     [Some(ctx.object(*object_id, KIND)?), None],
                 );
                 activate.values.ability = Some(u16::try_from(*ability_index).unwrap_or(u16::MAX));
+                activate.values.part = ability_part(ctx, *object_id, *ability_index);
                 let build = ActivateBuild::start(
                     ctx,
                     *object_id,

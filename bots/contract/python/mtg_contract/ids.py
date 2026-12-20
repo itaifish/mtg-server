@@ -1,4 +1,5 @@
-"""The append-only card and deck id tables, checked against their lock files."""
+"""The append-only card and deck id tables, checked against their lock files. Deck ids are
+evaluation labels, and no model input reads them."""
 
 import csv
 import hashlib
@@ -40,6 +41,17 @@ class TableStamp:
     sha256: str
 
 
+def prefix_sha256(text: str, rows: int) -> str:
+    """The SHA-256 of a table's header line and its first `rows` rows, byte for byte."""
+    lines = text.splitlines(keepends=True)[: rows + 1]
+    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+
+def read_lock(lock_text: str) -> tuple[int, str]:
+    lock = dict(line.split(" ", 1) for line in lock_text.splitlines())
+    return int(lock[LOCK_ROWS_KEY]), lock[LOCK_SHA_KEY]
+
+
 @dataclass(frozen=True)
 class IdTable:
     file: str
@@ -55,8 +67,7 @@ class IdTable:
             raise TableMismatchError(
                 f"the stamp names {rows} rows of {self.file}, but this build has {len(self.keys)}"
             )
-        lines = self.text.splitlines(keepends=True)[: rows + 1]
-        return TableStamp(rows, hashlib.sha256("".join(lines).encode()).hexdigest())
+        return TableStamp(rows, prefix_sha256(self.text, rows))
 
     def stamp(self) -> TableStamp:
         return self.prefix_stamp(len(self.keys))
@@ -68,7 +79,7 @@ class IdTable:
 
 
 def parse_table(file: str, csv_text: str, lock_text: str) -> IdTable:
-    lock = dict(line.split(" ", 1) for line in lock_text.splitlines())
+    lock_rows, lock_sha = read_lock(lock_text)
     rows = list(csv.reader(io.StringIO(csv_text)))[1:]
     for position, row in enumerate(rows):
         if int(row[0]) != position:
@@ -76,7 +87,7 @@ def parse_table(file: str, csv_text: str, lock_text: str) -> IdTable:
                 f"{file} row {position} has id {row[0]}; ids must equal their row number"
             )
     digest = hashlib.sha256(csv_text.encode()).hexdigest()
-    if len(rows) != int(lock[LOCK_ROWS_KEY]) or digest != lock[LOCK_SHA_KEY]:
+    if len(rows) != lock_rows or digest != lock_sha:
         raise LockMismatchError(
             f"{file} does not match its lock file; rows are append-only, "
             "so run bots/contract/scripts/update_ids.py"
@@ -98,8 +109,8 @@ def parse_deck_table(csv_text: str, lock_text: str) -> IdTable:
     table = parse_table(DECK_IDS.name, csv_text, lock_text)
     if any(len(key) != DECK_KEY_COLUMNS for key in table.keys):
         raise ValueError(f"{DECK_IDS.name} rows need id, slug and list_sha256")
-    if len(table.keys) > spec().constants.POSTERIOR_OTHER_SLOT:
-        raise ValueError(f"{DECK_IDS.name} has more decks than the posterior has slots for")
+    if len(table.keys) > spec().constants.DECK_TABLE_CAPACITY:
+        raise ValueError(f"{DECK_IDS.name} is over DECK_TABLE_CAPACITY")
     return table
 
 

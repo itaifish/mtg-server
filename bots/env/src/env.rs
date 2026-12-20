@@ -1,20 +1,19 @@
 //! One game between two seats, played one decision at a time.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::mem::swap;
 
-use mtg_bots_contract::encode::canonicalize;
-use mtg_bots_contract::ids::{decklist_sha256, CardId, Tables};
-use mtg_bots_contract::posterior::ManifestList;
+use mtg_bots_contract::encode::{canonicalize, encode_candidates};
+use mtg_bots_contract::error::ContractError;
+use mtg_bots_contract::ids::Tables;
+use mtg_bots_contract::lists::DeckList;
 use mtg_bots_contract::view::{Candidate, CandidateIndex, DecisionPoint, Handle, PublicView};
 use mtg_bots_contract::vocab::{DecisionKind, Seat, Vocabulary};
 use mtg_engine::action::LoggedAction;
-use mtg_engine::cards::tests_decklists::PRESET_DECKS;
 use mtg_engine::engine::actions::pregame::choose_first_player;
 use mtg_engine::game::card::ObjectId;
 use mtg_engine::game::state::{GameState, GameStatus};
-use mtg_engine::soak::{new_lobby, pregame_step, Deck, Matchup, Style};
+use mtg_engine::soak::{new_lobby_with_lists, pregame_step, ListLobbyError, SeatList};
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -23,6 +22,7 @@ use crate::config::{EnvConfig, MULLIGAN_STREAM, POLICY_STREAM};
 use crate::fault::{EnvFault, FaultContext};
 use crate::forced::{automatic, Automatic};
 use crate::handles::SeatHandles;
+use crate::lists::{starting_copies, SeatCopies};
 use crate::seats::Seats;
 use crate::tree::{listed, root, Build, Child, Ctx, Expansion, Memo, Next, Planned};
 use crate::view::{public_view, visible, ViewInputs};
@@ -82,6 +82,9 @@ pub struct Env {
     policy_seed: u64,
     /// Indexed by `Seat::index`.
     handles: [SeatHandles; 2],
+    /// Each seat's list as the copies the lobby loaded, indexed by
+    /// `Seat::index`.
+    copies: [SeatCopies; 2],
     log: Vec<LoggedAction>,
     /// The action being built, when it is past its first sub-point.
     building: Option<(Seat, Build)>,
@@ -91,16 +94,14 @@ pub struct Env {
     game_step: u32,
     counts: DecisionCounts,
     outcome: Option<Outcome>,
-    manifest: Vec<ManifestList>,
-    other_prior: f32,
     empty: DecisionPoint,
     memo: RefCell<Memo>,
 }
 
-fn setup_fault(deck: Deck, reason: impl Into<String>) -> EnvFault {
+fn setup_fault(reason: impl Into<String>) -> EnvFault {
     EnvFault::DeadEnd {
         context: FaultContext {
-            deck,
+            seat: Seat::Play,
             card: None,
             decision: DecisionKind::Mulligan,
         },
@@ -108,68 +109,63 @@ fn setup_fault(deck: Deck, reason: impl Into<String>) -> EnvFault {
     }
 }
 
-/// The manifest list of a preset deck: its id and its card counts, main
-/// deck and sideboard together.
-fn manifest_list(tables: &Tables, deck: Deck, prior: f32) -> Option<ManifestList> {
-    let preset = PRESET_DECKS
-        .iter()
-        .find(|preset| preset.id == deck.preset_id())?;
-    let id = tables
-        .decks
-        .id(
-            deck.preset_id(),
-            &decklist_sha256(&preset.main, &preset.sideboard),
-        )
-        .or_else(|| tables.decks.latest(deck.preset_id()))?;
-    let mut cards: BTreeMap<CardId, u32> = BTreeMap::new();
-    for (name, count) in preset.main.iter().chain(&preset.sideboard) {
-        let card = tables.cards.id(name).unwrap_or(CardId::UNKNOWN);
-        *cards.entry(card).or_default() += count;
+/// The seat of the lobby's player `index`, the first list on the play.
+const LOBBY_SEATS: [Seat; 2] = [Seat::Play, Seat::Draw];
+
+fn list_fault(error: &ListLobbyError) -> EnvFault {
+    EnvFault::IllegalList {
+        seat: LOBBY_SEATS[error.position()],
+        reason: error.to_string(),
     }
-    Some(ManifestList {
-        deck: id,
-        prior,
-        cards,
-    })
 }
 
 impl Env {
-    /// A game of `matchup` with the first deck on the play. The game RNG
-    /// draws from `seed` and the policy from `seed ^ POLICY_STREAM`. Both
-    /// seats take mulligans with the soak bot's heuristic.
-    pub fn new(matchup: Matchup, seed: u64, config: &EnvConfig) -> Result<Self, EnvFault> {
-        let mut state = new_lobby(matchup, seed, Style::Classic).state;
+    /// A game of `lists` with the first list on the play. Both lists are
+    /// checked as Modern decks a bot can read before the game starts. The
+    /// game RNG draws from `seed` and the policy from `seed ^ POLICY_STREAM`.
+    /// Both seats take mulligans with the soak bot's heuristic.
+    pub fn new(lists: &[SeatList; 2], seed: u64, config: &EnvConfig) -> Result<Self, EnvFault> {
+        let [first_list, second_list] = lists;
+        let mut state = new_lobby_with_lists([first_list, second_list], seed)
+            .map_err(|error| list_fault(&error))?
+            .state;
+        let tables = Tables::embedded();
+        let mut lobby_copies = Vec::with_capacity(LOBBY_SEATS.len());
+        for (seat, player) in LOBBY_SEATS.iter().zip(&state.players) {
+            let copies = starting_copies(&state, &player.id, tables).map_err(|reason| {
+                EnvFault::IllegalList {
+                    seat: *seat,
+                    reason,
+                }
+            })?;
+            lobby_copies.push(copies);
+        }
+        let copies: [SeatCopies; 2] = lobby_copies
+            .try_into()
+            .map_err(|_| setup_fault("the lobby does not have two players"))?;
         let mut mulligans = ChaCha8Rng::seed_from_u64(seed ^ MULLIGAN_STREAM);
         let first = state
             .players
             .first()
             .map(|player| player.id.clone())
-            .ok_or_else(|| setup_fault(matchup.first, "the lobby has no players"))?;
+            .ok_or_else(|| setup_fault("the lobby has no players"))?;
         loop {
             if state.status == GameStatus::ChoosingPlayOrder {
                 let chooser = state
                     .play_order_chooser
                     .clone()
-                    .ok_or_else(|| setup_fault(matchup.first, "nobody chooses the play order"))?;
+                    .ok_or_else(|| setup_fault("nobody chooses the play order"))?;
                 choose_first_player(&mut state, &chooser, &first)
-                    .map_err(|error| setup_fault(matchup.first, error.to_string()))?;
+                    .map_err(|error| setup_fault(error.to_string()))?;
                 continue;
             }
             match pregame_step(&mut mulligans, &mut state) {
                 Ok(Some(_)) => {}
                 Ok(None) => break,
-                Err(failure) => return Err(setup_fault(matchup.first, failure.to_string())),
+                Err(failure) => return Err(setup_fault(failure.to_string())),
             }
         }
-        let seats = Seats::new(&state, matchup)
-            .ok_or_else(|| setup_fault(matchup.first, "the game has no turn order"))?;
-        let tables = Tables::embedded();
-        let manifest: Vec<ManifestList> = config
-            .opponent_prior
-            .iter()
-            .filter_map(|(deck, prior)| manifest_list(tables, *deck, *prior))
-            .collect();
-        let named: f32 = manifest.iter().map(|list| list.prior).sum();
+        let seats = Seats::new(&state).ok_or_else(|| setup_fault("the game has no turn order"))?;
         let mut env = Self {
             start: state.clone(),
             state,
@@ -178,6 +174,7 @@ impl Env {
             game_seed: seed,
             policy_seed: seed ^ POLICY_STREAM,
             handles: [SeatHandles::default(), SeatHandles::default()],
+            copies,
             log: vec![],
             building: None,
             shown: None,
@@ -185,8 +182,6 @@ impl Env {
             game_step: 0,
             counts: DecisionCounts::default(),
             outcome: None,
-            manifest,
-            other_prior: (1.0 - named).max(0.0),
             empty: DecisionPoint {
                 kind: DecisionKind::PriorityAction,
                 candidates: vec![],
@@ -217,9 +212,8 @@ impl Env {
                 seats: &self.seats,
                 seat,
                 handles: &self.handles[seat.index()],
+                copies: &self.copies[seat.index()],
                 tables: Tables::embedded(),
-                manifest: &self.manifest,
-                other_prior: self.other_prior,
                 turn_cap: self.config.turn_cap,
                 prefix,
             },
@@ -313,8 +307,9 @@ impl Env {
         self.handles[seat.index()].handle(object)
     }
 
-    pub fn deck(&self, seat: Seat) -> Deck {
-        self.seats.deck(seat)
+    /// The seat's list as the lobby loaded it.
+    pub fn list(&self, seat: Seat) -> &DeckList {
+        self.copies[seat.index()].list()
     }
 
     /// The engine id of the player in `seat`.
@@ -373,7 +368,7 @@ impl Env {
     fn fault_dead(&self, seat: Seat, reason: impl Into<String>) -> EnvFault {
         EnvFault::DeadEnd {
             context: FaultContext {
-                deck: self.seats.deck(seat),
+                seat,
                 card: None,
                 decision: DecisionKind::PriorityAction,
             },
@@ -422,10 +417,9 @@ impl Env {
         card: Option<String>,
     ) -> Result<(), EnvFault> {
         let player = self.seats.id(seat).to_string();
-        let deck = self.seats.deck(seat);
         let refusal = |message: String| EnvFault::Refusal {
             context: FaultContext {
-                deck,
+                seat,
                 card: card.clone(),
                 decision: DecisionKind::PriorityAction,
             },
@@ -552,7 +546,7 @@ impl Env {
                 continue;
             }
             let view = self.observe_building(seat);
-            let (point, children) = canonical(&self.seats, seat, &view, expansion)?;
+            let (point, children) = canonical(seat, &view, expansion)?;
             self.shown = Some(Shown {
                 seat,
                 build,
@@ -570,9 +564,8 @@ impl Env {
                 seats: &self.seats,
                 seat,
                 handles: &self.handles[seat.index()],
+                copies: &self.copies[seat.index()],
                 tables: Tables::embedded(),
-                manifest: &self.manifest,
-                other_prior: self.other_prior,
                 turn_cap: self.config.turn_cap,
                 prefix: &self.prefix,
             },
@@ -581,13 +574,23 @@ impl Env {
 }
 
 /// The point in canonical order, with two candidates that look the same
-/// merged into the first.
+/// merged into the first: equal candidates, and candidates that encode the
+/// same, as two that name identical objects the encoder folds into one
+/// group token do.
 fn canonical(
-    seats: &Seats,
     seat: Seat,
     view: &PublicView,
     expansion: Expansion,
 ) -> Result<(DecisionPoint, Vec<Child>), EnvFault> {
+    let fault = |error: ContractError| EnvFault::Encode {
+        context: FaultContext {
+            seat,
+            card: None,
+            decision: expansion.kind,
+        },
+        reason: error.to_string(),
+        overflow: error.is_overflow(),
+    };
     let mut children: Vec<Child> = vec![];
     for child in expansion.children {
         if !children
@@ -597,6 +600,21 @@ fn canonical(
             children.push(child);
         }
     }
+    let listed = DecisionPoint {
+        kind: expansion.kind,
+        candidates: children
+            .iter()
+            .map(|child| child.candidate.clone())
+            .collect(),
+    };
+    let encoded = encode_candidates(view, &listed).map_err(fault)?;
+    let mut kept: Vec<usize> = vec![];
+    for (index, candidate) in encoded.iter().enumerate() {
+        if !kept.iter().any(|known| encoded[*known] == *candidate) {
+            kept.push(index);
+        }
+    }
+    let mut children: Vec<Child> = kept.iter().map(|index| children[*index].clone()).collect();
     let mut point = DecisionPoint {
         kind: expansion.kind,
         candidates: children
@@ -604,14 +622,7 @@ fn canonical(
             .map(|child| child.candidate.clone())
             .collect(),
     };
-    canonicalize(view, &mut point).map_err(|error| EnvFault::OracleUnsupported {
-        context: FaultContext {
-            deck: seats.deck(seat),
-            card: None,
-            decision: expansion.kind,
-        },
-        reason: format!("the candidates do not encode: {error}"),
-    })?;
+    canonicalize(view, &mut point).map_err(fault)?;
     let mut ordered = Vec::with_capacity(children.len());
     for candidate in &point.candidates {
         let index = children
@@ -622,3 +633,21 @@ fn canonical(
     }
     Ok((point, ordered))
 }
+
+#[path = "env_surgery.rs"]
+mod surgery;
+
+pub use surgery::{FaceDownZone, Rewritten};
+
+#[cfg(test)]
+#[path = "env_copies_test.rs"]
+mod copies_test;
+#[cfg(test)]
+#[path = "env_faces_test.rs"]
+mod faces_test;
+#[cfg(test)]
+#[path = "env_renew_test.rs"]
+mod renew_test;
+#[cfg(test)]
+#[path = "env_surgery_test.rs"]
+mod surgery_test;

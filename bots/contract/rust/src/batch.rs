@@ -15,19 +15,40 @@ use arrow_array::{
 };
 
 use crate::columns::{batch_column, observation_columns, read_observations};
-use crate::constants::{column, EPISODE_ID_BYTES};
+use crate::constants::{column, EPISODE_ID_BYTES, LIST_SHA256_BYTES};
 use crate::episode::{
     CheckpointId, Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Opponent, PolicyStep,
     Steps,
 };
 use crate::error::ContractError;
 use crate::ids::DeckId;
+use crate::labels::{ListHash, PrivilegedLabels};
 use crate::schema::{observation_schema, trajectory_schema};
 use crate::tensors::ObsRow;
 use crate::view::CandidateIndex;
 use crate::vocab::{DecisionKind, Seat, Vocabulary};
 
 const NOT_LAST_REWARD: f32 = 0.0;
+
+fn fixed_binary(
+    name: &'static str,
+    width: usize,
+    value: &[u8],
+    rows: usize,
+) -> Result<ArrayRef, ContractError> {
+    let mut builder = FixedSizeBinaryBuilder::with_capacity(
+        rows,
+        i32::try_from(width).map_err(|_| ContractError::ColumnType(name))?,
+    );
+    for _ in 0..rows {
+        builder.append_value(value)?;
+    }
+    Ok(Arc::new(builder.finish()))
+}
+
+fn presets(preset: Option<DeckId>, rows: usize) -> ArrayRef {
+    Arc::new(repeat_n(preset.map(|deck| deck.0), rows).collect::<UInt16Array>())
+}
 
 /// The record batch of one episode, with the trajectory schema and no
 /// metadata.
@@ -51,20 +72,17 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
             .collect::<BooleanArray>()
     };
 
-    let mut ids = FixedSizeBinaryBuilder::with_capacity(
-        rows,
-        i32::try_from(EPISODE_ID_BYTES).expect("16 fits an i32"),
-    );
-    for _ in 0..rows {
-        ids.append_value(game.id.0)?;
-    }
+    let labels = &game.labels;
     let step_numbers: UInt32Array = (0..rows)
         .map(|row| u32::try_from(row).map_err(|_| ContractError::ColumnType(column::STEP)))
         .collect::<Result<_, _>>()?;
     let checkpoint = steps.checkpoint().map(ToString::to_string);
 
     let mut columns: Vec<(&'static str, ArrayRef)> = vec![
-        (column::EPISODE_ID, Arc::new(ids.finish())),
+        (
+            column::EPISODE_ID,
+            fixed_binary(column::EPISODE_ID, EPISODE_ID_BYTES, &game.id.0, rows)?,
+        ),
         (
             column::SEAT,
             Arc::new(repeat_n(game.seat.code(), rows).collect::<UInt8Array>()),
@@ -98,8 +116,27 @@ pub fn episode_to_batch(episode: &Episode) -> Result<RecordBatch, ContractError>
             ),
         ),
         (
-            column::OPPONENT_DECK_ID,
-            Arc::new(repeat_n(game.opponent_deck.0, rows).collect::<UInt16Array>()),
+            column::LIST_SHA256,
+            fixed_binary(
+                column::LIST_SHA256,
+                LIST_SHA256_BYTES,
+                &labels.list_sha256.0,
+                rows,
+            )?,
+        ),
+        (
+            column::OPPONENT_LIST_SHA256,
+            fixed_binary(
+                column::OPPONENT_LIST_SHA256,
+                LIST_SHA256_BYTES,
+                &labels.opponent_list_sha256.0,
+                rows,
+            )?,
+        ),
+        (column::PRESET_DECK_ID, presets(labels.preset, rows)),
+        (
+            column::OPPONENT_PRESET_DECK_ID,
+            presets(labels.opponent_preset, rows),
         ),
         (
             column::GAME_SEED,
@@ -231,6 +268,24 @@ fn strings<'a>(
         .ok_or(ContractError::ColumnType(name))
 }
 
+fn list_hash(batch: &RecordBatch, name: &'static str) -> Result<ListHash, ContractError> {
+    let hashes = batch_column(batch, name)?
+        .as_fixed_size_binary_opt()
+        .ok_or(ContractError::ColumnType(name))?;
+    if hashes.null_count() > 0 {
+        return Err(ContractError::ColumnType(name));
+    }
+    let hash: [u8; LIST_SHA256_BYTES] =
+        constant(name, hashes.iter().map(Option::unwrap_or_default))?
+            .try_into()
+            .map_err(|_| ContractError::ColumnType(name))?;
+    Ok(ListHash(hash))
+}
+
+fn preset(batch: &RecordBatch, name: &'static str) -> Result<Option<DeckId>, ContractError> {
+    Ok(constant(name, primitive::<UInt16Type>(batch, name)?.iter())?.map(DeckId))
+}
+
 fn end(batch: &RecordBatch) -> Result<EpisodeEnd, ContractError> {
     let last = batch.num_rows() - 1;
     let rewards = primitive::<Float32Type>(batch, column::REWARD)?.values();
@@ -312,6 +367,12 @@ pub fn batch_to_episode(batch: &RecordBatch) -> Result<Episode, ContractError> {
     )?
     .try_into()
     .map_err(|_| ContractError::ColumnType(column::EPISODE_ID))?;
+    let labels = PrivilegedLabels {
+        list_sha256: list_hash(batch, column::LIST_SHA256)?,
+        opponent_list_sha256: list_hash(batch, column::OPPONENT_LIST_SHA256)?,
+        preset: preset(batch, column::PRESET_DECK_ID)?,
+        opponent_preset: preset(batch, column::OPPONENT_PRESET_DECK_ID)?,
+    };
     let seat = Seat::from_code(constant(
         column::SEAT,
         primitive::<UInt8Type>(batch, column::SEAT)?
@@ -319,13 +380,6 @@ pub fn batch_to_episode(batch: &RecordBatch) -> Result<Episode, ContractError> {
             .iter()
             .copied(),
     )?)?;
-    let opponent_deck = constant(
-        column::OPPONENT_DECK_ID,
-        primitive::<UInt16Type>(batch, column::OPPONENT_DECK_ID)?
-            .values()
-            .iter()
-            .copied(),
-    )?;
     let game_seed = constant(
         column::GAME_SEED,
         primitive::<UInt64Type>(batch, column::GAME_SEED)?
@@ -371,17 +425,12 @@ pub fn batch_to_episode(batch: &RecordBatch) -> Result<Episode, ContractError> {
             )
         })
         .collect::<Result<_, ContractError>>()?;
-    let deck = DeckId(constant(
-        column::DECK_ID,
-        decisions.iter().map(|decision| decision.obs().deck().0),
-    )?);
     let game = EpisodeGame {
         id: EpisodeId(id),
         game_seed,
         policy_seed,
         seat,
-        deck,
-        opponent_deck: DeckId(opponent_deck),
+        labels,
         opponent,
     };
     Episode::new(game, steps(batch, decisions)?, end)

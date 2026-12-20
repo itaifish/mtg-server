@@ -1,4 +1,4 @@
-"""The decoupled PPO loss of the plan, section Algorithm, and per-deck advantage normalization.
+"""The decoupled PPO loss of the plan, section Algorithm, and advantage normalization.
 
 `r_t = pi_theta / pi_prox` is clipped, and `rho_t` from V-trace weights each step, as in
 decoupled PPO (Hilton et al., https://arxiv.org/abs/2110.00641).
@@ -60,12 +60,8 @@ def ppo_loss(
     return LossParts(total, policy, value_loss, mean_entropy, clip_fraction, approx_kl)
 
 
-def normalize_per_deck(advantage: Tensor, deck: Tensor, eps: float) -> Tensor:
-    """Zero mean and unit variance within each deck's rows."""
-    out = torch.empty_like(advantage)
-    for code in torch.unique(deck):
-        rows = deck == code
-        picked = advantage[rows]
-        spread = picked.std(unbiased=False) if picked.numel() > 1 else picked.new_tensor(1.0)
-        out[rows] = (picked - picked.mean()) / (spread + eps)
-    return out
+def normalize(advantage: Tensor, eps: float) -> Tensor:
+    """Zero mean and unit variance over the whole update batch. No input names a deck, so the
+    normalization groups no rows by one."""
+    spread = advantage.std(unbiased=False) if advantage.numel() > 1 else advantage.new_tensor(1.0)
+    return (advantage - advantage.mean()) / (spread + eps)

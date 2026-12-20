@@ -1,10 +1,14 @@
 """Shared builders for the learner tests: a small model and toy shards."""
 
+import io
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 from mtg_contract.episode import CheckpointId
+from mtg_contract.names import StampKey
+from pyarrow import ipc
 
 from mtg_learner.config import BcConfig, CheckpointConfig, ModelConfig, PpoConfig, RunConfig
 from mtg_learner.toy import OraclePolicy, ShardWriter, ToyTask, UniformPolicy, play
@@ -49,3 +53,15 @@ def write_cloning_shards(root: Path, run_id: str, count: int, seed: int = 0) -> 
         writer.write(play(TOY, OraclePolicy(), GAMES_PER_SHARD, rng, None).episodes)
         for _ in range(count)
     ]
+
+
+def restamp(path: Path, key: StampKey, value: bytes) -> None:
+    """Rewrites the shard at `path` with `value` under the stamp key `key`."""
+    reader = ipc.open_stream(pa.py_buffer(path.read_bytes()))
+    metadata = dict(reader.schema.metadata or {}) | {key.value.encode(): value}
+    schema = reader.schema.with_metadata(metadata)
+    sink = io.BytesIO()
+    with ipc.new_stream(sink, schema, options=ipc.IpcWriteOptions(compression="zstd")) as writer:
+        for batch in reader:
+            writer.write_batch(batch.replace_schema_metadata(metadata))
+    path.write_bytes(sink.getvalue())

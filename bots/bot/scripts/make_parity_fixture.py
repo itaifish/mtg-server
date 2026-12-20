@@ -10,7 +10,7 @@ The fixture checkpoint holds:
 `mtg-bot parity` must pass `policy.onnx` and fail `policy_perturbed.onnx` against the same
 outputs. The golden rows come from `mtg-bot golden`. Run from the repository root with:
 
-    target/release/mtg-bot golden --rows 128 --out bots/bot/fixtures/parity/v2/golden.arrow
+    target/release/mtg-bot golden --rows 128 --out bots/bot/fixtures/parity/v3/golden.arrow
     uv run --project bots/learner --extra cpu python bots/bot/scripts/make_parity_fixture.py
 """
 
@@ -27,7 +27,7 @@ from mtg_learner.model import PolicyNet
 from mtg_learner.parity_file import parity_batch
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "parity"
-GOLDEN = FIXTURES / "v2" / "golden.arrow"
+GOLDEN = FIXTURES / "v3" / "golden.arrow"
 CHECKPOINT = FIXTURES / "fixture-u00000001"
 SEED = 20261219
 SAMPLE_ROWS = 32

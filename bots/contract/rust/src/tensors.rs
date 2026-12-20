@@ -4,10 +4,11 @@
 use std::cmp::Ordering;
 
 use crate::constants::{
-    cat_slot, CAND_NUM, CAND_REFS, F_CAT, F_NUM, MAX_CANDIDATES, MAX_TOKENS, NO_REF,
+    cat_slot, num_slot, CAND_NUM, CAND_REFS, F_CAT, F_NUM, MAX_CANDIDATES, MAX_TOKENS, NO_REF,
 };
 use crate::error::ContractError;
-use crate::ids::{CardId, DeckId};
+use crate::ids::CardId;
+use crate::parts::PartId;
 use crate::vocab::{CandKind, TokenType, Vocabulary};
 
 /// A position in an observation row's token list.
@@ -52,6 +53,9 @@ pub struct EncodedCandidate {
     pub kind: CandKind,
     /// The card table row a `name_card` or `creature_type` candidate names.
     pub card: Option<CardId>,
+    /// The `card_parts.csv` row of the mode or activated ability the
+    /// candidate picks.
+    pub part: PartId,
     pub refs: [Option<TokenIndex>; CAND_REFS],
     pub num: [f32; CAND_NUM],
 }
@@ -62,7 +66,11 @@ impl EncodedCandidate {
             .map_or(0, |card| i32::try_from(card.0).unwrap_or(i32::MAX))
     }
 
-    /// The canonical candidate order: by kind, named card, references with
+    pub fn part_code(&self) -> i32 {
+        i32::try_from(self.part.0).unwrap_or(i32::MAX)
+    }
+
+    /// The canonical candidate order: by kind, named card, part, references with
     /// "none" first, then numbers. Every key is public data, so the order
     /// cannot show how the engine stores anything hidden.
     pub fn canonical_cmp(&self, other: &Self) -> Ordering {
@@ -70,6 +78,7 @@ impl EncodedCandidate {
             .code()
             .cmp(&other.kind.code())
             .then(self.card_code().cmp(&other.card_code()))
+            .then(self.part_code().cmp(&other.part_code()))
             .then_with(|| {
                 self.refs
                     .map(TokenIndex::code)
@@ -86,19 +95,26 @@ impl EncodedCandidate {
     }
 }
 
-/// One encoded observation: the acting seat's deck, its tokens with the
-/// global token first, and the exact legal candidates in canonical order.
-/// The list lengths are the masks.
+/// One encoded observation: its tokens with the global token first, and the
+/// exact legal candidates in canonical order. The list lengths are the
+/// masks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObsRow {
-    deck: DeckId,
     tokens: Vec<Token>,
     candidates: Vec<EncodedCandidate>,
 }
 
 impl ObsRow {
+    /// How many objects and revealed cards the overflow policy dropped from
+    /// this row, a dropped group counting each member, read from the global
+    /// token's `dropped_tokens`.
+    pub fn dropped_tokens(&self) -> u16 {
+        let scaled = self.tokens[0].num[num_slot::DROPPED_TOKENS];
+        let raw = (scaled * num_slot::SCALES[num_slot::DROPPED_TOKENS]).round();
+        u16::try_from(raw as i64).unwrap_or(u16::MAX)
+    }
+
     pub fn new(
-        deck: DeckId,
         tokens: Vec<Token>,
         candidates: Vec<EncodedCandidate>,
     ) -> Result<Self, ContractError> {
@@ -145,15 +161,7 @@ impl ObsRow {
                 position: position + 1,
             });
         }
-        Ok(Self {
-            deck,
-            tokens,
-            candidates,
-        })
-    }
-
-    pub fn deck(&self) -> DeckId {
-        self.deck
+        Ok(Self { tokens, candidates })
     }
 
     pub fn tokens(&self) -> &[Token] {

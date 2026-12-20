@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from mtg_contract.columnar import Padded
+from mtg_contract.parts import part_table
 from mtg_contract.spec import spec
 
 from mtg_learner.layout import TokenLayout, token_layout
@@ -48,6 +49,7 @@ def random_padded(
     refs = rng.integers(0, token_counts[:, None, None] + 1, size=(size, shape.max_cands, 2))
     cand_kind = rng.integers(1, layout.cand_kind_rows, size=(size, shape.max_cands))
     cand_card = rng.integers(0, layout.card_rows, size=(size, shape.max_cands))
+    cand_part = rng.integers(0, len(part_table().rows), size=(size, shape.max_cands))
     tokens_num = rng.normal(size=(size, shape.max_tokens, constants.F_NUM)).astype(np.float32)
     cand_num = rng.normal(size=(size, shape.max_cands, constants.CAND_NUM)).astype(np.float32)
     return Padded(
@@ -56,8 +58,8 @@ def random_padded(
         token_mask=token_mask,
         cand_kind=cand_kind * cand_mask,
         cand_card=cand_card * cand_mask,
+        cand_part=cand_part * cand_mask,
         cand_ref=refs * cand_mask[:, :, None],
         cand_num=cand_num * cand_mask[:, :, None],
         cand_mask=cand_mask,
-        deck_id=rng.integers(0, layout.deck_rows, size=size),
     )

@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
+from mtg_contract.labels import PrivilegedLabels
 from mtg_contract.sampling import to_float32
 from mtg_contract.spec import spec
 from mtg_contract.tensors import ObsRow
@@ -171,8 +172,7 @@ class EpisodeGame:
     game_seed: int
     policy_seed: int
     seat: int
-    deck: int
-    opponent_deck: int
+    labels: PrivilegedLabels
     opponent: Opponent
 
     def __post_init__(self) -> None:
@@ -191,9 +191,6 @@ class Episode:
         decisions = self.steps.decisions
         if not decisions:
             raise ValueError("an episode needs at least one decision")
-        for decision in decisions:
-            if decision.obs.deck != self.game.deck:
-                raise ValueError("every row of an episode plays the episode's deck")
         for row in range(1, len(decisions)):
             if decisions[row - 1].game_step >= decisions[row].game_step:
                 raise ValueError(f"row {row} has a game_step that is not after the previous row's")

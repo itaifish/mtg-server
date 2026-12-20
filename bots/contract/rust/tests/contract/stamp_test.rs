@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use mtg_bots_contract::constants::{stamp_key, ENCODER_VERSION, SCHEMA_VERSION};
+use mtg_bots_contract::constants::{stamp_key, ENCODER_VERSION, FEATURES_VERSION, SCHEMA_VERSION};
 use mtg_bots_contract::error::ContractError;
 use mtg_bots_contract::ids::Tables;
 use mtg_bots_contract::spec::spec;
@@ -68,4 +68,20 @@ fn a_missing_or_bad_key_fails() {
         Stamp::read(|key| map.get(key).map(String::as_str)),
         Err(ContractError::MissingMetadata(stamp_key::CARD_TABLE_ROWS))
     ));
+}
+
+/// A checkpoint holds the feature rows it trained with, so a stamp from
+/// another features version passes with rows this build does not have, and
+/// a stamp from this features version must name a prefix of the table.
+#[test]
+fn feature_rows_are_checked_only_under_this_features_version() {
+    let tables = Tables::embedded();
+    let mut foreign = Stamp::local();
+    foreign.card_features.sha256 = Stamp::local().card_table.sha256;
+    assert!(matches!(
+        foreign.check(tables),
+        Err(ContractError::TableMismatch { .. })
+    ));
+    foreign.features_version = FEATURES_VERSION + 1;
+    assert!(foreign.check(tables).is_ok());
 }

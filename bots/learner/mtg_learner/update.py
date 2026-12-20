@@ -16,10 +16,10 @@ import torch
 from numpy.typing import NDArray
 from torch import Tensor
 
-from mtg_learner.batch import Episode, FlatIndex, gather
+from mtg_learner.batch import Episode, FlatIndex, gather, split_by_padded_tokens, token_counts
 from mtg_learner.config import PpoConfig
 from mtg_learner.distributions import action_log_prob, masked_log_softmax
-from mtg_learner.ppo import StepTargets, normalize_per_deck, ppo_loss
+from mtg_learner.ppo import StepTargets, normalize, ppo_loss
 from mtg_learner.runtime import Runtime
 from mtg_learner.vtrace import Recurrence, vtrace
 
@@ -108,35 +108,37 @@ def ppo_update(
     rewards = torch.from_numpy(_concat(episodes, "reward")).to(device)
     behavior = torch.from_numpy(_behavior_logp(episodes)).to(device)
     targets = vtrace(rewards, values, prox_logp - behavior, lengths, Recurrence.of(config))
-    decks = torch.from_numpy(
-        np.repeat([episode.deck for episode in episodes], [episode.length for episode in episodes])
-    ).to(device)
-    advantage = normalize_per_deck(targets.advantage, decks, config.advantage_eps)
+    advantage = normalize(targets.advantage, config.advantage_eps)
     actions = torch.from_numpy(_concat(episodes, "action")).to(device)
 
     clipped = np.zeros(len(index), dtype=np.float32)
+    tokens = token_counts(episodes)
     totals = np.zeros(4)
     batches = 0
     for _ in range(config.epochs):
         for chunk in np.array_split(rng.permutation(len(index)), _chunks(len(index), config)):
-            batch = index.minibatch(chunk.astype(np.int64))
-            rows = torch.from_numpy(batch.flat).to(device)
-            out = runtime.forward(gather(episodes, batch.selections))
-            log_probs = masked_log_softmax(out.logits, out.cand_mask)
-            step = StepTargets(
-                actions[rows],
-                prox_logp[rows],
-                advantage[rows],
-                targets.rho[rows],
-                targets.value_target[rows],
-            )
-            loss = ppo_loss(log_probs, out.cand_mask, out.value, step, config)
-            runtime.step(loss.total)
-            with torch.no_grad():
-                ratio = (action_log_prob(log_probs, step.action) - step.prox_logp).exp()
-                clipped[batch.flat] = ((ratio - 1.0).abs() > config.clip).float().cpu().numpy()
-            parts = (loss.policy, loss.value, loss.entropy, loss.approx_kl)
-            totals += np.array([float(part.detach()) for part in parts])
+            pieces = split_by_padded_tokens(chunk.astype(np.int64), tokens, runtime.backward_tokens)
+            for piece in pieces:
+                weight = len(piece) / len(chunk)
+                batch = index.minibatch(piece)
+                rows = torch.from_numpy(batch.flat).to(device)
+                out = runtime.forward(gather(episodes, batch.selections))
+                log_probs = masked_log_softmax(out.logits, out.cand_mask)
+                step = StepTargets(
+                    actions[rows],
+                    prox_logp[rows],
+                    advantage[rows],
+                    targets.rho[rows],
+                    targets.value_target[rows],
+                )
+                loss = ppo_loss(log_probs, out.cand_mask, out.value, step, config)
+                runtime.backward(loss.total, weight)
+                with torch.no_grad():
+                    ratio = (action_log_prob(log_probs, step.action) - step.prox_logp).exp()
+                    clipped[batch.flat] = ((ratio - 1.0).abs() > config.clip).float().cpu().numpy()
+                parts = (loss.policy, loss.value, loss.entropy, loss.approx_kl)
+                totals += weight * np.array([float(part.detach()) for part in parts])
+            runtime.apply()
             batches += 1
     if device.type == "cuda":
         torch.cuda.synchronize(device)

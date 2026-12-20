@@ -7,7 +7,7 @@ use mtg_engine::game::casting::CastRequest;
 use mtg_engine::game::stack::{SpellTarget, StackEntryKind};
 use mtg_engine::game::state::{DecisionAnswer, DecisionKind as EngineKind, GameState};
 use mtg_env::fuzz::play_random;
-use mtg_env::{Env, EnvConfig, Matchup, Seat};
+use mtg_env::{preset_lists, Env, EnvConfig, Matchup, Seat};
 
 use crate::corpus::{experiment, games, smoke};
 
@@ -181,7 +181,7 @@ fn unlisted_accepted_actions(matchups: Vec<Matchup>) -> Vec<String> {
     for matchup in matchups {
         for seed in 0..games(1) {
             let mut step = 0u64;
-            let _ = play_random(matchup, seed, &config, |env| {
+            let _ = play_random(&preset_lists(matchup), seed, &config, |env| {
                 step += 1;
                 let seat = env.to_act().expect("a seat acts");
                 let point = env.legal(seat);

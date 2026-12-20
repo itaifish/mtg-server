@@ -1,7 +1,8 @@
-//! The bot contract's id tables in `bots/contract` must name every card,
-//! token, creature type and decklist the soak plays. When a test here fails,
-//! run `python3 bots/contract/scripts/update_ids.py`, with `--add` and the
-//! rows the failure lists for tokens and creature types.
+//! The bot contract's id tables in `bots/contract` must name every registry
+//! card, every token and creature type those cards make, and every decklist
+//! the soak plays. When a test here fails, run
+//! `python3 bots/contract/scripts/update_ids.py`, with `--add` and the rows
+//! the failure lists.
 
 use std::collections::BTreeSet;
 
@@ -11,7 +12,7 @@ use mtg_bots_contract::ids::{
 use serde_json::Value;
 
 use super::matchup::listed_cards;
-use crate::cards::card_by_name;
+use crate::cards::registry_cards;
 use crate::cards::tests_decklists::PRESET_DECKS;
 use crate::cards::tokens::by_name as named_token;
 use crate::game::card::CardType;
@@ -78,11 +79,10 @@ fn tokens_in(value: &Value, found: &mut Vec<TokenFacts>) {
     }
 }
 
-/// The `token:` and `creature_type:` rows the listed cards need.
+/// The `token:` and `creature_type:` rows the registry cards need.
 fn engine_rows() -> BTreeSet<String> {
     let mut rows = BTreeSet::new();
-    for name in listed_cards() {
-        let card = card_by_name(name).unwrap_or_else(|| panic!("{name} is in the registry"));
+    for card in registry_cards() {
         if card.card_types.contains(&CardType::Creature) {
             rows.extend(
                 card.subtypes
@@ -118,6 +118,21 @@ fn every_listed_card_has_a_contract_id() {
         .filter(|name| table.id(name).is_none())
         .collect();
     assert!(missing.is_empty(), "card_ids.csv has no id for {missing:?}");
+}
+
+#[test]
+fn every_registry_card_has_a_contract_id() {
+    let table = CardTable::embedded().expect("card_ids.csv matches its lock");
+    let mut missing: Vec<&str> = registry_cards()
+        .iter()
+        .map(|card| card.name.as_str())
+        .filter(|name| table.id(name).is_none())
+        .collect();
+    missing.sort_unstable();
+    assert!(
+        missing.is_empty(),
+        "card_ids.csv needs update_ids.py --add for {missing:?}"
+    );
 }
 
 #[test]

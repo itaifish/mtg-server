@@ -5,7 +5,7 @@ both. See `encoder.md`, ONNX inputs, for the rules."""
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import IOBase
 from typing import Any
 
@@ -37,10 +37,10 @@ class Padded:
     token_mask: Bools
     cand_kind: Ints
     cand_card: Ints
+    cand_part: Ints
     cand_ref: Ints
     cand_num: Floats
     cand_mask: Bools
-    deck_id: Ints
 
 
 @dataclass(frozen=True)
@@ -88,6 +88,18 @@ def _clamp_cards(cards: Ints) -> Ints:
     return np.where((cards >= 0) & (cards < capacity), cards, UNKNOWN_CARD)
 
 
+def clamp_cards(padded: Padded, rows: int) -> Padded:
+    """The inputs for a checkpoint whose feature table has `rows` rows, as `Collated::clamp_cards`
+    builds them in Rust: a card id at or above `rows` becomes `<unknown>` in the `card_id` slot
+    of every token and in `cand_card`."""
+    card_slot = slot(spec().cat_slots, CARD_SLOT).start
+    tokens_cat = padded.tokens_cat.copy()
+    cards = tokens_cat[:, :, card_slot]
+    tokens_cat[:, :, card_slot] = np.where(cards >= rows, UNKNOWN_CARD, cards)
+    cand_card = np.where(padded.cand_card >= rows, UNKNOWN_CARD, padded.cand_card)
+    return replace(padded, tokens_cat=tokens_cat, cand_card=cand_card)
+
+
 def collate_batch(batch: pa.RecordBatch) -> Padded:
     """Pads the observation columns of a trajectory, observation or parity batch."""
     constants = spec().constants
@@ -110,10 +122,10 @@ def collate_batch(batch: pa.RecordBatch) -> Padded:
         token_mask=np.zeros((size, width_t), dtype=np.bool_),
         cand_kind=np.zeros((size, width_c), dtype=np.int64),
         cand_card=np.zeros((size, width_c), dtype=np.int64),
+        cand_part=np.zeros((size, width_c), dtype=np.int64),
         cand_ref=np.zeros((size, width_c, constants.CAND_REFS), dtype=np.int64),
         cand_num=np.zeros((size, width_c, constants.CAND_NUM), dtype=np.float32),
         cand_mask=np.zeros((size, width_c), dtype=np.bool_),
-        deck_id=batch.column(ColumnName.DECK_ID.value).to_numpy().astype(np.int64),
     )
     padded.tokens_cat[token_rows, token_cols] = cat
     padded.tokens_num[token_rows, token_cols] = _flat(
@@ -124,6 +136,7 @@ def collate_batch(batch: pa.RecordBatch) -> Padded:
     padded.cand_card[cand_rows, cand_cols] = _clamp_cards(
         _flat(_list(batch, ColumnName.CAND_CARD), None).astype(np.int64)
     )
+    padded.cand_part[cand_rows, cand_cols] = _flat(_list(batch, ColumnName.CAND_PART), None)
     refs = _flat(_list(batch, ColumnName.CAND_REF), constants.CAND_REFS).astype(np.int64)
     padded.cand_ref[cand_rows, cand_cols] = refs + shift
     padded.cand_num[cand_rows, cand_cols] = _flat(
