@@ -70,13 +70,22 @@ fn loaded<T: DeserializeOwned>(part: &'static str, value: &Value) -> Result<T, F
     })
 }
 
+/// A stored row can lack the `first_id` that the replay sets (CR 400.7). The
+/// field does not change the game, so the check leaves it out.
+fn without_first_ids(mut state: GameState) -> GameState {
+    for card in state.objects.values_mut() {
+        card.first_id = None;
+    }
+    state
+}
+
 /// Replays the log of the game and compares the result with the stored
 /// state. Both states are compared as the server would store them now, so a
 /// row saved in an earlier shape matches when it holds the same game.
 pub fn check(row: &GameRow) -> Result<(), Failure> {
     let starting_state: GameState = loaded(STARTING_STATE, &row.starting_state)?;
     let actions: Vec<LoggedAction> = loaded(ACTION_LOG, &row.actions)?;
-    let stored: GameState = loaded(STATE, &row.state)?;
+    let stored = without_first_ids(loaded(STATE, &row.state)?);
     if i64::try_from(actions.len()).ok() != Some(row.logged_actions) {
         return Err(Failure::Incomplete {
             logged: row.logged_actions,
@@ -87,7 +96,7 @@ pub fn check(row: &GameRow) -> Result<(), Failure> {
         starting_state,
         actions,
     })?;
-    let replayed = serde_json::to_value(&replayed)?;
+    let replayed = serde_json::to_value(without_first_ids(replayed))?;
     let stored = serde_json::to_value(&stored)?;
     first_difference(&replayed, &stored)
         .map_or(Ok(()), |difference| Err(Failure::Mismatch(difference)))

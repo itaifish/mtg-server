@@ -14,6 +14,7 @@ use mtg_engine::game::state::tests_helper::{
 use mtg_engine::game::state::GameState;
 
 mod embedded_rows;
+mod first_id;
 mod older_build_row;
 mod write_switch;
 

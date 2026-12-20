@@ -8,7 +8,7 @@ impl GameState {
     /// CR 400.7: the card in a library or hand becomes a new object under a
     /// fresh id, at the position it holds in that zone. Returns the new id,
     /// or `None` when the card is in no library or hand.
-    pub fn renew_hidden_object_id(&mut self, object_id: ObjectId) -> Option<ObjectId> {
+    pub(crate) fn renew_hidden_object_id(&mut self, object_id: ObjectId) -> Option<ObjectId> {
         let (zone @ (ZoneType::Library | ZoneType::Hand), Some(player_id)) =
             self.find_zone(object_id)?
         else {

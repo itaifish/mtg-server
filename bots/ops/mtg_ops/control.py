@@ -20,6 +20,7 @@ from mtg_ops.stack import FLEETS, STACK, Fleet, Repository
 from mtg_ops.steps import (
     BUDGET,
     PATHS,
+    PPO,
     PROBES,
     STEP_ORDER,
     STEPS,
@@ -27,7 +28,9 @@ from mtg_ops.steps import (
     Step,
     StepId,
     StepKind,
+    Throttle,
     Training,
+    actor_processes,
     probe_cost,
     probe_opponent,
     probe_training,
@@ -337,7 +340,7 @@ class Controller:
             if warm is None:
                 self.say(f"{source.run_id} has no {source.tag} tag in S3 yet.")
                 return Exit.REFUSED
-        run = training_run(training, tag, warm)
+        run = training_run(training, actor_processes(step.fleets), tag, warm)
         self.ledger.set_active(
             Active(step.id, self.clock.now(), None if probe is None else probe.name)
         )
@@ -462,12 +465,31 @@ class Controller:
         return following, PROBES[0].name if following is StepId.PROBES else None
 
 
-def training_run(training: Training, image_tag: str, warm_checkpoint: str | None) -> RunConfig:
-    """The run parameter for a training step. A warm-start checkpoint is restored into this
-    run's checkpoint directory, where the learner starts from it and, for a probe, the inference
-    service serves it as the frozen opponent."""
+def throttle_args(throttle: Throttle, actors: int) -> tuple[list[str], list[str]]:
+    """The learner and actor flags that keep `actors` actors from running ahead of the
+    learner."""
+    learner = ["--set", f"ppo.update_batch={PPO.update_batch}"]
+    actor = [
+        "--max-unread-rows",
+        str(throttle.max_unread_rows(actors)),
+        "--expected-game-rows",
+        str(throttle.expected_game_rows),
+    ]
+    return learner, actor
+
+
+def training_run(
+    training: Training, actors: int, image_tag: str, warm_checkpoint: str | None
+) -> RunConfig:
+    """The run parameter for a training step that runs `actors` actor processes. A warm-start
+    checkpoint is restored into this run's checkpoint directory, where the learner starts from it
+    and, for a probe, the inference service serves it as the frozen opponent."""
     learner: list[str] = [*training.learner, "--target-games", str(training.target_games)]
     actor: list[str] = list(training.actor)
+    if training.throttle is not None:
+        learner_throttle, actor_throttle = throttle_args(training.throttle, actors)
+        learner += learner_throttle
+        actor += actor_throttle
     restore: tuple[Restore, ...] = ()
     if training.warm_start is not None and warm_checkpoint is not None:
         learner += ["--init-from", PATHS.checkpoint(training.run_id, warm_checkpoint)]

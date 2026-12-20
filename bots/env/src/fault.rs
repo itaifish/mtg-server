@@ -31,8 +31,10 @@ pub enum EnvFault {
         reason: String,
     },
     /// The decision point does not encode, for example a view with more
-    /// referenced objects than `MAX_TOKENS` holds. The seat that decides
-    /// loses the game, and the actor counts the fault.
+    /// referenced objects than `MAX_TOKENS` holds. The game is given up and
+    /// the episodes of both seats are dropped. Evaluation records an overflow
+    /// as a draw with `oracle_faults` set, which the Elo ladder leaves out
+    /// and the paired statistics count as a draw.
     #[error("the decision does not encode ({context:?}): {reason}")]
     Encode {
         context: FaultContext,

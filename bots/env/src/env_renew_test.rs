@@ -8,7 +8,7 @@ use mtg_bots_contract::view::PublicView;
 use mtg_bots_contract::vocab::{Seat, Section};
 use mtg_engine::game::card::ObjectId;
 use mtg_engine::game::zone::ZoneType;
-use mtg_engine::soak::{Deck, Matchup};
+use mtg_engine::soak::{renew_hidden_object_id, Deck, Matchup};
 
 use crate::config::EnvConfig;
 use crate::env::Env;
@@ -52,10 +52,8 @@ fn a_renewed_card_is_still_counted_once_it_is_seen() {
         panic!("a main deck entry");
     };
 
-    let renewed = env
-        .state
-        .renew_hidden_object_id(first_bolt)
-        .expect("the Bolt is in the library");
+    let renewed =
+        renew_hidden_object_id(&mut env.state, first_bolt).expect("the Bolt is in the library");
     assert_ne!(renewed, first_bolt);
     env.state.move_object(renewed, ZoneType::Graveyard);
     env.sync();

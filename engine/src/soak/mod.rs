@@ -24,6 +24,7 @@ mod modal_sources;
 mod opening_hand;
 mod pregame;
 mod related_targets;
+mod renew;
 mod runner;
 mod sideboarding;
 mod spectacle;
@@ -37,6 +38,8 @@ mod trace;
 mod card_modules;
 #[cfg(test)]
 mod card_rows;
+#[cfg(test)]
+mod module_words;
 #[cfg(test)]
 mod tests_allosaurus_plan_bot;
 #[cfg(test)]
@@ -99,6 +102,8 @@ mod tests_legal_sets_bestow;
 mod tests_list_lobby;
 #[cfg(test)]
 mod tests_matchup_lists;
+#[cfg(test)]
+mod tests_module_words;
 #[cfg(test)]
 mod tests_opening_hand;
 #[cfg(test)]
@@ -219,6 +224,7 @@ pub use matchup::{
 };
 pub use matchup::{Deck, Matchup, DECK_NAMES};
 pub use pregame::step as pregame_step;
+pub use renew::renew_hidden_object_id;
 pub use runner::TURN_CAP;
 
 use runner::play_traced;

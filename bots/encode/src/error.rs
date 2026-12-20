@@ -5,8 +5,8 @@ use thiserror::Error;
 pub enum EncodeError {
     /// The tokens the overflow policy in `encoder.md` never drops (the
     /// global, player, deck and prefix tokens and every referenced object)
-    /// do not fit. The seat that decides loses the game, and the actor
-    /// counts it in `EncoderOverflows`.
+    /// do not fit. The game is given up, the episodes of both seats are
+    /// dropped, and the actor counts it in `EncoderOverflows`.
     #[error("the view needs {tokens} tokens it cannot drop, more than MAX_TOKENS ({MAX_TOKENS})")]
     TokenOverflow { tokens: usize },
     #[error("the point has {candidates} candidates, more than MAX_CANDIDATES ({MAX_CANDIDATES})")]

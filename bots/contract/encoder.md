@@ -264,9 +264,16 @@ the chosen candidate, the step columns and the privileged labels.
 - The global token's `dropped_tokens` holds how many objects the policy dropped:
   a dropped group counts its members. The actor counts the same number in the
   `EncoderTruncations` metric.
-- A decision that does not encode never stops a game. The seat that decides
-  loses, its episode ends on its last row with that loss, and the actor counts
-  the fault (`EncoderOverflows` for a view or point that is too large).
+- A decision that does not encode never stops the actor. The game is given up:
+  neither seat wins, and the episodes of both seats are dropped, so no training
+  row carries a reward from it.
+  - The actor counts the fault: `EncoderOverflows` for a view or point that is
+    too large, `ActorBugs` for any other encode failure.
+  - Evaluation records an overflow as a draw with `oracle_faults` set to 1. The
+    Bradley-Terry ladder leaves that game out. The paired statistics and the
+    report's K5 rule still count it as a draw.
+  - Any other encode failure in evaluation is a bug, and the evaluation run
+    stops with an error.
 - A trajectory row has at least 2 candidates, because the environment applies a
   decision with one candidate by itself. An episode with no such decision is not
   written, and the actor counts it in `EmptyEpisodes`.

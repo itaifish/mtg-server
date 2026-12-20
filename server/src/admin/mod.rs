@@ -212,6 +212,8 @@ mod tests_args;
 #[cfg(test)]
 mod tests_check;
 #[cfg(test)]
+mod tests_check_first_id;
+#[cfg(test)]
 mod tests_diff;
 #[cfg(test)]
 mod tests_postgres;

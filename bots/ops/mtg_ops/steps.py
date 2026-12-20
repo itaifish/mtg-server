@@ -88,6 +88,44 @@ class WarmStart:
 
 
 @dataclass(frozen=True)
+class _Ppo:
+    """The PPO settings that size the actors' throttle. A throttled run passes `update_batch`
+    to the learner, so the learner and the throttle read the same batch."""
+
+    update_batch: int = 131_072
+    # Each actor may hold this many update batches, split across the actors, as the toy gate
+    # does. The learner then reads episodes well inside `ppo.max_lag`, and the paused actors
+    # still leave a full update batch to read.
+    unread_batches: int = 2
+
+
+PPO: Final = _Ppo()
+
+
+@dataclass(frozen=True)
+class _GameRows:
+    """The rows one game writes, which the throttle counts a game in flight as until the actor
+    has finished a game. The toy gate's self-play stage wrote 102,492 rows over 498 games."""
+
+    selfplay: int = 206
+    # A probe records only the seat that plays the probe deck.
+    probe: int = 103
+
+
+GAME_ROWS: Final = _GameRows()
+
+
+@dataclass(frozen=True)
+class Throttle:
+    """How far an actor of a PPO run may run ahead of the learner."""
+
+    expected_game_rows: int
+
+    def max_unread_rows(self, actors: int) -> int:
+        return PPO.unread_batches * PPO.update_batch // actors
+
+
+@dataclass(frozen=True)
 class Training:
     run_id: str
     learner: tuple[str, ...]
@@ -95,6 +133,7 @@ class Training:
     actor: tuple[str, ...]
     warm_start: WarmStart | None = None
     opponent: WarmStart | None = None
+    throttle: Throttle | None = None
 
 
 @dataclass(frozen=True)
@@ -132,6 +171,7 @@ _BENCH_FLEETS: Final = MappingProxyType({Fleet.GPU: 1, Fleet.BENCH_L40S: 1, Flee
 _PURPOSEFUL: Final = ("--policy", "purposeful", "--games-per-proc", str(RUNS.games_per_proc))
 _REMOTE: Final = ("--policy", "remote", "--games-per-proc", str(RUNS.games_per_proc))
 _PARITY: Final = ("--parity-binary", PATHS.mtg_bot)
+_SELFPLAY_THROTTLE: Final = Throttle(GAME_ROWS.selfplay)
 
 # The player label prefix `mtg-bot` reads, as in `checkpoint:<checkpoint id>`.
 CHECKPOINT_OPPONENT: Final = "checkpoint"
@@ -188,6 +228,7 @@ STEPS: Final = MappingProxyType(
                     GAMES["1M"],
                     _REMOTE,
                     warm_start=WarmStart(RUNS.clone, Tag.BC_FINAL),
+                    throttle=_SELFPLAY_THROTTLE,
                 ),
             ),
             Step(
@@ -197,7 +238,13 @@ STEPS: Final = MappingProxyType(
                 7.8,
                 9.2,
                 _TRAIN_FLEETS,
-                Training(RUNS.main, ("ppo", *_PARITY), GAMES["2M"], _REMOTE),
+                Training(
+                    RUNS.main,
+                    ("ppo", *_PARITY),
+                    GAMES["2M"],
+                    _REMOTE,
+                    throttle=_SELFPLAY_THROTTLE,
+                ),
             ),
             Step(
                 StepId.PROBES,
@@ -277,12 +324,18 @@ def probe_training(probe: Probe) -> Training:
         actor=actor,
         warm_start=pilot,
         opponent=pilot,
+        throttle=Throttle(GAME_ROWS.probe),
     )
 
 
 def probe_opponent(checkpoint_id: str) -> tuple[str, ...]:
     """The actor flags that freeze a probe's opponent at `checkpoint_id`."""
     return ("--probe-opponent", f"{CHECKPOINT_OPPONENT}:{checkpoint_id}")
+
+
+def actor_processes(fleets: MappingProxyType[Fleet, int]) -> int:
+    """The `mtg-bot actor` processes a step runs across its actor hosts."""
+    return fleets[Fleet.ACTORS] * STACK.actor_processes_per_host
 
 
 def probe_cost(step: Step) -> float:

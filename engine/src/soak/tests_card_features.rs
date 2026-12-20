@@ -25,6 +25,7 @@ use serde_json::Value;
 
 use super::card_modules::module_variants;
 use super::card_rows::{row_sources, RowSource};
+use super::module_words::module_within;
 
 const REGENERATE_VAR: &str = "MTG_CONTRACT_REGENERATE";
 const CONTRACT_DIR: &str = "../bots/contract";
@@ -44,11 +45,12 @@ const MODULES_FILE: &str = "card_modules.csv";
 const VALUE_MARK: char = '=';
 /// The keys whose values are subtypes, words printed on a type line.
 const PRINTED_WORD_KEYS: [&str; 2] = ["subtypes", "HasSubtype"];
-/// Values that share a module's name and are rules words or the effect of
-/// one card, each with the rows reviewed to carry it and the reason the
-/// value says what the card does rather than which deck family it belongs
-/// to. Another row that emits the value fails the test until it is reviewed.
-const MODULE_WORD_JUDGMENTS: [(&str, &[&str], &str); 2] = [
+/// Segments that are a module's name or hold one as a word part, and are
+/// rules words or the effect of one card. Each has the rows reviewed to carry
+/// it and the reason the segment says what the card does rather than which
+/// deck family it belongs to. Another row that emits the segment fails the
+/// test until it is reviewed.
+const MODULE_WORD_JUDGMENTS: [(&str, &[&str], &str); 8] = [
     (
         "=Domain",
         &["Leyline Binding", "Scion of Draco"],
@@ -58,6 +60,56 @@ const MODULE_WORD_JUDGMENTS: [(&str, &[&str], &str); 2] = [
         "=LivingEnd",
         &["Living End"],
         "Living End's spell effect, which only Living End has, so the value says no more than its id",
+    ),
+    (
+        "=SetPTToDomain",
+        &["Territorial Kavu"],
+        "CR 207.2c: the power and toughness equal the card's domain count",
+    ),
+    (
+        "=EldraziSpellOrAbility",
+        &["Eldrazi Temple"],
+        "CR 205.3m: the mana spends only on spells and abilities of the Eldrazi creature type",
+    ),
+    (
+        "=LandsYouControlEnterUntapped",
+        &["Spelunking"],
+        "Spelunking's effect, which makes lands its controller puts onto the battlefield enter untapped",
+    ),
+    (
+        "ControlPermanent",
+        &[
+            "Arena of Glory",
+            "Ba Sing Se",
+            "Birthing Ritual",
+            "Castle Ardenvale",
+            "Cori Mountain Monastery",
+            "Fanatic of Rhonas",
+            "Monumental Henge",
+            "Stubborn Denial",
+            "Theorist's Sanctum",
+            "token:Fanatic of Rhonas",
+        ],
+        "CR 110.2: a condition that the player controls a matching permanent",
+    ),
+    (
+        "ControlPermanentOtherThanSource",
+        &["Ajani, Nacatl Pariah", "Ral, Monsoon Mage"],
+        "CR 110.2: a condition that the player controls a matching permanent other than the source",
+    ),
+    (
+        "entry",
+        &[
+            "Flusterstorm",
+            "Hexing Squelcher",
+            "Jwari Disruption",
+            "Metallic Rebuke",
+            "Mystical Dispute",
+            "Sire of Seven Deaths",
+            "Spell Pierce",
+            "Stubborn Denial",
+        ],
+        "CR 405.1: the spell or ability on the stack that a counter effect targets",
     ),
 ];
 
@@ -408,7 +460,8 @@ fn the_module_list_matches_the_engine_source() {
 }
 
 /// No segment and no `=value` of any path a card or token row emits is a
-/// module name, so a card's vector never tells which module implements it.
+/// module name or holds one as a word part, as `ReanimatorPersist` would, so
+/// a card's vector never tells which module implements it.
 /// A printed subtype is a rules word that can share a module's name, as the
 /// Eldrazi creature type does (CR 205.3m), so a subtype value is left out,
 /// and so is each value `MODULE_WORD_JUDGMENTS` lists.
@@ -438,7 +491,9 @@ fn module_names_and_display_text_never_reach_the_vector() {
                     });
                     let leak = *segment == EXTENDED_KEY
                         || TEXT_KEYS.contains(segment)
-                        || (!printed && !judged && names.contains(word));
+                        || (!printed
+                            && !judged
+                            && module_within(word, names.iter().copied()).is_some());
                     if leak {
                         found.push(format!("{}: {path}", row.name));
                     }
