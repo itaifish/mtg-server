@@ -20,7 +20,7 @@ FIXTURES = Path(__file__).resolve().parents[2] / "contract" / "fixtures"
 def test_units_from_the_step_2_benchmarks(tmp_path: Path) -> None:
     learner, infer, env = bench_files(tmp_path)
     costs = unit_costs(learner, infer, actor_counts_from_bench(env), sample_usage())
-    assert costs.trained == 7500.0
+    assert costs.trained == 9000.0
     assert costs.inferred == 30000.0
     assert costs.decisions == pytest.approx(6_670_080 / (2 * 34560))
     assert costs.core_games == pytest.approx(34560 / (16 * 1800))
@@ -32,7 +32,7 @@ def test_u_by_hand(tmp_path: Path) -> None:
     learner, infer, env = bench_files(tmp_path)
     costs = unit_costs(learner, infer, actor_counts_from_bench(env), sample_usage())
     d = 6_670_080 / (2 * 34560)
-    gpu = (2 * d / 7500 + 2 * d / 30000) / 3600 * 0.44
+    gpu = (2 * d / 9000 + 2 * d / 30000) / 3600 * 0.44
     cpu = 1 / (34560 / 28800) / 3600 * (0.176 / 16)
     assert costs.dollars_per_million_games() == pytest.approx(1e6 * (gpu + cpu))
 

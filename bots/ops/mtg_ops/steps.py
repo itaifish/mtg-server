@@ -1,10 +1,14 @@
 """The Experiment 1 steps (spec section 2): what each one runs, where, and what it may cost.
 
-Expected costs are the spec's table, except Steps 3 to 5, which come from the toy gate's measured
-actor speeds (0.354 purposeful cloning games and 1.0 self-play games per core-second, 100.6 and
-105.1 decisions per seat) with the spec's L4 rates and prices. Both fleets bill for the whole step,
-which lasts as long as the slower of the actors and the GPU. Step 6a moved by under 20%, so it
-keeps the spec's value. Cumulative caps come from the kill-rule report, so the gate
+Expected costs for Steps 1 and 2 are the spec's table. Steps 3 to 6a use the toy gate's actor
+speeds (0.354 purposeful cloning games and 1.0 self-play games per core-second, 100.6 and 105.1
+decisions per seat) and the Step 2 rates of a g5.2xlarge with `torch.compile` on (5,470 trained
+and 7,093 inferred decisions a second). Prices are Spot in us-east-2c on 2026-12-21 times the 1.1
+margin: $0.6437 an hour for the g5.2xlarge and $0.2458 for each c8g.4xlarge, plus $0.045 an hour
+for the NAT gateway. Both fleets bill for the whole step, which lasts as long as the slower of the
+actors and the GPU. The learner and the inference service share the GPU, so PPO and the probes
+are GPU-bound: 18.9 hours for 1M self-play games. A GPU group that falls back to On-Demand costs
+about 1.5 times as much per hour. Cumulative caps come from the kill-rule report, so the gate
 that refuses a step and the report that judges it read one table. The run arguments are the
 command lines that the host units pass to `mtg-learner`, `mtg-bot infer` and `mtg-bot actor`.
 """
@@ -60,9 +64,23 @@ class _Paths:
     def checkpoint(self, run_id: str, checkpoint_id: str) -> str:
         return f"{self.checkpoints(run_id)}/{checkpoint_id}"
 
+    def s3_run(self, run_id: str) -> str:
+        return f"runs/{run_id}"
+
     def s3_checkpoints(self, run_id: str) -> str:
         """The S3 prefix the GPU host pushes the run's checkpoint directory to."""
-        return f"runs/{run_id}/checkpoints"
+        return f"{self.s3_run(run_id)}/checkpoints"
+
+    def s3_shards(self, run_id: str) -> str:
+        """The S3 prefix the learner reads training shards from, and the only one it reads."""
+        return f"{self.s3_run(run_id)}/shards/"
+
+    def s3_progress(self, run_id: str) -> str:
+        return f"{self.s3_run(run_id)}/progress.jsonl"
+
+    def s3_ladder(self, run_id: str) -> str:
+        """The S3 prefix of the run's ladder results and ratings, outside the shard prefix."""
+        return f"{self.s3_run(run_id)}/ladder/"
 
 
 PATHS: Final = _Paths()
@@ -171,6 +189,20 @@ _BENCH_FLEETS: Final = MappingProxyType({Fleet.GPU: 1, Fleet.BENCH_L40S: 1, Flee
 _PURPOSEFUL: Final = ("--policy", "purposeful", "--games-per-proc", str(RUNS.games_per_proc))
 _REMOTE: Final = ("--policy", "remote", "--games-per-proc", str(RUNS.games_per_proc))
 _PARITY: Final = ("--parity-binary", PATHS.mtg_bot)
+
+
+@dataclass(frozen=True)
+class _LearnerSettings:
+    """`torch.compile` trains 1.33 times as many decisions a second on an A10G and 1.37 times on
+    an L40S at batch 1,024 (Step 2). A run keeps the setting it started with, since the learner
+    pins it in the run's `config.json`."""
+
+    compile: bool = True
+
+
+LEARNER: Final = _LearnerSettings()
+_COMPILE: Final = ("--compile",) if LEARNER.compile else ()
+_LEARNER_FLAGS: Final = (*_PARITY, *_COMPILE)
 _SELFPLAY_THROTTLE: Final = Throttle(GAME_ROWS.selfplay)
 
 # The player label prefix `mtg-bot` reads, as in `checkpoint:<checkpoint id>`.
@@ -210,21 +242,21 @@ STEPS: Final = MappingProxyType(
                 StepId.CLONE,
                 "Behavior cloning on 1M purposeful-bot games",
                 StepKind.TRAIN,
-                21.0,
+                31.7,
                 24.5,
                 _TRAIN_FLEETS,
-                Training(RUNS.clone, ("bc", *_PARITY), GAMES["1M"], _PURPOSEFUL),
+                Training(RUNS.clone, ("bc", *_LEARNER_FLAGS), GAMES["1M"], _PURPOSEFUL),
             ),
             Step(
                 StepId.PPO_1M,
                 "PPO from the clone to 1M self-play games",
                 StepKind.TRAIN,
-                7.8,
-                9.2,
+                24.5,
+                18.9,
                 _TRAIN_FLEETS,
                 Training(
                     RUNS.main,
-                    ("ppo", *_PARITY),
+                    ("ppo", *_LEARNER_FLAGS),
                     GAMES["1M"],
                     _REMOTE,
                     warm_start=WarmStart(RUNS.clone, Tag.BC_FINAL),
@@ -235,12 +267,12 @@ STEPS: Final = MappingProxyType(
                 StepId.PPO_2M,
                 "PPO from 1M to 2M self-play games",
                 StepKind.TRAIN,
-                7.8,
-                9.2,
+                24.5,
+                18.9,
                 _TRAIN_FLEETS,
                 Training(
                     RUNS.main,
-                    ("ppo", *_PARITY),
+                    ("ppo", *_LEARNER_FLAGS),
                     GAMES["2M"],
                     _REMOTE,
                     throttle=_SELFPLAY_THROTTLE,
@@ -250,8 +282,8 @@ STEPS: Final = MappingProxyType(
                 StepId.PROBES,
                 "Eight probes of 200k games, warm-started from the milestones",
                 StepKind.TRAIN,
-                11.6,
-                15.0,
+                28.1,
+                21.7,
                 _TRAIN_FLEETS,
             ),
             Step(
@@ -296,6 +328,11 @@ def _cell(play: str, draw: str) -> str:
     return f"{play}/{draw}"
 
 
+# The four seat-cells of the training runs, play deck first.
+SEAT_CELLS: Final = tuple(
+    _cell(play, draw) for play in (_STORM, _GORYOS) for draw in (_STORM, _GORYOS)
+)
+
 # The actor plays the probe in every seat of these cells that holds its deck, so a non-mirror
 # probe lists both orders and a mirror probe lists its one cell.
 _PROBE_SIDES: Final = (
@@ -319,7 +356,7 @@ def probe_training(probe: Probe) -> Training:
     actor = (*_REMOTE, "--mode", "probe", "--probe-deck", probe.deck, *cells)
     return Training(
         run_id=f"{RUNS.probe_prefix}-{probe.name}",
-        learner=("ppo", *_PARITY),
+        learner=("ppo", *_LEARNER_FLAGS),
         target_games=GAMES["probe"],
         actor=actor,
         warm_start=pilot,

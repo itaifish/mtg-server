@@ -14,9 +14,11 @@ from mtg_ops.cloud import (
     GroupState,
     InstanceRecord,
     Lifecycle,
+    MetricQuery,
     NatGatewayRecord,
     NatState,
     Network,
+    Purchase,
 )
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import FLEETS, STACK, Fleet
@@ -63,6 +65,14 @@ class FakeCloud:
     nat_addresses: dict[str, str] = field(default_factory=dict)
     addresses: set[str] = field(default_factory=set)
     route: str | None = None
+    purchases: dict[str, Purchase] = field(default_factory=dict)
+    # Groups that launch nothing while they buy Spot, as when Spot has no capacity.
+    no_spot: set[str] = field(default_factory=set)
+    failures: dict[str, list[str]] = field(default_factory=dict)
+    metrics: dict[str, float] = field(default_factory=dict)
+    tags: dict[str, str] = field(default_factory=dict)
+    log_events: list[tuple[str, str, str]] = field(default_factory=list)
+    results: dict[str, CommandStatus] = field(default_factory=dict)
 
     def get_run(self) -> RunConfig:
         return self.run
@@ -80,7 +90,31 @@ class FakeCloud:
         self.desired[asg_name] = desired
 
     def _ids(self, asg_name: str) -> tuple[str, ...]:
+        if asg_name in self.no_spot and self.purchase(asg_name) is Purchase.SPOT:
+            return ()
         return tuple(f"i-{asg_name}-{index}" for index in range(self.desired[asg_name]))
+
+    def purchase(self, asg_name: str) -> Purchase:
+        return self.purchases.get(asg_name, Purchase.SPOT)
+
+    def set_purchase(self, asg_name: str, purchase: Purchase) -> None:
+        if self._ids(asg_name):
+            raise AssertionError(f"{asg_name} would replace a running instance")
+        self.calls.append(f"set_purchase {asg_name} {purchase}")
+        self.purchases[asg_name] = purchase
+
+    def capacity_failures(self, asg_name: str, since: datetime) -> list[str]:
+        return self.failures.get(asg_name, [])
+
+    def put_object(self, key: str, body: bytes, data_tag: str) -> None:
+        self.objects[key] = body
+        self.tags[key] = data_tag
+
+    def metric(self, query: MetricQuery, since: datetime, until: datetime) -> float | None:
+        return self.metrics.get(query.name)
+
+    def put_log_event(self, group: str, stream: str, message: str, at: datetime) -> None:
+        self.log_events.append((group, stream, message))
 
     def describe_group(self, asg_name: str) -> GroupState:
         ids = self._ids(asg_name)
@@ -118,7 +152,7 @@ class FakeCloud:
         return f"command-{instance_id}"
 
     def command_result(self, command_id: str, instance_id: str) -> CommandResult:
-        return CommandResult(self.command_status, "", "")
+        return CommandResult(self.results.get(command_id, self.command_status), "", "")
 
     def get_network(self) -> Network:
         return NETWORK
@@ -183,5 +217,5 @@ def pointer(checkpoint_id: str) -> bytes:
     return json.dumps({"checkpoint_id": checkpoint_id, "policy_version": 1}).encode()
 
 
-def manifest(games: int) -> bytes:
-    return json.dumps({"games": games}).encode()
+def manifest(games: int, update: int = 1, decisions: int = 0) -> bytes:
+    return json.dumps({"games": games, "policy_version": update, "decisions": decisions}).encode()

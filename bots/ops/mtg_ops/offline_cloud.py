@@ -18,8 +18,10 @@ from mtg_ops.cloud import (
     CommandStatus,
     GroupState,
     InstanceRecord,
+    MetricQuery,
     NatGatewayRecord,
     Network,
+    Purchase,
 )
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import STACK
@@ -58,6 +60,24 @@ class OfflineCloud:
 
     def group_instances(self, asg_name: str) -> list[InstanceRecord]:
         return []
+
+    def purchase(self, asg_name: str) -> Purchase:
+        return Purchase.SPOT
+
+    def set_purchase(self, asg_name: str, purchase: Purchase) -> None:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def capacity_failures(self, asg_name: str, since: datetime) -> list[str]:
+        return []
+
+    def put_object(self, key: str, body: bytes, data_tag: str) -> None:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def metric(self, query: MetricQuery, since: datetime, until: datetime) -> float | None:
+        return None
+
+    def put_log_event(self, group: str, stream: str, message: str, at: datetime) -> None:
+        raise PermissionError("the offline cloud makes no writes")
 
     def estimated_spend(self, since: datetime, until: datetime) -> float | None:
         return self._spend

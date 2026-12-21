@@ -68,4 +68,4 @@ def test_plan_needs_no_aws_profile(tmp_path: Path) -> None:
     lines: list[str] = []
     argv = ["--profile", "no-such-profile", "--state-dir", str(tmp_path), "plan"]
     assert main(argv, clock=FakeClock(), printer=lines.append) == 0
-    assert any("$ 21.00" in line for line in lines)
+    assert any("$ 31.70" in line for line in lines)

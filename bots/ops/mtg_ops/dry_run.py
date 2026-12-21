@@ -19,9 +19,11 @@ from mtg_ops.cloud import (
     CommandStatus,
     GroupState,
     InstanceRecord,
+    MetricQuery,
     NatGatewayRecord,
     NatState,
     Network,
+    Purchase,
 )
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import FLEETS, STACK, Fleet
@@ -49,6 +51,7 @@ class DryRunCloud:
         self._desired: dict[str, int] = {}
         self._commands = 0
         self._nat_states: dict[str, NatState] = {}
+        self._purchases: dict[str, Purchase] = {}
 
     def _read(self, call: str) -> None:
         self._print(f"{TEXT.read}: {call}")
@@ -92,6 +95,41 @@ class DryRunCloud:
             f"ec2 describe-instances --filters Name=tag:aws:autoscaling:groupName,Values={asg_name}"
         )
         return self._reads.group_instances(asg_name)
+
+    def purchase(self, asg_name: str) -> Purchase:
+        self._read(
+            f"autoscaling describe-auto-scaling-groups --auto-scaling-group-names {asg_name}"
+        )
+        return self._purchases.get(asg_name) or self._reads.purchase(asg_name)
+
+    def set_purchase(self, asg_name: str, purchase: Purchase) -> None:
+        self._write(
+            f"autoscaling update-auto-scaling-group --auto-scaling-group-name {asg_name} "
+            f"--mixed-instances-policy InstancesDistribution={purchase}"
+        )
+        self._purchases[asg_name] = purchase
+
+    def capacity_failures(self, asg_name: str, since: datetime) -> list[str]:
+        self._read(f"autoscaling describe-scaling-activities --auto-scaling-group-name {asg_name}")
+        return self._reads.capacity_failures(asg_name, since)
+
+    def put_object(self, key: str, body: bytes, data_tag: str) -> None:
+        self._write(
+            f"s3api put-object --bucket {STACK.bucket} --key {key} "
+            f"--tagging {STACK.data_tag_key}={data_tag} with {len(body)} bytes"
+        )
+
+    def metric(self, query: MetricQuery, since: datetime, until: datetime) -> float | None:
+        self._read(
+            f"cloudwatch get-metric-statistics --namespace {STACK.spend_namespace} "
+            f"--metric-name {query.name} --statistics {query.statistic}"
+        )
+        return self._reads.metric(query, since, until)
+
+    def put_log_event(self, group: str, stream: str, message: str, at: datetime) -> None:
+        self._write(
+            f"logs put-log-events --log-group-name {group} --log-stream-name {stream}: {message}"
+        )
 
     def estimated_spend(self, since: datetime, until: datetime) -> float | None:
         self._read(

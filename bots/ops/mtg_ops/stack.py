@@ -82,6 +82,10 @@ class StackNames:
     idle_endpoint: str = "none"
     spend_namespace: str = "MtgBots"
     spend_metric: str = "EstimatedSpend"
+    progress_log_group: str = "/mtg-bots/exp1/progress"
+    data_tag_key: str = "mtg-bots-data"
+    ladder_data_tag: str = "ladder"
+    progress_data_tag: str = "progress"
     data_dir: str = "/var/lib/mtg-bots"
     infer_port: int = 50051
     actor_processes_per_host: int = 16

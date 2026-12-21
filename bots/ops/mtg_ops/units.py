@@ -1,7 +1,7 @@
 """The measured units behind `U` (spec section 1), from the Step 2 output and a step's usage.
 
-- `T` is the best trained decisions per second in the learner benchmark with `torch.compile` off,
-  the setting training runs with.
+- `T` is the best trained decisions per second in the learner benchmark rows with the
+  `torch.compile` setting training runs with, which is on (`mtg_ops.steps.LEARNER`).
 - `I` is the best inferred decisions per second in the inference benchmark.
 - `d` is the policy decisions per seat per game the actors recorded.
 - `g_core` is games per second per Graviton core. Games counted in shards are divided by the
@@ -10,7 +10,8 @@
   each cell finished.
 - Prices are the hour-weighted price each instance ran at in `usage.json`, times the 1.1 Spot
   margin. `gpu_price` is the price of the instance type the learner benchmark names, since the
-  GPU group can launch any type in its list. `core_price` is the actor price per vCPU-hour.
+  GPU group can launch any type in its list, or a given hourly price, such as the type's Spot
+  price when the benchmark host ran On-Demand. `core_price` is the actor price per vCPU-hour.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from mtg_eval.report.unit_cost import UnitCosts
 
 from mtg_ops.bench_scripts import INSTANCE_TYPE_KEY
 from mtg_ops.stack import FLEETS, Fleet
+from mtg_ops.steps import LEARNER
 from mtg_ops.usage import SECONDS_PER_HOUR, Usage
 
 
@@ -77,11 +79,22 @@ def best_rate(path: Path) -> float:
     return max(float(row["decisions_per_second"]) for row in rows)
 
 
-def trained_rate(path: Path) -> float:
-    """The highest `decisions_per_second` across the learner rows with `torch.compile` off."""
-    rows = [row for row in _load(path)["rows"] if not row[UNITS.compile_key]]
+@dataclass(frozen=True)
+class UnitOptions:
+    """`compiled` picks the learner rows with `torch.compile` on or off. `gpu_hourly` replaces
+    the GPU price in `usage.json`, before the margin."""
+
+    compiled: bool = LEARNER.compile
+    gpu_hourly: float | None = None
+
+
+def trained_rate(path: Path, compiled: bool = LEARNER.compile) -> float:
+    """The highest `decisions_per_second` across the learner rows whose `torch.compile` setting
+    is `compiled`."""
+    rows = [row for row in _load(path)["rows"] if bool(row[UNITS.compile_key]) is compiled]
     if not rows:
-        raise ValueError(f"{path} has no learner rows with torch.compile off")
+        setting = "on" if compiled else "off"
+        raise ValueError(f"{path} has no learner rows with torch.compile {setting}")
     return max(float(row["decisions_per_second"]) for row in rows)
 
 
@@ -109,15 +122,29 @@ def actor_counts_from_shards(roots: list[Path], usage: Usage) -> ActorCounts:
     return ActorCounts(games, counts.decisions, core_seconds, f"{counts.shards} shards")
 
 
-def unit_costs(learner: Path, infer: Path, actors: ActorCounts, usage: Usage) -> UnitCosts:
+def unit_costs(
+    learner: Path,
+    infer: Path,
+    actors: ActorCounts,
+    usage: Usage,
+    options: UnitOptions | None = None,
+) -> UnitCosts:
     if actors.games == 0 or actors.core_seconds <= 0:
         raise ValueError(f"{actors.source} counted no games or no actor time")
+    chosen = UnitOptions() if options is None else options
+    trained = trained_rate(learner, chosen.compiled)
+    inferred = best_rate(infer)
+    gpu_hourly = (
+        usage.mean_price(gpu_instance_type(learner, infer))
+        if chosen.gpu_hourly is None
+        else chosen.gpu_hourly
+    )
     return UnitCosts(
         decisions=actors.decisions / (UNITS.seats * actors.games),
-        trained=trained_rate(learner),
-        inferred=best_rate(infer),
+        trained=trained,
+        inferred=inferred,
         core_games=actors.games / actors.core_seconds,
-        gpu_price=usage.mean_price(gpu_instance_type(learner, infer)) * UNITS.spot_margin,
+        gpu_price=gpu_hourly * UNITS.spot_margin,
         core_price=usage.core_price(FLEETS[Fleet.ACTORS].instance_types) * UNITS.spot_margin,
     )
 

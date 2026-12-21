@@ -39,20 +39,20 @@ def test_a_spending_step_needs_yes_and_prints_its_cost_first(tmp_path: Path) -> 
     controller, _, lines = make(tmp_path, cloud)
     assert start(controller, StepId.CLONE, yes=False) is Exit.NEEDS_YES
     assert lines[0].startswith("Step 3: Behavior cloning")
-    assert "Expected cost $21.00" in lines[0]
+    assert "Expected cost $31.70" in lines[0]
     assert cloud.calls == []
 
 
 def test_refuses_a_step_whose_expected_cost_passes_its_cumulative_cap(tmp_path: Path) -> None:
-    cloud = FakeCloud(spend=26.0)
+    cloud = FakeCloud(spend=104.0)
     controller, _, lines = make(tmp_path, cloud)
     assert start(controller, StepId.CLONE) is Exit.REFUSED
-    assert any("over the step 3 cumulative cap of $35.00" in line for line in lines)
+    assert any("over the step 3 cumulative cap of $135.00" in line for line in lines)
     assert cloud.calls == []
 
 
 def test_allows_a_step_that_lands_exactly_on_its_cap(tmp_path: Path) -> None:
-    cloud = FakeCloud(spend=14.0)
+    cloud = FakeCloud(spend=103.3)
     controller, _, _ = make(tmp_path, cloud)
     assert start(controller, StepId.CLONE) is Exit.OK
 
@@ -60,8 +60,8 @@ def test_allows_a_step_that_lands_exactly_on_its_cap(tmp_path: Path) -> None:
 def test_the_expected_cost_override_counts_against_the_cap(tmp_path: Path) -> None:
     cloud = FakeCloud(spend=10.0)
     controller, _, lines = make(tmp_path, cloud)
-    assert start(controller, StepId.CLONE, expected_cost=30.0) is Exit.REFUSED
-    assert "Expected cost $30.00" in lines[0]
+    assert start(controller, StepId.CLONE, expected_cost=130.0) is Exit.REFUSED
+    assert "Expected cost $130.00" in lines[0]
 
 
 def test_refuses_to_launch_without_a_spend_datapoint(tmp_path: Path) -> None:
@@ -129,7 +129,7 @@ def test_probe_step_needs_a_probe_and_plays_against_the_milestone(tmp_path: Path
     assert cells == ["ruby-storm/esper-goryos", "esper-goryos/ruby-storm"]
     assert actor[actor.index("--probe-deck") + 1] == "ruby-storm"
     assert cloud.run.run_id == "exp1-probe-storm-1m"
-    assert any("Expected cost $1.45" in line for line in lines)
+    assert any("Expected cost $3.51" in line for line in lines)
 
 
 def test_watch_finishes_the_step_at_its_target(tmp_path: Path) -> None:
@@ -152,7 +152,7 @@ def test_watch_stops_everything_when_spend_reaches_the_cap(tmp_path: Path) -> No
     cloud = FakeCloud(spend=0.0)
     controller, _, _ = make(tmp_path, cloud)
     start(controller, StepId.CLONE)
-    cloud.spend = 35.0
+    cloud.spend = 135.0
     assert controller.watch() is Exit.CAP_STOP
     assert all(count == 0 for count in cloud.desired.values())
     assert cloud.run.is_idle

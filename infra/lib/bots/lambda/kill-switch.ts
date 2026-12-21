@@ -13,7 +13,7 @@ const ec2 = new EC2Client({});
 
 /**
  * Sets every Auto Scaling group tagged with the project tag to zero instances, then deletes the
- * run NAT gateway. The $200 budget notification and the $190 estimated-spend alarm both invoke
+ * run NAT gateway. The $500 budget notification and the $490 estimated-spend alarm both invoke
  * it. The NAT reaper releases the gateway's Elastic IP once EC2 has deleted the gateway.
  */
 export async function handler(): Promise<void> {

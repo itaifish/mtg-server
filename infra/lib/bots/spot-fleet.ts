@@ -18,7 +18,12 @@ export interface SpotFleetProps {
 	readonly instanceRole: iam.IRole;
 	readonly machineImage: ec2.IMachineImage;
 	readonly userData: ec2.UserData;
-	/** Runs the fleet on demand, for when Spot capacity is gone for more than an hour. */
+	/**
+	 * How the group buys instances after a deploy. `run.py` puts the GPU group on Spot when a
+	 * training step starts and moves it to On-Demand while it has no instance and Spot cannot
+	 * fill it. A deploy changes the setting only when this value changes, and a changed setting
+	 * makes EC2 Auto Scaling replace a running instance, so deploy with the groups at 0.
+	 */
 	readonly onDemand: boolean;
 }
 

@@ -1671,6 +1671,37 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                 ],
               },
             },
+            {
+              "Action": [
+                "s3:PutObject",
+                "s3:PutObjectTagging",
+              ],
+              "Condition": {
+                "ForAllValues:StringEquals": {
+                  "s3:RequestObjectTagKeys": [
+                    "mtg-bots-data",
+                  ],
+                },
+                "StringEquals": {
+                  "s3:RequestObjectTag/mtg-bots-data": "ladder",
+                },
+              },
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "Bucket83908E77",
+                        "Arn",
+                      ],
+                    },
+                    "/runs/*/ladder/*",
+                  ],
+                ],
+              },
+            },
           ],
           "Version": "2012-10-17",
         },
@@ -2080,6 +2111,25 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       },
       "Type": "AWS::SSM::Parameter",
     },
+    "ProgressLogsB1558EBA": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "LogGroupName": "/mtg-bots/exp1/progress",
+        "RetentionInDays": 14,
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
     "RunParameter4498D1AA": {
       "Properties": {
         "Description": "The run that hosts start. run.py writes it before it scales the groups.",
@@ -2097,7 +2147,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       "Properties": {
         "Budget": {
           "BudgetLimit": {
-            "Amount": 200,
+            "Amount": 500,
             "Unit": "USD",
           },
           "BudgetName": "mtg-bots-exp1",
@@ -2120,7 +2170,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Notification": {
               "ComparisonOperator": "GREATER_THAN",
               "NotificationType": "ACTUAL",
-              "Threshold": 50,
+              "Threshold": 125,
               "ThresholdType": "ABSOLUTE_VALUE",
             },
             "Subscribers": [
@@ -2136,7 +2186,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Notification": {
               "ComparisonOperator": "GREATER_THAN",
               "NotificationType": "ACTUAL",
-              "Threshold": 100,
+              "Threshold": 250,
               "ThresholdType": "ABSOLUTE_VALUE",
             },
             "Subscribers": [
@@ -2152,7 +2202,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Notification": {
               "ComparisonOperator": "GREATER_THAN",
               "NotificationType": "ACTUAL",
-              "Threshold": 150,
+              "Threshold": 375,
               "ThresholdType": "ABSOLUTE_VALUE",
             },
             "Subscribers": [
@@ -2168,7 +2218,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Notification": {
               "ComparisonOperator": "GREATER_THAN",
               "NotificationType": "ACTUAL",
-              "Threshold": 200,
+              "Threshold": 500,
               "ThresholdType": "ABSOLUTE_VALUE",
             },
             "Subscribers": [
@@ -2350,7 +2400,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Ref": "SpendGuardStopTopic8753BB55",
           },
         ],
-        "AlarmDescription": "Estimated experiment spend reached $190. The kill switch sets every mtg-bots Auto Scaling group to 0.",
+        "AlarmDescription": "Estimated experiment spend reached $490. The kill switch sets every mtg-bots Auto Scaling group to 0.",
         "AlarmName": "mtg-bots-exp1-estimated-spend",
         "ComparisonOperator": "GreaterThanOrEqualToThreshold",
         "EvaluationPeriods": 1,
@@ -2368,7 +2418,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Value": "mtg-bots",
           },
         ],
-        "Threshold": 190,
+        "Threshold": 490,
         "TreatMissingData": "notBreaching",
       },
       "Type": "AWS::CloudWatch::Alarm",
@@ -3056,7 +3106,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       "Properties": {
         "ActionThreshold": {
           "Type": "ABSOLUTE_VALUE",
-          "Value": 200,
+          "Value": 500,
         },
         "ActionType": "APPLY_IAM_POLICY",
         "ApprovalModel": "AUTOMATIC",
@@ -3101,7 +3151,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
     },
     "SpendGuardStopPolicy3B5E5242": {
       "Properties": {
-        "Description": "Attached by the mtg-bots budget action at $200. Detach it to start instances again.",
+        "Description": "Attached by the mtg-bots budget action at $500. Detach it to start instances again.",
         "ManagedPolicyName": "mtg-bots-exp1-budget-stop",
         "Path": "/",
         "PolicyDocument": {
@@ -5214,6 +5264,37 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                 ],
               },
             },
+            {
+              "Action": [
+                "s3:PutObject",
+                "s3:PutObjectTagging",
+              ],
+              "Condition": {
+                "ForAllValues:StringEquals": {
+                  "s3:RequestObjectTagKeys": [
+                    "mtg-bots-data",
+                  ],
+                },
+                "StringEquals": {
+                  "s3:RequestObjectTag/mtg-bots-data": "ladder",
+                },
+              },
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "Bucket83908E77",
+                        "Arn",
+                      ],
+                    },
+                    "/runs/*/ladder/*",
+                  ],
+                ],
+              },
+            },
           ],
           "Version": "2012-10-17",
         },
@@ -5623,6 +5704,25 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       },
       "Type": "AWS::SSM::Parameter",
     },
+    "ProgressLogsB1558EBA": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "LogGroupName": "/mtg-bots/exp1/progress",
+        "RetentionInDays": 14,
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
     "RunParameter4498D1AA": {
       "Properties": {
         "Description": "The run that hosts start. run.py writes it before it scales the groups.",
@@ -5640,7 +5740,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       "Properties": {
         "Budget": {
           "BudgetLimit": {
-            "Amount": 200,
+            "Amount": 500,
             "Unit": "USD",
           },
           "BudgetName": "mtg-bots-exp1",
@@ -5660,7 +5760,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Notification": {
               "ComparisonOperator": "GREATER_THAN",
               "NotificationType": "ACTUAL",
-              "Threshold": 50,
+              "Threshold": 125,
               "ThresholdType": "ABSOLUTE_VALUE",
             },
             "Subscribers": [
@@ -5676,7 +5776,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Notification": {
               "ComparisonOperator": "GREATER_THAN",
               "NotificationType": "ACTUAL",
-              "Threshold": 100,
+              "Threshold": 250,
               "ThresholdType": "ABSOLUTE_VALUE",
             },
             "Subscribers": [
@@ -5692,7 +5792,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Notification": {
               "ComparisonOperator": "GREATER_THAN",
               "NotificationType": "ACTUAL",
-              "Threshold": 150,
+              "Threshold": 375,
               "ThresholdType": "ABSOLUTE_VALUE",
             },
             "Subscribers": [
@@ -5708,7 +5808,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Notification": {
               "ComparisonOperator": "GREATER_THAN",
               "NotificationType": "ACTUAL",
-              "Threshold": 200,
+              "Threshold": 500,
               "ThresholdType": "ABSOLUTE_VALUE",
             },
             "Subscribers": [
@@ -5890,7 +5990,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Ref": "SpendGuardStopTopic8753BB55",
           },
         ],
-        "AlarmDescription": "Estimated experiment spend reached $190. The kill switch sets every mtg-bots Auto Scaling group to 0.",
+        "AlarmDescription": "Estimated experiment spend reached $490. The kill switch sets every mtg-bots Auto Scaling group to 0.",
         "AlarmName": "mtg-bots-exp1-estimated-spend",
         "ComparisonOperator": "GreaterThanOrEqualToThreshold",
         "EvaluationPeriods": 1,
@@ -5908,7 +6008,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Value": "mtg-bots",
           },
         ],
-        "Threshold": 190,
+        "Threshold": 490,
         "TreatMissingData": "notBreaching",
       },
       "Type": "AWS::CloudWatch::Alarm",
@@ -6596,7 +6696,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       "Properties": {
         "ActionThreshold": {
           "Type": "ABSOLUTE_VALUE",
-          "Value": 200,
+          "Value": 500,
         },
         "ActionType": "APPLY_IAM_POLICY",
         "ApprovalModel": "AUTOMATIC",
@@ -6641,7 +6741,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
     },
     "SpendGuardStopPolicy3B5E5242": {
       "Properties": {
-        "Description": "Attached by the mtg-bots budget action at $200. Detach it to start instances again.",
+        "Description": "Attached by the mtg-bots budget action at $500. Detach it to start instances again.",
         "ManagedPolicyName": "mtg-bots-exp1-budget-stop",
         "Path": "/",
         "PolicyDocument": {

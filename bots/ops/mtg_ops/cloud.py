@@ -15,6 +15,28 @@ class Lifecycle(StrEnum):
     ON_DEMAND = "on-demand"
 
 
+class Purchase(StrEnum):
+    """How an Auto Scaling group buys the instances it launches next."""
+
+    SPOT = "spot"
+    ON_DEMAND = "on-demand"
+
+
+class Statistic(StrEnum):
+    MAXIMUM = "Maximum"
+    AVERAGE = "Average"
+    SUM = "Sum"
+
+
+@dataclass(frozen=True)
+class MetricQuery:
+    """One CloudWatch metric in the `MtgBots` namespace, reduced to one value over a window."""
+
+    name: str
+    statistic: Statistic
+    dimensions: tuple[tuple[str, str], ...] = ()
+
+
 @dataclass(frozen=True)
 class GroupState:
     desired: int
@@ -115,6 +137,19 @@ class Cloud(Protocol):
 
     def describe_group(self, asg_name: str) -> GroupState: ...
 
+    def purchase(self, asg_name: str) -> Purchase:
+        """Spot while the group launches no On-Demand instance above its base of 0."""
+        ...
+
+    def set_purchase(self, asg_name: str, purchase: Purchase) -> None:
+        """Changes how the group buys new instances. On a group that has an instance, EC2 Auto
+        Scaling replaces it to match, so callers change it only on an empty group."""
+        ...
+
+    def capacity_failures(self, asg_name: str, since: datetime) -> list[str]:
+        """The status messages of launches since `since` that failed for lack of capacity."""
+        ...
+
     def group_instances(self, asg_name: str) -> list[InstanceRecord]: ...
 
     def estimated_spend(self, since: datetime, until: datetime) -> float | None:
@@ -131,6 +166,18 @@ class Cloud(Protocol):
 
     def list_keys(self, prefix: str) -> list[str]:
         """Every key in the experiment bucket that starts with `prefix`."""
+        ...
+
+    def put_object(self, key: str, body: bytes, data_tag: str) -> None:
+        """Writes one object to the experiment bucket with the `mtg-bots-data` tag."""
+        ...
+
+    def metric(self, query: MetricQuery, since: datetime, until: datetime) -> float | None:
+        """The query's statistic over the whole window, or None without a datapoint."""
+        ...
+
+    def put_log_event(self, group: str, stream: str, message: str, at: datetime) -> None:
+        """Appends one event to a log stream, and creates the stream when it is missing."""
         ...
 
     def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:

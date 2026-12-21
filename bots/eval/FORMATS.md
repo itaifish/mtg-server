@@ -57,7 +57,7 @@ games, from it (`report/unit_cost.py`).
 A JSON array with one entry per finished step, in any order. `step` is a string, and it must be
 one of `0`, `1`, `2`, `3`, `4`, `5`, `6a`, `6b`, `7`; any other step fails the report.
 `cumulative` is the run's total spend in dollars when that step ended. K4 fires when an entry
-reaches $200, or when a step ends above its cumulative cap (`STEP_CAPS` in `report/kill_rules.py`).
+reaches $500, or when a step ends above its cumulative cap (`STEP_CAPS` in `report/kill_rules.py`).
 
 ```json
 [{"step": "1", "cumulative": 3.2}, {"step": "2", "cumulative": 11.9}]

@@ -17,25 +17,26 @@ class _KillConstants:
     min_uplift_points: float = 10.0
     max_probe_gain_points: float = 15.0
     min_probe_shrink_points: float = 2.0
-    hard_stop_dollars: float = 200.0
+    hard_stop_dollars: float = 500.0
     # At most one refusal or oracle fault per this many decisions.
     decisions_per_fault: int = 10_000
 
 
 KILL: Final = _KillConstants()
 
-# The most the run may have spent when each step ends (Experiment 1 spec, section 2).
+# The most the run may have spent when each step ends. These are the spec's section 2 caps
+# scaled by 500 / 130, so the last step's cap is the $500 limit, rounded to $5.
 STEP_CAPS: Final = MappingProxyType(
     {
         "0": 0.0,
-        "1": 5.0,
-        "2": 15.0,
-        "3": 35.0,
-        "4": 60.0,
-        "5": 90.0,
-        "6a": 130.0,
-        "6b": 130.0,
-        "7": 130.0,
+        "1": 20.0,
+        "2": 60.0,
+        "3": 135.0,
+        "4": 230.0,
+        "5": 345.0,
+        "6a": 500.0,
+        "6b": 500.0,
+        "7": 500.0,
     }
 )
 
@@ -125,7 +126,7 @@ class StepSpend:
 
 
 def spend_rule(spend: Sequence[StepSpend]) -> RuleResult:
-    """Fires at $200 cumulative, or when a step ends above its cumulative cap."""
+    """Fires at $500 cumulative, or when a step ends above its cumulative cap."""
     if not spend:
         return RuleResult(Rule.K4, Verdict.NOT_MEASURED, "no spend file")
     unknown = [entry.step for entry in spend if entry.step not in STEP_CAPS]

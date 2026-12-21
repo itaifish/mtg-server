@@ -27,12 +27,14 @@ const SESSION_MANAGER_ACTIONS = [
 /** A put that carries an object tag also needs `s3:PutObjectTagging`. */
 const TAGGED_PUT_ACTIONS = ['s3:PutObject', 's3:PutObjectTagging'];
 
-type DataTag = keyof typeof DATA_TAG_VALUES;
+/** The tags a host may put. `run.py` writes the progress records with the operator's role. */
+type DataTag = Exclude<keyof typeof DATA_TAG_VALUES, 'progress'>;
 
 /** Keys under `runs/<run-id>/`. `*` matches the run id. */
 const RUN_KEYS = {
 	shards: `${BUCKET_PREFIXES.runs}/*/shards/*`,
 	episodes: `${BUCKET_PREFIXES.runs}/*/episodes/*`,
+	ladder: `${BUCKET_PREFIXES.runs}/*/ladder/*`,
 	checkpoints: `${BUCKET_PREFIXES.runs}/*/checkpoints/*`,
 	config: `${BUCKET_PREFIXES.runs}/*/config.json`,
 } as const satisfies Record<string, string>;
@@ -40,6 +42,7 @@ const RUN_KEYS = {
 const TAGGED_RUN_KEYS = {
 	shard: RUN_KEYS.shards,
 	episode: RUN_KEYS.episodes,
+	ladder: RUN_KEYS.ladder,
 } as const satisfies Record<DataTag, string>;
 
 export interface HostRolesProps {

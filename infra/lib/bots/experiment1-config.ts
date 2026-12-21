@@ -39,6 +39,8 @@ export const NAMES = {
 	natReaperFunction: 'mtg-bots-exp1-nat-reaper',
 	spendAlarm: 'mtg-bots-exp1-estimated-spend',
 	logGroupPrefix: '/mtg-bots/exp1',
+	/** `run.py watch` writes one EMF record here every 15 minutes of a training step. */
+	progressLogGroup: '/mtg-bots/exp1/progress',
 } as const satisfies Record<string, string>;
 
 export const SSM_PARAMETERS = {
@@ -115,6 +117,8 @@ export const DATA_TAG_KEY = 'mtg-bots-data';
 export const DATA_TAG_VALUES = {
 	shard: 'shard',
 	episode: 'episode',
+	ladder: 'ladder',
+	progress: 'progress',
 } as const satisfies Record<string, string>;
 
 export const LIFECYCLE_DAYS = {
@@ -216,13 +220,13 @@ export const DLAMI_X86_SSM_PARAMETER =
 export const IMDS_HOP_LIMIT = 2;
 
 export const BUDGET = {
-	limitUsd: 200,
-	notificationThresholdsUsd: [50, 100, 150],
-	stopThresholdUsd: 200,
+	limitUsd: 500,
+	notificationThresholdsUsd: [125, 250, 375],
+	stopThresholdUsd: 500,
 	/** An annual budget from this date does not reset at the January 1 month boundary. */
 	startDate: '2026-12-01',
 	email: 'ifish@amazon.com',
-	/** Roles the $200 budget action denies new instances to. Isengard names the Admin role `Admin`. */
+	/** Roles the $500 budget action denies new instances to. Isengard names the Admin role `Admin`. */
 	stopTargetRoles: ['Admin'],
 } as const;
 
@@ -230,11 +234,11 @@ export const BUDGET = {
 export const SPEND_METER = {
 	namespace: 'MtgBots',
 	metricName: 'EstimatedSpend',
-	alarmThresholdUsd: 190,
+	alarmThresholdUsd: 490,
 	scheduleMinutes: 15,
 } as const;
 
-/** Actions the $200 budget action denies to the stop target roles. */
+/** Actions the $500 budget action denies to the stop target roles. */
 export const STOP_DENIED_ACTIONS = [
 	'ec2:RunInstances',
 	'ec2:StartInstances',

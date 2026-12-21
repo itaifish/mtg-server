@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import math
+import statistics
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from types import MappingProxyType
 from typing import Any, Final
 
 import boto3
@@ -18,9 +22,12 @@ from mtg_ops.cloud import (
     GroupState,
     InstanceRecord,
     Lifecycle,
+    MetricQuery,
     NatGatewayRecord,
     NatState,
     Network,
+    Purchase,
+    Statistic,
 )
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import STACK
@@ -51,9 +58,30 @@ class _AwsNames:
     public_connectivity: str = "public"
     elastic_ip_resource: str = "elastic-ip"
     nat_gateway_resource: str = "natgateway"
+    missing_log_stream: str = "ResourceNotFoundException"
+    seconds_per_minute: int = 60
+    millis_per_second: int = 1000
+    scaling_activities: int = 50
 
 
 AWS: Final = _AwsNames()
+
+# The share of instances above the base of 0 that the group buys On-Demand.
+ON_DEMAND_PERCENT: Final = MappingProxyType({Purchase.SPOT: 0, Purchase.ON_DEMAND: 100})
+
+# Words in the status message of a launch that EC2 Auto Scaling could not fill for lack of
+# capacity.
+CAPACITY_ERRORS: Final = (
+    "InsufficientInstanceCapacity",
+    "UnfulfillableCapacity",
+    "MaxSpotInstanceCountExceeded",
+)
+FAILED_ACTIVITIES: Final = frozenset({"Failed", "Cancelled"})
+
+# How the datapoints of a window combine when CloudWatch returns more than one.
+COMBINE: Final[MappingProxyType[Statistic, Callable[[Sequence[float]], float]]] = MappingProxyType(
+    {Statistic.MAXIMUM: max, Statistic.SUM: sum, Statistic.AVERAGE: statistics.fmean}
+)
 
 # The states in which EC2 bills the instance-hour, as the spend meter counts them.
 BILLED_STATES: Final = ("pending", "running", "stopping", "shutting-down")
@@ -115,6 +143,41 @@ class BotoCloud:
             instance_ids=tuple(str(instance["InstanceId"]) for instance in instances),
         )
 
+    def purchase(self, asg_name: str) -> Purchase:
+        response = self._client("autoscaling").describe_auto_scaling_groups(
+            AutoScalingGroupNames=[asg_name]
+        )
+        groups = response["AutoScalingGroups"]
+        if not groups:
+            raise LookupError(f"Auto Scaling group {asg_name} does not exist")
+        distribution = groups[0]["MixedInstancesPolicy"]["InstancesDistribution"]
+        percent = int(distribution["OnDemandPercentageAboveBaseCapacity"])
+        on_demand = percent == ON_DEMAND_PERCENT[Purchase.ON_DEMAND]
+        return Purchase.ON_DEMAND if on_demand else Purchase.SPOT
+
+    def set_purchase(self, asg_name: str, purchase: Purchase) -> None:
+        self._client("autoscaling").update_auto_scaling_group(
+            AutoScalingGroupName=asg_name,
+            MixedInstancesPolicy={
+                "InstancesDistribution": {
+                    "OnDemandPercentageAboveBaseCapacity": ON_DEMAND_PERCENT[purchase]
+                }
+            },
+        )
+
+    def capacity_failures(self, asg_name: str, since: datetime) -> list[str]:
+        response = self._client("autoscaling").describe_scaling_activities(
+            AutoScalingGroupName=asg_name, MaxRecords=AWS.scaling_activities
+        )
+        messages = [
+            str(activity.get("StatusMessage", ""))
+            for activity in response["Activities"]
+            if activity["StartTime"] >= since and activity["StatusCode"] in FAILED_ACTIVITIES
+        ]
+        return [
+            message for message in messages if any(error in message for error in CAPACITY_ERRORS)
+        ]
+
     def group_instances(self, asg_name: str) -> list[InstanceRecord]:
         paginator = self._client("ec2").get_paginator("describe_instances")
         filters = [
@@ -152,6 +215,20 @@ class BotoCloud:
         )
         points = [float(point[AWS.maximum]) for point in response["Datapoints"]]
         return max(points) if points else None
+
+    def metric(self, query: MetricQuery, since: datetime, until: datetime) -> float | None:
+        minutes = math.ceil((until - since).total_seconds() / AWS.seconds_per_minute)
+        response = self._client("cloudwatch").get_metric_statistics(
+            Namespace=STACK.spend_namespace,
+            MetricName=query.name,
+            Dimensions=[{"Name": name, "Value": value} for name, value in query.dimensions],
+            StartTime=since,
+            EndTime=until,
+            Period=max(1, minutes) * AWS.seconds_per_minute,
+            Statistics=[query.statistic.value],
+        )
+        points = [float(point[query.statistic.value]) for point in response["Datapoints"]]
+        return COMBINE[query.statistic](points) if points else None
 
     def spot_price(self, instance_type: str, availability_zone: str, at: datetime) -> float:
         response = self._client("ec2").describe_spot_price_history(
@@ -194,6 +271,25 @@ class BotoCloud:
             for page in pages.paginate(Bucket=STACK.bucket, Prefix=prefix)
             for item in page.get("Contents", [])
         ]
+
+    def put_object(self, key: str, body: bytes, data_tag: str) -> None:
+        self._client("s3").put_object(
+            Bucket=STACK.bucket,
+            Key=key,
+            Body=body,
+            Tagging=f"{STACK.data_tag_key}={data_tag}",
+        )
+
+    def put_log_event(self, group: str, stream: str, message: str, at: datetime) -> None:
+        logs = self._client("logs")
+        event = {"timestamp": int(at.timestamp() * AWS.millis_per_second), "message": message}
+        try:
+            logs.put_log_events(logGroupName=group, logStreamName=stream, logEvents=[event])
+        except ClientError as error:
+            if _error_code(error) != AWS.missing_log_stream:
+                raise
+            logs.create_log_stream(logGroupName=group, logStreamName=stream)
+            logs.put_log_events(logGroupName=group, logStreamName=stream, logEvents=[event])
 
     def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
         if not instance_ids:

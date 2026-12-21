@@ -23,6 +23,10 @@ def test_names_match_the_cdk_config() -> None:
         STACK.allocated_at_tag_key,
         STACK.spend_namespace,
         STACK.spend_metric,
+        STACK.progress_log_group,
+        STACK.data_tag_key,
+        STACK.ladder_data_tag,
+        STACK.progress_data_tag,
         *(repository.value for repository in Repository),
     ]
     for value in expected:

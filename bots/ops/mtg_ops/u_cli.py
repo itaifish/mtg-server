@@ -10,10 +10,15 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import MappingProxyType
+from typing import Final
 
 from mtg_eval.report.kill_rules import KILL
 
+from mtg_ops.replicates import replicate_plan
+from mtg_ops.steps import LEARNER
 from mtg_ops.units import (
+    UnitOptions,
     actor_counts_from_bench,
     actor_counts_from_shards,
     gpu_instance_type,
@@ -22,6 +27,9 @@ from mtg_ops.units import (
     unit_costs,
 )
 from mtg_ops.usage import Usage
+
+COMPILE_CHOICES: Final = MappingProxyType({"on": True, "off": False})
+COMPILE_NAMES: Final = MappingProxyType({value: name for name, value in COMPILE_CHOICES.items()})
 
 
 def parser() -> argparse.ArgumentParser:
@@ -33,6 +41,18 @@ def parser() -> argparse.ArgumentParser:
     actors.add_argument("--shards", type=Path, nargs="+", help="shard files or directories")
     root.add_argument("--usage", type=Path, required=True, help="the step's usage.json")
     root.add_argument("--out", type=Path, required=True, help="where to write u.json")
+    root.add_argument(
+        "--compile",
+        choices=tuple(COMPILE_CHOICES),
+        default=COMPILE_NAMES[LEARNER.compile],
+        help="the learner rows to take T from; training runs with the default",
+    )
+    root.add_argument(
+        "--gpu-price",
+        type=float,
+        help="the GPU price per hour before the Spot margin, such as its current Spot price, "
+        "in place of the price in the usage file",
+    )
     return root
 
 
@@ -44,7 +64,8 @@ def main(argv: Sequence[str] | None = None, printer: Callable[[str], None] = pri
         if args.actor_bench is not None
         else actor_counts_from_shards(list(args.shards), usage)
     )
-    costs = unit_costs(args.learner_bench, args.infer_bench, actors, usage)
+    options = UnitOptions(COMPILE_CHOICES[args.compile], args.gpu_price)
+    costs = unit_costs(args.learner_bench, args.infer_bench, actors, usage, options)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(u_json(costs))
     dollars = costs.dollars_per_million_games()
@@ -59,6 +80,8 @@ def main(argv: Sequence[str] | None = None, printer: Callable[[str], None] = pri
     printer(
         f"U = ${dollars:.2f} per million games, {verdict} the K1 limit of ${KILL.max_unit_cost:.0f}"
     )
+    plan = replicate_plan(dollars)
+    printer("replicate plan: " + ("none, K1 stops the run" if plan is None else plan.describe()))
     if args.shards is not None:
         observed = observed_dollars_per_million(actors, usage)
         printer(f"observed: ${observed:.2f} per million games from every instance-hour in usage")

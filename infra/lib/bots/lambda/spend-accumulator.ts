@@ -52,7 +52,7 @@ export const ON_DEMAND_USD_PER_HOUR = {
  * Adds the instance-hours since the last run to the total.
  *
  * An instance that stopped between two runs is never seen, so the meter can miss up to one
- * schedule interval per stopped instance. The $10 between the $190 alarm and the $200 budget
+ * schedule interval per stopped instance. The $10 between the $490 alarm and the $500 budget
  * covers that.
  */
 export function accumulate(

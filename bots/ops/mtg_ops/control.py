@@ -9,12 +9,17 @@ from enum import IntEnum
 from typing import Final
 
 from mtg_ops.bench_scripts import BENCH_HOSTS, bench_prefix, bench_script
+from mtg_ops.capacity import GpuCapacity
 from mtg_ops.caps import check_caps
 from mtg_ops.clock import Clock
 from mtg_ops.cloud import Cloud, CommandStatus
+from mtg_ops.ladder_runner import LadderRun
 from mtg_ops.ledger import FILES, Active, Ledger
+from mtg_ops.monitor import MonitoredStep, TrainingMonitor
 from mtg_ops.nat import NatGatewayFailedError, NatGateways
 from mtg_ops.progress import accepted_games, tag_checkpoint
+from mtg_ops.progress_log import ProgressLog
+from mtg_ops.replicates import MAIN_PLAN, MEASURED_U
 from mtg_ops.run_config import Restore, RunConfig
 from mtg_ops.stack import FLEETS, STACK, Fleet, Repository
 from mtg_ops.steps import (
@@ -92,6 +97,7 @@ class Controller:
         self.clock = clock
         self.say = printer
         self.nat = NatGateways(cloud, clock, printer)
+        self.capacity = GpuCapacity(cloud, clock, printer)
 
     def plan(self) -> Exit:
         self.say("step  expected  cap      hours  launches  work")
@@ -102,6 +108,8 @@ class Controller:
             )
         self.say(f"fixed costs about ${BUDGET.fixed_costs:.2f}, hard stop ${BUDGET.hard_cap:.2f}")
         self.say("probes for 6a: " + ", ".join(probe.name for probe in PROBES))
+        plan = "none, K1 stops the run" if MAIN_PLAN is None else MAIN_PLAN.describe()
+        self.say(f"main training at U = ${MEASURED_U:.2f}: {plan}")
         return Exit.OK
 
     def status(self) -> Exit:
@@ -114,6 +122,8 @@ class Controller:
                 f"{fleet}: desired {group.desired}, healthy {group.healthy_in_service}, "
                 f"instances {len(group.instance_ids)}"
             )
+        gpu = FLEETS[Fleet.GPU].asg_name
+        self.say(f"{Fleet.GPU} purchase: {self.cloud.purchase(gpu)}")
         gateways = [gateway for gateway in self.cloud.nat_gateways() if gateway.state.live]
         self.say(
             "NAT gateways: "
@@ -165,6 +175,7 @@ class Controller:
         step = STEPS[active.step]
         training = self._active_training(active)
         cap = min(step.cumulative_cap, BUDGET.hard_cap)
+        monitor = None if training is None else self._monitor(step, active, training)
         while True:
             spend = self._spend()
             if spend is not None and spend >= cap:
@@ -181,7 +192,30 @@ class Controller:
             if training is not None and games is not None and games >= training.target_games:
                 self.say("The learner reached the step's target.")
                 return self.finish()
+            if monitor is not None:
+                monitor.tick()
             self.clock.sleep(TIMING.watch_seconds)
+
+    def _monitor(self, step: Step, active: Active, training: Training) -> TrainingMonitor:
+        run = LadderRun(
+            training.run_id, self.cloud.get_run().image_tag, actor_processes(step.fleets)
+        )
+        return TrainingMonitor(
+            self.cloud, self.clock, self.say, MonitoredStep(self._name(active), run), self._spend
+        )
+
+    def progress(self, run_id: str | None, count: int) -> Exit:
+        """Prints the newest progress records of a run, the current run by default."""
+        chosen = self.cloud.get_run().run_id if run_id is None else run_id
+        if chosen == STACK.idle_run_id:
+            self.say("No run is set. Pass --run.")
+            return Exit.REFUSED
+        records = ProgressLog(self.cloud, self.say).latest(chosen, count)
+        if not records:
+            self.say(f"{chosen} has no progress records yet.")
+        for record in records:
+            self.say(record.summary())
+        return Exit.OK
 
     def finish(self) -> Exit:
         """Records the step's usage and spend, then scales its groups to zero."""
@@ -372,8 +406,9 @@ class Controller:
         )
         self.cloud.put_run(run)
         self.nat.up()
+        self.capacity.prefer_spot()
         self._scale(step.fleets)
-        self._wait_healthy(step.fleets)
+        self._wait_healthy(step.fleets, self.capacity.check)
         self._wait_endpoint()
         self.say(f"Step {step.id} is running as {run.run_id}. Follow it with `run.py watch`.")
         return Exit.OK
@@ -382,14 +417,19 @@ class Controller:
         for fleet, desired in fleets.items():
             self.cloud.set_desired(FLEETS[fleet].asg_name, desired)
 
-    def _wait_healthy(self, fleets: Mapping[Fleet, int]) -> dict[Fleet, str]:
-        """Waits for each group to reach its desired healthy count; returns one instance each."""
+    def _wait_healthy(
+        self, fleets: Mapping[Fleet, int], on_poll: Callable[[], None] | None = None
+    ) -> dict[Fleet, str]:
+        """Waits for each group to reach its desired healthy count; returns one instance each.
+        `on_poll` runs before each wait, such as the GPU group's On-Demand fallback."""
         wanted = {fleet: count for fleet, count in fleets.items() if count > 0}
         deadline = self.clock.now() + timedelta(seconds=TIMING.health_timeout_seconds)
         while True:
             states = {fleet: self.cloud.describe_group(FLEETS[fleet].asg_name) for fleet in wanted}
             if all(states[fleet].healthy_in_service >= count for fleet, count in wanted.items()):
                 return {fleet: state.instance_ids[0] for fleet, state in states.items()}
+            if on_poll is not None:
+                on_poll()
             self._tick(deadline, "the groups to report healthy instances")
 
     def _instance_type(self, fleet: Fleet, instance_id: str) -> str:

@@ -85,14 +85,14 @@ def test_k3_without_1m_probes() -> None:
 
 
 def test_k4_step_caps_both_sides() -> None:
-    assert spend_rule([StepSpend("1", 0.4), StepSpend("3", 35.0)]).verdict is Verdict.PASS
-    assert spend_rule([StepSpend("1", 0.4), StepSpend("3", 35.01)]).verdict is Verdict.KILL
-    assert spend_rule([StepSpend("7", 130.0)]).verdict is Verdict.PASS
+    assert spend_rule([StepSpend("1", 0.4), StepSpend("3", 135.0)]).verdict is Verdict.PASS
+    assert spend_rule([StepSpend("1", 0.4), StepSpend("3", 135.01)]).verdict is Verdict.KILL
+    assert spend_rule([StepSpend("7", 499.99)]).verdict is Verdict.PASS
     assert spend_rule([]).verdict is Verdict.NOT_MEASURED
 
 
 def test_k4_hard_stop() -> None:
-    result = spend_rule([StepSpend("7", 200.0)])
+    result = spend_rule([StepSpend("7", 500.0)])
     assert result.verdict is Verdict.KILL
     assert "hard stop" in result.detail
 

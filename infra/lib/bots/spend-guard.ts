@@ -61,13 +61,13 @@ export interface SpendGuardProps {
 }
 
 /**
- * Stops the experiment before it spends $200.
+ * Stops the experiment before it spends $500.
  *
- * - The budget emails at $50, $100 and $150.
- * - At $200 the budget attaches a policy that denies new instances to the Admin role, and
+ * - The budget emails at $125, $250 and $375.
+ * - At $500 the budget attaches a policy that denies new instances to the Admin role, and
  *   invokes the kill switch, which sets every project Auto Scaling group to 0.
  * - Budgets data lags 8 to 24 hours, so a meter estimates spend every 15 minutes from the
- *   running instances and the run NAT gateway. An alarm at $190 on that estimate also invokes
+ *   running instances and the run NAT gateway. An alarm at $490 on that estimate also invokes
  *   the kill switch.
  * - The kill switch also deletes the run NAT gateway, and a reaper deletes one that outlives
  *   its run.
@@ -206,7 +206,7 @@ export class SpendGuard extends Construct {
 		const stopPolicy = new iam.ManagedPolicy(this, 'StopPolicy', {
 			managedPolicyName: NAMES.stopPolicy,
 			description:
-				'Attached by the mtg-bots budget action at $200. Detach it to start instances again.',
+				'Attached by the mtg-bots budget action at $500. Detach it to start instances again.',
 			statements: [
 				new iam.PolicyStatement({
 					effect: iam.Effect.DENY,

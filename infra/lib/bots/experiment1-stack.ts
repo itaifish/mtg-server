@@ -158,6 +158,11 @@ export class Experiment1Stack extends cdk.Stack {
 				}),
 			]),
 		) as Record<Workload, logs.LogGroup>;
+		new logs.LogGroup(this, 'ProgressLogs', {
+			logGroupName: NAMES.progressLogGroup,
+			retention: LOG_RETENTION,
+			removalPolicy: cdk.RemovalPolicy.DESTROY,
+		});
 
 		const runParameter = new ssm.StringParameter(this, 'RunParameter', {
 			parameterName: SSM_PARAMETERS.run,

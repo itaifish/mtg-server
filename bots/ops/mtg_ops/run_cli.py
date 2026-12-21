@@ -29,6 +29,7 @@ DEFAULT_STATE_DIR: Final = Path.home() / ".mtg-bots" / "exp1"
 INTERRUPT_STOPS: Final = frozenset({"start", "watch", "finish", "advance"})
 # Commands that print the step table only, so they need no AWS profile.
 LOCAL_COMMANDS: Final = frozenset({"plan"})
+PROGRESS_COUNT: Final = 8
 
 
 def parser() -> argparse.ArgumentParser:
@@ -70,6 +71,9 @@ def parser() -> argparse.ArgumentParser:
     advance.add_argument("--image-tag", required=True)
     advance.add_argument("--yes", action="store_true")
     commands.add_parser("stop", help="scale every group to zero and idle the run")
+    progress = commands.add_parser("progress", help="print a run's newest progress records")
+    progress.add_argument("--run", help="the run id, by default the run in the run parameter")
+    progress.add_argument("--count", type=int, default=PROGRESS_COUNT, help="records to print")
     return root
 
 
@@ -103,6 +107,7 @@ def _dispatch(controller: Controller, args: argparse.Namespace) -> Exit:
             "finish": controller.finish,
             "advance": lambda: controller.advance(args.image_tag, args.yes),
             "stop": controller.stop,
+            "progress": lambda: controller.progress(args.run, args.count),
         }
     )
     return handlers[args.command]()
