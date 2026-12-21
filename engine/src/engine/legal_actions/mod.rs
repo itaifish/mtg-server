@@ -1,5 +1,6 @@
 use crate::game::ability::AbilityCost;
 use crate::game::card::{CardDefinition, CardType, ObjectId};
+use crate::game::continuous::while_frozen;
 use crate::game::effect::extended::bind_x_in_kinds;
 use crate::game::effect::{target_requirements, TargetKind};
 use crate::game::mana::{ManaCost, ManaProduction};
@@ -166,6 +167,10 @@ pub enum LegalAction {
 /// a concession, and the player who has to answer reads the choice from the
 /// game state.
 pub fn for_player(state: &GameState, player_id: &str) -> Vec<LegalAction> {
+    while_frozen(state, || listed_for(state, player_id))
+}
+
+fn listed_for(state: &GameState, player_id: &str) -> Vec<LegalAction> {
     if check_concede(state, player_id).is_err() {
         return vec![];
     }

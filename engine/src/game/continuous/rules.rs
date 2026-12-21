@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::frozen::{rules_of, while_frozen};
 use super::Duration;
 use crate::game::ability::StaticAbility;
 use crate::game::ability::CARD_NAME_COUNTER_PREFIX;
@@ -387,6 +388,12 @@ impl GameState {
     /// permanent it is on. A permanent that lost its abilities has none
     /// (CR 613.1f).
     pub(crate) fn rule_abilities(&self) -> Vec<(ObjectId, RuleAbility)> {
+        rules_of(self, || while_frozen(self, || self.gather_rule_abilities()))
+            .as_ref()
+            .clone()
+    }
+
+    fn gather_rule_abilities(&self) -> Vec<(ObjectId, RuleAbility)> {
         let is_rule = |ability: &StaticAbility| matches!(ability, StaticAbility::Rule(_));
         self.battlefield
             .iter()

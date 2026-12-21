@@ -14,12 +14,14 @@ use crate::game::zone::ZoneType;
 
 mod cast_record;
 mod delayed;
+mod frozen;
 mod layers;
 mod rules;
 mod statics;
 
 pub use cast_record::CastRecord;
 pub use delayed::DelayedTrigger;
+pub use frozen::while_frozen;
 pub(crate) use rules::CHOSEN_NUMBER_COUNTER_PREFIX;
 pub use rules::{
     chosen_number_counter, class_level_counter, CastWindow, ControlRule, PonzaRule, RampRule,
@@ -455,6 +457,8 @@ impl ContinuousEffects {
 mod tests;
 #[cfg(test)]
 mod tests_domain;
+#[cfg(test)]
+mod tests_frozen;
 #[cfg(test)]
 mod tests_keyword_counters;
 #[cfg(test)]

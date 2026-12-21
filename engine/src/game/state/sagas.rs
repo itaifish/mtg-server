@@ -1,4 +1,5 @@
 use crate::game::card::ObjectId;
+use crate::game::continuous::while_frozen;
 use crate::game::counter::CounterType;
 use crate::game::event::{GameEvent, TriggerEvent};
 use crate::game::stack::StackEntryKind;
@@ -101,23 +102,27 @@ impl GameState {
     /// waits to resolve. A Saga that lost its chapter abilities, such as
     /// Urza's Saga under Blood Moon, stays. Returns whether one was.
     pub(crate) fn sacrifice_finished_sagas(&mut self) -> bool {
-        let finished: Vec<ObjectId> =
-            self.battlefield
-                .iter()
-                .copied()
-                .filter(|object_id| {
-                    let final_chapter = self.final_chapter(*object_id);
-                    self.is_saga(*object_id)
-                        && final_chapter > NO_CHAPTERS
-                        && self.objects.get(object_id).is_some_and(|card| {
-                            card.counter_count(&lore_counter()) >= final_chapter
-                        })
-                        && !self.has_chapter_waiting(*object_id)
-                })
-                .collect();
+        let finished = while_frozen(self, || self.finished_sagas());
         for saga in &finished {
             self.sacrifice_by_controller(*saga);
         }
         !finished.is_empty()
+    }
+
+    fn finished_sagas(&self) -> Vec<ObjectId> {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(|object_id| {
+                let final_chapter = self.final_chapter(*object_id);
+                self.is_saga(*object_id)
+                    && final_chapter > NO_CHAPTERS
+                    && self
+                        .objects
+                        .get(object_id)
+                        .is_some_and(|card| card.counter_count(&lore_counter()) >= final_chapter)
+                    && !self.has_chapter_waiting(*object_id)
+            })
+            .collect()
     }
 }

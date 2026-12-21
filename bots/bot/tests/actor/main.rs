@@ -2,6 +2,7 @@
 //! evaluation runner and the pieces they are built from.
 
 mod bench_env_test;
+mod cloning_digest_test;
 mod cloning_test;
 mod determinism_test;
 mod eval_test;

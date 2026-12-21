@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::mem::swap;
+use std::sync::Arc;
 
 use mtg_bots_contract::encode::{canonicalize, encode_candidates};
 use mtg_bots_contract::error::ContractError;
@@ -9,9 +10,10 @@ use mtg_bots_contract::ids::Tables;
 use mtg_bots_contract::lists::DeckList;
 use mtg_bots_contract::view::{Candidate, CandidateIndex, DecisionPoint, Handle, PublicView};
 use mtg_bots_contract::vocab::{DecisionKind, Seat, Vocabulary};
-use mtg_engine::action::LoggedAction;
+use mtg_engine::action::{GameAction, LoggedAction};
 use mtg_engine::engine::actions::pregame::choose_first_player;
 use mtg_engine::game::card::ObjectId;
+use mtg_engine::game::continuous::while_frozen;
 use mtg_engine::game::state::{GameState, GameStatus};
 use mtg_engine::soak::{new_lobby_with_lists, pregame_step, ListLobbyError, SeatList};
 use rand::seq::SliceRandom;
@@ -24,7 +26,9 @@ use crate::forced::{automatic, Automatic};
 use crate::handles::SeatHandles;
 use crate::lists::{starting_copies, SeatCopies};
 use crate::seats::Seats;
-use crate::tree::{listed, root, Build, Child, Ctx, Expansion, Memo, Next, Planned};
+use crate::tree::{
+    legal_actions, listed, root, Build, Child, Ctx, Expansion, Memo, Next, Opening, Planned,
+};
 use crate::view::{public_view, visible, ViewInputs};
 
 /// How often `perturb_hidden` swaps a hand card into the library.
@@ -72,10 +76,30 @@ struct Shown {
     children: Vec<Child>,
 }
 
+/// A decision point as `Env::next_point` found it.
+struct Listing {
+    seat: Seat,
+    build: Build,
+    expansion: Expansion,
+    /// The oracle's search nodes for the point.
+    nodes: u32,
+    next: ListedNext,
+}
+
+enum ListedNext {
+    /// The environment takes this child itself, as a forced or macro
+    /// decision.
+    Automatic(usize, Automatic),
+    /// The seat decides, and sees this.
+    Shown(PublicView),
+}
+
 #[derive(Debug, Clone)]
 pub struct Env {
     state: GameState,
-    start: GameState,
+    /// Copies of the environment share the starting game until one of them
+    /// changes it.
+    start: Arc<GameState>,
     seats: Seats,
     config: EnvConfig,
     game_seed: u64,
@@ -167,7 +191,7 @@ impl Env {
         }
         let seats = Seats::new(&state).ok_or_else(|| setup_fault("the game has no turn order"))?;
         let mut env = Self {
-            start: state.clone(),
+            start: Arc::new(state.clone()),
             state,
             seats,
             config: config.clone(),
@@ -257,6 +281,23 @@ impl Env {
                 turns: self.state.turn_number,
             }),
         })
+    }
+
+    /// The engine actions `seat` takes, in order, when candidate `choice`
+    /// completes the action it is building. A paid action may be logged
+    /// with a different payment, and every forced or macro decision after
+    /// the action adds its actions to the log. `None` when the candidate
+    /// leads to another sub-point, or is not listed.
+    pub fn completing_actions(
+        &self,
+        seat: Seat,
+        choice: CandidateIndex,
+    ) -> Option<Vec<GameAction>> {
+        let shown = self.shown.as_ref().filter(|shown| shown.seat == seat)?;
+        match &shown.children.get(usize::from(choice.0))?.next {
+            Next::Complete(planned) => Some(planned.iter().map(Planned::action).collect()),
+            Next::Build(_) => None,
+        }
     }
 
     pub fn outcome(&self) -> Option<Outcome> {
@@ -507,45 +548,30 @@ impl Env {
                 self.shown = None;
                 return Ok(());
             }
-            let (seat, build) = match self.building.take() {
-                Some(building) => building,
-                None => root(&self.state, &self.seats)
-                    .ok_or_else(|| self.fault_dead(Seat::Play, "nobody can act"))?,
-            };
-            let tables = Tables::embedded();
-            let ctx = Ctx::new(
-                &self.state,
-                &self.seats,
+            let building = self.building.take();
+            let Listing {
                 seat,
-                &self.handles[seat.index()],
-                tables,
-                (self.config.oracle_node_budget, &self.memo),
-            );
-            let build = build.settled(&ctx)?;
-            let expansion = listed(&ctx, &build)?;
-            let nodes = ctx.budget.spent(self.config.oracle_node_budget);
-            if expansion.children.is_empty() {
-                return Err(self.fault_dead(
-                    seat,
-                    format!("no candidate is legal at a {:?} point", expansion.kind),
-                ));
-            }
-            let automatic = automatic(&ctx, &build, &expansion)?;
-            drop(ctx);
+                build,
+                expansion,
+                nodes,
+                next,
+            } = while_frozen(&self.state, || self.next_point(building))?;
             self.counts.oracle_nodes += u64::from(nodes);
             self.counts.most_oracle_nodes = self.counts.most_oracle_nodes.max(nodes);
             self.counts.previews = self.memo.borrow().previews;
-            if let Some((index, how)) = automatic {
-                let child = expansion.children[index].clone();
-                match how {
-                    Automatic::Forced => self.counts.forced += 1,
-                    Automatic::Macro => self.counts.macro_paid += 1,
+            let view = match next {
+                ListedNext::Automatic(index, how) => {
+                    let child = expansion.children[index].clone();
+                    match how {
+                        Automatic::Forced => self.counts.forced += 1,
+                        Automatic::Macro => self.counts.macro_paid += 1,
+                    }
+                    self.game_step += 1;
+                    self.advance(seat, build, child)?;
+                    continue;
                 }
-                self.game_step += 1;
-                self.advance(seat, build, child)?;
-                continue;
-            }
-            let view = self.observe_building(seat);
+                ListedNext::Shown(view) => view,
+            };
             let (point, children) = canonical(seat, &view, expansion)?;
             self.shown = Some(Shown {
                 seat,
@@ -555,6 +581,50 @@ impl Env {
             });
             return Ok(());
         }
+    }
+
+    /// The next decision point of the action being built, or of the next
+    /// action, and what the environment does with it. The game does not
+    /// change here, so `refresh` runs it with the continuous effects frozen.
+    fn next_point(&self, building: Option<(Seat, Build)>) -> Result<Listing, EnvFault> {
+        let Opening { seat, build, legal } = match building {
+            Some((seat, build)) => Opening {
+                seat,
+                build,
+                legal: legal_actions(&self.state, &self.seats, self.seats.id(seat), &self.memo),
+            },
+            None => root(&self.state, &self.seats, &self.memo)
+                .ok_or_else(|| self.fault_dead(Seat::Play, "nobody can act"))?,
+        };
+        let ctx = Ctx::new(
+            &self.state,
+            &self.seats,
+            seat,
+            &self.handles[seat.index()],
+            Tables::embedded(),
+            (self.config.oracle_node_budget, &self.memo),
+            legal,
+        );
+        let build = build.settled(&ctx)?;
+        let expansion = listed(&ctx, &build)?;
+        let nodes = ctx.budget.spent(self.config.oracle_node_budget);
+        if expansion.children.is_empty() {
+            return Err(self.fault_dead(
+                seat,
+                format!("no candidate is legal at a {:?} point", expansion.kind),
+            ));
+        }
+        let next = match automatic(&ctx, &build, &expansion)? {
+            Some((index, how)) => ListedNext::Automatic(index, how),
+            None => ListedNext::Shown(self.observe_building(seat)),
+        };
+        Ok(Listing {
+            seat,
+            build,
+            expansion,
+            nodes,
+            next,
+        })
     }
 
     fn observe_building(&self, seat: Seat) -> PublicView {
@@ -639,6 +709,9 @@ mod surgery;
 
 pub use surgery::{FaceDownZone, Rewritten};
 
+#[cfg(test)]
+#[path = "env_completing_test.rs"]
+mod completing_test;
 #[cfg(test)]
 #[path = "env_copies_test.rs"]
 mod copies_test;

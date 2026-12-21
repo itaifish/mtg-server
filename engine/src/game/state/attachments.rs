@@ -1,4 +1,5 @@
 use crate::game::card::ObjectId;
+use crate::game::continuous::while_frozen;
 
 use super::GameState;
 
@@ -52,8 +53,17 @@ impl GameState {
     /// becomes unattached and stays on the battlefield. Returns whether any
     /// did.
     pub(crate) fn unattach_illegal_equipment(&mut self) -> bool {
-        let illegal: Vec<ObjectId> = self
-            .battlefield
+        let illegal = while_frozen(self, || self.illegal_equipment());
+        for equipment_id in &illegal {
+            if let Some(card) = self.objects.get_mut(equipment_id) {
+                card.attached_to = None;
+            }
+        }
+        !illegal.is_empty()
+    }
+
+    fn illegal_equipment(&self) -> Vec<ObjectId> {
+        self.battlefield
             .iter()
             .copied()
             .filter(|equipment_id| {
@@ -72,12 +82,6 @@ impl GameState {
                                 || !self.can_equip(*equipment_id, attached.object_id)
                         })
             })
-            .collect();
-        for equipment_id in &illegal {
-            if let Some(card) = self.objects.get_mut(equipment_id) {
-                card.attached_to = None;
-            }
-        }
-        !illegal.is_empty()
+            .collect()
     }
 }

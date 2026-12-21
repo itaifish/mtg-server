@@ -4,6 +4,7 @@ use std::mem;
 use serde::{Deserialize, Serialize};
 
 use crate::game::card::{CardType, ObjectId, PlayerId};
+use crate::game::continuous::while_frozen;
 use crate::game::counter::CounterType;
 use crate::game::event::GameEvent;
 use crate::game::stack::{SpellTarget, StackEntry, StackEntryKind};
@@ -370,14 +371,16 @@ impl GameState {
     }
 
     pub fn battlefield_of_type(&self, card_type: CardType) -> Vec<ObjectId> {
-        self.battlefield
-            .iter()
-            .filter(|id| {
-                self.effective_card(**id)
-                    .is_some_and(|card| card.card_types.contains(&card_type))
-            })
-            .copied()
-            .collect()
+        while_frozen(self, || {
+            self.battlefield
+                .iter()
+                .filter(|id| {
+                    self.effective_card(**id)
+                        .is_some_and(|card| card.card_types.contains(&card_type))
+                })
+                .copied()
+                .collect()
+        })
     }
 }
 

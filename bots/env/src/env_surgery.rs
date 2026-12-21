@@ -3,6 +3,7 @@
 //! at the start and in the opponent's starting copies.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use mtg_bots_contract::ids::{CardId, Tables};
 use mtg_bots_contract::vocab::Seat;
@@ -163,7 +164,7 @@ impl Env {
                 rewritten.count(Hidden::FaceDown);
             }
         }
-        for card in self.start.objects.values_mut() {
+        for card in Arc::make_mut(&mut self.start).objects.values_mut() {
             if let Some(definition) = picked.get(&card.copy_key()) {
                 *card = CardInstance::new(card.id, card.owner.clone(), definition.clone());
             }

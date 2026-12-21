@@ -1,5 +1,6 @@
 use crate::engine::actions::etb::put_on_battlefield;
 use crate::game::card::ObjectId;
+use crate::game::continuous::while_frozen;
 
 use super::GameState;
 
@@ -23,16 +24,7 @@ impl GameState {
     /// goes to its owner's graveyard. A permanent with bestow instead
     /// stops being an Aura and stays on the battlefield as a creature.
     pub fn unattach_illegal_auras(&mut self) -> bool {
-        let illegal: Vec<ObjectId> = self
-            .battlefield
-            .iter()
-            .copied()
-            .filter(|object_id| {
-                self.effective_card(*object_id)
-                    .is_some_and(|card| card.subtypes.iter().any(|subtype| subtype == AURA))
-                    && !self.aura_attachment_is_legal(*object_id)
-            })
-            .collect();
+        let illegal = while_frozen(self, || self.illegal_auras());
         for aura in &illegal {
             let is_bestowed = self.objects.get(aura).is_some_and(|card| card.is_bestowed);
             if is_bestowed {
@@ -45,6 +37,18 @@ impl GameState {
             }
         }
         !illegal.is_empty()
+    }
+
+    fn illegal_auras(&self) -> Vec<ObjectId> {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(|object_id| {
+                self.effective_card(*object_id)
+                    .is_some_and(|card| card.subtypes.iter().any(|subtype| subtype == AURA))
+                    && !self.aura_attachment_is_legal(*object_id)
+            })
+            .collect()
     }
 
     /// Whether the Aura is attached to an object that its enchant ability

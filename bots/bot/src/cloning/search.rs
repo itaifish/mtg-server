@@ -72,13 +72,16 @@ impl Search {
         signatures(&mine)
     }
 
-    fn prefix(&self, env: &Env) -> Prefix {
-        let produced = self.produced(env);
-        let agrees = produced
+    fn agrees(&self, produced: &[Signature]) -> bool {
+        produced
             .iter()
             .zip(&self.target)
-            .all(|(actual, expected)| expected.matches(actual));
-        match (agrees, produced.len() >= self.target.len()) {
+            .all(|(actual, expected)| expected.matches(actual))
+    }
+
+    fn prefix(&self, env: &Env) -> Prefix {
+        let produced = self.produced(env);
+        match (self.agrees(&produced), produced.len() >= self.target.len()) {
             (false, _) => Prefix::Differs,
             (true, true) => Prefix::Complete,
             (true, false) => Prefix::Partial,
@@ -128,6 +131,19 @@ impl Search {
         }
     }
 
+    /// Whether `choice` completes the action with actions that already
+    /// differ from the bot's. Stepping it would end in `Prefix::Differs` or
+    /// in a refused action, so the search skips the step and still counts
+    /// it, and the search takes the same path as when it steps.
+    fn completes_otherwise(&self, env: &Env, choice: CandidateIndex) -> bool {
+        let Some(actions) = env.completing_actions(self.seat, choice) else {
+            return false;
+        };
+        let mut produced = self.produced(env);
+        produced.extend(actions.iter().filter_map(Signature::of));
+        !self.agrees(&produced)
+    }
+
     /// Depth-first over the decision tree from `root`, children in `order`.
     /// The open branch lives in heap vectors, so a path of `max_steps`
     /// sub-points needs no more thread stack than a path of one. A recursive
@@ -153,7 +169,11 @@ impl Search {
                 return Err(Unmappable::NoPath(self.max_steps));
             }
             self.steps_left -= 1;
-            let mut next = path.steps.last().map_or(root, |(_, env)| env).clone();
+            let parent = path.steps.last().map_or(root, |(_, env)| env);
+            if self.completes_otherwise(parent, CandidateIndex(index)) {
+                continue;
+            }
+            let mut next = parent.clone();
             if next.step(self.seat, CandidateIndex(index)).is_err() {
                 continue;
             }

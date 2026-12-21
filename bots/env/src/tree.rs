@@ -87,6 +87,18 @@ pub(crate) enum Planned {
     Paid(Box<(PaidAction, Payment)>),
 }
 
+impl Planned {
+    /// The engine action this logs. A paid action is logged with an
+    /// explicit payment, or with the payment left to the engine when the
+    /// engine refuses that one, so only the payment can differ.
+    pub(crate) fn action(&self) -> GameAction {
+        match self {
+            Self::Engine(action) => action.clone(),
+            Self::Paid(paid) => paid.0.with_payment_from_pool(),
+        }
+    }
+}
+
 /// Where a candidate leads.
 #[derive(Debug, Clone)]
 pub(crate) enum Next {
@@ -140,6 +152,8 @@ pub(crate) struct Expansion {
 pub(crate) struct Memo {
     pub(crate) settled: HashMap<String, Option<CastBuild>>,
     pub(crate) completable: HashMap<String, bool>,
+    /// Each seat's legal actions, indexed by `Seat::index`.
+    legal: [Option<Vec<LegalAction>>; 2],
     /// The previews run since the environment started, for the bench.
     pub(crate) previews: u64,
 }
@@ -148,7 +162,27 @@ impl Memo {
     pub(crate) fn clear(&mut self) {
         self.settled.clear();
         self.completable.clear();
+        self.legal = Default::default();
     }
+}
+
+/// The legal actions of `player_id` in the game the memo belongs to. A
+/// player with no seat is not remembered.
+pub(crate) fn legal_actions(
+    state: &GameState,
+    seats: &Seats,
+    player_id: &str,
+    memo: &RefCell<Memo>,
+) -> Vec<LegalAction> {
+    let Some(seat) = seats.seat_of(player_id) else {
+        return for_player(state, player_id);
+    };
+    if let Some(known) = &memo.borrow().legal[seat.index()] {
+        return known.clone();
+    }
+    let legal = for_player(state, player_id);
+    memo.borrow_mut().legal[seat.index()] = Some(legal.clone());
+    legal
 }
 
 /// Everything a sub-point reads: the game, the acting seat and its handles,
@@ -166,6 +200,7 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
+    /// A context for `seat`, whose legal actions in `state` are `legal`.
     pub(crate) fn new(
         state: &'a GameState,
         seats: &'a Seats,
@@ -173,8 +208,8 @@ impl<'a> Ctx<'a> {
         handles: &'a SeatHandles,
         tables: &'a Tables,
         (budget, memo): (u32, &'a RefCell<Memo>),
+        legal: Vec<LegalAction>,
     ) -> Self {
-        let legal = for_player(state, seats.id(seat));
         let mana = ManaSources::of(state, &legal);
         Self {
             state,
@@ -408,31 +443,47 @@ pub(crate) fn listed(ctx: &Ctx, build: &Build) -> Result<Expansion, EnvFault> {
     })
 }
 
+/// The action that opens next: the seat that takes it, its first build,
+/// and the legal actions of that seat, so the caller does not list them
+/// again.
+pub(crate) struct Opening {
+    pub(crate) seat: Seat,
+    pub(crate) build: Build,
+    pub(crate) legal: Vec<LegalAction>,
+}
+
 /// The build that opens the next action, and the seat that takes it:
 /// the answer to a pending decision, a declaration of blockers or
 /// attackers, or a priority action.
-pub(crate) fn root(state: &GameState, seats: &Seats) -> Option<(Seat, Build)> {
+pub(crate) fn root(state: &GameState, seats: &Seats, memo: &RefCell<Memo>) -> Option<Opening> {
     if let Some(decision) = &state.pending_decision {
-        let seat = seats.seat_of(&decision.player_id)?;
-        return Some((seat, Build::Answer(AnswerBuild::new(decision))));
-    }
-    for player_id in &state.living_turn_order {
-        let blocks = for_player(state, player_id)
-            .into_iter()
-            .find_map(|action| match action {
-                LegalAction::DeclareBlockers { options } => Some(options),
-                _ => None,
-            });
-        if let Some(options) = blocks {
-            return Some((
-                seats.seat_of(player_id)?,
-                Build::Block(BlockBuild::new(options)),
-            ));
-        }
+        return Some(Opening {
+            seat: seats.seat_of(&decision.player_id)?,
+            build: Build::Answer(AnswerBuild::new(decision)),
+            legal: legal_actions(state, seats, &decision.player_id, memo),
+        });
     }
     let player_id = state.priority_player().id.clone();
+    let mut priority_actions = None;
+    for living in &state.living_turn_order {
+        let actions = legal_actions(state, seats, living, memo);
+        let blocks = actions.iter().find_map(|action| match action {
+            LegalAction::DeclareBlockers { options } => Some(options.clone()),
+            _ => None,
+        });
+        if let Some(options) = blocks {
+            return Some(Opening {
+                seat: seats.seat_of(living)?,
+                build: Build::Block(BlockBuild::new(options)),
+                legal: actions,
+            });
+        }
+        if *living == player_id {
+            priority_actions = Some(actions);
+        }
+    }
     let seat = seats.seat_of(&player_id)?;
-    let actions = for_player(state, &player_id);
+    let actions = priority_actions.unwrap_or_else(|| legal_actions(state, seats, &player_id, memo));
     let attack = actions.iter().find_map(|action| match action {
         LegalAction::DeclareAttackers {
             attack_targets,
@@ -442,10 +493,15 @@ pub(crate) fn root(state: &GameState, seats: &Seats) -> Option<(Seat, Build)> {
     });
     if let Some((targets, attackers)) = attack {
         let may_pass = actions.contains(&LegalAction::PassPriority);
-        return Some((
+        return Some(Opening {
             seat,
-            Build::Attack(AttackBuild::new(attackers, targets, may_pass)),
-        ));
+            build: Build::Attack(AttackBuild::new(attackers, targets, may_pass)),
+            legal: actions,
+        });
     }
-    Some((seat, Build::Priority))
+    Some(Opening {
+        seat,
+        build: Build::Priority,
+        legal: actions,
+    })
 }

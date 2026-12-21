@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::game::card::{CardType, ObjectId, PlayerId};
+use crate::game::continuous::while_frozen;
 use crate::game::counter::CounterType;
 use crate::game::keyword::Keyword;
 use crate::game::state::{GameState, GameStatus, LETHAL_POISON_COUNTERS};
@@ -80,6 +81,10 @@ struct Removals {
 
 impl Removals {
     fn collect(state: &GameState) -> Self {
+        while_frozen(state, || Self::gather(state))
+    }
+
+    fn gather(state: &GameState) -> Self {
         let mut removals = Self {
             losers: losing_players(state),
             ..Self::default()

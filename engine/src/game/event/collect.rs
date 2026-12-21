@@ -1,5 +1,6 @@
 use crate::game::ability::{keyword_triggers, TriggeredAbility};
 use crate::game::card::{ObjectId, PlayerId};
+use crate::game::continuous::while_frozen;
 use crate::game::effect::burn::bind_burn_event;
 use crate::game::effect::extended::bind_event_subjects;
 use crate::game::effect::valakut::bind_damage_amount;
@@ -84,6 +85,10 @@ pub fn collect_triggers(state: &GameState, event: &GameEvent) -> CollectedTrigge
 }
 
 fn battlefield_sources(state: &GameState) -> Vec<TriggerSource> {
+    while_frozen(state, || gather_battlefield_sources(state))
+}
+
+fn gather_battlefield_sources(state: &GameState) -> Vec<TriggerSource> {
     let mut sources = vec![];
     // CR 613.1f: an effect can give a triggered ability to a permanent
     // that has none printed.

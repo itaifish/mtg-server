@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use crate::game::ability::{Abilities, StaticAbility, BASIC_LAND_TYPES};
 use crate::game::card::{CardInstance, CardType, ObjectId};
 use crate::game::effect::{ControllerFilter, Selector};
@@ -6,6 +8,7 @@ use crate::game::keyword::Keyword;
 use crate::game::state::GameState;
 use crate::game::zone::ZoneType;
 
+use super::frozen::effects_of;
 use super::statics::has_static_continuous;
 use super::{AffectedSelector, ContinuousEffect, Duration, EffectiveCard, Layer, Modification};
 
@@ -121,7 +124,11 @@ impl GameState {
     /// Every continuous effect that applies now: the stored effects of
     /// resolved spells and abilities, and the effects of the static
     /// abilities of permanents (CR 611.3).
-    fn layered_effects(&self) -> Vec<ContinuousEffect> {
+    fn layered_effects(&self) -> Rc<Vec<ContinuousEffect>> {
+        effects_of(self, || self.gather_layered_effects())
+    }
+
+    fn gather_layered_effects(&self) -> Vec<ContinuousEffect> {
         let mut effects: Vec<ContinuousEffect> = self
             .continuous_effects
             .active(&self.battlefield)

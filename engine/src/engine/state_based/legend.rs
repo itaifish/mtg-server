@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::engine::actions::{check_state_and_triggers, process_auto_passes, ActionError};
 use crate::game::card::{ObjectId, PlayerId, Supertype};
+use crate::game::continuous::while_frozen;
 use crate::game::stack::SpellTarget;
 use crate::game::state::{
     AnswerContinuation, Continuation, DecisionAnswer, DecisionKind, GameState, PendingDecision,
@@ -38,6 +39,10 @@ pub(super) fn apply(state: &mut GameState) -> bool {
 }
 
 fn legend_groups(state: &GameState) -> BTreeMap<(PlayerId, String), Vec<ObjectId>> {
+    while_frozen(state, || gather_legend_groups(state))
+}
+
+fn gather_legend_groups(state: &GameState) -> BTreeMap<(PlayerId, String), Vec<ObjectId>> {
     let mut groups: BTreeMap<(PlayerId, String), Vec<ObjectId>> = BTreeMap::new();
     for id in &state.battlefield {
         let Some(card) = state.objects.get(id) else {

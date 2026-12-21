@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 use mtg_bots_contract::ids::Tables;
 use mtg_bots_contract::vocab::Seat;
-use mtg_engine::engine::legal_actions::BlockOption;
+use mtg_engine::engine::legal_actions::{for_player, BlockOption};
 use mtg_engine::game::card::ObjectId;
 use mtg_engine::soak::{Deck, Matchup};
 
@@ -54,6 +54,7 @@ fn completable_with_one_node(build: Build) -> (bool, u32) {
         &handles,
         Tables::embedded(),
         (ONE_NODE, &memo),
+        for_player(&state, seats.id(Seat::Play)),
     );
     let accepted = completable(&ctx, &build).expect("no search runs");
     (accepted, ctx.budget.spent(ONE_NODE))
