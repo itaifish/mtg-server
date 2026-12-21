@@ -37,11 +37,15 @@ RUN uv pip install --no-cache --no-deps --python-platform x86_64-manylinux_2_28 
 FROM --platform=linux/amd64 nvidia/cuda:13.2.0-cudnn-runtime-ubuntu24.04@sha256:7a31e9bfb2086e4b1ac08aa8e4718d7860730ecc6a9882d2f1e5ed6239f8ef5b
 ARG ORT_VERSION=1.32.0
 ARG APP_UID=10001
+ARG APP_HOME=/home/mtg
 COPY --from=onnxruntime /out/ /opt/onnxruntime/lib/
 COPY --from=builder /out/mtg-bot /usr/local/bin/mtg-bot
 RUN groupadd --system --gid "$APP_UID" mtg \
-    && useradd --system --uid "$APP_UID" --gid "$APP_UID" --no-create-home --shell /usr/sbin/nologin mtg
-ENV ORT_DYLIB_PATH=/opt/onnxruntime/lib/libonnxruntime.so.$ORT_VERSION \
+    && useradd --system --uid "$APP_UID" --gid "$APP_UID" --create-home --home-dir "$APP_HOME" \
+        --shell /usr/sbin/nologin mtg
+# The CUDA driver keeps its compiled-kernel cache under HOME.
+ENV HOME=$APP_HOME \
+    ORT_DYLIB_PATH=/opt/onnxruntime/lib/libonnxruntime.so.$ORT_VERSION \
     LD_LIBRARY_PATH=/opt/onnxruntime/lib
 USER $APP_UID:$APP_UID
 ENTRYPOINT ["/usr/local/bin/mtg-bot"]

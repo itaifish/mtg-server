@@ -9,6 +9,7 @@ mod latency_test;
 mod metrics_test;
 mod ort_test;
 mod parity_test;
+mod placement_test;
 mod round_trip_test;
 mod sampling_test;
 mod scoring_test;

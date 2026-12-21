@@ -28,6 +28,13 @@ pub enum LoadError {
     Environment(String),
     #[error("ONNX Runtime cannot load {path}: {message}")]
     Runtime { path: PathBuf, message: String },
+    #[error("cannot read the ONNX Runtime profile {path}: {message}")]
+    Profile { path: PathBuf, message: String },
+    #[error(
+        "ONNX Runtime runs nodes of {path} with floating-point data off the GPU, \
+         and only shape arithmetic may run on the CPU: {nodes}"
+    )]
+    Placement { path: PathBuf, nodes: String },
     #[error("the network has no input named {0:?}, which schema.json requires")]
     MissingInput(&'static str),
     #[error("the network has an input named {0:?}, which schema.json does not list")]

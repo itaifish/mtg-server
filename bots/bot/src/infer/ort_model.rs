@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 use std::env;
 use std::fmt::Debug;
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::process;
 
 use mtg_bots_contract::collate::{CheckpointRows, Collated};
 use mtg_bots_contract::constants::{onnx_input, onnx_output, CAND_NUM, CAND_REFS, F_CAT, F_NUM};
@@ -17,6 +19,7 @@ use ort::value::{Outlet, PrimitiveTensorElementType, TensorRef};
 use crate::infer::config::Device;
 use crate::infer::error::LoadError;
 use crate::infer::model::{Model, ModelError, ModelOutput};
+use crate::infer::placement::{self, describe, misplaced, off_provider, providers, PlacedNode};
 
 const INPUTS: [&str; 9] = [
     onnx_input::TOKENS_CAT,
@@ -34,6 +37,11 @@ const OUTPUTS: [&str; 2] = [onnx_output::LOGITS, onnx_output::VALUE];
 const ORT_ENVIRONMENT: &str = "mtg-bot-infer";
 const ORT_LIBRARY_VARIABLE: &str = "ORT_DYLIB_PATH";
 const ORT_LIBRARY: &str = "libonnxruntime.so";
+/// ONNX Runtime appends `_<timestamp>.json` to the profile path it is given.
+const PROFILE_PREFIX: &str = "mtg-bot-placement";
+/// The probe batch has one row with one token and one candidate. A
+/// candidate kind of 0 is padding, so the probe uses 1.
+const PROBE_CAND_KIND: i64 = 1;
 
 /// Loads ONNX Runtime from `library`, or from the path in `ORT_DYLIB_PATH`,
 /// or from `libonnxruntime.so` on the library search path. ONNX Runtime
@@ -67,6 +75,9 @@ fn runtime(path: &Path) -> impl Fn(String) -> LoadError + '_ {
     }
 }
 
+/// CPU fallback stays on for the CUDA device, because ONNX Runtime places
+/// shape arithmetic on the CPU by design and a session with fallback off
+/// fails to load. `OrtModel::load` checks the placement instead.
 fn builder(environment: &Environment, device: Device) -> Result<SessionBuilder, String> {
     let builder = Session::builder(environment).map_err(|error| error.to_string())?;
     match device {
@@ -76,8 +87,95 @@ fn builder(environment: &Environment, device: Device) -> Result<SessionBuilder, 
                 .with_device_id(device_id)
                 .build()
                 .error_on_failure()])
-            .and_then(SessionBuilder::with_disable_cpu_fallback)
             .map_err(|error| error.to_string()),
+    }
+}
+
+fn probe() -> Collated {
+    Collated {
+        batch: 1,
+        tokens: 1,
+        candidates: 1,
+        tokens_cat: vec![0; F_CAT],
+        tokens_num: vec![0.0; F_NUM],
+        token_mask: vec![true],
+        cand_kind: vec![PROBE_CAND_KIND],
+        cand_card: vec![0],
+        cand_part: vec![0],
+        cand_ref: vec![0; CAND_REFS],
+        cand_num: vec![0.0; CAND_NUM],
+        cand_mask: vec![true],
+    }
+}
+
+/// Runs one probe batch through a profiled session of `path` on `device`
+/// and returns the provider that ran each node.
+pub fn placement(
+    environment: &Environment,
+    path: &Path,
+    device: Device,
+) -> Result<Vec<PlacedNode>, LoadError> {
+    let profile_prefix = env::temp_dir().join(format!("{PROFILE_PREFIX}-{}", process::id()));
+    let session = builder(environment, device)
+        .and_then(|builder| {
+            builder
+                .with_profiling(&profile_prefix)
+                .map_err(|error| error.to_string())
+        })
+        .and_then(|mut builder| {
+            builder
+                .commit_from_file(path)
+                .map_err(|error| error.to_string())
+        })
+        .map_err(runtime(path))?;
+    let rows = CheckpointRows { cards: 1, parts: 1 };
+    let mut model = OrtModel { session, rows };
+    let probed = model
+        .run(&probe())
+        .map_err(|error| runtime(path)(error.to_string()));
+    let profile = model
+        .session
+        .end_profiling()
+        .map_err(|error| runtime(path)(error.to_string()))?;
+    let text = fs::read_to_string(&profile);
+    fs::remove_file(&profile).map_err(|source| LoadError::Io {
+        path: PathBuf::from(&profile),
+        source,
+    })?;
+    probed?;
+    let text = text.map_err(|source| LoadError::Io {
+        path: PathBuf::from(&profile),
+        source,
+    })?;
+    placement::read_profile(&text).map_err(|error| LoadError::Profile {
+        path: PathBuf::from(&profile),
+        message: error.to_string(),
+    })
+}
+
+/// Fails when a node other than shape arithmetic runs off the GPU.
+fn check_placement(
+    environment: &Environment,
+    path: &Path,
+    device: Device,
+) -> Result<(), LoadError> {
+    let nodes = placement(environment, path, device)?;
+    let off_gpu = off_provider(&nodes, providers::CUDA);
+    tracing::info!(
+        nodes = nodes.len(),
+        off_gpu = off_gpu.len(),
+        "{} runs these nodes off the GPU: {}",
+        path.display(),
+        describe(&off_gpu)
+    );
+    let wrong = misplaced(&nodes, providers::CUDA);
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(LoadError::Placement {
+            path: path.to_owned(),
+            nodes: describe(&wrong),
+        })
     }
 }
 
@@ -127,12 +225,16 @@ fn read_stamp(session: &Session, path: &Path) -> Result<Stamp, LoadError> {
 
 impl OrtModel {
     /// Loads `policy.onnx` and returns the network with the compatibility
-    /// stamp from its `metadata_props`.
+    /// stamp from its `metadata_props`. On the CUDA device the load fails
+    /// when a node with floating-point data runs off the GPU.
     pub fn load(
         environment: &Environment,
         path: &Path,
         device: Device,
     ) -> Result<(Self, Stamp), LoadError> {
+        if let Device::Cuda { .. } = device {
+            check_placement(environment, path, device)?;
+        }
         let session = builder(environment, device)
             .and_then(|mut builder| {
                 builder

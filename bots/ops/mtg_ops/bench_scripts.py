@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
 
+from mtg_ops.host_ready import HOST_READY, wait_for_host_lines
 from mtg_ops.stack import FLEETS, STACK, Fleet, Repository
 from mtg_ops.steps import PATHS
 
@@ -60,9 +61,11 @@ BENCH: Final = _BenchSettings()
 
 
 def actor_expected_seconds() -> int:
-    """How long the actor script takes at most when nothing fails."""
+    """How long the actor script takes at most when nothing fails, with the longest wait for the
+    host to boot."""
     per_cell = BENCH.env_seconds_per_cell + BENCH.env_action_allowance_seconds
-    return BENCH.actor_setup_allowance_seconds + BENCH.env_cells * per_cell
+    setup = HOST_READY.timeout_seconds + BENCH.actor_setup_allowance_seconds
+    return setup + BENCH.env_cells * per_cell
 
 
 def bench_prefix(day: str, instance_type: str) -> str:
@@ -93,6 +96,7 @@ def _out_dir(day: str) -> str:
 def _header(day: str, image_tag: str) -> list[str]:
     return [
         "set -euo pipefail",
+        *wait_for_host_lines(),
         f"registry={STACK.registry}",
         f"tag={image_tag}",
         f"data={STACK.data_dir}",

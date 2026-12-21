@@ -35,6 +35,7 @@ FROM --platform=linux/amd64 ghcr.io/astral-sh/uv:0.11.28@sha256:0f36cb9361a33468
 
 FROM --platform=linux/amd64 nvidia/cuda:13.2.0-base-ubuntu24.04@sha256:36cccda4bebc3b0b1ebe1907ead8169cf144d45df890be871b36b304cf91145a
 ARG APP_UID=10001
+ARG APP_HOME=/home/mtg
 ARG PYTHON_VERSION=3.12.13
 ARG ORT_VERSION=1.32.0
 COPY --from=uv /uv /usr/local/bin/uv
@@ -62,7 +63,13 @@ RUN UV_NO_SYNC=0 uv sync --extra cuda --no-dev --no-install-project
 COPY bots/learner/ ./
 RUN UV_NO_SYNC=0 uv sync --extra cuda --no-dev \
     && groupadd --system --gid "$APP_UID" mtg \
-    && useradd --system --uid "$APP_UID" --gid "$APP_UID" --no-create-home --shell /usr/sbin/nologin mtg
+    && useradd --system --uid "$APP_UID" --gid "$APP_UID" --create-home --home-dir "$APP_HOME" \
+        --shell /usr/sbin/nologin mtg
+# `torch.compile` writes the Triton and Inductor caches under HOME by default. Without a home
+# directory it fails with "PermissionError: [Errno 13] Permission denied: '/home/mtg'".
+ENV HOME=$APP_HOME \
+    TRITON_CACHE_DIR=$APP_HOME/.cache/triton \
+    TORCHINDUCTOR_CACHE_DIR=$APP_HOME/.cache/torchinductor
 COPY --from=builder /out/mtg-bot /usr/local/bin/mtg-bot
 # `mtg-bot parity` loads ONNX Runtime at run time. The learner's onnxruntime wheel ships the
 # same CPU library, so the binary reuses it.

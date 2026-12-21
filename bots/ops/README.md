@@ -112,9 +112,13 @@ its errors. Each script therefore writes the full output of its benchmarks to
 last 7,000 bytes of the log as its errors. `run.py` downloads every file under that prefix into
 `bench/<date>/`.
 
+Run Command can reach a host before cloud-init has started Docker. Each script therefore first
+waits for `cloud-init status --wait` and then until `docker info` answers. After 600 seconds
+it exits 1 with a message that names the step it was waiting for.
+
 A `bench-env` thread stops at its deadline, in the middle of a game if it has to, and counts
 only the games that ended before it. The actor script then takes four cells of 450 seconds plus
-the image pull, inside its 3,600-second Run Command limit.
+the host wait and the image pull, inside its 3,600-second Run Command limit.
 
 The learner bench measures every batch with `torch.compile` off first; those cases must pass.
 It then measures with `torch.compile` on, and a case that fails to compile goes into the file's

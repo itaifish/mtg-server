@@ -11,6 +11,9 @@ pub mod ort_model;
 #[cfg(test)]
 mod ort_names_test;
 pub mod parity;
+pub mod placement;
+#[cfg(test)]
+mod placement_test;
 pub mod proto;
 pub mod request;
 pub mod scoring;
