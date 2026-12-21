@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
@@ -9,7 +10,16 @@ from typing import Any, Final
 import boto3
 from botocore.exceptions import ClientError
 
-from mtg_ops.cloud import CommandResult, CommandStatus, GroupState, InstanceRecord, Lifecycle
+from mtg_ops.cloud import (
+    CommandResult,
+    CommandStatus,
+    GroupState,
+    InstanceRecord,
+    Lifecycle,
+    NatGatewayRecord,
+    NatState,
+    Network,
+)
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import STACK
 
@@ -31,6 +41,13 @@ class _AwsNames:
     missing_image: str = "ImageNotFoundException"
     missing_invocation: str = "InvocationDoesNotExist"
     spot: str = "spot"
+    default_route: str = "0.0.0.0/0"
+    route_exists: str = "RouteAlreadyExists"
+    missing_route: str = "InvalidRoute.NotFound"
+    vpc_domain: str = "vpc"
+    public_connectivity: str = "public"
+    elastic_ip_resource: str = "elastic-ip"
+    nat_gateway_resource: str = "natgateway"
 
 
 AWS: Final = _AwsNames()
@@ -201,3 +218,98 @@ class BotoCloud:
             stdout=str(response.get("StandardOutputContent", "")),
             stderr=str(response.get("StandardErrorContent", "")),
         )
+
+    def get_network(self) -> Network:
+        response = self._client("ssm").get_parameter(Name=STACK.network_parameter)
+        raw = json.loads(str(response["Parameter"]["Value"]))
+        return Network(
+            public_subnet_id=str(raw["public_subnet_id"]),
+            private_route_table_id=str(raw["private_route_table_id"]),
+        )
+
+    def nat_gateways(self) -> list[NatGatewayRecord]:
+        paginator = self._client("ec2").get_paginator("describe_nat_gateways")
+        records: list[NatGatewayRecord] = []
+        for page in paginator.paginate(Filter=[_project_filter()]):
+            for gateway in page["NatGateways"]:
+                records.append(
+                    NatGatewayRecord(str(gateway["NatGatewayId"]), NatState(str(gateway["State"])))
+                )
+        return records
+
+    def create_nat_gateway(self, subnet_id: str, allocated_at: datetime) -> str:
+        ec2 = self._client("ec2")
+        address = ec2.allocate_address(
+            Domain=AWS.vpc_domain,
+            TagSpecifications=[
+                _tags(
+                    AWS.elastic_ip_resource,
+                    {STACK.allocated_at_tag_key: allocated_at.isoformat()},
+                )
+            ],
+        )
+        allocation_id = str(address["AllocationId"])
+        try:
+            response = ec2.create_nat_gateway(
+                SubnetId=subnet_id,
+                AllocationId=allocation_id,
+                ConnectivityType=AWS.public_connectivity,
+                TagSpecifications=[_tags(AWS.nat_gateway_resource, {})],
+            )
+        except ClientError:
+            ec2.release_address(AllocationId=allocation_id)
+            raise
+        return str(response["NatGateway"]["NatGatewayId"])
+
+    def set_default_route(self, route_table_id: str, nat_gateway_id: str) -> None:
+        ec2 = self._client("ec2")
+        try:
+            ec2.create_route(
+                RouteTableId=route_table_id,
+                DestinationCidrBlock=AWS.default_route,
+                NatGatewayId=nat_gateway_id,
+            )
+        except ClientError as error:
+            if _error_code(error) != AWS.route_exists:
+                raise
+            ec2.replace_route(
+                RouteTableId=route_table_id,
+                DestinationCidrBlock=AWS.default_route,
+                NatGatewayId=nat_gateway_id,
+            )
+
+    def delete_default_route(self, route_table_id: str) -> None:
+        try:
+            self._client("ec2").delete_route(
+                RouteTableId=route_table_id, DestinationCidrBlock=AWS.default_route
+            )
+        except ClientError as error:
+            if _error_code(error) != AWS.missing_route:
+                raise
+
+    def delete_nat_gateway(self, nat_gateway_id: str) -> None:
+        self._client("ec2").delete_nat_gateway(NatGatewayId=nat_gateway_id)
+
+    def idle_addresses(self) -> list[str]:
+        response = self._client("ec2").describe_addresses(Filters=[_project_filter()])
+        return [
+            str(address["AllocationId"])
+            for address in response["Addresses"]
+            if "AssociationId" not in address
+        ]
+
+    def release_address(self, allocation_id: str) -> None:
+        self._client("ec2").release_address(AllocationId=allocation_id)
+
+
+def _project_filter() -> dict[str, Any]:
+    return {"Name": f"tag:{STACK.project_tag_key}", "Values": [STACK.project_tag_value]}
+
+
+def _tags(resource_type: str, extra: dict[str, str]) -> dict[str, Any]:
+    """The project tag, which the reaper and the kill switch find the resource by, plus `extra`."""
+    tags = {STACK.project_tag_key: STACK.project_tag_value, **extra}
+    return {
+        "ResourceType": resource_type,
+        "Tags": [{"Key": key, "Value": value} for key, value in tags.items()],
+    }

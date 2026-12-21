@@ -22,6 +22,7 @@ import {
 	LOG_RETENTION,
 	NAMES,
 	NETWORK,
+	NetworkParameter,
 	SSM_PARAMETERS,
 	TAGS,
 	Workload,
@@ -32,7 +33,6 @@ import { INITIAL_SPEND_STATE } from './lambda/spend-accumulator';
 import { SpendGuard } from './spend-guard';
 import { SpotFleet } from './spot-fleet';
 
-const PUBLIC_SUBNET_NAME = 'public';
 /** us-east-2 is in the commercial partition. */
 const AWS_URL_SUFFIX = 'amazonaws.com';
 const WORKLOADS: readonly Workload[] = ['learner', 'infer', 'actor'];
@@ -56,24 +56,34 @@ export class Experiment1Stack extends cdk.Stack {
 			cdk.Tags.of(this).add(key, value);
 		}
 
-		// Instances get a public IPv4 address to reach ECR, CloudWatch and SSM without a NAT
-		// gateway. The security groups admit nothing from the internet.
+		// The private subnet has no default route in the template. `run.py` adds one to a NAT
+		// gateway for the length of a run (see `NAT` in experiment1-config.ts). CDK calls a
+		// subnet with no NAT gateway route "isolated".
 		const vpc = new ec2.Vpc(this, 'Vpc', {
 			ipAddresses: ec2.IpAddresses.cidr(NETWORK.vpcCidr),
 			availabilityZones: [this.zone],
 			natGateways: 0,
 			subnetConfiguration: [
 				{
-					name: PUBLIC_SUBNET_NAME,
+					name: NETWORK.publicSubnetName,
 					subnetType: ec2.SubnetType.PUBLIC,
 					cidrMask: NETWORK.subnetCidrMask,
 					mapPublicIpOnLaunch: true,
+				},
+				{
+					name: NETWORK.privateSubnetName,
+					subnetType: ec2.SubnetType.PRIVATE_ISOLATED,
+					cidrMask: NETWORK.subnetCidrMask,
 				},
 			],
 			gatewayEndpoints: { S3: { service: ec2.GatewayVpcEndpointAwsService.S3 } },
 			restrictDefaultSecurityGroup: true,
 		});
-		const subnets: ec2.SubnetSelection = { subnetType: ec2.SubnetType.PUBLIC };
+		const subnets: ec2.SubnetSelection = { subnetType: ec2.SubnetType.PRIVATE_ISOLATED };
+		const network = {
+			public_subnet_id: vpc.publicSubnets[0].subnetId,
+			private_route_table_id: vpc.isolatedSubnets[0].routeTable.routeTableId,
+		} as const satisfies NetworkParameter;
 
 		const actorSecurityGroup = this.securityGroup(
 			'ActorSecurityGroup',
@@ -165,6 +175,12 @@ export class Experiment1Stack extends cdk.Stack {
 			stringValue: JSON.stringify(INITIAL_SPEND_STATE),
 		});
 
+		new ssm.StringParameter(this, 'NetworkParameter', {
+			parameterName: SSM_PARAMETERS.network,
+			description: 'The subnet run.py puts the NAT gateway in and the route table it points at it.',
+			stringValue: cdk.Stack.of(this).toJsonString(network),
+		});
+
 		const hostRoles = new HostRoles(this, 'HostRoles', {
 			bucket,
 			repositories,
@@ -217,6 +233,7 @@ export class Experiment1Stack extends cdk.Stack {
 			region: this.region,
 			costTagActive: props.costTagActive,
 			spendStateParameter,
+			privateRouteTableId: network.private_route_table_id,
 		});
 	}
 

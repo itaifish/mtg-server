@@ -14,6 +14,7 @@ from mtg_ops.caps import check_caps
 from mtg_ops.clock import Clock
 from mtg_ops.cloud import Cloud, CommandStatus
 from mtg_ops.ledger import FILES, Active, Ledger
+from mtg_ops.nat import NatGatewayFailedError, NatGateways
 from mtg_ops.progress import accepted_games, tag_checkpoint
 from mtg_ops.run_config import Restore, RunConfig
 from mtg_ops.stack import FLEETS, STACK, Fleet, Repository
@@ -36,6 +37,7 @@ from mtg_ops.steps import (
     probe_training,
 )
 from mtg_ops.usage import build_usage, usage_entry
+from mtg_ops.waits import WaitTimeoutError
 
 Printer = Callable[[str], None]
 
@@ -67,10 +69,6 @@ GATED: Final = frozenset({StepKind.VERIFY, StepKind.BENCH, StepKind.TRAIN})
 ADVANCES_TO: Final = frozenset({StepKind.BENCH, StepKind.TRAIN, StepKind.TEARDOWN})
 
 
-class WaitTimeoutError(RuntimeError):
-    pass
-
-
 @dataclass(frozen=True)
 class StartRequest:
     step: StepId
@@ -86,6 +84,7 @@ class Controller:
         self.ledger = ledger
         self.clock = clock
         self.say = printer
+        self.nat = NatGateways(cloud, clock, printer)
 
     def plan(self) -> Exit:
         self.say("step  expected  cap      hours  launches  work")
@@ -108,6 +107,11 @@ class Controller:
                 f"{fleet}: desired {group.desired}, healthy {group.healthy_in_service}, "
                 f"instances {len(group.instance_ids)}"
             )
+        gateways = [gateway for gateway in self.cloud.nat_gateways() if gateway.state.live]
+        self.say(
+            "NAT gateways: "
+            + (", ".join(f"{item.nat_gateway_id} {item.state}" for item in gateways) or "none")
+        )
         self.say(f"spend meter: {self._describe_spend(self._spend())}")
         active = self.ledger.active()
         self.say("active step: none" if active is None else f"active step: {self._name(active)}")
@@ -188,6 +192,7 @@ class Controller:
         self.say(f"Step {self._name(active)} finished. Spend {self._describe_spend(spend)}.")
         self.ledger.clear_active()
         self._wait_drained(fleet for fleet, count in step.fleets.items() if count > 0)
+        self.nat.down()
         return Exit.OK
 
     def advance(self, image_tag: str, yes: bool) -> Exit:
@@ -216,12 +221,23 @@ class Controller:
                 self.ledger.record_spend(active.step, spend)
             self.ledger.clear_active()
         self.say("Every group is set to 0 and the run parameter is idle.")
+        failed = False
         try:
             self._wait_drained(Fleet)
         except WaitTimeoutError as error:
             self.say(str(error))
-            return Exit.FAILED
-        return Exit.OK
+            failed = True
+        finally:
+            failed = not self._nat_down() or failed
+        return Exit.FAILED if failed else Exit.OK
+
+    def _nat_down(self) -> bool:
+        try:
+            self.nat.down()
+        except (WaitTimeoutError, NatGatewayFailedError) as error:
+            self.say(f"{error} The NAT reaper Lambda deletes a leftover gateway and its address.")
+            return False
+        return True
 
     def _refusal(self, step: Step, expected: float, yes: bool) -> Exit | None:
         active = self.ledger.active()
@@ -277,6 +293,7 @@ class Controller:
         started = self.clock.now()
         self.ledger.set_active(Active(step.id, started))
         self.cloud.put_run(RunConfig.idle())
+        self.nat.up()
         self._scale(step.fleets)
         hosts = self._wait_healthy(step.fleets)
         self._wait_online(hosts.values())
@@ -346,6 +363,7 @@ class Controller:
             Active(step.id, self.clock.now(), None if probe is None else probe.name)
         )
         self.cloud.put_run(run)
+        self.nat.up()
         self._scale(step.fleets)
         self._wait_healthy(step.fleets)
         self._wait_endpoint()

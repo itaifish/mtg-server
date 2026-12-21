@@ -137,7 +137,7 @@ exports[`Experiment1Stack (on-demand GPU with the cost tag) matches snapshot 1`]
         ],
         "VPCZoneIdentifier": [
           {
-            "Ref": "VpcpublicSubnet1Subnet2BB74ED7",
+            "Ref": "VpcprivateSubnet1SubnetCEAD3716",
           },
         ],
       },
@@ -452,7 +452,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-actor@1.service mtg-
         ],
         "VPCZoneIdentifier": [
           {
-            "Ref": "VpcpublicSubnet1Subnet2BB74ED7",
+            "Ref": "VpcprivateSubnet1SubnetCEAD3716",
           },
         ],
       },
@@ -994,7 +994,7 @@ systemctl enable --now mtg-bots-spot-watch.service",
         ],
         "VPCZoneIdentifier": [
           {
-            "Ref": "VpcpublicSubnet1Subnet2BB74ED7",
+            "Ref": "VpcprivateSubnet1SubnetCEAD3716",
           },
         ],
       },
@@ -2033,6 +2033,34 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       },
       "Type": "AWS::ECR::Repository",
       "UpdateReplacePolicy": "Retain",
+    },
+    "NetworkParameter3B5DD83A": {
+      "Properties": {
+        "Description": "The subnet run.py puts the NAT gateway in and the route table it points at it.",
+        "Name": "/mtg-bots/exp1/network",
+        "Tags": {
+          "experiment": "1",
+          "project": "mtg-bots",
+        },
+        "Type": "String",
+        "Value": {
+          "Fn::Join": [
+            "",
+            [
+              "{"public_subnet_id":"",
+              {
+                "Ref": "VpcpublicSubnet1Subnet2BB74ED7",
+              },
+              "","private_route_table_id":"",
+              {
+                "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+              },
+              ""}",
+            ],
+          ],
+        },
+      },
+      "Type": "AWS::SSM::Parameter",
     },
     "RunParameter4498D1AA": {
       "Properties": {
@@ -2342,6 +2370,10 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
         },
         "Environment": {
           "Variables": {
+            "ALLOCATED_AT_TAG_KEY": "mtg-bots-allocated-at",
+            "PRIVATE_ROUTE_TABLE_ID": {
+              "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+            },
             "PROJECT_TAG_KEY": "project",
             "PROJECT_TAG_VALUE": "mtg-bots",
           },
@@ -2456,6 +2488,46 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
         "PolicyDocument": {
           "Statement": [
             {
+              "Action": [
+                "ec2:DescribeNatGateways",
+                "ec2:DescribeAddresses",
+              ],
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
+              "Action": "ec2:DeleteRoute",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":ec2:us-east-2:990343867959:route-table/",
+                    {
+                      "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+                    },
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": [
+                "ec2:DeleteNatGateway",
+                "ec2:ReleaseAddress",
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/project": "mtg-bots",
+                },
+              },
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
               "Action": "autoscaling:DescribeAutoScalingGroups",
               "Effect": "Allow",
               "Resource": "*",
@@ -2497,6 +2569,227 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       },
       "Type": "AWS::SNS::Subscription",
     },
+    "SpendGuardNatReaper6488E124": {
+      "DependsOn": [
+        "SpendGuardNatReaperServiceRoleDefaultPolicyF041C27C",
+        "SpendGuardNatReaperServiceRoleEDA530DA",
+      ],
+      "Properties": {
+        "Architectures": [
+          "arm64",
+        ],
+        "Code": {
+          "S3Bucket": "cdk-hnb659fds-assets-990343867959-us-east-2",
+          "S3Key": "<asset-hash>.zip",
+        },
+        "Environment": {
+          "Variables": {
+            "ALLOCATED_AT_TAG_KEY": "mtg-bots-allocated-at",
+            "PRIVATE_ROUTE_TABLE_ID": {
+              "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+            },
+            "PROJECT_TAG_KEY": "project",
+            "PROJECT_TAG_VALUE": "mtg-bots",
+            "REAP_AFTER_MINUTES": "30",
+          },
+        },
+        "FunctionName": "mtg-bots-exp1-nat-reaper",
+        "Handler": "index.handler",
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "SpendGuardNatReaperLogs2D9B3E95",
+          },
+        },
+        "MemorySize": 256,
+        "Role": {
+          "Fn::GetAtt": [
+            "SpendGuardNatReaperServiceRoleEDA530DA",
+            "Arn",
+          ],
+        },
+        "Runtime": "nodejs22.x",
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+        "Timeout": 60,
+      },
+      "Type": "AWS::Lambda::Function",
+    },
+    "SpendGuardNatReaperLogs2D9B3E95": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/mtg-bots-exp1-nat-reaper",
+        "RetentionInDays": 14,
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "SpendGuardNatReaperSchedule8D59F313": {
+      "Properties": {
+        "ScheduleExpression": "rate(15 minutes)",
+        "State": "ENABLED",
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+        "Targets": [
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "SpendGuardNatReaper6488E124",
+                "Arn",
+              ],
+            },
+            "Id": "Target0",
+          },
+        ],
+      },
+      "Type": "AWS::Events::Rule",
+    },
+    "SpendGuardNatReaperScheduleAllowEventRuleMtgBotsExperiment1SpendGuardNatReaper0F8A3395C155C0DE": {
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "SpendGuardNatReaper6488E124",
+            "Arn",
+          ],
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "SpendGuardNatReaperSchedule8D59F313",
+            "Arn",
+          ],
+        },
+      },
+      "Type": "AWS::Lambda::Permission",
+    },
+    "SpendGuardNatReaperServiceRoleDefaultPolicyF041C27C": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "autoscaling:DescribeAutoScalingGroups",
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
+              "Action": [
+                "ec2:DescribeNatGateways",
+                "ec2:DescribeAddresses",
+              ],
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
+              "Action": "ec2:DeleteRoute",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":ec2:us-east-2:990343867959:route-table/",
+                    {
+                      "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+                    },
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": [
+                "ec2:DeleteNatGateway",
+                "ec2:ReleaseAddress",
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/project": "mtg-bots",
+                },
+              },
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "SpendGuardNatReaperServiceRoleDefaultPolicyF041C27C",
+        "Roles": [
+          {
+            "Ref": "SpendGuardNatReaperServiceRoleEDA530DA",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
+    "SpendGuardNatReaperServiceRoleEDA530DA": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition",
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+              ],
+            ],
+          },
+        ],
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
     "SpendGuardSpendMeter2E91958D": {
       "DependsOn": [
         "SpendGuardSpendMeterServiceRoleDefaultPolicyD5440CBA",
@@ -2512,8 +2805,12 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
         },
         "Environment": {
           "Variables": {
+            "ALLOCATED_AT_TAG_KEY": "mtg-bots-allocated-at",
             "METRIC_NAME": "EstimatedSpend",
             "METRIC_NAMESPACE": "MtgBots",
+            "PRIVATE_ROUTE_TABLE_ID": {
+              "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+            },
             "PROJECT_TAG_KEY": "project",
             "PROJECT_TAG_VALUE": "mtg-bots",
             "STATE_PARAMETER": {
@@ -2665,6 +2962,9 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
               "Action": [
                 "ec2:DescribeInstances",
                 "ec2:DescribeSpotPriceHistory",
+                "ec2:DescribeNatGateways",
+                "cloudwatch:GetMetricData",
+                "pricing:GetProducts",
               ],
               "Effect": "Allow",
               "Resource": "*",
@@ -2794,6 +3094,8 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                 "ec2:StartInstances",
                 "ec2:RequestSpotInstances",
                 "ec2:CreateFleet",
+                "ec2:CreateNatGateway",
+                "ec2:AllocateAddress",
                 "autoscaling:SetDesiredCapacity",
                 "autoscaling:UpdateAutoScalingGroup",
                 "autoscaling:CreateAutoScalingGroup",
@@ -2997,6 +3299,9 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
           {
             "Ref": "VpcpublicSubnet1RouteTable15C15F8E",
           },
+          {
+            "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+          },
         ],
         "ServiceName": {
           "Fn::Join": [
@@ -3041,6 +3346,72 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
         },
       },
       "Type": "AWS::EC2::VPCGatewayAttachment",
+    },
+    "VpcprivateSubnet1RouteTable1979EACB": {
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "Name",
+            "Value": "MtgBotsExperiment1/Vpc/privateSubnet1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+        "VpcId": {
+          "Ref": "Vpc8378EB38",
+        },
+      },
+      "Type": "AWS::EC2::RouteTable",
+    },
+    "VpcprivateSubnet1RouteTableAssociationEEBD93CE": {
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+        },
+        "SubnetId": {
+          "Ref": "VpcprivateSubnet1SubnetCEAD3716",
+        },
+      },
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+    },
+    "VpcprivateSubnet1SubnetCEAD3716": {
+      "Properties": {
+        "AvailabilityZone": "us-east-2b",
+        "CidrBlock": "10.42.1.0/24",
+        "MapPublicIpOnLaunch": false,
+        "Tags": [
+          {
+            "Key": "aws-cdk:subnet-name",
+            "Value": "private",
+          },
+          {
+            "Key": "aws-cdk:subnet-type",
+            "Value": "Isolated",
+          },
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "Name",
+            "Value": "MtgBotsExperiment1/Vpc/privateSubnet1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+        "VpcId": {
+          "Ref": "Vpc8378EB38",
+        },
+      },
+      "Type": "AWS::EC2::Subnet",
     },
     "VpcpublicSubnet1DefaultRouteB88F9E93": {
       "DependsOn": [
@@ -3291,7 +3662,7 @@ exports[`Experiment1Stack (spot) matches snapshot 1`] = `
         ],
         "VPCZoneIdentifier": [
           {
-            "Ref": "VpcpublicSubnet1Subnet2BB74ED7",
+            "Ref": "VpcprivateSubnet1SubnetCEAD3716",
           },
         ],
       },
@@ -3606,7 +3977,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-actor@1.service mtg-
         ],
         "VPCZoneIdentifier": [
           {
-            "Ref": "VpcpublicSubnet1Subnet2BB74ED7",
+            "Ref": "VpcprivateSubnet1SubnetCEAD3716",
           },
         ],
       },
@@ -4148,7 +4519,7 @@ systemctl enable --now mtg-bots-spot-watch.service",
         ],
         "VPCZoneIdentifier": [
           {
-            "Ref": "VpcpublicSubnet1Subnet2BB74ED7",
+            "Ref": "VpcprivateSubnet1SubnetCEAD3716",
           },
         ],
       },
@@ -5188,6 +5559,34 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       "Type": "AWS::ECR::Repository",
       "UpdateReplacePolicy": "Retain",
     },
+    "NetworkParameter3B5DD83A": {
+      "Properties": {
+        "Description": "The subnet run.py puts the NAT gateway in and the route table it points at it.",
+        "Name": "/mtg-bots/exp1/network",
+        "Tags": {
+          "experiment": "1",
+          "project": "mtg-bots",
+        },
+        "Type": "String",
+        "Value": {
+          "Fn::Join": [
+            "",
+            [
+              "{"public_subnet_id":"",
+              {
+                "Ref": "VpcpublicSubnet1Subnet2BB74ED7",
+              },
+              "","private_route_table_id":"",
+              {
+                "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+              },
+              ""}",
+            ],
+          ],
+        },
+      },
+      "Type": "AWS::SSM::Parameter",
+    },
     "RunParameter4498D1AA": {
       "Properties": {
         "Description": "The run that hosts start. run.py writes it before it scales the groups.",
@@ -5493,6 +5892,10 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
         },
         "Environment": {
           "Variables": {
+            "ALLOCATED_AT_TAG_KEY": "mtg-bots-allocated-at",
+            "PRIVATE_ROUTE_TABLE_ID": {
+              "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+            },
             "PROJECT_TAG_KEY": "project",
             "PROJECT_TAG_VALUE": "mtg-bots",
           },
@@ -5607,6 +6010,46 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
         "PolicyDocument": {
           "Statement": [
             {
+              "Action": [
+                "ec2:DescribeNatGateways",
+                "ec2:DescribeAddresses",
+              ],
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
+              "Action": "ec2:DeleteRoute",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":ec2:us-east-2:990343867959:route-table/",
+                    {
+                      "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+                    },
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": [
+                "ec2:DeleteNatGateway",
+                "ec2:ReleaseAddress",
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/project": "mtg-bots",
+                },
+              },
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
               "Action": "autoscaling:DescribeAutoScalingGroups",
               "Effect": "Allow",
               "Resource": "*",
@@ -5648,6 +6091,227 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
       },
       "Type": "AWS::SNS::Subscription",
     },
+    "SpendGuardNatReaper6488E124": {
+      "DependsOn": [
+        "SpendGuardNatReaperServiceRoleDefaultPolicyF041C27C",
+        "SpendGuardNatReaperServiceRoleEDA530DA",
+      ],
+      "Properties": {
+        "Architectures": [
+          "arm64",
+        ],
+        "Code": {
+          "S3Bucket": "cdk-hnb659fds-assets-990343867959-us-east-2",
+          "S3Key": "<asset-hash>.zip",
+        },
+        "Environment": {
+          "Variables": {
+            "ALLOCATED_AT_TAG_KEY": "mtg-bots-allocated-at",
+            "PRIVATE_ROUTE_TABLE_ID": {
+              "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+            },
+            "PROJECT_TAG_KEY": "project",
+            "PROJECT_TAG_VALUE": "mtg-bots",
+            "REAP_AFTER_MINUTES": "30",
+          },
+        },
+        "FunctionName": "mtg-bots-exp1-nat-reaper",
+        "Handler": "index.handler",
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "SpendGuardNatReaperLogs2D9B3E95",
+          },
+        },
+        "MemorySize": 256,
+        "Role": {
+          "Fn::GetAtt": [
+            "SpendGuardNatReaperServiceRoleEDA530DA",
+            "Arn",
+          ],
+        },
+        "Runtime": "nodejs22.x",
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+        "Timeout": 60,
+      },
+      "Type": "AWS::Lambda::Function",
+    },
+    "SpendGuardNatReaperLogs2D9B3E95": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/mtg-bots-exp1-nat-reaper",
+        "RetentionInDays": 14,
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "SpendGuardNatReaperSchedule8D59F313": {
+      "Properties": {
+        "ScheduleExpression": "rate(15 minutes)",
+        "State": "ENABLED",
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+        "Targets": [
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "SpendGuardNatReaper6488E124",
+                "Arn",
+              ],
+            },
+            "Id": "Target0",
+          },
+        ],
+      },
+      "Type": "AWS::Events::Rule",
+    },
+    "SpendGuardNatReaperScheduleAllowEventRuleMtgBotsExperiment1SpendGuardNatReaper0F8A3395C155C0DE": {
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "SpendGuardNatReaper6488E124",
+            "Arn",
+          ],
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "SpendGuardNatReaperSchedule8D59F313",
+            "Arn",
+          ],
+        },
+      },
+      "Type": "AWS::Lambda::Permission",
+    },
+    "SpendGuardNatReaperServiceRoleDefaultPolicyF041C27C": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "autoscaling:DescribeAutoScalingGroups",
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
+              "Action": [
+                "ec2:DescribeNatGateways",
+                "ec2:DescribeAddresses",
+              ],
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+            {
+              "Action": "ec2:DeleteRoute",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":ec2:us-east-2:990343867959:route-table/",
+                    {
+                      "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+                    },
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": [
+                "ec2:DeleteNatGateway",
+                "ec2:ReleaseAddress",
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/project": "mtg-bots",
+                },
+              },
+              "Effect": "Allow",
+              "Resource": "*",
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "SpendGuardNatReaperServiceRoleDefaultPolicyF041C27C",
+        "Roles": [
+          {
+            "Ref": "SpendGuardNatReaperServiceRoleEDA530DA",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
+    "SpendGuardNatReaperServiceRoleEDA530DA": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition",
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+              ],
+            ],
+          },
+        ],
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
     "SpendGuardSpendMeter2E91958D": {
       "DependsOn": [
         "SpendGuardSpendMeterServiceRoleDefaultPolicyD5440CBA",
@@ -5663,8 +6327,12 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
         },
         "Environment": {
           "Variables": {
+            "ALLOCATED_AT_TAG_KEY": "mtg-bots-allocated-at",
             "METRIC_NAME": "EstimatedSpend",
             "METRIC_NAMESPACE": "MtgBots",
+            "PRIVATE_ROUTE_TABLE_ID": {
+              "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+            },
             "PROJECT_TAG_KEY": "project",
             "PROJECT_TAG_VALUE": "mtg-bots",
             "STATE_PARAMETER": {
@@ -5816,6 +6484,9 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
               "Action": [
                 "ec2:DescribeInstances",
                 "ec2:DescribeSpotPriceHistory",
+                "ec2:DescribeNatGateways",
+                "cloudwatch:GetMetricData",
+                "pricing:GetProducts",
               ],
               "Effect": "Allow",
               "Resource": "*",
@@ -5945,6 +6616,8 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                 "ec2:StartInstances",
                 "ec2:RequestSpotInstances",
                 "ec2:CreateFleet",
+                "ec2:CreateNatGateway",
+                "ec2:AllocateAddress",
                 "autoscaling:SetDesiredCapacity",
                 "autoscaling:UpdateAutoScalingGroup",
                 "autoscaling:CreateAutoScalingGroup",
@@ -6148,6 +6821,9 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
           {
             "Ref": "VpcpublicSubnet1RouteTable15C15F8E",
           },
+          {
+            "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+          },
         ],
         "ServiceName": {
           "Fn::Join": [
@@ -6192,6 +6868,72 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
         },
       },
       "Type": "AWS::EC2::VPCGatewayAttachment",
+    },
+    "VpcprivateSubnet1RouteTable1979EACB": {
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "Name",
+            "Value": "MtgBotsExperiment1/Vpc/privateSubnet1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+        "VpcId": {
+          "Ref": "Vpc8378EB38",
+        },
+      },
+      "Type": "AWS::EC2::RouteTable",
+    },
+    "VpcprivateSubnet1RouteTableAssociationEEBD93CE": {
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "VpcprivateSubnet1RouteTable1979EACB",
+        },
+        "SubnetId": {
+          "Ref": "VpcprivateSubnet1SubnetCEAD3716",
+        },
+      },
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+    },
+    "VpcprivateSubnet1SubnetCEAD3716": {
+      "Properties": {
+        "AvailabilityZone": "us-east-2a",
+        "CidrBlock": "10.42.1.0/24",
+        "MapPublicIpOnLaunch": false,
+        "Tags": [
+          {
+            "Key": "aws-cdk:subnet-name",
+            "Value": "private",
+          },
+          {
+            "Key": "aws-cdk:subnet-type",
+            "Value": "Isolated",
+          },
+          {
+            "Key": "experiment",
+            "Value": "1",
+          },
+          {
+            "Key": "Name",
+            "Value": "MtgBotsExperiment1/Vpc/privateSubnet1",
+          },
+          {
+            "Key": "project",
+            "Value": "mtg-bots",
+          },
+        ],
+        "VpcId": {
+          "Ref": "Vpc8378EB38",
+        },
+      },
+      "Type": "AWS::EC2::Subnet",
     },
     "VpcpublicSubnet1DefaultRouteB88F9E93": {
       "DependsOn": [

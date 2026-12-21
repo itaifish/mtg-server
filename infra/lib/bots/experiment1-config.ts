@@ -36,6 +36,7 @@ export const NAMES = {
 	actorSecurityGroup: 'bots-actor',
 	killSwitchFunction: 'mtg-bots-exp1-kill-switch',
 	spendMeterFunction: 'mtg-bots-exp1-spend-meter',
+	natReaperFunction: 'mtg-bots-exp1-nat-reaper',
 	spendAlarm: 'mtg-bots-exp1-estimated-spend',
 	logGroupPrefix: '/mtg-bots/exp1',
 } as const satisfies Record<string, string>;
@@ -44,6 +45,7 @@ export const SSM_PARAMETERS = {
 	run: '/mtg-bots/exp1/run',
 	inferEndpoint: '/mtg-bots/exp1/infer-endpoint',
 	spendMeterState: '/mtg-bots/exp1/spend-meter',
+	network: '/mtg-bots/exp1/network',
 } as const satisfies Record<string, string>;
 
 /**
@@ -75,6 +77,33 @@ export const NETWORK = {
 	subnetCidrMask: 24,
 	inferPort: 50051,
 	httpsPort: 443,
+	publicSubnetName: 'public',
+	privateSubnetName: 'private',
+} as const satisfies Record<string, string | number>;
+
+/**
+ * The account turns on VPC Block Public Access in us-east-2 in `block-ingress` mode, which drops
+ * internet gateway traffic for an instance with a public IPv4 address. Hosts run in the private
+ * subnet and reach the internet through a NAT gateway in the public subnet, which that mode
+ * allows. `run.py` creates the NAT gateway before a step launches hosts and deletes it after the
+ * fleet is at 0, so it bills only during runs.
+ *
+ * - `run.py` and the reaper find the NAT gateway and its Elastic IP by the project tag.
+ * - `run.py` tags the Elastic IP with the time it allocated it, so the reaper leaves an address
+ *   alone in the seconds before `run.py` attaches it to a new NAT gateway.
+ * - The reaper deletes a NAT gateway older than `reapAfterMinutes` while every project Auto
+ *   Scaling group is at 0, which covers a `run.py` that died before it could clean up.
+ */
+/** The JSON value of `/mtg-bots/exp1/network`, which `run.py` reads. */
+export interface NetworkParameter {
+	readonly public_subnet_id: string;
+	readonly private_route_table_id: string;
+}
+
+export const NAT = {
+	allocatedAtTagKey: 'mtg-bots-allocated-at',
+	reapAfterMinutes: 30,
+	reaperScheduleMinutes: 15,
 } as const satisfies Record<string, string | number>;
 
 /**
@@ -211,6 +240,8 @@ export const STOP_DENIED_ACTIONS = [
 	'ec2:StartInstances',
 	'ec2:RequestSpotInstances',
 	'ec2:CreateFleet',
+	'ec2:CreateNatGateway',
+	'ec2:AllocateAddress',
 	'autoscaling:SetDesiredCapacity',
 	'autoscaling:UpdateAutoScalingGroup',
 	'autoscaling:CreateAutoScalingGroup',

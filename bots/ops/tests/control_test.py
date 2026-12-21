@@ -168,6 +168,9 @@ def test_stop_scales_every_group_before_it_idles_the_run(tmp_path: Path) -> None
         f"set_desired {L40S} 0",
         f"set_desired {ACTORS} 0",
         "put_run none",
+        "delete_default_route rtb-private",
+        "delete_nat_gateway nat-1",
+        "release_address eipalloc-1",
     ]
     assert ledger.active() is None
     assert ledger.spend() == [{"step": "3", "cumulative": 3.0}]

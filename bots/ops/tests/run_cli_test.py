@@ -37,8 +37,17 @@ def test_offline_needs_dry_run(tmp_path: Path) -> None:
 
 
 class InterruptingClock(FakeClock):
+    """Ctrl-C arrives once, during the first sleep."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.interrupted = False
+
     def sleep(self, seconds: float) -> None:
-        raise KeyboardInterrupt
+        if not self.interrupted:
+            self.interrupted = True
+            raise KeyboardInterrupt
+        super().sleep(seconds)
 
 
 def test_ctrl_c_stops_everything(tmp_path: Path) -> None:
@@ -51,6 +60,8 @@ def test_ctrl_c_stops_everything(tmp_path: Path) -> None:
     assert "Interrupted. Stopping everything." in lines
     assert all(count == 0 for count in cloud.desired.values())
     assert cloud.run.is_idle
+    assert cloud.live_nat_gateways == []
+    assert cloud.addresses == set()
 
 
 def test_plan_needs_no_aws_profile(tmp_path: Path) -> None:

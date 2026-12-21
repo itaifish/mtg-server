@@ -20,7 +20,7 @@ uv run run.py plan
 | `watch` | Polls every 5 minutes. Finishes the active step when the learner reaches its target, and stops everything when the spend meter reaches the step's cap. |
 | `finish` | Writes the step's `usage.json`, records its spend in `spend.json`, scales its groups to 0 and idles the run. |
 | `advance --image-tag <commit> [--yes]` | `finish`, then `start` of the next step, or of the next probe within 6a. |
-| `stop` | Sets every group to 0, then idles the run, then waits for the instances to terminate. |
+| `stop` | Sets every group to 0, then idles the run, then waits for the instances to terminate, then deletes the NAT gateway and releases its Elastic IP. |
 
 Before a step that runs on AWS, `start`:
 
@@ -49,6 +49,26 @@ The state directory (default `~/.mtg-bots/exp1`, `--state-dir` to change) holds:
 | `spend.json` | FORMATS.md `spend.json`, one entry per finished step |
 | `steps/<step>/usage.json` | Instance-hours and prices when the step finished; `steps/6a-<probe>/` for each probe |
 | `bench/<yyyy-MM-dd>/*.json` | The Step 2 benchmark files |
+
+## The NAT gateway
+
+The account keeps VPC Block Public Access on in us-east-2 in `block-ingress` mode, which drops
+internet gateway traffic for an instance with a public address. The hosts run in the stack's
+private subnet and reach ECR, SSM, CloudWatch and the NVIDIA package repository through a NAT
+gateway in the public subnet. S3 traffic goes through the S3 gateway endpoint.
+
+The gateway costs $0.045 an hour plus $0.045 per GB, so it exists only for a run. A step that
+launches hosts creates it (or reuses a live one), waits until it is available and points the
+private subnet's `0.0.0.0/0` route at it, all before it scales a group. `finish` and `stop`
+remove the route, delete the gateway and release its Elastic IP after the groups have
+terminated their instances. Two Lambda functions in the stack cover a `run.py` that dies first:
+
+- the kill switch deletes the gateway when it sets the groups to 0;
+- the NAT reaper runs every 15 minutes, deletes a gateway older than 30 minutes while every
+  group is at 0, and releases idle project Elastic IPs.
+
+The spend meter adds the gateway's hours and processed bytes at the Price List API prices.
+`status` lists the live gateways.
 
 ## Steps
 

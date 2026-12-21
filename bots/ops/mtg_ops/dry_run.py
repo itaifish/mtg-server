@@ -12,7 +12,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
-from mtg_ops.cloud import Cloud, CommandResult, CommandStatus, GroupState, InstanceRecord
+from mtg_ops.cloud import (
+    Cloud,
+    CommandResult,
+    CommandStatus,
+    GroupState,
+    InstanceRecord,
+    NatGatewayRecord,
+    NatState,
+    Network,
+)
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import FLEETS, STACK, Fleet
 
@@ -23,6 +32,7 @@ class _DryRunText:
     write: str = "aws write (skipped)"
     instance_prefix: str = "i-dryrun"
     command_prefix: str = "dryrun-command"
+    nat_gateway_id: str = "nat-dryrun"
 
 
 TEXT: Final = _DryRunText()
@@ -37,6 +47,7 @@ class DryRunCloud:
         self._run: RunConfig | None = None
         self._desired: dict[str, int] = {}
         self._commands = 0
+        self._nat_states: dict[str, NatState] = {}
 
     def _read(self, call: str) -> None:
         self._print(f"{TEXT.read}: {call}")
@@ -126,3 +137,53 @@ class DryRunCloud:
             f"ssm get-command-invocation --command-id {command_id} --instance-id {instance_id}"
         )
         return self._reads.command_result(command_id, instance_id)
+
+    def get_network(self) -> Network:
+        self._read(f"ssm get-parameter --name {STACK.network_parameter}")
+        return self._reads.get_network()
+
+    def nat_gateways(self) -> list[NatGatewayRecord]:
+        self._read(
+            f"ec2 describe-nat-gateways --filter Name=tag:{STACK.project_tag_key},"
+            f"Values={STACK.project_tag_value}"
+        )
+        real = [
+            gateway
+            for gateway in self._reads.nat_gateways()
+            if gateway.nat_gateway_id not in self._nat_states
+        ]
+        simulated = [NatGatewayRecord(key, state) for key, state in self._nat_states.items()]
+        return real + simulated
+
+    def create_nat_gateway(self, subnet_id: str, allocated_at: datetime) -> str:
+        self._write(
+            "ec2 allocate-address --domain vpc, then ec2 create-nat-gateway "
+            f"--subnet-id {subnet_id} --allocation-id <the new address>"
+        )
+        self._nat_states[TEXT.nat_gateway_id] = NatState.AVAILABLE
+        return TEXT.nat_gateway_id
+
+    def set_default_route(self, route_table_id: str, nat_gateway_id: str) -> None:
+        self._write(
+            f"ec2 create-route --route-table-id {route_table_id} "
+            f"--destination-cidr-block 0.0.0.0/0 --nat-gateway-id {nat_gateway_id}"
+        )
+
+    def delete_default_route(self, route_table_id: str) -> None:
+        self._write(
+            f"ec2 delete-route --route-table-id {route_table_id} --destination-cidr-block 0.0.0.0/0"
+        )
+
+    def delete_nat_gateway(self, nat_gateway_id: str) -> None:
+        self._write(f"ec2 delete-nat-gateway --nat-gateway-id {nat_gateway_id}")
+        self._nat_states[nat_gateway_id] = NatState.DELETED
+
+    def idle_addresses(self) -> list[str]:
+        self._read(
+            f"ec2 describe-addresses --filters Name=tag:{STACK.project_tag_key},"
+            f"Values={STACK.project_tag_value}"
+        )
+        return self._reads.idle_addresses()
+
+    def release_address(self, allocation_id: str) -> None:
+        self._write(f"ec2 release-address --allocation-id {allocation_id}")

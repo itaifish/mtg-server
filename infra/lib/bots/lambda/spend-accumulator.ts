@@ -28,7 +28,7 @@ export type PriceOf = (instance: RunningInstance) => number;
 const MS_PER_HOUR = 3_600_000;
 const HOURS_PER_DAY = 24;
 
-/** EBS, public IPv4, CloudWatch, S3, ECR and Lambda, from section 2 of the Experiment 1 spec. */
+/** EBS, CloudWatch, S3, ECR and Lambda, from section 2 of the Experiment 1 spec. */
 export const FIXED_USD_PER_DAY = 1;
 
 /** The spec prices every instance at the current Spot price times 1.1. */

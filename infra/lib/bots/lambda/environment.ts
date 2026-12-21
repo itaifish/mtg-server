@@ -5,6 +5,9 @@ export const LAMBDA_ENV = {
 	stateParameter: 'STATE_PARAMETER',
 	metricNamespace: 'METRIC_NAMESPACE',
 	metricName: 'METRIC_NAME',
+	privateRouteTableId: 'PRIVATE_ROUTE_TABLE_ID',
+	allocatedAtTagKey: 'ALLOCATED_AT_TAG_KEY',
+	reapAfterMinutes: 'REAP_AFTER_MINUTES',
 } as const satisfies Record<string, string>;
 
 export function requiredEnv(name: string): string {

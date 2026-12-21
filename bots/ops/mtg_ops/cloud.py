@@ -63,6 +63,37 @@ class CommandResult:
     stderr: str
 
 
+@dataclass(frozen=True)
+class Network:
+    """The `/mtg-bots/exp1/network` parameter: where the run NAT gateway goes, and the route
+    table whose default route points at it."""
+
+    public_subnet_id: str
+    private_route_table_id: str
+
+
+class NatState(StrEnum):
+    PENDING = "pending"
+    AVAILABLE = "available"
+    DELETING = "deleting"
+    DELETED = "deleted"
+    FAILED = "failed"
+
+    @property
+    def live(self) -> bool:
+        """EC2 bills the gateway's hours in these states, and it can carry traffic."""
+        return self in _LIVE_NAT
+
+
+_LIVE_NAT = frozenset({NatState.PENDING, NatState.AVAILABLE})
+
+
+@dataclass(frozen=True)
+class NatGatewayRecord:
+    nat_gateway_id: str
+    state: NatState
+
+
 class Cloud(Protocol):
     def get_run(self) -> RunConfig: ...
 
@@ -95,3 +126,30 @@ class Cloud(Protocol):
     def send_command(self, instance_id: str, script: str, timeout_seconds: int) -> str: ...
 
     def command_result(self, command_id: str, instance_id: str) -> CommandResult: ...
+
+    def get_network(self) -> Network: ...
+
+    def nat_gateways(self) -> list[NatGatewayRecord]:
+        """Every project NAT gateway EC2 still lists, deleted ones included."""
+        ...
+
+    def create_nat_gateway(self, subnet_id: str, allocated_at: datetime) -> str:
+        """Allocates a project Elastic IP tagged with `allocated_at` and creates a NAT gateway on
+        it. Returns the gateway id."""
+        ...
+
+    def set_default_route(self, route_table_id: str, nat_gateway_id: str) -> None:
+        """Points `0.0.0.0/0` at the gateway, replacing a route that is already there."""
+        ...
+
+    def delete_default_route(self, route_table_id: str) -> None:
+        """Removes `0.0.0.0/0`. A route table without one is not an error."""
+        ...
+
+    def delete_nat_gateway(self, nat_gateway_id: str) -> None: ...
+
+    def idle_addresses(self) -> list[str]:
+        """The allocation ids of project Elastic IPs that nothing holds."""
+        ...
+
+    def release_address(self, allocation_id: str) -> None: ...

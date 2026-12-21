@@ -6,11 +6,21 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from mtg_ops.cloud import CommandResult, CommandStatus, GroupState, InstanceRecord, Lifecycle
+from mtg_ops.cloud import (
+    CommandResult,
+    CommandStatus,
+    GroupState,
+    InstanceRecord,
+    Lifecycle,
+    NatGatewayRecord,
+    NatState,
+    Network,
+)
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import FLEETS, STACK, Fleet
 
 START: datetime = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+NETWORK = Network(public_subnet_id="subnet-public", private_route_table_id="rtb-private")
 
 
 class FakeClock:
@@ -45,6 +55,13 @@ class FakeCloud:
     scripts: dict[str, str] = field(default_factory=dict)
     # The type a group launches, by group name. A group not listed launches its first type.
     launched_types: dict[str, str] = field(default_factory=dict)
+    # NAT gateways by id. A new gateway reports pending once, then available. A deleted one
+    # reports deleting once, then deleted.
+    nat_states: dict[str, NatState] = field(default_factory=dict)
+    # The Elastic IP each gateway holds, by gateway id.
+    nat_addresses: dict[str, str] = field(default_factory=dict)
+    addresses: set[str] = field(default_factory=set)
+    route: str | None = None
 
     def get_run(self) -> RunConfig:
         return self.run
@@ -98,6 +115,52 @@ class FakeCloud:
 
     def command_result(self, command_id: str, instance_id: str) -> CommandResult:
         return CommandResult(self.command_status, self.command_output.get(instance_id, ""), "")
+
+    def get_network(self) -> Network:
+        return NETWORK
+
+    def nat_gateways(self) -> list[NatGatewayRecord]:
+        records = [NatGatewayRecord(key, state) for key, state in self.nat_states.items()]
+        settled = {NatState.PENDING: NatState.AVAILABLE, NatState.DELETING: NatState.DELETED}
+        self.nat_states = {key: settled.get(state, state) for key, state in self.nat_states.items()}
+        return records
+
+    def create_nat_gateway(self, subnet_id: str, allocated_at: datetime) -> str:
+        gateway_id = f"nat-{len(self.nat_states) + 1}"
+        allocation_id = f"eipalloc-{len(self.nat_states) + 1}"
+        self.calls.append(f"create_nat_gateway {subnet_id}")
+        self.addresses.add(allocation_id)
+        self.nat_addresses[gateway_id] = allocation_id
+        self.nat_states[gateway_id] = NatState.PENDING
+        return gateway_id
+
+    def set_default_route(self, route_table_id: str, nat_gateway_id: str) -> None:
+        self.calls.append(f"set_default_route {route_table_id} {nat_gateway_id}")
+        self.route = nat_gateway_id
+
+    def delete_default_route(self, route_table_id: str) -> None:
+        self.calls.append(f"delete_default_route {route_table_id}")
+        self.route = None
+
+    def delete_nat_gateway(self, nat_gateway_id: str) -> None:
+        self.calls.append(f"delete_nat_gateway {nat_gateway_id}")
+        self.nat_states[nat_gateway_id] = NatState.DELETING
+
+    def idle_addresses(self) -> list[str]:
+        held = {
+            self.nat_addresses[key]
+            for key, state in self.nat_states.items()
+            if state is not NatState.DELETED
+        }
+        return sorted(self.addresses - held)
+
+    def release_address(self, allocation_id: str) -> None:
+        self.calls.append(f"release_address {allocation_id}")
+        self.addresses.discard(allocation_id)
+
+    @property
+    def live_nat_gateways(self) -> list[str]:
+        return [key for key, state in self.nat_states.items() if state.live]
 
 
 def pointer(checkpoint_id: str) -> bytes:

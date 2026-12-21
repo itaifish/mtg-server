@@ -17,6 +17,7 @@ import {
 	BUDGET,
 	LOG_RETENTION,
 	NAMES,
+	NAT,
 	SPEND_METER,
 	STOP_DENIED_ACTIONS,
 	TAG_KEYS,
@@ -55,6 +56,8 @@ export interface SpendGuardProps {
 	/** Adds the `project` tag to the budget filter. Billing must have activated the tag first. */
 	readonly costTagActive: boolean;
 	readonly spendStateParameter: ssm.IStringParameter;
+	/** The private subnet's route table, whose default route points at the run NAT gateway. */
+	readonly privateRouteTableId: string;
 }
 
 /**
@@ -64,7 +67,10 @@ export interface SpendGuardProps {
  * - At $200 the budget attaches a policy that denies new instances to the Admin role, and
  *   invokes the kill switch, which sets every project Auto Scaling group to 0.
  * - Budgets data lags 8 to 24 hours, so a meter estimates spend every 15 minutes from the
- *   running instances. An alarm at $190 on that estimate also invokes the kill switch.
+ *   running instances and the run NAT gateway. An alarm at $190 on that estimate also invokes
+ *   the kill switch.
+ * - The kill switch also deletes the run NAT gateway, and a reaper deletes one that outlives
+ *   its run.
  */
 export class SpendGuard extends Construct {
 	constructor(scope: Construct, id: string, props: SpendGuardProps) {
@@ -74,7 +80,17 @@ export class SpendGuard extends Construct {
 		const budgetTopic = this.topic('BudgetTopic', NAMES.budgetTopic);
 		const stopTopic = this.topic('StopTopic', NAMES.stopTopic);
 
-		const killSwitch = this.nodeFunction('KillSwitch', NAMES.killSwitchFunction, 'kill-switch.ts');
+		const natEnvironment = {
+			[LAMBDA_ENV.privateRouteTableId]: props.privateRouteTableId,
+			[LAMBDA_ENV.allocatedAtTagKey]: NAT.allocatedAtTagKey,
+		};
+		const killSwitch = this.nodeFunction(
+			'KillSwitch',
+			NAMES.killSwitchFunction,
+			'kill-switch.ts',
+			natEnvironment,
+		);
+		this.grantNatTeardown(killSwitch, props.privateRouteTableId);
 		killSwitch.addToRolePolicy(
 			new iam.PolicyStatement({
 				actions: ['autoscaling:DescribeAutoScalingGroups'],
@@ -96,10 +112,17 @@ export class SpendGuard extends Construct {
 			[LAMBDA_ENV.stateParameter]: props.spendStateParameter.parameterName,
 			[LAMBDA_ENV.metricNamespace]: SPEND_METER.namespace,
 			[LAMBDA_ENV.metricName]: SPEND_METER.metricName,
+			...natEnvironment,
 		});
 		spendMeter.addToRolePolicy(
 			new iam.PolicyStatement({
-				actions: ['ec2:DescribeInstances', 'ec2:DescribeSpotPriceHistory'],
+				actions: [
+					'ec2:DescribeInstances',
+					'ec2:DescribeSpotPriceHistory',
+					'ec2:DescribeNatGateways',
+					'cloudwatch:GetMetricData',
+					'pricing:GetProducts',
+				],
 				resources: ['*'],
 			}),
 		);
@@ -115,6 +138,22 @@ export class SpendGuard extends Construct {
 		new events.Rule(this, 'SpendMeterSchedule', {
 			schedule: events.Schedule.rate(cdk.Duration.minutes(SPEND_METER.scheduleMinutes)),
 			targets: [new events_targets.LambdaFunction(spendMeter)],
+		});
+
+		const natReaper = this.nodeFunction('NatReaper', NAMES.natReaperFunction, 'nat-reaper.ts', {
+			...natEnvironment,
+			[LAMBDA_ENV.reapAfterMinutes]: String(NAT.reapAfterMinutes),
+		});
+		natReaper.addToRolePolicy(
+			new iam.PolicyStatement({
+				actions: ['autoscaling:DescribeAutoScalingGroups'],
+				resources: ['*'],
+			}),
+		);
+		this.grantNatTeardown(natReaper, props.privateRouteTableId);
+		new events.Rule(this, 'NatReaperSchedule', {
+			schedule: events.Schedule.rate(cdk.Duration.minutes(NAT.reaperScheduleMinutes)),
+			targets: [new events_targets.LambdaFunction(natReaper)],
 		});
 
 		const spendAlarm = new cloudwatch.Alarm(this, 'EstimatedSpendAlarm', {
@@ -211,6 +250,38 @@ export class SpendGuard extends Construct {
 			},
 			subscribers: [{ type: BUDGET_VALUES.subscriberEmail, address: BUDGET.email }],
 		});
+	}
+
+	/** Lets `fn` delete the private default route, the project NAT gateway and its Elastic IP. */
+	private grantNatTeardown(fn: lambda.IFunction, routeTableId: string): void {
+		const projectTag = {
+			StringEquals: { [`aws:ResourceTag/${TAG_KEYS.project}`]: TAGS.project },
+		};
+		fn.addToRolePolicy(
+			new iam.PolicyStatement({
+				actions: ['ec2:DescribeNatGateways', 'ec2:DescribeAddresses'],
+				resources: ['*'],
+			}),
+		);
+		fn.addToRolePolicy(
+			new iam.PolicyStatement({
+				actions: ['ec2:DeleteRoute'],
+				resources: [
+					cdk.Stack.of(this).formatArn({
+						service: 'ec2',
+						resource: 'route-table',
+						resourceName: routeTableId,
+					}),
+				],
+			}),
+		);
+		fn.addToRolePolicy(
+			new iam.PolicyStatement({
+				actions: ['ec2:DeleteNatGateway', 'ec2:ReleaseAddress'],
+				resources: ['*'],
+				conditions: projectTag,
+			}),
+		);
 	}
 
 	private topic(id: string, topicName: string): sns.Topic {

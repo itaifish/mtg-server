@@ -12,7 +12,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
-from mtg_ops.cloud import CommandResult, CommandStatus, GroupState, InstanceRecord
+from mtg_ops.cloud import (
+    CommandResult,
+    CommandStatus,
+    GroupState,
+    InstanceRecord,
+    NatGatewayRecord,
+    Network,
+)
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import STACK
 
@@ -22,6 +29,8 @@ class _OfflineValues:
     checkpoint_id: str = "offline-u00000000"
     policy_version: int = 0
     spot_price: float = 0.0
+    subnet_id: str = "subnet-offline"
+    route_table_id: str = "rtb-offline"
 
 
 OFFLINE: Final = _OfflineValues()
@@ -70,3 +79,27 @@ class OfflineCloud:
 
     def command_result(self, command_id: str, instance_id: str) -> CommandResult:
         return CommandResult(CommandStatus.SUCCESS, "", "")
+
+    def get_network(self) -> Network:
+        return Network(OFFLINE.subnet_id, OFFLINE.route_table_id)
+
+    def nat_gateways(self) -> list[NatGatewayRecord]:
+        return []
+
+    def create_nat_gateway(self, subnet_id: str, allocated_at: datetime) -> str:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def set_default_route(self, route_table_id: str, nat_gateway_id: str) -> None:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def delete_default_route(self, route_table_id: str) -> None:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def delete_nat_gateway(self, nat_gateway_id: str) -> None:
+        raise PermissionError("the offline cloud makes no writes")
+
+    def idle_addresses(self) -> list[str]:
+        return []
+
+    def release_address(self, allocation_id: str) -> None:
+        raise PermissionError("the offline cloud makes no writes")

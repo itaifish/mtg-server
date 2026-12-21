@@ -13,12 +13,14 @@ from typing import Final
 from mtg_ops.boto_cloud import BotoCloud
 from mtg_ops.clock import Clock, SystemClock
 from mtg_ops.cloud import Cloud
-from mtg_ops.control import Controller, Exit, StartRequest, WaitTimeoutError
+from mtg_ops.control import Controller, Exit, StartRequest
 from mtg_ops.dry_run import DryRunCloud
 from mtg_ops.ledger import DryRunLedger, Ledger
+from mtg_ops.nat import NatGatewayFailedError
 from mtg_ops.offline_cloud import OfflineCloud
 from mtg_ops.stack import STACK
 from mtg_ops.steps import StepId
+from mtg_ops.waits import WaitTimeoutError
 
 DEFAULT_STATE_DIR: Final = Path.home() / ".mtg-bots" / "exp1"
 
@@ -121,7 +123,7 @@ def main(
     )
     try:
         return int(_dispatch(controller, args))
-    except (KeyboardInterrupt, WaitTimeoutError) as error:
+    except (KeyboardInterrupt, WaitTimeoutError, NatGatewayFailedError) as error:
         if args.command not in INTERRUPT_STOPS:
             return int(Exit.FAILED)
         reason = "Interrupted." if isinstance(error, KeyboardInterrupt) else str(error)

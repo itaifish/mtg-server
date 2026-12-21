@@ -12,7 +12,9 @@ import {
 	PutParameterCommand,
 	SSMClient,
 } from '@aws-sdk/client-ssm';
+import { Ec2NatGatewayApi } from './ec2-nat-api';
 import { LAMBDA_ENV, requiredEnv } from './environment';
+import { natSpendUsd } from './nat-meter';
 import {
 	accumulate,
 	estimatedSpendUsd,
@@ -29,10 +31,12 @@ const cloudwatch = new CloudWatchClient({});
 const BILLED_STATES = ['pending', 'running', 'stopping', 'shutting-down'];
 const SPOT_LIFECYCLE = 'spot';
 const LINUX_PRODUCT = 'Linux/UNIX';
+/** Lambda sets this variable to the Region the function runs in. */
+const AWS_REGION_ENV = 'AWS_REGION';
 
 /**
  * Adds the instance-hours of every project-tagged instance since the last run, priced at the
- * current Spot price, and publishes the running total plus the fixed daily cost as a metric.
+ * current Spot price, and the run NAT gateway's hours and processed bytes, and publishes the running total plus the fixed daily cost as a metric.
  */
 export async function handler(): Promise<void> {
 	const now = new Date();
@@ -45,7 +49,21 @@ export async function handler(): Promise<void> {
 		requiredEnv(LAMBDA_ENV.projectTagValue),
 	);
 	const spotPrices = await currentSpotPrices(instances, now);
-	const next = accumulate(
+	const natUsd = await natSpendUsd(
+		new Ec2NatGatewayApi(
+			ec2,
+			{
+				key: requiredEnv(LAMBDA_ENV.projectTagKey),
+				value: requiredEnv(LAMBDA_ENV.projectTagValue),
+			},
+			requiredEnv(LAMBDA_ENV.allocatedAtTagKey),
+		),
+		cloudwatch,
+		requiredEnv(AWS_REGION_ENV),
+		state.lastTickAt === null ? null : new Date(state.lastTickAt),
+		now,
+	);
+	const instancesOnly = accumulate(
 		state,
 		instances,
 		(instance) =>
@@ -54,6 +72,7 @@ export async function handler(): Promise<void> {
 				: onDemandPrice(instance.instanceType),
 		now,
 	);
+	const next = { ...instancesOnly, computeUsd: instancesOnly.computeUsd + natUsd };
 	const spendUsd = estimatedSpendUsd(next, now);
 
 	await ssm.send(
