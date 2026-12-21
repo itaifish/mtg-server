@@ -10,6 +10,7 @@ the host under `/var/lib/mtg-bots/bench/<yyyy-MM-dd>/` until it terminates.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
@@ -19,6 +20,8 @@ from mtg_ops.steps import PATHS
 
 CONTAINER_UID: Final = 10001
 INSTANCE_TYPE_KEY: Final = "instance_type"
+FILE_KEY: Final = "file"
+CONTENT_KEY: Final = "content"
 
 
 @dataclass(frozen=True)
@@ -74,7 +77,8 @@ def _header(day: str, image_tag: str) -> list[str]:
 def _print_outputs(names: tuple[str, ...], instance: str) -> list[str]:
     return [
         f"jq -c --arg file {name} --arg type {instance}"
-        f" '{{file: $file, content: (. + {{{INSTANCE_TYPE_KEY}: $type}})}}' \"$out/{name}\""
+        f" '{{{FILE_KEY}: $file, {CONTENT_KEY}: (. + {{{INSTANCE_TYPE_KEY}: $type}})}}'"
+        f' "$out/{name}"'
         for name in names
     ]
 
@@ -151,3 +155,23 @@ def bench_script(
     if fleet is Fleet.ACTORS:
         return _actor_script(instance_type, day, image_tag)
     return _gpu_script(instance_type, day, image_tag)
+
+
+def bench_entries(stdout: str) -> list[tuple[str, object]]:
+    """The `(file name, content)` pairs a script printed. The containers also print JSON log
+    lines to the same output, so a line counts only when it is an object with both keys."""
+    entries: list[tuple[str, object]] = []
+    for line in stdout.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if (
+            isinstance(entry, dict)
+            and isinstance(entry.get(FILE_KEY), str)
+            and CONTENT_KEY in entry
+        ):
+            entries.append((entry[FILE_KEY], entry[CONTENT_KEY]))
+    return entries

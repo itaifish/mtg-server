@@ -49,6 +49,12 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_FROZEN=1 \
     UV_NO_SYNC=1
 RUN uv python install "$PYTHON_VERSION"
+# `torch.compile` on CUDA runs Triton, and Triton builds a small C module for its kernel launcher
+# the first time it launches a kernel. Without a C compiler it fails with "Failed to find C
+# compiler. Please specify via CC environment variable".
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/mtg/bots/learner
 COPY bots/contract/ /opt/mtg/bots/contract/
 COPY bots/learner/pyproject.toml bots/learner/uv.lock ./

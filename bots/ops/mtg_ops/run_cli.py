@@ -130,6 +130,13 @@ def main(
         printer(f"{reason} Stopping everything.")
         controller.stop()
         return int(Exit.FAILED)
+    except Exception as error:
+        # Any other error would leave the fleet and the NAT gateway running, so stop first and
+        # then raise it with its traceback.
+        if args.command in INTERRUPT_STOPS:
+            printer(f"{type(error).__name__}: {error}. Stopping everything.")
+            controller.stop()
+        raise
 
 
 def interrupt_on_sigterm(signum: int, frame: FrameType | None) -> None:

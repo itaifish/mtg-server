@@ -45,7 +45,11 @@ it would link needs glibc 2.38 and Amazon Linux 2023 has 2.34.
 docker run --rm mtg-bot-gpu:"$tag" --help
 docker run --rm mtg-learner:"$tag" --help
 docker run --rm --entrypoint uv mtg-learner:"$tag" run python -c "import torch; print(torch.version.cuda)"
+docker run --rm --entrypoint gcc mtg-learner:"$tag" --version
 ```
+
+`mtg-learner` carries `gcc` because Triton builds its kernel launcher as a C module the first time
+`torch.compile` launches a CUDA kernel.
 
 `mtg-bot infer --device cpu` in both x86 images loads ONNX Runtime and the fixture model in
 `bots/bot/fixtures/`. The CUDA path needs a GPU host.

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from enum import IntEnum
 from typing import Final
 
-from mtg_ops.bench_scripts import BENCH_HOSTS, bench_script
+from mtg_ops.bench_scripts import BENCH_HOSTS, bench_entries, bench_script
 from mtg_ops.caps import check_caps
 from mtg_ops.clock import Clock
 from mtg_ops.cloud import Cloud, CommandStatus
@@ -337,12 +337,8 @@ class Controller:
 
     def _save_bench(self, day: datetime, stdout: str) -> set[str]:
         saved: set[str] = set()
-        for line in stdout.splitlines():
-            if not line.startswith("{"):
-                continue
-            entry = json.loads(line)
-            name = str(entry["file"])
-            path = self.ledger.write_bench(day, name, json.dumps(entry["content"], indent=2))
+        for name, content in bench_entries(stdout):
+            path = self.ledger.write_bench(day, name, json.dumps(content, indent=2))
             self.say(f"saved {path}")
             saved.add(name)
         return saved
