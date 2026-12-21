@@ -16,18 +16,47 @@ class Fleet(StrEnum):
 
 
 @dataclass(frozen=True)
+class InstanceSpec:
+    vcpus: int
+    # The EC2 On-Demand Linux price in us-east-2, used only for an instance that runs without Spot.
+    on_demand_price: float
+
+
+INSTANCE_TYPES: Final = MappingProxyType(
+    {
+        "g6.2xlarge": InstanceSpec(8, 0.9776),
+        "g5.2xlarge": InstanceSpec(8, 1.212),
+        "g6.4xlarge": InstanceSpec(16, 1.3232),
+        "g5.4xlarge": InstanceSpec(16, 1.624),
+        "g6e.xlarge": InstanceSpec(4, 1.861),
+        "g6e.2xlarge": InstanceSpec(8, 2.24208),
+        "c8g.4xlarge": InstanceSpec(16, 0.63584),
+    }
+)
+
+
+def instance_spec(instance_type: str) -> InstanceSpec:
+    spec = INSTANCE_TYPES.get(instance_type)
+    if spec is None:
+        raise LookupError(f"no instance spec for {instance_type}")
+    return spec
+
+
+@dataclass(frozen=True)
 class FleetSpec:
     asg_name: str
-    instance_type: str
+    # The types the group may launch. The instance a group starts can be any one of them.
+    instance_types: tuple[str, ...]
     max_capacity: int
-    vcpus: int
 
 
 FLEETS: Final = MappingProxyType(
     {
-        Fleet.GPU: FleetSpec("mtg-bots-exp1-gpu", "g6.2xlarge", 1, 8),
-        Fleet.BENCH_L40S: FleetSpec("mtg-bots-exp1-bench-l40s", "g6e.xlarge", 1, 4),
-        Fleet.ACTORS: FleetSpec("mtg-bots-exp1-actors", "c8g.4xlarge", 2, 16),
+        Fleet.GPU: FleetSpec(
+            "mtg-bots-exp1-gpu", ("g6.2xlarge", "g5.2xlarge", "g6.4xlarge", "g5.4xlarge"), 1
+        ),
+        Fleet.BENCH_L40S: FleetSpec("mtg-bots-exp1-bench-l40s", ("g6e.xlarge", "g6e.2xlarge"), 1),
+        Fleet.ACTORS: FleetSpec("mtg-bots-exp1-actors", ("c8g.4xlarge",), 2),
     }
 )
 

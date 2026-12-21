@@ -1,4 +1,5 @@
-# The Rust image builds read only the workspace manifests and the crates mtg-bot links.
+# The Rust image builds read only the workspace manifests, the crates mtg-bot links and the
+# preset decklists that mtg-engine compiles in.
 *
 !Cargo.toml
 !Cargo.lock
@@ -10,5 +11,6 @@
 !bots/encode/
 !bots/bot/
 !bots/docker/stub-unbuilt-members.sh
+!frontend/src/utils/presetDecks.json
 bots/contract/python/
 bots/contract/scripts/

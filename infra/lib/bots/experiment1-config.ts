@@ -109,7 +109,11 @@ export type AmiKind = 'dlamiX86' | 'al2023Arm64';
 
 export interface FleetSpec {
 	readonly asgName: string;
-	readonly instanceType: string;
+	/**
+	 * The types the group may launch, cheapest On-Demand price first. Spot launches pick from all of
+	 * them with the price-capacity-optimized strategy. On-Demand launches try them in this order.
+	 */
+	readonly instanceTypes: readonly string[];
 	readonly maxCapacity: number;
 	readonly rootVolumeGb: number;
 	readonly ami: AmiKind;
@@ -133,7 +137,12 @@ export const ACTOR_PROCESSES_PER_HOST = 16;
 export const FLEETS = {
 	gpu: {
 		asgName: 'mtg-bots-exp1-gpu',
-		instanceType: 'g6.2xlarge',
+		// The learner and the inference service share one GPU, and a 1,024-row minibatch of 173
+		// tokens holds 16 GB of fp32 activations, so every type has a 24 GB GPU. Every type also has
+		// at least 32 GiB of host memory and 8 vCPUs, which the spec sized for the g6.2xlarge.
+		// The g6.xlarge is left out: it has 16 GiB and 4 vCPUs, and no measurement shows the learner
+		// and the inference service fit in that.
+		instanceTypes: ['g6.2xlarge', 'g5.2xlarge', 'g6.4xlarge', 'g5.4xlarge'],
 		maxCapacity: 1,
 		rootVolumeGb: 100,
 		ami: 'dlamiX86',
@@ -144,7 +153,7 @@ export const FLEETS = {
 	},
 	benchL40s: {
 		asgName: 'mtg-bots-exp1-bench-l40s',
-		instanceType: 'g6e.xlarge',
+		instanceTypes: ['g6e.xlarge', 'g6e.2xlarge'],
 		maxCapacity: 1,
 		rootVolumeGb: 100,
 		ami: 'dlamiX86',
@@ -155,7 +164,7 @@ export const FLEETS = {
 	},
 	actors: {
 		asgName: 'mtg-bots-exp1-actors',
-		instanceType: 'c8g.4xlarge',
+		instanceTypes: ['c8g.4xlarge'],
 		maxCapacity: 2,
 		rootVolumeGb: 30,
 		ami: 'al2023Arm64',

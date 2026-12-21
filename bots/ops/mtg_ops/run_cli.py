@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from types import MappingProxyType
+from types import FrameType, MappingProxyType
 from typing import Final
 
 from mtg_ops.boto_cloud import BotoCloud
 from mtg_ops.clock import Clock, SystemClock
 from mtg_ops.cloud import Cloud
-from mtg_ops.control import Controller, Exit, StartRequest
+from mtg_ops.control import Controller, Exit, StartRequest, WaitTimeoutError
 from mtg_ops.dry_run import DryRunCloud
 from mtg_ops.ledger import DryRunLedger, Ledger
 from mtg_ops.offline_cloud import OfflineCloud
@@ -21,7 +22,8 @@ from mtg_ops.steps import StepId
 
 DEFAULT_STATE_DIR: Final = Path.home() / ".mtg-bots" / "exp1"
 
-# Commands that change the fleet. Ctrl-C during one of them stops everything.
+# Commands that change the fleet. Ctrl-C, SIGTERM or a timed-out wait during one of them stops
+# everything, so no host keeps running after run.py exits.
 INTERRUPT_STOPS: Final = frozenset({"start", "watch", "finish", "advance"})
 # Commands that print the step table only, so they need no AWS profile.
 LOCAL_COMMANDS: Final = frozenset({"plan"})
@@ -119,13 +121,28 @@ def main(
     )
     try:
         return int(_dispatch(controller, args))
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, WaitTimeoutError) as error:
         if args.command not in INTERRUPT_STOPS:
             return int(Exit.FAILED)
-        printer("Interrupted. Stopping everything.")
+        reason = "Interrupted." if isinstance(error, KeyboardInterrupt) else str(error)
+        printer(f"{reason} Stopping everything.")
         controller.stop()
         return int(Exit.FAILED)
 
 
+def interrupt_on_sigterm(signum: int, frame: FrameType | None) -> None:
+    """Turns SIGTERM into Ctrl-C, so `kill <pid>` stops the fleet the same way Ctrl-C does.
+
+    A shell starts a background job with SIGINT ignored, so `kill -INT` does not reach a
+    backgrounded run.py.
+    """
+    raise KeyboardInterrupt
+
+
+def entrypoint() -> int:
+    signal.signal(signal.SIGTERM, interrupt_on_sigterm)
+    return main()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entrypoint())

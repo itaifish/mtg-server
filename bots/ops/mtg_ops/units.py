@@ -8,7 +8,8 @@
   weights the seat-cells equally as the training steps draw them, rather than by how many games
   each cell finished.
 - Prices are the hour-weighted price each instance ran at in `usage.json`, times the 1.1 Spot
-  margin. `core_price` is the actor instance price divided by its vCPUs.
+  margin. `gpu_price` is the price of the instance type the learner benchmark names, since the
+  GPU group can launch any type in its list. `core_price` is the actor price per vCPU-hour.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from typing import Any, Final
 from mtg_eval.report.shards import count_shards
 from mtg_eval.report.unit_cost import UnitCosts
 
+from mtg_ops.bench_scripts import INSTANCE_TYPE_KEY
 from mtg_ops.stack import FLEETS, Fleet
 from mtg_ops.usage import SECONDS_PER_HOUR, Usage
 
@@ -47,6 +49,22 @@ class ActorCounts:
 
 def _load(path: Path) -> Any:  # noqa: ANN401
     return json.loads(path.read_text())
+
+
+def bench_instance_type(path: Path) -> str:
+    """The instance type a benchmark file says it ran on."""
+    raw = _load(path)
+    if INSTANCE_TYPE_KEY not in raw:
+        raise ValueError(f"{path} does not name the instance type it ran on")
+    return str(raw[INSTANCE_TYPE_KEY])
+
+
+def gpu_instance_type(learner: Path, infer: Path) -> str:
+    """The type both GPU benchmarks ran on. Files from two hosts would price one with the other."""
+    trained_on, inferred_on = bench_instance_type(learner), bench_instance_type(infer)
+    if trained_on != inferred_on:
+        raise ValueError(f"{learner} ran on {trained_on} but {infer} ran on {inferred_on}")
+    return trained_on
 
 
 def best_rate(path: Path) -> float:
@@ -77,22 +95,20 @@ def actor_counts_from_shards(roots: list[Path], usage: Usage) -> ActorCounts:
     all forced and a list that is not a preset both count."""
     counts = count_shards(roots)
     games = counts.games
-    actors = FLEETS[Fleet.ACTORS]
-    core_seconds = usage.hours_of(actors.instance_type) * actors.vcpus * SECONDS_PER_HOUR
+    core_seconds = usage.core_hours(FLEETS[Fleet.ACTORS].instance_types) * SECONDS_PER_HOUR
     return ActorCounts(games, counts.decisions, core_seconds, f"{counts.shards} shards")
 
 
 def unit_costs(learner: Path, infer: Path, actors: ActorCounts, usage: Usage) -> UnitCosts:
     if actors.games == 0 or actors.core_seconds <= 0:
         raise ValueError(f"{actors.source} counted no games or no actor time")
-    actor = FLEETS[Fleet.ACTORS]
     return UnitCosts(
         decisions=actors.decisions / (UNITS.seats * actors.games),
         trained=best_rate(learner),
         inferred=best_rate(infer),
         core_games=actors.games / actors.core_seconds,
-        gpu_price=usage.mean_price(FLEETS[Fleet.GPU].instance_type) * UNITS.spot_margin,
-        core_price=usage.mean_price(actor.instance_type) * UNITS.spot_margin / actor.vcpus,
+        gpu_price=usage.mean_price(gpu_instance_type(learner, infer)) * UNITS.spot_margin,
+        core_price=usage.core_price(FLEETS[Fleet.ACTORS].instance_types) * UNITS.spot_margin,
     )
 
 

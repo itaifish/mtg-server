@@ -59,12 +59,15 @@ export class SpotFleet extends Construct {
 			maxCapacity: spec.maxCapacity,
 			mixedInstancesPolicy: {
 				launchTemplate,
-				launchTemplateOverrides: [{ instanceType: new ec2.InstanceType(spec.instanceType) }],
+				launchTemplateOverrides: spec.instanceTypes.map((instanceType) => ({
+					instanceType: new ec2.InstanceType(instanceType),
+				})),
 				instancesDistribution: {
 					onDemandBaseCapacity: 0,
 					onDemandPercentageAboveBaseCapacity: props.onDemand
 						? ALL_ON_DEMAND_PERCENT
 						: ALL_SPOT_PERCENT,
+					onDemandAllocationStrategy: autoscaling.OnDemandAllocationStrategy.PRIORITIZED,
 					spotAllocationStrategy: autoscaling.SpotAllocationStrategy.PRICE_CAPACITY_OPTIMIZED,
 				},
 			},

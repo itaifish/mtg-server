@@ -25,15 +25,22 @@ def write_json(path: Path, raw: object) -> Path:
 def bench_files(tmp_path: Path) -> tuple[Path, Path, Path]:
     learner = write_json(
         tmp_path / "learner.json",
-        {"rows": [{"decisions_per_second": 6000.0}, {"decisions_per_second": 7500.0}]},
+        {
+            "instance_type": "g6.2xlarge",
+            "rows": [{"decisions_per_second": 6000.0}, {"decisions_per_second": 7500.0}],
+        },
     )
     infer = write_json(
         tmp_path / "infer.json",
-        {"rows": [{"batch": 64, "decisions_per_second": 30000.0, "p50_ms": 1, "p99_ms": 3}]},
+        {
+            "instance_type": "g6.2xlarge",
+            "rows": [{"batch": 64, "decisions_per_second": 30000.0, "p50_ms": 1, "p99_ms": 3}],
+        },
     )
     env = write_json(
         tmp_path / "env.json",
         {
+            "instance_type": "c8g.4xlarge",
             "bot": "purposeful",
             "g_core": 34560 / 28800.0,
             "d": 193.0,

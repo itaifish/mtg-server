@@ -32,7 +32,9 @@ Before a step that runs on AWS, `start`:
    `mtg_eval.report.kill_rules.STEP_CAPS`; each is below the $200 hard stop);
 5. refuses without `--yes` when the step launches instances.
 
-Ctrl-C during `start`, `watch`, `finish` or `advance` runs `stop`.
+Ctrl-C, SIGTERM or a timed-out wait during `start`, `watch`, `finish` or `advance` runs `stop`.
+A shell starts a background job with SIGINT ignored, so stop a backgrounded `run.py` with
+`kill <pid>`.
 
 `--dry-run` prints every AWS call. It runs the reads and skips the writes, and the groups it would
 scale report healthy at once, so the dry run reaches the end of the step. `--dry-run --offline`
@@ -86,11 +88,18 @@ script (`mtg_ops/bench_scripts.py`):
 Each script prints its files as JSON lines, and `run.py` saves them under `bench/<date>/`. Run
 Command returns at most 24,000 characters of output per command, which these files fit in.
 
+The GPU group can launch any type in its list (`g6.2xlarge`, `g5.2xlarge`, `g6.4xlarge`,
+`g5.4xlarge`), and the L40S group `g6e.xlarge` or `g6e.2xlarge`. `run.py` names each file after
+the type the host launched as and adds that type to the file as `instance_type`. `u.py` prices
+the GPU at the type the learner and inference files name, and refuses two files from different
+types.
+
 ```bash
 day=2026-12-20   # the Step 2 date
+gpu=g6.2xlarge   # the type in the saved GPU file names
 uv run u.py \
-  --learner-bench ~/.mtg-bots/exp1/bench/$day/g6.2xlarge-learner.json \
-  --infer-bench ~/.mtg-bots/exp1/bench/$day/g6.2xlarge-infer.json \
+  --learner-bench ~/.mtg-bots/exp1/bench/$day/$gpu-learner.json \
+  --infer-bench ~/.mtg-bots/exp1/bench/$day/$gpu-infer.json \
   --actor-bench ~/.mtg-bots/exp1/bench/$day/c8g.4xlarge-env.json \
   --usage ~/.mtg-bots/exp1/steps/2/usage.json \
   --out ~/.mtg-bots/exp1/bench/$day/u.json

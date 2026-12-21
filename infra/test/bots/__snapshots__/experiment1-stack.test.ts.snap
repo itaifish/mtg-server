@@ -94,6 +94,7 @@ exports[`Experiment1Stack (on-demand GPU with the cost tag) matches snapshot 1`]
         "MinSize": "0",
         "MixedInstancesPolicy": {
           "InstancesDistribution": {
+            "OnDemandAllocationStrategy": "prioritized",
             "OnDemandBaseCapacity": 0,
             "OnDemandPercentageAboveBaseCapacity": 0,
             "SpotAllocationStrategy": "price-capacity-optimized",
@@ -405,6 +406,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-actor@1.service mtg-
         "MinSize": "0",
         "MixedInstancesPolicy": {
           "InstancesDistribution": {
+            "OnDemandAllocationStrategy": "prioritized",
             "OnDemandBaseCapacity": 0,
             "OnDemandPercentageAboveBaseCapacity": 100,
             "SpotAllocationStrategy": "price-capacity-optimized",
@@ -424,6 +426,9 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-actor@1.service mtg-
             "Overrides": [
               {
                 "InstanceType": "g6e.xlarge",
+              },
+              {
+                "InstanceType": "g6e.2xlarge",
               },
             ],
           },
@@ -937,6 +942,7 @@ systemctl enable --now mtg-bots-spot-watch.service",
         "MinSize": "0",
         "MixedInstancesPolicy": {
           "InstancesDistribution": {
+            "OnDemandAllocationStrategy": "prioritized",
             "OnDemandBaseCapacity": 0,
             "OnDemandPercentageAboveBaseCapacity": 100,
             "SpotAllocationStrategy": "price-capacity-optimized",
@@ -956,6 +962,15 @@ systemctl enable --now mtg-bots-spot-watch.service",
             "Overrides": [
               {
                 "InstanceType": "g6.2xlarge",
+              },
+              {
+                "InstanceType": "g5.2xlarge",
+              },
+              {
+                "InstanceType": "g6.4xlarge",
+              },
+              {
+                "InstanceType": "g5.4xlarge",
               },
             ],
           },
@@ -3233,6 +3248,7 @@ exports[`Experiment1Stack (spot) matches snapshot 1`] = `
         "MinSize": "0",
         "MixedInstancesPolicy": {
           "InstancesDistribution": {
+            "OnDemandAllocationStrategy": "prioritized",
             "OnDemandBaseCapacity": 0,
             "OnDemandPercentageAboveBaseCapacity": 0,
             "SpotAllocationStrategy": "price-capacity-optimized",
@@ -3544,6 +3560,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-actor@1.service mtg-
         "MinSize": "0",
         "MixedInstancesPolicy": {
           "InstancesDistribution": {
+            "OnDemandAllocationStrategy": "prioritized",
             "OnDemandBaseCapacity": 0,
             "OnDemandPercentageAboveBaseCapacity": 0,
             "SpotAllocationStrategy": "price-capacity-optimized",
@@ -3563,6 +3580,9 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-actor@1.service mtg-
             "Overrides": [
               {
                 "InstanceType": "g6e.xlarge",
+              },
+              {
+                "InstanceType": "g6e.2xlarge",
               },
             ],
           },
@@ -4076,6 +4096,7 @@ systemctl enable --now mtg-bots-spot-watch.service",
         "MinSize": "0",
         "MixedInstancesPolicy": {
           "InstancesDistribution": {
+            "OnDemandAllocationStrategy": "prioritized",
             "OnDemandBaseCapacity": 0,
             "OnDemandPercentageAboveBaseCapacity": 0,
             "SpotAllocationStrategy": "price-capacity-optimized",
@@ -4095,6 +4116,15 @@ systemctl enable --now mtg-bots-spot-watch.service",
             "Overrides": [
               {
                 "InstanceType": "g6.2xlarge",
+              },
+              {
+                "InstanceType": "g5.2xlarge",
+              },
+              {
+                "InstanceType": "g6.4xlarge",
+              },
+              {
+                "InstanceType": "g5.4xlarge",
               },
             ],
           },

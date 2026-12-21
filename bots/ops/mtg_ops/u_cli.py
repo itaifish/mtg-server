@@ -16,6 +16,7 @@ from mtg_eval.report.kill_rules import KILL
 from mtg_ops.units import (
     actor_counts_from_bench,
     actor_counts_from_shards,
+    gpu_instance_type,
     observed_dollars_per_million,
     u_json,
     unit_costs,
@@ -47,10 +48,11 @@ def main(argv: Sequence[str] | None = None, printer: Callable[[str], None] = pri
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(u_json(costs))
     dollars = costs.dollars_per_million_games()
+    gpu = gpu_instance_type(args.learner_bench, args.infer_bench)
     printer(f"actors: {actors.games} games, {actors.decisions} decisions from {actors.source}")
     printer(
         f"d {costs.decisions:.1f}, T {costs.trained:.0f}/s, I {costs.inferred:.0f}/s, "
-        f"g_core {costs.core_games:.3f}/s, L4 ${costs.gpu_price:.4f}/h, "
+        f"g_core {costs.core_games:.3f}/s, {gpu} ${costs.gpu_price:.4f}/h, "
         f"core ${costs.core_price:.5f}/h"
     )
     verdict = "above" if dollars > KILL.max_unit_cost else "at or below"

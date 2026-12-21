@@ -283,7 +283,8 @@ class Controller:
         day = started.strftime(FILES.date_format)
         commands: dict[Fleet, tuple[str, str, tuple[str, ...]]] = {}
         for fleet, instance_id in hosts.items():
-            script, names = bench_script(fleet, day, image_tag)
+            instance_type = self._instance_type(fleet, instance_id)
+            script, names = bench_script(fleet, instance_type, day, image_tag)
             command_id = self.cloud.send_command(
                 instance_id, script, BENCH_HOSTS[fleet].timeout_seconds
             )
@@ -364,6 +365,14 @@ class Controller:
             if all(states[fleet].healthy_in_service >= count for fleet, count in wanted.items()):
                 return {fleet: state.instance_ids[0] for fleet, state in states.items()}
             self._tick(deadline, "the groups to report healthy instances")
+
+    def _instance_type(self, fleet: Fleet, instance_id: str) -> str:
+        records = self.cloud.group_instances(FLEETS[fleet].asg_name)
+        record = next((record for record in records if record.instance_id == instance_id), None)
+        if record is None:
+            raise LookupError(f"{fleet}: {instance_id} is not a running instance of the group")
+        self.say(f"{fleet}: {instance_id} is a {record.instance_type}")
+        return record.instance_type
 
     def _wait_online(self, instance_ids: Iterable[str]) -> None:
         ids = tuple(instance_ids)

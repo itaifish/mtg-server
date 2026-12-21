@@ -25,7 +25,7 @@ def test_usage_hours_start_at_the_later_of_step_start_and_launch() -> None:
 
 def test_on_demand_gpu_uses_its_list_price() -> None:
     record = InstanceRecord("i-1", "g6.2xlarge", "us-east-2a", Lifecycle.ON_DEMAND, START)
-    assert usage_entry(record, START, START + timedelta(hours=1), 0.3).price == 0.978
-    actor = InstanceRecord("i-2", "c8g.4xlarge", "us-east-2a", Lifecycle.ON_DEMAND, START)
-    with pytest.raises(LookupError, match=r"c8g\.4xlarge"):
-        usage_entry(actor, START, START, 0.3)
+    assert usage_entry(record, START, START + timedelta(hours=1), 0.3).price == 0.9776
+    unknown = InstanceRecord("i-2", "p5.48xlarge", "us-east-2a", Lifecycle.ON_DEMAND, START)
+    with pytest.raises(LookupError, match=r"p5\.48xlarge"):
+        usage_entry(unknown, START, START, 0.3)

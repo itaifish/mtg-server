@@ -3,8 +3,9 @@
 The run parameter stays idle during Step 2, so no workload unit starts, and each script runs its
 benchmarks as one-off containers. A script ends by printing one JSON line per output file,
 `{"file": <name>, "content": <the file's JSON>}`, which `run.py` reads back from the command
-output and saves under the state directory. The files also stay on the host under
-`/var/lib/mtg-bots/bench/<yyyy-MM-dd>/` until it terminates.
+output and saves under the state directory. Each printed file carries `instance_type`, the type
+the host launched as, because a group can launch any type in its list. The files also stay on
+the host under `/var/lib/mtg-bots/bench/<yyyy-MM-dd>/` until it terminates.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from mtg_ops.stack import FLEETS, STACK, Fleet, Repository
 from mtg_ops.steps import PATHS
 
 CONTAINER_UID: Final = 10001
+INSTANCE_TYPE_KEY: Final = "instance_type"
 
 
 @dataclass(frozen=True)
@@ -69,27 +71,27 @@ def _header(day: str, image_tag: str) -> list[str]:
     ]
 
 
-def _print_outputs(names: tuple[str, ...]) -> list[str]:
+def _print_outputs(names: tuple[str, ...], instance: str) -> list[str]:
     return [
-        f"jq -c --arg file {name} '{{file: $file, content: .}}' \"$out/{name}\"" for name in names
+        f"jq -c --arg file {name} --arg type {instance}"
+        f" '{{file: $file, content: (. + {{{INSTANCE_TYPE_KEY}: $type}})}}' \"$out/{name}\""
+        for name in names
     ]
 
 
-def _actor_script(day: str, image_tag: str) -> tuple[str, tuple[str, ...]]:
-    instance = FLEETS[Fleet.ACTORS].instance_type
+def _actor_script(instance: str, day: str, image_tag: str) -> tuple[str, tuple[str, ...]]:
     names = (env_output(instance),)
     lines = [
         *_header(day, image_tag),
         f'run "$registry/{Repository.CPU}:$tag" bench-env'
         f" --seconds {BENCH.env_seconds_per_cell} --threads {STACK.actor_processes_per_host}"
         f' --out "$out/{names[0]}"',
-        *_print_outputs(names),
+        *_print_outputs(names, instance),
     ]
     return "\n".join(lines), names
 
 
-def _gpu_script(fleet: Fleet, day: str, image_tag: str) -> tuple[str, tuple[str, ...]]:
-    instance = FLEETS[fleet].instance_type
+def _gpu_script(instance: str, day: str, image_tag: str) -> tuple[str, tuple[str, ...]]:
     learner, infer = learner_output(instance), infer_output(instance)
     batches = " ".join(f"--batch {batch}" for batch in BENCH.infer_batches)
     run_dir = f"$work/runs/{BENCH.run_id}"
@@ -119,7 +121,7 @@ def _gpu_script(fleet: Fleet, day: str, image_tag: str) -> tuple[str, tuple[str,
         f'run --gpus all "$registry/{Repository.GPU}:$tag" bench-infer --checkpoint "$checkpoint"'
         f" --device cuda {batches} --seconds {BENCH.infer_seconds_per_batch}"
         f' --out "$out/{infer}"',
-        *_print_outputs((learner, infer)),
+        *_print_outputs((learner, infer), instance),
     ]
     return "\n".join(lines), (learner, infer)
 
@@ -139,8 +141,13 @@ BENCH_HOSTS: Final = MappingProxyType(
 )
 
 
-def bench_script(fleet: Fleet, day: str, image_tag: str) -> tuple[str, tuple[str, ...]]:
-    """The script for one host, and the names of the files it prints back."""
+def bench_script(
+    fleet: Fleet, instance_type: str, day: str, image_tag: str
+) -> tuple[str, tuple[str, ...]]:
+    """The script for one host of the fleet that launched as `instance_type`, and the names of
+    the files it prints back."""
+    if instance_type not in FLEETS[fleet].instance_types:
+        raise ValueError(f"{fleet} does not launch {instance_type}")
     if fleet is Fleet.ACTORS:
-        return _actor_script(day, image_tag)
-    return _gpu_script(fleet, day, image_tag)
+        return _actor_script(instance_type, day, image_tag)
+    return _gpu_script(instance_type, day, image_tag)

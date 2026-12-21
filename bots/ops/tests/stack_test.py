@@ -32,5 +32,6 @@ def test_fleets_match_the_cdk_config() -> None:
     for spec in FLEETS.values():
         block = re.search(rf"asgName: '{re.escape(spec.asg_name)}',(.*?)\}}", text, re.S)
         assert block is not None, spec.asg_name
-        assert f"instanceType: '{spec.instance_type}'" in block.group(1)
+        types = ", ".join(_quoted(instance_type) for instance_type in spec.instance_types)
+        assert f"instanceTypes: [{types}]," in block.group(1)
         assert f"maxCapacity: {spec.max_capacity}," in block.group(1)

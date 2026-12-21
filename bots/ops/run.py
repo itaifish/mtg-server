@@ -2,7 +2,7 @@
 
 import sys
 
-from mtg_ops.run_cli import main
+from mtg_ops.run_cli import entrypoint
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entrypoint())

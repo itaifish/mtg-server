@@ -12,15 +12,12 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any, Final
 
 from mtg_ops.cloud import InstanceRecord, Lifecycle
+from mtg_ops.stack import instance_spec
 
 SECONDS_PER_HOUR: Final = 3600.0
-
-# EC2 On-Demand Linux prices in us-east-2, used only for an instance that runs without Spot.
-ON_DEMAND_PRICES: Final = MappingProxyType({"g6.2xlarge": 0.978})
 
 
 @dataclass(frozen=True)
@@ -39,8 +36,25 @@ class Usage:
     end: str
     instances: tuple[UsageEntry, ...]
 
-    def hours_of(self, instance_type: str) -> float:
-        return sum(entry.hours for entry in self.instances if entry.instance_type == instance_type)
+    def core_hours(self, instance_types: tuple[str, ...]) -> float:
+        """Hours times vCPUs over every instance of the types."""
+        return sum(
+            entry.hours * instance_spec(entry.instance_type).vcpus
+            for entry in self.instances
+            if entry.instance_type in instance_types
+        )
+
+    def core_price(self, instance_types: tuple[str, ...]) -> float:
+        """The price of one vCPU-hour, weighted over every instance of the types."""
+        cores = self.core_hours(instance_types)
+        if cores <= 0:
+            raise LookupError(f"usage has no hours of {', '.join(instance_types)}")
+        dollars = sum(
+            entry.hours * entry.price
+            for entry in self.instances
+            if entry.instance_type in instance_types
+        )
+        return dollars / cores
 
     def mean_price(self, instance_type: str) -> float:
         """The hour-weighted price of every instance of the type."""
@@ -90,10 +104,8 @@ def usage_entry(record: InstanceRecord, start: datetime, end: datetime, spot: fl
     hours = max(0.0, (end - began).total_seconds() / SECONDS_PER_HOUR)
     if record.lifecycle is Lifecycle.SPOT:
         price = spot
-    elif record.instance_type in ON_DEMAND_PRICES:
-        price = ON_DEMAND_PRICES[record.instance_type]
     else:
-        raise LookupError(f"no On-Demand price for {record.instance_type}")
+        price = instance_spec(record.instance_type).on_demand_price
     return UsageEntry(
         instance_id=record.instance_id,
         instance_type=record.instance_type,

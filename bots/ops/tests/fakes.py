@@ -43,6 +43,8 @@ class FakeCloud:
     )
     calls: list[str] = field(default_factory=list)
     scripts: dict[str, str] = field(default_factory=dict)
+    # The type a group launches, by group name. A group not listed launches its first type.
+    launched_types: dict[str, str] = field(default_factory=dict)
 
     def get_run(self) -> RunConfig:
         return self.run
@@ -68,8 +70,9 @@ class FakeCloud:
 
     def group_instances(self, asg_name: str) -> list[InstanceRecord]:
         spec = next(spec for spec in FLEETS.values() if spec.asg_name == asg_name)
+        instance_type = self.launched_types.get(asg_name, spec.instance_types[0])
         return [
-            InstanceRecord(item, spec.instance_type, "us-east-2a", Lifecycle.SPOT, START)
+            InstanceRecord(item, instance_type, "us-east-2a", Lifecycle.SPOT, START)
             for item in self._ids(asg_name)
         ]
 

@@ -40,8 +40,12 @@ export const PRICE_MARGIN = 1.1;
  */
 export const ON_DEMAND_USD_PER_HOUR = {
 	'g6.2xlarge': 0.9776,
+	'g5.2xlarge': 1.212,
+	'g6.4xlarge': 1.3232,
+	'g5.4xlarge': 1.624,
 	'g6e.xlarge': 1.861,
-	'c8g.4xlarge': 0.63808,
+	'g6e.2xlarge': 2.24208,
+	'c8g.4xlarge': 0.63584,
 } as const satisfies Record<string, number>;
 
 /**

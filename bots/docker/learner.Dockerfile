@@ -24,6 +24,7 @@ COPY bots/env/ bots/env/
 COPY bots/encode/ bots/encode/
 COPY bots/bot/ bots/bot/
 COPY bots/docker/stub-unbuilt-members.sh bots/docker/stub-unbuilt-members.sh
+COPY frontend/src/utils/presetDecks.json frontend/src/utils/presetDecks.json
 RUN bots/docker/stub-unbuilt-members.sh
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/app/target,id=mtg-bot-x86-target,sharing=locked \
