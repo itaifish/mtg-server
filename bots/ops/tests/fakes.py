@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from mtg_ops.bench_scripts import bench_prefix, log_output
 from mtg_ops.cloud import (
+    AddressRecord,
     CommandResult,
     CommandStatus,
     GroupState,
@@ -149,13 +150,16 @@ class FakeCloud:
         self.calls.append(f"delete_nat_gateway {nat_gateway_id}")
         self.nat_states[nat_gateway_id] = NatState.DELETING
 
-    def idle_addresses(self) -> list[str]:
-        held = {
+    def held_addresses(self) -> set[str]:
+        return {
             self.nat_addresses[key]
             for key, state in self.nat_states.items()
             if state is not NatState.DELETED
         }
-        return sorted(self.addresses - held)
+
+    def project_addresses(self) -> list[AddressRecord]:
+        held = self.held_addresses()
+        return [AddressRecord(item, item in held) for item in sorted(self.addresses)]
 
     def release_address(self, allocation_id: str) -> None:
         self.calls.append(f"release_address {allocation_id}")

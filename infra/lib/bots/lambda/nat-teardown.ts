@@ -18,6 +18,14 @@ export interface IdleAddress {
 	readonly allocatedAt: Date | undefined;
 }
 
+/** EC2 refused to release an Elastic IP because something still holds it. */
+export class AddressInUseError extends Error {
+	constructor(allocationId: string) {
+		super(`Elastic IP ${allocationId} is still in use.`);
+		this.name = 'AddressInUseError';
+	}
+}
+
 /** The EC2 calls that find and remove the run NAT gateway. */
 export interface NatGatewayApi {
 	/** Every project NAT gateway EC2 still lists, deleted ones included. */
@@ -26,6 +34,7 @@ export interface NatGatewayApi {
 	deleteDefaultRoute(routeTableId: string): Promise<void>;
 	deleteNatGateway(natGatewayId: string): Promise<void>;
 	idleAddresses(): Promise<IdleAddress[]>;
+	/** Rejects with `AddressInUseError` while EC2 still counts the address as associated. */
 	releaseAddress(allocationId: string): Promise<void>;
 }
 
@@ -56,7 +65,11 @@ export async function tearDownNat(api: NatGatewayApi, routeTableId: string): Pro
 	return live.map((gateway) => gateway.id);
 }
 
-/** Releases every idle project Elastic IP allocated at least `minutes` ago. */
+/**
+ * Releases every idle project Elastic IP allocated at least `minutes` ago. EC2 can list an
+ * address as free a little before it lets go of it. An address that EC2 refuses as in use is
+ * skipped, and a later run releases it.
+ */
 export async function releaseIdleAddresses(
 	api: NatGatewayApi,
 	now: Date,
@@ -65,10 +78,19 @@ export async function releaseIdleAddresses(
 	const idle = (await api.idleAddresses()).filter(
 		(address) => address.allocatedAt === undefined || olderThan(address.allocatedAt, now, minutes),
 	);
+	const released: string[] = [];
 	for (const address of idle) {
-		await api.releaseAddress(address.allocationId);
+		try {
+			await api.releaseAddress(address.allocationId);
+		} catch (error) {
+			if (error instanceof AddressInUseError) {
+				continue;
+			}
+			throw error;
+		}
+		released.push(address.allocationId);
 	}
-	return idle.map((address) => address.allocationId);
+	return released;
 }
 
 /**

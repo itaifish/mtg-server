@@ -14,7 +14,7 @@ from datetime import timedelta
 from typing import Final
 
 from mtg_ops.clock import Clock
-from mtg_ops.cloud import Cloud, NatState
+from mtg_ops.cloud import AddressInUseError, Cloud, NatState
 from mtg_ops.waits import WaitTimeoutError
 
 
@@ -23,9 +23,15 @@ class _NatTiming:
     poll_seconds: float = 15.0
     # EC2 takes 1 to 3 minutes to make a NAT gateway available and about 1 to delete it.
     timeout_seconds: float = 600.0
+    # EC2 can list a NAT gateway as deleted while its Elastic IP is still associated, and
+    # refuses to release the address until the association clears.
+    release_timeout_seconds: float = 300.0
 
 
 NAT_TIMING: Final = _NatTiming()
+
+_GONE: Final = frozenset({NatState.DELETED, NatState.FAILED})
+_NONE: Final = "none"
 
 
 class NatGatewayFailedError(RuntimeError):
@@ -55,21 +61,59 @@ class NatGateways:
         return gateway_id
 
     def down(self) -> None:
-        """Removes the route, deletes every live gateway, waits for EC2 to finish, then releases
-        the Elastic IPs the gateways held."""
+        """Removes the route, deletes every live gateway, waits until EC2 has deleted every
+        gateway and freed its Elastic IP, then releases the project Elastic IPs.
+
+        If a wait times out, it still releases the addresses that are free, names the ones that
+        are not, and raises `WaitTimeoutError`. The NAT reaper Lambda releases the rest later.
+        """
         network = self.cloud.get_network()
         self.cloud.delete_default_route(network.private_route_table_id)
-        live = [gateway for gateway in self.cloud.nat_gateways() if gateway.state.live]
-        for gateway in live:
-            self.cloud.delete_nat_gateway(gateway.nat_gateway_id)
-        for gateway in live:
-            self._wait_for(gateway.nat_gateway_id, NatState.DELETED)
-        released = self.cloud.idle_addresses()
-        for allocation_id in released:
-            self.cloud.release_address(allocation_id)
-        deleted = ", ".join(gateway.nat_gateway_id for gateway in live) or "none"
-        addresses = ", ".join(released) or "none"
-        self.say(f"NAT gateways deleted: {deleted}. Elastic IPs released: {addresses}.")
+        gateways = self.cloud.nat_gateways()
+        live = [gateway.nat_gateway_id for gateway in gateways if gateway.state.live]
+        for gateway_id in live:
+            self.cloud.delete_nat_gateway(gateway_id)
+        unfinished = [gateway.nat_gateway_id for gateway in gateways if gateway.state not in _GONE]
+        timeout: WaitTimeoutError | None = None
+        try:
+            for gateway_id in unfinished:
+                self._wait_for(gateway_id, NatState.DELETED)
+        except WaitTimeoutError as error:
+            timeout = error
+        released, held = self._release_addresses(wait=timeout is None)
+        report = (
+            f"NAT gateways deleted: {_listed(live)}. Elastic IPs released: {_listed(released)}."
+        )
+        if held:
+            report += f" Elastic IPs still associated: {_listed(held)}."
+        self.say(report)
+        if timeout is None and held:
+            timeout = WaitTimeoutError(
+                f"Timed out waiting for Elastic IPs {_listed(held)} to be free to release."
+            )
+        if timeout is not None:
+            raise timeout
+
+    def _release_addresses(self, wait: bool) -> tuple[list[str], list[str]]:
+        """Releases every free project Elastic IP. With `wait`, polls until none is held or the
+        release timeout passes. Returns the released and the still-held allocation ids."""
+        deadline = self.clock.now() + timedelta(seconds=NAT_TIMING.release_timeout_seconds)
+        released: list[str] = []
+        while True:
+            held: list[str] = []
+            for address in self.cloud.project_addresses():
+                if address.associated:
+                    held.append(address.allocation_id)
+                    continue
+                try:
+                    self.cloud.release_address(address.allocation_id)
+                except AddressInUseError:
+                    held.append(address.allocation_id)
+                    continue
+                released.append(address.allocation_id)
+            if not held or not wait or self.clock.now() >= deadline:
+                return released, held
+            self.clock.sleep(NAT_TIMING.poll_seconds)
 
     def _wait_for(self, gateway_id: str, wanted: NatState) -> None:
         deadline = self.clock.now() + timedelta(seconds=NAT_TIMING.timeout_seconds)
@@ -90,3 +134,7 @@ class NatGateways:
                     f"Timed out waiting for NAT gateway {gateway_id} to be {wanted}."
                 )
             self.clock.sleep(NAT_TIMING.poll_seconds)
+
+
+def _listed(ids: list[str]) -> str:
+    return ", ".join(ids) or _NONE

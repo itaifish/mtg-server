@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Final
 
 from mtg_ops.cloud import (
+    AddressRecord,
     Cloud,
     CommandResult,
     CommandStatus,
@@ -182,12 +183,16 @@ class DryRunCloud:
         self._write(f"ec2 delete-nat-gateway --nat-gateway-id {nat_gateway_id}")
         self._nat_states[nat_gateway_id] = NatState.DELETED
 
-    def idle_addresses(self) -> list[str]:
+    def project_addresses(self) -> list[AddressRecord]:
         self._read(
             f"ec2 describe-addresses --filters Name=tag:{STACK.project_tag_key},"
             f"Values={STACK.project_tag_value}"
         )
-        return self._reads.idle_addresses()
+        # The dry run deletes its NAT gateways at once, so the addresses they held count as free.
+        return [
+            AddressRecord(address.allocation_id, associated=False)
+            for address in self._reads.project_addresses()
+        ]
 
     def release_address(self, allocation_id: str) -> None:
         self._write(f"ec2 release-address --allocation-id {allocation_id}")

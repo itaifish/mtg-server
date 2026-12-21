@@ -11,6 +11,8 @@ import boto3
 from botocore.exceptions import ClientError
 
 from mtg_ops.cloud import (
+    AddressInUseError,
+    AddressRecord,
     CommandResult,
     CommandStatus,
     GroupState,
@@ -44,6 +46,7 @@ class _AwsNames:
     default_route: str = "0.0.0.0/0"
     route_exists: str = "RouteAlreadyExists"
     missing_route: str = "InvalidRoute.NotFound"
+    address_in_use: str = "InvalidIPAddress.InUse"
     vpc_domain: str = "vpc"
     public_connectivity: str = "public"
     elastic_ip_resource: str = "elastic-ip"
@@ -298,16 +301,20 @@ class BotoCloud:
     def delete_nat_gateway(self, nat_gateway_id: str) -> None:
         self._client("ec2").delete_nat_gateway(NatGatewayId=nat_gateway_id)
 
-    def idle_addresses(self) -> list[str]:
+    def project_addresses(self) -> list[AddressRecord]:
         response = self._client("ec2").describe_addresses(Filters=[_project_filter()])
         return [
-            str(address["AllocationId"])
+            AddressRecord(str(address["AllocationId"]), "AssociationId" in address)
             for address in response["Addresses"]
-            if "AssociationId" not in address
         ]
 
     def release_address(self, allocation_id: str) -> None:
-        self._client("ec2").release_address(AllocationId=allocation_id)
+        try:
+            self._client("ec2").release_address(AllocationId=allocation_id)
+        except ClientError as error:
+            if _error_code(error) == AWS.address_in_use:
+                raise AddressInUseError(f"Elastic IP {allocation_id} is still in use.") from error
+            raise
 
 
 def _project_filter() -> dict[str, Any]:

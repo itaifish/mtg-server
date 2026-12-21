@@ -94,6 +94,16 @@ class NatGatewayRecord:
     state: NatState
 
 
+@dataclass(frozen=True)
+class AddressRecord:
+    allocation_id: str
+    associated: bool
+
+
+class AddressInUseError(RuntimeError):
+    """EC2 refused to release an Elastic IP because something still holds it."""
+
+
 class Cloud(Protocol):
     def get_run(self) -> RunConfig: ...
 
@@ -152,8 +162,10 @@ class Cloud(Protocol):
 
     def delete_nat_gateway(self, nat_gateway_id: str) -> None: ...
 
-    def idle_addresses(self) -> list[str]:
-        """The allocation ids of project Elastic IPs that nothing holds."""
+    def project_addresses(self) -> list[AddressRecord]:
+        """Every project Elastic IP, and whether a NAT gateway or instance still holds it."""
         ...
 
-    def release_address(self, allocation_id: str) -> None: ...
+    def release_address(self, allocation_id: str) -> None:
+        """Raises `AddressInUseError` when EC2 still counts the address as associated."""
+        ...

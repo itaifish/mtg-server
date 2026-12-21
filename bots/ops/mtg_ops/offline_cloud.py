@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Final
 
 from mtg_ops.cloud import (
+    AddressRecord,
     CommandResult,
     CommandStatus,
     GroupState,
@@ -101,7 +102,7 @@ class OfflineCloud:
     def delete_nat_gateway(self, nat_gateway_id: str) -> None:
         raise PermissionError("the offline cloud makes no writes")
 
-    def idle_addresses(self) -> list[str]:
+    def project_addresses(self) -> list[AddressRecord]:
         return []
 
     def release_address(self, allocation_id: str) -> None:

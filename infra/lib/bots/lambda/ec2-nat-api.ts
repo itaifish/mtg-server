@@ -7,11 +7,14 @@ import {
 	paginateDescribeNatGateways,
 	ReleaseAddressCommand,
 } from '@aws-sdk/client-ec2';
-import { IdleAddress, NatGatewayApi, ProjectNatGateway } from './nat-teardown';
+import { AddressInUseError, IdleAddress, NatGatewayApi, ProjectNatGateway } from './nat-teardown';
 
-const DEFAULT_ROUTE = '0.0.0.0/0';
-/** EC2 error codes that mean the thing to delete is already gone. */
-const ALREADY_GONE = ['InvalidRoute.NotFound', 'NatGatewayNotFound'];
+const EC2 = {
+	defaultRoute: '0.0.0.0/0',
+	/** Error codes that mean the thing to delete is already gone. */
+	alreadyGone: ['InvalidRoute.NotFound', 'NatGatewayNotFound'] as readonly string[],
+	addressInUse: 'InvalidIPAddress.InUse',
+} as const;
 
 export interface ProjectTag {
 	readonly key: string;
@@ -43,7 +46,10 @@ export class Ec2NatGatewayApi implements NatGatewayApi {
 	async deleteDefaultRoute(routeTableId: string): Promise<void> {
 		await ignoreGone(
 			this.client.send(
-				new DeleteRouteCommand({ RouteTableId: routeTableId, DestinationCidrBlock: DEFAULT_ROUTE }),
+				new DeleteRouteCommand({
+					RouteTableId: routeTableId,
+					DestinationCidrBlock: EC2.defaultRoute,
+				}),
 			),
 		);
 	}
@@ -72,7 +78,14 @@ export class Ec2NatGatewayApi implements NatGatewayApi {
 	}
 
 	async releaseAddress(allocationId: string): Promise<void> {
-		await this.client.send(new ReleaseAddressCommand({ AllocationId: allocationId }));
+		try {
+			await this.client.send(new ReleaseAddressCommand({ AllocationId: allocationId }));
+		} catch (error) {
+			if (error instanceof Error && error.name === EC2.addressInUse) {
+				throw new AddressInUseError(allocationId);
+			}
+			throw error;
+		}
 	}
 
 	private tagFilter() {
@@ -92,7 +105,7 @@ async function ignoreGone(call: Promise<unknown>): Promise<void> {
 	try {
 		await call;
 	} catch (error) {
-		if (error instanceof Error && ALREADY_GONE.includes(error.name)) {
+		if (error instanceof Error && EC2.alreadyGone.includes(error.name)) {
 			return;
 		}
 		throw error;
