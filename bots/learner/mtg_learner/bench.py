@@ -1,5 +1,9 @@
 """The Step 2 learner benchmark: trained decisions per second on real token and candidate
 padding, for each batch size and `torch.compile` setting. Writes `bench/<date>/<instance>.json`.
+
+Training runs with `torch.compile` off by default, so the cases with it off come first and must
+pass. A case with it on that fails to compile goes into the report's `failures` with the full
+traceback, and the benchmark carries on.
 """
 
 from __future__ import annotations
@@ -7,7 +11,8 @@ from __future__ import annotations
 import json
 import platform
 import time
-from collections.abc import Sequence
+import traceback
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from mtg_contract.columnar import Padded
+from torch._dynamo.exc import TorchDynamoException
 
 from mtg_learner.batch import Episode, FlatIndex, gather
 from mtg_learner.config import PpoConfig, RunConfig
@@ -55,6 +61,16 @@ class BenchRow:
 
 
 @dataclass(frozen=True)
+class BenchFailure:
+    """A case with `torch.compile` on that did not compile, with the full traceback."""
+
+    batch: int
+    compile: bool
+    bf16: bool
+    error: str
+
+
+@dataclass(frozen=True)
 class BenchReport:
     instance: str
     device: str
@@ -63,6 +79,7 @@ class BenchReport:
     parameters: int
     data: str
     rows: tuple[BenchRow, ...]
+    failures: tuple[BenchFailure, ...]
 
 
 class Batches:
@@ -139,6 +156,26 @@ def run_case(
     )
 
 
+CaseRunner = Callable[[RunConfig, BenchCase, Batches, torch.device, float], BenchRow]
+
+
+def _run_cases(
+    cases: Sequence[BenchCase], measure: Callable[[BenchCase], BenchRow]
+) -> tuple[tuple[BenchRow, ...], tuple[BenchFailure, ...]]:
+    rows: list[BenchRow] = []
+    failures: list[BenchFailure] = []
+    for case in cases:
+        try:
+            rows.append(measure(case))
+        except TorchDynamoException:
+            if not case.compile:
+                raise
+            failures.append(
+                BenchFailure(case.batch, case.compile, case.bf16, traceback.format_exc())
+            )
+    return tuple(rows), tuple(failures)
+
+
 def _sync(device: torch.device) -> None:
     if device.type == "cuda":
         torch.cuda.synchronize(device)
@@ -161,14 +198,20 @@ class BenchOptions:
 
 
 def run_bench(
-    options: BenchOptions, episodes: Sequence[Episode], device: torch.device
+    options: BenchOptions,
+    episodes: Sequence[Episode],
+    device: torch.device,
+    run: CaseRunner = run_case,
 ) -> tuple[BenchReport, Path]:
     base = RunConfig(run_id=BENCH_RUN)
     batches = Batches(episodes, base.seed)
-    rows = tuple(
-        run_case(base, BenchCase(batch, compiled, options.bf16), batches, device, options.seconds)
-        for compiled in options.compile_settings
+    cases = [
+        BenchCase(batch, compiled, options.bf16)
+        for compiled in sorted(options.compile_settings)
         for batch in options.batches
+    ]
+    rows, failures = _run_cases(
+        cases, lambda case: run(base, case, batches, device, options.seconds)
     )
     probe = build_runtime(base, torch.device("cpu"), base.ppo)
     report = BenchReport(
@@ -179,6 +222,7 @@ def run_bench(
         parameters=sum(parameter.numel() for parameter in probe.raw.parameters()),
         data=f"{len(episodes)} episodes from shards" if episodes else "synthetic",
         rows=rows,
+        failures=failures,
     )
     day = datetime.now(UTC).strftime(DATE_FORMAT)
     path = options.out_root / BENCH_DIR / day / f"{options.instance}.json"

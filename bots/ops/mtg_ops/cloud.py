@@ -119,6 +119,10 @@ class Cloud(Protocol):
         """The bytes of one object in the experiment bucket, or None when the key is absent."""
         ...
 
+    def list_keys(self, prefix: str) -> list[str]:
+        """Every key in the experiment bucket that starts with `prefix`."""
+        ...
+
     def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
         """The instances whose SSM agent reports Online, so Run Command can reach them."""
         ...

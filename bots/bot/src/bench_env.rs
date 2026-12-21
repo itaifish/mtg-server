@@ -4,6 +4,10 @@
 //! core, decisions per seat, the forced and macro shares, the oracle's
 //! search nodes, token and candidate histograms and the bytes of an
 //! encoded game.
+//!
+//! A thread stops at its deadline, in the middle of a game if it has to,
+//! and only games that end before the deadline count. Each cell then takes
+//! its seconds plus at most one action, however long a game runs.
 
 use std::collections::BTreeMap;
 use std::thread;
@@ -88,6 +92,10 @@ pub struct CellReport {
     pub oracle_nodes_per_game: f64,
     pub most_oracle_nodes: u32,
     pub turn_caps: u64,
+    /// Games still in play at the deadline, which do not count.
+    pub games_cut_at_deadline: u64,
+    /// The longest game that ended, in seconds.
+    pub slowest_game_seconds: f64,
     /// Games given up, by reason.
     pub failures: BTreeMap<String, u64>,
     pub tokens: HistogramSummary,
@@ -116,6 +124,8 @@ struct Totals {
     games: u64,
     failures: BTreeMap<Failure, u64>,
     turn_caps: u64,
+    cut_at_deadline: u64,
+    slowest_game_seconds: f64,
     decisions: [u64; 2],
     forced: u64,
     macro_paid: u64,
@@ -136,6 +146,8 @@ impl Totals {
             *self.failures.entry(failure).or_default() += count;
         }
         self.turn_caps += other.turn_caps;
+        self.cut_at_deadline += other.cut_at_deadline;
+        self.slowest_game_seconds = self.slowest_game_seconds.max(other.slowest_game_seconds);
         for (total, count) in self.decisions.iter_mut().zip(other.decisions) {
             *total += count;
         }
@@ -187,11 +199,16 @@ fn spec(cell: Matchup, seed: u64, bot: BotKind) -> GameSpec {
     }
 }
 
-/// Plays one scripted game to its end, or until it fails.
-fn play(spec: GameSpec, settings: &GameSettings) -> Result<Game, GameError> {
+/// Plays one scripted game to its end, or until it fails. `None` when the
+/// deadline came first.
+fn play(
+    spec: GameSpec,
+    settings: &GameSettings,
+    deadline: Instant,
+) -> Result<Option<Game>, GameError> {
     let mut game = Game::new(spec, settings)?;
-    game.advance()?;
-    Ok(game)
+    game.advance_until(deadline)?;
+    Ok(game.is_over().then_some(game))
 }
 
 fn run_thread(cell: Matchup, thread: u64, options: &BenchOptions) -> Result<Totals, ContractError> {
@@ -206,10 +223,15 @@ fn run_thread(cell: Matchup, thread: u64, options: &BenchOptions) -> Result<Tota
     let mut totals = Totals::default();
     let mut seed = options.first_seed + thread * SEEDS_PER_THREAD;
     while Instant::now() < deadline {
-        let game = play(spec(cell, seed, options.bot), &options.settings);
+        let started = Instant::now();
+        let game = play(spec(cell, seed, options.bot), &options.settings, deadline);
         seed += 1;
         let game = match game {
-            Ok(game) => game,
+            Ok(Some(game)) => game,
+            Ok(None) => {
+                totals.cut_at_deadline += 1;
+                continue;
+            }
             Err(error) => {
                 *totals.failures.entry(error.failure()).or_default() += 1;
                 continue;
@@ -224,6 +246,9 @@ fn run_thread(cell: Matchup, thread: u64, options: &BenchOptions) -> Result<Tota
             }
         };
         totals.games += 1;
+        totals.slowest_game_seconds = totals
+            .slowest_game_seconds
+            .max(started.elapsed().as_secs_f64());
         totals.turn_caps += u64::from(finished.outcome.turn_cap);
         for (total, count) in totals.decisions.iter_mut().zip(counts.policy) {
             *total += u64::from(count);
@@ -275,6 +300,8 @@ fn cell_report(cell: Matchup, totals: &Totals, options: &BenchOptions) -> CellRe
         oracle_nodes_per_game: ratio(totals.oracle_nodes as f64, games),
         most_oracle_nodes: totals.most_oracle_nodes,
         turn_caps: totals.turn_caps,
+        games_cut_at_deadline: totals.cut_at_deadline,
+        slowest_game_seconds: totals.slowest_game_seconds,
         failures: totals
             .failures
             .iter()

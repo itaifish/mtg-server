@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
-from mtg_ops.bench_scripts import bench_script
-from mtg_ops.stack import FLEETS, Fleet
+from mtg_ops.bench_scripts import BENCH, bench_prefix, bench_script, log_output
+from mtg_ops.stack import FLEETS, STACK, Fleet
 
 DAY = "2026-12-19"
 
@@ -34,5 +34,15 @@ def test_gpu_script_benches_learner_and_inference_on_its_instance() -> None:
     assert '--shards "$work/runs/exp1-bench/shards"' in script
     assert 'bench-infer --checkpoint "$checkpoint"' in script
     assert "bc --run-id exp1-bench" in script
-    for name in names:
-        assert f"--arg file {name}" in script
+    assert "--compile-settings off on" in script
+
+
+@pytest.mark.parametrize("fleet", list(Fleet))
+def test_scripts_upload_the_full_log_and_print_only_its_end(fleet: Fleet) -> None:
+    instance = FLEETS[fleet].instance_types[0]
+    script, names = bench_script(fleet, instance, DAY, "abc1234")
+    prefix = f"s3://{STACK.bucket}/{bench_prefix(DAY, instance)}"
+    assert f"for name in {' '.join(names)} {log_output(instance)}; do" in script
+    assert f'"{prefix}$name"' in script
+    assert 'bash "$body" > "$log" 2>&1' in script
+    assert f'tail -c {BENCH.printed_log_bytes} "$log" >&2' in script

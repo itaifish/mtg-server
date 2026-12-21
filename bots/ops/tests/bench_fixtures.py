@@ -27,7 +27,11 @@ def bench_files(tmp_path: Path) -> tuple[Path, Path, Path]:
         tmp_path / "learner.json",
         {
             "instance_type": "g6.2xlarge",
-            "rows": [{"decisions_per_second": 6000.0}, {"decisions_per_second": 7500.0}],
+            "rows": [
+                {"compile": False, "decisions_per_second": 6000.0},
+                {"compile": False, "decisions_per_second": 7500.0},
+                {"compile": True, "decisions_per_second": 9000.0},
+            ],
         },
     )
     infer = write_json(

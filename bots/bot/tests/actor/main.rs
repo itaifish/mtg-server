@@ -1,6 +1,7 @@
 //! Tests of the actor, its shards and uploads, behavior cloning, the
 //! evaluation runner and the pieces they are built from.
 
+mod bench_env_test;
 mod cloning_test;
 mod determinism_test;
 mod eval_test;

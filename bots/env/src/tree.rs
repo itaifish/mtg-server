@@ -366,12 +366,20 @@ fn search(ctx: &Ctx, build: &Build) -> Result<bool, EnvFault> {
 const STOP_KINDS: [CandKind; 2] = [CandKind::Done, CandKind::SkipOptionalCost];
 
 /// A build whose completability a layer decides without a search: a mana
-/// payment (layer 2) and the structure of a decision with no costs.
+/// payment (layer 2), the structure of a decision with no costs, and a
+/// declaration of attackers or blockers that may stop where it is.
+///
+/// Without the combat cases, the search for a declaration goes one pick at
+/// a time to the end of the list, and each pick expands and checks every
+/// pair of blocker and attacker. In a Ruby Storm mirror with many tokens,
+/// one declaration of blockers ran for more than 25 minutes.
 fn shortcut(ctx: &Ctx, build: &Build) -> Result<Option<bool>, EnvFault> {
     match build {
         Build::Cast(cast) => cast.shortcut(ctx),
         Build::Activate(activate) => activate.shortcut(ctx),
-        _ => Ok(None),
+        Build::Attack(attack) => Ok(attack.may_stop().then_some(true)),
+        Build::Block(block) => Ok(block.may_stop().then_some(true)),
+        Build::Priority | Build::Answer(_) => Ok(None),
     }
 }
 

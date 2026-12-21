@@ -105,8 +105,21 @@ script (`mtg_ops/bench_scripts.py`):
   `mtg-learner bc` to get a checkpoint, and runs `mtg-bot bench-infer` on that checkpoint at batch
   64, 256 and 1,024.
 
-Each script prints its files as JSON lines, and `run.py` saves them under `bench/<date>/`. Run
-Command returns at most 24,000 characters of output per command, which these files fit in.
+Run Command keeps only the first 24,000 characters of a command's output and the first 8,000 of
+its errors. Each script therefore writes the full output of its benchmarks to
+`<instance type>-bench.log` on the host, uploads the log and its result files to
+`s3://mtg-bots-990343867959-us-east-2/bench/exp1-bench/<date>/<instance type>/`, and prints the
+last 7,000 bytes of the log as its errors. `run.py` downloads every file under that prefix into
+`bench/<date>/`.
+
+A `bench-env` thread stops at its deadline, in the middle of a game if it has to, and counts
+only the games that ended before it. The actor script then takes four cells of 450 seconds plus
+the image pull, inside its 3,600-second Run Command limit.
+
+The learner bench measures every batch with `torch.compile` off first; those cases must pass.
+It then measures with `torch.compile` on, and a case that fails to compile goes into the file's
+`failures` with its full traceback. `u.py` takes `T` from the rows with `torch.compile` off,
+since training runs without it.
 
 The GPU group can launch any type in its list (`g6.2xlarge`, `g5.2xlarge`, `g6.4xlarge`,
 `g5.4xlarge`), and the L40S group `g6e.xlarge` or `g6e.2xlarge`. `run.py` names each file after
@@ -142,7 +155,7 @@ variables on the hosts.
 | `mtg-bot actor` | `--run-id`, `--actor-id`, `--policy purposeful\|remote`, `--games-per-proc`, `--max-games`, `--data-dir`; for probes `--mode probe`, `--probe-deck`, `--cell <play>/<draw>` (repeated), `--probe-opponent checkpoint:<id>` | shards |
 | `mtg-bot infer` | `--bind`, `--checkpoints` | |
 | `mtg-learner bc\|ppo` | `--parity-binary`, `--target-games`, `--init-from` (ppo), `--data-dir`, `--idle-seconds` | checkpoints |
-| `mtg-learner bench` | `--instance`, `--shards`, `--seconds`, `--out-dir` | `bench/<date>/<instance>.json` |
+| `mtg-learner bench` | `--instance`, `--shards`, `--seconds`, `--compile-settings off on`, `--out-dir` | `bench/<date>/<instance>.json` with `rows` and `failures` |
 
 ## Checks
 

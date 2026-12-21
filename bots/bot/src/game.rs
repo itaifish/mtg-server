@@ -3,6 +3,7 @@
 //! them in batches, so a game here never calls a network itself.
 
 use std::iter::once;
+use std::time::Instant;
 
 use mtg_bots_contract::episode::{
     CheckpointId, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Outcome as SeatOutcome,
@@ -281,7 +282,17 @@ impl Game {
     /// Plays the scripted seats until a network seat has to decide or the
     /// game ends.
     pub fn advance(&mut self) -> Result<(), GameError> {
-        while self.waiting.is_none() {
+        self.advance_while(|| true)
+    }
+
+    /// Like `advance`, but stops before the next action once `deadline`
+    /// has passed. The game is then neither over nor waiting.
+    pub fn advance_until(&mut self, deadline: Instant) -> Result<(), GameError> {
+        self.advance_while(|| Instant::now() < deadline)
+    }
+
+    fn advance_while(&mut self, mut more: impl FnMut() -> bool) -> Result<(), GameError> {
+        while self.waiting.is_none() && more() {
             let Some(seat) = self.env.to_act() else {
                 return Ok(());
             };

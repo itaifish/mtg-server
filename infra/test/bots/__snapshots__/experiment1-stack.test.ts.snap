@@ -1592,6 +1592,24 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
               },
             },
             {
+              "Action": "s3:PutObject",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "Bucket83908E77",
+                        "Arn",
+                      ],
+                    },
+                    "/bench/*",
+                  ],
+                ],
+              },
+            },
+            {
               "Action": [
                 "s3:PutObject",
                 "s3:PutObjectTagging",
@@ -5112,6 +5130,24 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                       ],
                     },
                     "/runs/*/checkpoints/*",
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": "s3:PutObject",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "Bucket83908E77",
+                        "Arn",
+                      ],
+                    },
+                    "/bench/*",
                   ],
                 ],
               },

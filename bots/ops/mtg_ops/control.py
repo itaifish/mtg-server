@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import IntEnum
 from typing import Final
 
-from mtg_ops.bench_scripts import BENCH_HOSTS, bench_entries, bench_script
+from mtg_ops.bench_scripts import BENCH_HOSTS, bench_prefix, bench_script
 from mtg_ops.caps import check_caps
 from mtg_ops.clock import Clock
 from mtg_ops.cloud import Cloud, CommandStatus
@@ -76,6 +75,14 @@ class StartRequest:
     yes: bool
     probe: str | None = None
     expected_cost: float | None = None
+
+
+@dataclass(frozen=True)
+class _BenchCommand:
+    instance_id: str
+    command_id: str
+    names: tuple[str, ...]
+    prefix: str
 
 
 class Controller:
@@ -298,35 +305,35 @@ class Controller:
         hosts = self._wait_healthy(step.fleets)
         self._wait_online(hosts.values())
         day = started.strftime(FILES.date_format)
-        commands: dict[Fleet, tuple[str, str, tuple[str, ...]]] = {}
+        commands: dict[Fleet, _BenchCommand] = {}
         for fleet, instance_id in hosts.items():
             instance_type = self._instance_type(fleet, instance_id)
             script, names = bench_script(fleet, instance_type, day, image_tag)
             command_id = self.cloud.send_command(
                 instance_id, script, BENCH_HOSTS[fleet].timeout_seconds
             )
-            commands[fleet] = (instance_id, command_id, names)
+            commands[fleet] = _BenchCommand(
+                instance_id, command_id, names, bench_prefix(day, instance_type)
+            )
             self.say(f"{fleet}: benchmark sent to {instance_id} as {command_id}")
         failed = self._collect_bench(started, commands)
         self.finish()
         return Exit.FAILED if failed else Exit.OK
 
-    def _collect_bench(
-        self, day: datetime, commands: dict[Fleet, tuple[str, str, tuple[str, ...]]]
-    ) -> list[Fleet]:
+    def _collect_bench(self, day: datetime, commands: dict[Fleet, _BenchCommand]) -> list[Fleet]:
         pending = dict(commands)
         failed: list[Fleet] = []
         while pending:
-            for fleet, (instance_id, command_id, names) in list(pending.items()):
-                result = self.cloud.command_result(command_id, instance_id)
+            for fleet, command in list(pending.items()):
+                result = self.cloud.command_result(command.command_id, command.instance_id)
                 if not result.status.finished:
                     continue
                 del pending[fleet]
                 self.say(f"{fleet}: benchmark {result.status}")
                 if result.stderr:
-                    self.say(f"{fleet} stderr:\n{result.stderr}")
-                saved = self._save_bench(day, result.stdout)
-                lost = sorted(set(names) - saved)
+                    self.say(f"{fleet} log tail:\n{result.stderr}")
+                saved = self._save_bench(day, command.prefix)
+                lost = sorted(set(command.names) - saved)
                 if lost:
                     self.say(f"{fleet}: no output for {', '.join(lost)}")
                 if result.status is not CommandStatus.SUCCESS or lost:
@@ -335,10 +342,15 @@ class Controller:
                 self.clock.sleep(TIMING.command_poll_seconds)
         return failed
 
-    def _save_bench(self, day: datetime, stdout: str) -> set[str]:
+    def _save_bench(self, day: datetime, prefix: str) -> set[str]:
+        """Downloads every file a host uploaded. Returns their names."""
         saved: set[str] = set()
-        for name, content in bench_entries(stdout):
-            path = self.ledger.write_bench(day, name, json.dumps(content, indent=2))
+        for key in self.cloud.list_keys(prefix):
+            body = self.cloud.read_object(key)
+            if body is None:
+                continue
+            name = key.removeprefix(prefix)
+            path = self.ledger.write_bench(day, name, body.decode(errors="replace"))
             self.say(f"saved {path}")
             saved.add(name)
         return saved

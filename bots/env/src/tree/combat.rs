@@ -84,6 +84,11 @@ impl AttackBuild {
         })
     }
 
+    /// Whether `Done` is one of the candidates, which completes the build.
+    pub(super) fn may_stop(&self) -> bool {
+        self.awaiting.is_none() && (self.may_pass || !self.chosen.is_empty())
+    }
+
     fn expand(&self, ctx: &Ctx) -> Result<Expansion, EnvFault> {
         if let Some(attacker) = self.awaiting {
             let mut children = vec![];
@@ -115,7 +120,7 @@ impl AttackBuild {
             };
             children.push(Child::build(pick, Build::Attack(next)));
         }
-        if self.may_pass || !self.chosen.is_empty() {
+        if self.may_stop() {
             children.push(Child::complete(
                 candidate(CandKind::Done, [None, None]),
                 self.declaration(),
@@ -153,6 +158,11 @@ impl BlockBuild {
             let count = self.blockers_of(option.attacker);
             count == 0 || count >= option.minimum_blockers
         })
+    }
+
+    /// Whether `NoBlock` is one of the candidates, which completes the build.
+    pub(super) fn may_stop(&self) -> bool {
+        self.is_legal()
     }
 
     /// Whether picks of blockers after `after` can make the declaration
@@ -247,7 +257,7 @@ impl BlockBuild {
                 children.push(Child::build(pick, Build::Block(next)));
             }
         }
-        if self.is_legal() {
+        if self.may_stop() {
             children.push(Child::complete(
                 candidate(CandKind::NoBlock, [None, None]),
                 vec![GameAction::DeclareBlockers {
@@ -266,3 +276,7 @@ pub(super) fn expand_attack(ctx: &Ctx, build: &AttackBuild) -> Result<Expansion,
 pub(super) fn expand_block(ctx: &Ctx, build: &BlockBuild) -> Result<Expansion, EnvFault> {
     build.expand(ctx)
 }
+
+#[cfg(test)]
+#[path = "combat_test.rs"]
+mod tests;

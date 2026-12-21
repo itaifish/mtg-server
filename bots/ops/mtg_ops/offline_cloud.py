@@ -71,6 +71,9 @@ class OfflineCloud:
         pointer = {"checkpoint_id": OFFLINE.checkpoint_id, "policy_version": OFFLINE.policy_version}
         return json.dumps(pointer).encode()
 
+    def list_keys(self, prefix: str) -> list[str]:
+        return []
+
     def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
         return set(instance_ids)
 

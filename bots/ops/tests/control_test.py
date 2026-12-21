@@ -8,13 +8,14 @@ from mtg_ops.control import Controller, Exit, StartRequest
 from mtg_ops.ledger import Active, Ledger
 from mtg_ops.stack import FLEETS, Fleet, Repository
 from mtg_ops.steps import PROBES, StepId
-from tests.fakes import START, FakeClock, FakeCloud, manifest, pointer
+from tests.fakes import START, FakeClock, FakeCloud, bench_uploads, manifest, pointer
 
 TAG = "abc1234"
 BC_TAG_KEY = "runs/exp1-bc/checkpoints/tags/bc-final.json"
 GPU = FLEETS[Fleet.GPU].asg_name
 ACTORS = FLEETS[Fleet.ACTORS].asg_name
 L40S = FLEETS[Fleet.BENCH_L40S].asg_name
+BENCH_DAY = START.strftime("%Y-%m-%d")
 
 
 def make(tmp_path: Path, cloud: FakeCloud) -> tuple[Controller, Ledger, list[str]]:
@@ -176,27 +177,29 @@ def test_stop_scales_every_group_before_it_idles_the_run(tmp_path: Path) -> None
     assert ledger.spend() == [{"step": "3", "cumulative": 3.0}]
 
 
-def _bench_output(*names: str) -> str:
-    lines = [json.dumps({"file": name, "content": {"rows": []}}) for name in names]
-    return "\n".join(["docker login noise", *lines])
-
-
 def test_bench_runs_on_each_host_saves_the_output_and_scales_down(tmp_path: Path) -> None:
     cloud = FakeCloud(spend=1.0)
-    cloud.command_output = {
-        f"i-{ACTORS}-0": _bench_output("c8g.4xlarge-env.json"),
-        f"i-{GPU}-0": _bench_output("g6.2xlarge-learner.json", "g6.2xlarge-infer.json"),
-        f"i-{L40S}-0": _bench_output("g6e.xlarge-learner.json", "g6e.xlarge-infer.json"),
+    cloud.objects = {
+        **bench_uploads(BENCH_DAY, "c8g.4xlarge", "c8g.4xlarge-env.json"),
+        **bench_uploads(
+            BENCH_DAY, "g6.2xlarge", "g6.2xlarge-learner.json", "g6.2xlarge-infer.json"
+        ),
+        **bench_uploads(
+            BENCH_DAY, "g6e.xlarge", "g6e.xlarge-learner.json", "g6e.xlarge-infer.json"
+        ),
     }
     controller, ledger, _ = make(tmp_path, cloud)
     assert start(controller, StepId.BENCH) is Exit.OK
     assert cloud.calls[0] == "put_run none"
     assert len(cloud.scripts) == 3
-    saved = sorted(path.name for path in (tmp_path / "bench" / "2026-12-19").iterdir())
+    saved = sorted(path.name for path in (tmp_path / "bench" / BENCH_DAY).iterdir())
     assert saved == [
+        "c8g.4xlarge-bench.log",
         "c8g.4xlarge-env.json",
+        "g6.2xlarge-bench.log",
         "g6.2xlarge-infer.json",
         "g6.2xlarge-learner.json",
+        "g6e.xlarge-bench.log",
         "g6e.xlarge-infer.json",
         "g6e.xlarge-learner.json",
     ]

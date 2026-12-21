@@ -103,6 +103,12 @@ export class HostRoles extends Construct {
 				resources: [bucket.arnForObjects(RUN_KEYS.checkpoints)],
 			}),
 		);
+		actor.addToPolicy(
+			new iam.PolicyStatement({
+				actions: ['s3:PutObject'],
+				resources: [bucket.arnForObjects(`${BUCKET_PREFIXES.bench}/*`)],
+			}),
+		);
 		for (const [tag, key] of Object.entries(TAGGED_RUN_KEYS) as [DataTag, string][]) {
 			actor.addToPolicy(
 				new iam.PolicyStatement({

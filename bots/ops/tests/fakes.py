@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from mtg_ops.bench_scripts import bench_prefix, log_output
 from mtg_ops.cloud import (
     CommandResult,
     CommandStatus,
@@ -44,7 +45,6 @@ class FakeCloud:
     spot: float = 0.5
     images: set[str] = field(default_factory=set)
     objects: dict[str, bytes] = field(default_factory=dict)
-    command_output: dict[str, str] = field(default_factory=dict)
     command_status: CommandStatus = CommandStatus.SUCCESS
     run: RunConfig = field(default_factory=RunConfig.idle)
     endpoint: str = STACK.idle_endpoint
@@ -105,6 +105,9 @@ class FakeCloud:
     def read_object(self, key: str) -> bytes | None:
         return self.objects.get(key)
 
+    def list_keys(self, prefix: str) -> list[str]:
+        return sorted(key for key in self.objects if key.startswith(prefix))
+
     def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
         return set(instance_ids)
 
@@ -114,7 +117,7 @@ class FakeCloud:
         return f"command-{instance_id}"
 
     def command_result(self, command_id: str, instance_id: str) -> CommandResult:
-        return CommandResult(self.command_status, self.command_output.get(instance_id, ""), "")
+        return CommandResult(self.command_status, "", "")
 
     def get_network(self) -> Network:
         return NETWORK
@@ -161,6 +164,15 @@ class FakeCloud:
     @property
     def live_nat_gateways(self) -> list[str]:
         return [key for key, state in self.nat_states.items() if state.live]
+
+
+def bench_uploads(day: str, instance_type: str, *names: str) -> dict[str, bytes]:
+    """The objects a host uploads after its benchmark writes `names`, with `{"rows": []}` in
+    each."""
+    prefix = bench_prefix(day, instance_type)
+    uploads = {f"{prefix}{name}": json.dumps({"rows": []}).encode() for name in names}
+    uploads[f"{prefix}{log_output(instance_type)}"] = b"docker login noise\n"
+    return uploads
 
 
 def pointer(checkpoint_id: str) -> bytes:

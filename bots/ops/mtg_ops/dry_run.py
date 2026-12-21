@@ -115,6 +115,10 @@ class DryRunCloud:
         self._read(f"s3api get-object --bucket {STACK.bucket} --key {key}")
         return self._reads.read_object(key)
 
+    def list_keys(self, prefix: str) -> list[str]:
+        self._read(f"s3api list-objects-v2 --bucket {STACK.bucket} --prefix {prefix}")
+        return self._reads.list_keys(prefix)
+
     def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
         ids = ",".join(instance_ids)
         self._read(f"ssm describe-instance-information --filters Key=InstanceIds,Values={ids}")

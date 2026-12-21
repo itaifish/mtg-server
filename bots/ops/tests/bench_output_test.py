@@ -3,25 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from mtg_ops.bench_scripts import bench_entries
 from mtg_ops.run_cli import main
-from mtg_ops.stack import FLEETS, Fleet
-from tests.fakes import FakeClock, FakeCloud
+from tests.fakes import START, FakeClock, FakeCloud, bench_uploads
 
-GPU = FLEETS[Fleet.GPU].asg_name
-LOG_LINE = json.dumps({"level": "info", "message": "actor finished", "games": 128})
-
-
-def test_bench_entries_skips_container_log_lines() -> None:
-    stdout = "\n".join(
-        [
-            LOG_LINE,
-            "{not json",
-            json.dumps({"file": "c8g.4xlarge-env.json", "content": {"g_core": 0.2}}),
-        ]
-    )
-
-    assert bench_entries(stdout) == [("c8g.4xlarge-env.json", {"g_core": 0.2})]
+BENCH_DAY = START.strftime("%Y-%m-%d")
 
 
 class FailingSendCloud(FakeCloud):
@@ -43,13 +28,13 @@ def test_an_unexpected_error_stops_everything_and_still_raises(tmp_path: Path) -
     assert cloud.addresses == set()
 
 
-def test_a_log_line_in_the_gpu_output_does_not_stop_the_bench(tmp_path: Path) -> None:
+def test_the_gpu_host_uploads_are_saved_byte_for_byte_with_its_log(tmp_path: Path) -> None:
     files = ("g6.2xlarge-learner.json", "g6.2xlarge-infer.json")
-    printed = [json.dumps({"file": name, "content": {"rows": []}}) for name in files]
-    cloud = FakeCloud(spend=0.0, command_output={f"i-{GPU}-0": "\n".join([LOG_LINE, *printed])})
+    cloud = FakeCloud(spend=0.0, objects=bench_uploads(BENCH_DAY, "g6.2xlarge", *files))
     argv = ["--state-dir", str(tmp_path), "start", "2", "--image-tag", "t", "--yes"]
 
     main(argv, cloud=cloud, clock=FakeClock(), printer=lambda _: None)
 
-    saved = {path.name for path in (tmp_path / "bench").rglob("*.json")}
-    assert set(files) <= saved
+    day = tmp_path / "bench" / BENCH_DAY
+    assert {path.name for path in day.iterdir()} >= {*files, "g6.2xlarge-bench.log"}
+    assert json.loads((day / files[0]).read_text()) == {"rows": []}

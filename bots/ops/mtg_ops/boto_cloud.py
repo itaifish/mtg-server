@@ -184,6 +184,14 @@ class BotoCloud:
         body: bytes = response["Body"].read()
         return body
 
+    def list_keys(self, prefix: str) -> list[str]:
+        pages = self._client("s3").get_paginator("list_objects_v2")
+        return [
+            str(item["Key"])
+            for page in pages.paginate(Bucket=STACK.bucket, Prefix=prefix)
+            for item in page.get("Contents", [])
+        ]
+
     def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
         if not instance_ids:
             return set()

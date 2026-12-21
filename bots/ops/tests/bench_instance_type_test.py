@@ -26,8 +26,7 @@ def test_the_gpu_script_benches_the_type_the_host_launched_as() -> None:
     assert names == (f"{A10G}-learner.json", f"{A10G}-infer.json")
     assert f"bench --instance {A10G}" in script
     for name in names:
-        assert f"--arg file {name} --arg type {A10G}" in script
-        assert "content: (. + {instance_type: $type})" in script
+        assert f"jq --arg type {A10G} '. + {{instance_type: $type}}' \"$out/{name}\"" in script
 
 
 def test_a_type_outside_the_group_list_is_refused() -> None:

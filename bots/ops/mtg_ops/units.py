@@ -1,6 +1,7 @@
 """The measured units behind `U` (spec section 1), from the Step 2 output and a step's usage.
 
-- `T` is the best trained decisions per second in the learner benchmark.
+- `T` is the best trained decisions per second in the learner benchmark with `torch.compile` off,
+  the setting training runs with.
 - `I` is the best inferred decisions per second in the inference benchmark.
 - `d` is the policy decisions per seat per game the actors recorded.
 - `g_core` is games per second per Graviton core. Games counted in shards are divided by the
@@ -32,6 +33,7 @@ class _UnitConstants:
     spot_margin: float = 1.1
     seats: int = 2
     games_per_million: float = 1e6
+    compile_key: str = "compile"
 
 
 UNITS: Final = _UnitConstants()
@@ -75,6 +77,14 @@ def best_rate(path: Path) -> float:
     return max(float(row["decisions_per_second"]) for row in rows)
 
 
+def trained_rate(path: Path) -> float:
+    """The highest `decisions_per_second` across the learner rows with `torch.compile` off."""
+    rows = [row for row in _load(path)["rows"] if not row[UNITS.compile_key]]
+    if not rows:
+        raise ValueError(f"{path} has no learner rows with torch.compile off")
+    return max(float(row["decisions_per_second"]) for row in rows)
+
+
 def actor_counts_from_bench(path: Path) -> ActorCounts:
     """Counts from a `mtg-bot bench-env` report. Its `decisions_per_seat` are means per game, and
     the core-seconds are set so that games over core-seconds is the report's `g_core`."""
@@ -104,7 +114,7 @@ def unit_costs(learner: Path, infer: Path, actors: ActorCounts, usage: Usage) ->
         raise ValueError(f"{actors.source} counted no games or no actor time")
     return UnitCosts(
         decisions=actors.decisions / (UNITS.seats * actors.games),
-        trained=best_rate(learner),
+        trained=trained_rate(learner),
         inferred=best_rate(infer),
         core_games=actors.games / actors.core_seconds,
         gpu_price=usage.mean_price(gpu_instance_type(learner, infer)) * UNITS.spot_margin,
