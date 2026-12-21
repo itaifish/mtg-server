@@ -28,10 +28,10 @@ export const CONTEXT_KEYS = {
 
 export const NAMES = {
 	bucket: `mtg-bots-${EXPERIMENT1_ENV.account}-${EXPERIMENT1_ENV.region}`,
-	budget: 'mtg-bots-exp1',
+	budgetPrefix: 'mtg-bots-exp1',
 	budgetTopic: 'mtg-bots-budget',
 	stopTopic: 'mtg-bots-budget-stop',
-	stopPolicy: 'mtg-bots-exp1-budget-stop',
+	stopPolicyPrefix: 'mtg-bots-exp1-budget-stop',
 	gpuSecurityGroup: 'bots-gpu',
 	actorSecurityGroup: 'bots-actor',
 	killSwitchFunction: 'mtg-bots-exp1-kill-switch',
@@ -229,6 +229,16 @@ export const BUDGET = {
 	/** Roles the $500 budget action denies new instances to. Isengard names the Admin role `Admin`. */
 	stopTargetRoles: ['Admin'],
 } as const;
+
+/**
+ * A change to a budget's amounts, or to the stop policy's description, makes CloudFormation replace
+ * the resource. It makes the replacement before it deletes the old resource, so a fixed name fails
+ * with "already exists". With the amount in the name, a new amount gives a new name.
+ */
+export const SPEND_GUARD_NAMES = {
+	budget: `${NAMES.budgetPrefix}-${BUDGET.limitUsd}usd`,
+	stopPolicy: `${NAMES.stopPolicyPrefix}-${BUDGET.stopThresholdUsd}usd`,
+} as const satisfies Record<string, string>;
 
 /** Budgets data lags 8 to 24 hours, so this meter is the guard that binds first. */
 export const SPEND_METER = {

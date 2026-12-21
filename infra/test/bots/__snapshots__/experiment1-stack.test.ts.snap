@@ -2150,7 +2150,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Amount": 500,
             "Unit": "USD",
           },
-          "BudgetName": "mtg-bots-exp1",
+          "BudgetName": "mtg-bots-exp1-500usd",
           "BudgetType": "COST",
           "CostFilters": {
             "Region": [
@@ -2354,7 +2354,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                         {
                           "Ref": "AWS::Partition",
                         },
-                        ":budgets::990343867959:budget/mtg-bots-exp1",
+                        ":budgets::990343867959:budget/mtg-bots-exp1-500usd",
                       ],
                     ],
                   },
@@ -3152,7 +3152,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
     "SpendGuardStopPolicy3B5E5242": {
       "Properties": {
         "Description": "Attached by the mtg-bots budget action at $500. Detach it to start instances again.",
-        "ManagedPolicyName": "mtg-bots-exp1-budget-stop",
+        "ManagedPolicyName": "mtg-bots-exp1-budget-stop-500usd",
         "Path": "/",
         "PolicyDocument": {
           "Statement": [
@@ -3223,7 +3223,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                         {
                           "Ref": "AWS::Partition",
                         },
-                        ":budgets::990343867959:budget/mtg-bots-exp1",
+                        ":budgets::990343867959:budget/mtg-bots-exp1-500usd",
                       ],
                     ],
                   },
@@ -5743,7 +5743,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
             "Amount": 500,
             "Unit": "USD",
           },
-          "BudgetName": "mtg-bots-exp1",
+          "BudgetName": "mtg-bots-exp1-500usd",
           "BudgetType": "COST",
           "CostFilters": {
             "Region": [
@@ -5944,7 +5944,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                         {
                           "Ref": "AWS::Partition",
                         },
-                        ":budgets::990343867959:budget/mtg-bots-exp1",
+                        ":budgets::990343867959:budget/mtg-bots-exp1-500usd",
                       ],
                     ],
                   },
@@ -6742,7 +6742,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
     "SpendGuardStopPolicy3B5E5242": {
       "Properties": {
         "Description": "Attached by the mtg-bots budget action at $500. Detach it to start instances again.",
-        "ManagedPolicyName": "mtg-bots-exp1-budget-stop",
+        "ManagedPolicyName": "mtg-bots-exp1-budget-stop-500usd",
         "Path": "/",
         "PolicyDocument": {
           "Statement": [
@@ -6813,7 +6813,7 @@ systemctl enable --now mtg-bots-spot-watch.service mtg-bots-checkpoint-sync.time
                         {
                           "Ref": "AWS::Partition",
                         },
-                        ":budgets::990343867959:budget/mtg-bots-exp1",
+                        ":budgets::990343867959:budget/mtg-bots-exp1-500usd",
                       ],
                     ],
                   },

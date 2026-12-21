@@ -18,6 +18,7 @@ import {
 	LOG_RETENTION,
 	NAMES,
 	NAT,
+	SPEND_GUARD_NAMES,
 	SPEND_METER,
 	STOP_DENIED_ACTIONS,
 	TAG_KEYS,
@@ -185,7 +186,7 @@ export class SpendGuard extends Construct {
 
 		const budget = new budgets.CfnBudget(this, 'Budget', {
 			budget: {
-				budgetName: NAMES.budget,
+				budgetName: SPEND_GUARD_NAMES.budget,
 				budgetType: BUDGET_VALUES.type,
 				timeUnit: BUDGET_VALUES.timeUnit,
 				budgetLimit: { amount: BUDGET.limitUsd, unit: BUDGET_VALUES.currency },
@@ -204,9 +205,8 @@ export class SpendGuard extends Construct {
 		});
 
 		const stopPolicy = new iam.ManagedPolicy(this, 'StopPolicy', {
-			managedPolicyName: NAMES.stopPolicy,
-			description:
-				'Attached by the mtg-bots budget action at $500. Detach it to start instances again.',
+			managedPolicyName: SPEND_GUARD_NAMES.stopPolicy,
+			description: `Attached by the mtg-bots budget action at $${BUDGET.stopThresholdUsd}. Detach it to start instances again.`,
 			statements: [
 				new iam.PolicyStatement({
 					effect: iam.Effect.DENY,
@@ -299,7 +299,7 @@ export class SpendGuard extends Construct {
 							service: 'budgets',
 							region: '',
 							resource: 'budget',
-							resourceName: NAMES.budget,
+							resourceName: SPEND_GUARD_NAMES.budget,
 						}),
 					},
 				},
