@@ -28,6 +28,13 @@ def memory_fraction(budget_mib: int, total_bytes: int) -> float:
     return budget / total_bytes
 
 
+def device_index(device: torch.device, current: int) -> int:
+    """The index of `device`. `set_per_process_memory_fraction` refuses a device with no index,
+    which is what `torch.device("cuda")` is, so a bare device means the current one."""
+    return current if device.index is None else device.index
+
+
 def cap_gpu_memory(device: torch.device, budget_mib: int) -> None:
-    total = torch.cuda.get_device_properties(device).total_memory
-    torch.cuda.set_per_process_memory_fraction(memory_fraction(budget_mib, total), device)
+    index = device_index(device, torch.cuda.current_device())
+    total = torch.cuda.get_device_properties(index).total_memory
+    torch.cuda.set_per_process_memory_fraction(memory_fraction(budget_mib, total), index)
