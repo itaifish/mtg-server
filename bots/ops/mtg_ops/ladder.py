@@ -36,8 +36,9 @@ class _LadderSettings:
     every_minutes: float = 30.0
     # The ladder's share of the actor processes a training step runs, at most.
     actor_share: float = 0.10
-    # One `mtg-bot eval` process plays this many bundles. A bundle is 4 cells times 8 games, and
-    # one core plays about 0.5 remote-policy games a second, so 14 bundles take about 15 minutes.
+    # One `mtg-bot eval` process plays this many bundles in a ladder against the two anchor
+    # opponents. A bundle is 4 cells times 8 games, and one core plays about 0.5 remote-policy
+    # games a second, so 14 bundles take about 15 minutes.
     bundles_per_process: int = 14
     games_in_flight: int = 32
     timeout_seconds: int = 2700
@@ -83,10 +84,11 @@ class LadderPlan:
     target: str
     opponents: tuple[str, ...]
     processes: int
+    bundles_per_process: int
 
     @property
     def bundles(self) -> int:
-        return self.processes * LADDER.bundles_per_process
+        return self.processes * self.bundles_per_process
 
     @property
     def games(self) -> int:
@@ -114,8 +116,8 @@ class LadderPlan:
         return {
             "eval_id": self.eval_id,
             "cells": list(SEAT_CELLS),
-            "bundles": LADDER.bundles_per_process,
-            "first_bundle": index * LADDER.bundles_per_process,
+            "bundles": self.bundles_per_process,
+            "first_bundle": index * self.bundles_per_process,
             "pairings": pairings,
             "checkpoints": ".",
             "output": self.results_names()[index],
@@ -131,7 +133,14 @@ def ladder_plan(target: str, earlier: Sequence[str], actor_processes: int) -> La
         target=target,
         opponents=opponents,
         processes=ladder_processes(actor_processes),
+        bundles_per_process=bundles_per_process(len(opponents)),
     )
+
+
+def bundles_per_process(opponents: int) -> int:
+    """Bundles for each process, so that every ladder plays as many games as the first one.
+    A ladder with fewer opponents plays more bundles in the same time."""
+    return LADDER.bundles_per_process * len(ANCHOR_OPPONENTS) // opponents
 
 
 def results_prefix(run_id: str, eval_id: str) -> str:

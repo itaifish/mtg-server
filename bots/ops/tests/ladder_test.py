@@ -50,14 +50,22 @@ def test_every_pairing_plays_both_seat_orders_on_one_seed_per_bundle() -> None:
     for opponent in plan.opponents:
         assert {(target, opponent), (opponent, target)} <= orders
     assert manifest["cells"] == list(SEAT_CELLS)
-    assert manifest["first_bundle"] == LADDER.bundles_per_process
-    assert manifest["bundles"] == LADDER.bundles_per_process
+    assert manifest["first_bundle"] == plan.bundles_per_process
+    assert manifest["bundles"] == plan.bundles_per_process
     assert manifest["output"] == "results-1.parquet"
 
 
-def test_the_first_ladder_plays_672_games_and_a_later_one_336() -> None:
-    assert ladder_plan(TARGET, [], 32).games == 672
-    assert ladder_plan(TARGET, ["exp1-ppo-u00000200"], 32).games == 336
+def test_a_later_ladder_plays_as_many_games_as_the_first() -> None:
+    first = ladder_plan(TARGET, [], 32)
+    later = ladder_plan(TARGET, ["exp1-ppo-u00000200"], 32)
+    assert first.games == later.games == 672
+    assert later.bundles_per_process == 2 * first.bundles_per_process
+
+
+def test_later_ladder_processes_play_separate_seeds() -> None:
+    later = ladder_plan(TARGET, ["exp1-ppo-u00000200"], 32)
+    starts = [later.manifest(index)["first_bundle"] for index in range(later.processes)]
+    assert starts == [index * later.bundles_per_process for index in range(later.processes)]
 
 
 def test_ladder_results_live_outside_the_shard_prefix_the_learner_reads() -> None:

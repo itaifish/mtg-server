@@ -156,8 +156,9 @@ learner updates), `watch` sends a ladder to one actor host over Run Command:
   before it.
 - Every bundle plays each pairing in both seat orders on one game seed, on the four seat-cells of
   Ruby Storm and Esper Goryo's.
-- Three `mtg-bot eval --endpoint` containers of one core each play 14 bundles apiece: 672 games
-  in the first ladder and 336 in each later one. They ask the GPU host's inference service for the
+- Three `mtg-bot eval --endpoint` containers of one core each play 672 games per ladder: 14
+  bundles apiece in the first ladder and 28 in each later one, which has one opponent instead of
+  two. They ask the GPU host's inference service for the
   checkpoint seats. Three of the step's 32 actor processes is under 10% of the actor fleet.
 - The host uploads `results-<n>.parquet` to `runs/<run>/ladder/<eval id>/` with the tag
   `mtg-bots-data=ladder`. `watch` fits pool Elo over every ladder of the run with
