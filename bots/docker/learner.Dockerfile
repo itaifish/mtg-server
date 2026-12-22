@@ -70,6 +70,10 @@ RUN UV_NO_SYNC=0 uv sync --extra cuda --no-dev \
 ENV HOME=$APP_HOME \
     TRITON_CACHE_DIR=$APP_HOME/.cache/triton \
     TORCHINDUCTOR_CACHE_DIR=$APP_HOME/.cache/torchinductor
+# Batches pad to a different width every pass. With expandable segments the allocator grows one
+# mapping in place, so blocks freed by a narrow pass serve a wide one, and the learner stays
+# inside its `--gpu-memory-mib` budget with less memory held in free blocks.
+ENV PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 COPY --from=builder /out/mtg-bot /usr/local/bin/mtg-bot
 # `mtg-bot parity` loads ONNX Runtime at run time. The learner's onnxruntime wheel ships the
 # same CPU library, so the binary reuses it.

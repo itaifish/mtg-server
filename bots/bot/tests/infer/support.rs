@@ -260,6 +260,7 @@ pub fn limits(max_rows: usize, max_wait: Duration) -> BatchLimits {
     BatchLimits {
         max_rows: NonZeroUsize::new(max_rows).expect("a test batch holds rows"),
         max_wait,
+        ..BatchLimits::default()
     }
 }
 

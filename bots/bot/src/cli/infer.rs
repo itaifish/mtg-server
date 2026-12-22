@@ -6,12 +6,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::Context;
+use anyhow::{bail, Context};
 use clap::{Args, ValueEnum};
 use mtg_bot::infer::config::{
     defaults, BatchLimits, Device, InferConfig, ParityPolicy, PrivateAddr,
 };
 use mtg_bot::infer::loader::DirectorySource;
+use mtg_bot::infer::memory::SessionMemory;
 use mtg_bot::infer::ort_model::environment;
 use mtg_bot::infer::server::start;
 use tokio::runtime::Builder;
@@ -54,6 +55,11 @@ pub struct InferArgs {
     max_batch_wait_us: u64,
     #[arg(long, default_value_t = defaults::RESIDENT_SESSIONS)]
     resident_sessions: usize,
+    /// The GPU memory every session of the service may hold together, in
+    /// MiB. It sets the arena limit of each session and how many padded
+    /// row-tokens one model run holds. Without it, an arena has no limit.
+    #[arg(long)]
+    gpu_memory_mib: Option<usize>,
     #[arg(long, default_value_t = defaults::POLL_INTERVAL.as_secs())]
     poll_seconds: u64,
     #[arg(long, default_value_t = defaults::METRICS_INTERVAL.as_secs())]
@@ -69,7 +75,20 @@ fn positive(value: usize, flag: &str) -> anyhow::Result<NonZeroUsize> {
 }
 
 impl InferArgs {
+    fn memory(&self, resident: NonZeroUsize) -> anyhow::Result<Option<SessionMemory>> {
+        match (self.device, self.gpu_memory_mib) {
+            (_, None) => Ok(None),
+            (DeviceArg::Cuda, Some(budget)) => Ok(Some(SessionMemory::split(budget, resident)?)),
+            (DeviceArg::Cpu, Some(_)) => bail!("--gpu-memory-mib needs --device cuda"),
+        }
+    }
+
     pub(crate) fn config(&self) -> anyhow::Result<InferConfig> {
+        let resident = positive(self.resident_sessions, "resident-sessions")?;
+        let memory = self.memory(resident)?;
+        let max_row_tokens = memory.map_or(BatchLimits::default().max_row_tokens, |memory| {
+            memory.max_row_tokens
+        });
         Ok(InferConfig {
             bind: PrivateAddr::new(SocketAddr::new(self.bind, self.port))?,
             checkpoints: self.checkpoints.clone(),
@@ -77,13 +96,15 @@ impl InferArgs {
                 DeviceArg::Cpu => Device::Cpu,
                 DeviceArg::Cuda => Device::Cuda {
                     device_id: self.cuda_device,
+                    arena_bytes: memory.map(|memory| memory.arena_bytes),
                 },
             },
             batch: BatchLimits {
                 max_rows: positive(self.max_batch_rows, "max-batch-rows")?,
                 max_wait: Duration::from_micros(self.max_batch_wait_us),
+                max_row_tokens,
             },
-            resident_sessions: positive(self.resident_sessions, "resident-sessions")?,
+            resident_sessions: resident,
             poll_interval: Duration::from_secs(self.poll_seconds),
             metrics_interval: Duration::from_secs(self.metrics_seconds),
             parity: match self.parity {

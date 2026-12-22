@@ -5,6 +5,7 @@ import pytest
 
 from mtg_ops.cloud import CommandStatus
 from mtg_ops.control import Controller, Exit, StartRequest
+from mtg_ops.gpu_memory import TRAINING_GPU, infer_flags
 from mtg_ops.ledger import Active, Ledger
 from mtg_ops.stack import FLEETS, Fleet, Repository
 from mtg_ops.steps import PROBES, StepId
@@ -99,7 +100,11 @@ def test_training_writes_the_run_before_it_scales(tmp_path: Path) -> None:
     assert f"set_desired {ACTORS} 2" in cloud.calls
     assert cloud.run.learner_args[:2] == ("bc", "--parity-binary")
     assert cloud.run.learner_args[-2:] == ("--target-games", "1000000")
-    assert cloud.run.infer_args == ("--checkpoints", "/var/lib/mtg-bots/runs/exp1-bc/checkpoints")
+    assert cloud.run.infer_args == (
+        "--checkpoints",
+        "/var/lib/mtg-bots/runs/exp1-bc/checkpoints",
+        *infer_flags(TRAINING_GPU),
+    )
     active = ledger.active()
     assert active is not None and active.step is StepId.CLONE
 

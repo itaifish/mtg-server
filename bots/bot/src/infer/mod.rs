@@ -7,6 +7,9 @@ pub mod config;
 mod cuda_options_test;
 pub mod error;
 pub mod loader;
+pub mod memory;
+#[cfg(test)]
+mod memory_test;
 pub mod metrics;
 pub mod model;
 pub mod ort_model;
@@ -18,6 +21,9 @@ pub mod placement;
 mod placement_test;
 pub mod proto;
 pub mod request;
+pub mod rows;
+#[cfg(test)]
+mod rows_test;
 pub mod scoring;
 pub mod server;
 pub mod sessions;

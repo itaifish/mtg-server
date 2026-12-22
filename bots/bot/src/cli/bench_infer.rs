@@ -54,6 +54,7 @@ pub fn run(args: BenchInferArgs) -> anyhow::Result<()> {
         DeviceArg::Cuda => (
             Device::Cuda {
                 device_id: args.cuda_device,
+                arena_bytes: None,
             },
             CUDA_NAME,
         ),

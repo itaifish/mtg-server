@@ -39,7 +39,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-bc/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-bc/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -54,6 +56,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "1000000"
         ],
@@ -97,7 +101,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -112,6 +118,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "1000000",
           "--set",
@@ -159,7 +167,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -174,6 +184,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "2000000",
           "--set",
@@ -229,7 +241,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-probe-goryos-1m/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-1m/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -244,6 +258,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "200000",
           "--set",
@@ -301,7 +317,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-probe-goryos-2m/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-2m/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -316,6 +334,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "200000",
           "--set",
@@ -371,7 +391,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-1m/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-1m/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -386,6 +408,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "200000",
           "--set",
@@ -441,7 +465,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-2m/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-2m/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -456,6 +482,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "200000",
           "--set",
@@ -513,7 +541,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-probe-storm-1m/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-1m/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -528,6 +558,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "200000",
           "--set",
@@ -585,7 +617,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-probe-storm-2m/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-2m/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -600,6 +634,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "200000",
           "--set",
@@ -655,7 +691,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-1m/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-1m/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -670,6 +708,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "200000",
           "--set",
@@ -725,7 +765,9 @@
           "--port",
           "50051",
           "--checkpoints",
-          "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-2m/checkpoints"
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-2m/checkpoints",
+          "--gpu-memory-mib",
+          "9216"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -740,6 +782,8 @@
           "--parity-binary",
           "/usr/local/bin/mtg-bot",
           "--compile",
+          "--gpu-memory-mib",
+          "10240",
           "--target-games",
           "200000",
           "--set",

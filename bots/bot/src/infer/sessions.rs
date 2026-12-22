@@ -125,7 +125,7 @@ fn gate(
     let mut model = loaded.model;
     match (loaded.parity, settings.parity) {
         (Some(set), _) => {
-            let report = parity::check(model.as_mut(), &set, settings.batch.max_rows.get())?;
+            let report = parity::check(model.as_mut(), &set, settings.batch)?;
             if !report.passed() {
                 return Err(LoadError::Parity {
                     checkpoint: checkpoint.clone(),

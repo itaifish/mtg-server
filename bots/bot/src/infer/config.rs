@@ -6,6 +6,7 @@ use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use mtg_bots_contract::constants::MAX_TOKENS;
 use thiserror::Error;
 
 /// The settings the spec fixes for Experiment 1.
@@ -14,6 +15,8 @@ pub mod defaults {
 
     pub const PORT: u16 = 50051;
     pub const MAX_BATCH_ROWS: usize = 1024;
+    /// Without a GPU memory budget, a model run is limited by rows only.
+    pub const MAX_ROW_TOKENS: usize = MAX_BATCH_ROWS * super::MAX_TOKENS;
     pub const MAX_BATCH_WAIT: Duration = Duration::from_millis(2);
     pub const RESIDENT_SESSIONS: usize = 4;
     pub const POLL_INTERVAL: Duration = Duration::from_secs(10);
@@ -59,19 +62,27 @@ impl PrivateAddr {
 
 /// Where the network runs. `Cuda` registers the CUDA execution provider and
 /// fails the load when an operator cannot run there, instead of moving it to
-/// the CPU.
+/// the CPU. `arena_bytes` limits the memory arena of each session; without
+/// it, an arena grows to the largest batch it has run and keeps that memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Device {
     Cpu,
-    Cuda { device_id: i32 },
+    Cuda {
+        device_id: i32,
+        arena_bytes: Option<NonZeroUsize>,
+    },
 }
 
 /// A batch closes when it holds `max_rows` rows or when its first request has
 /// waited `max_wait`. A single request larger than `max_rows` runs alone.
+/// The network runs a batch in groups of rows whose padded row-tokens, rows
+/// times the widest token count, are at most `max_row_tokens`. Only this
+/// limit bounds the memory of one model run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BatchLimits {
     pub max_rows: NonZeroUsize,
     pub max_wait: Duration,
+    pub max_row_tokens: NonZeroUsize,
 }
 
 impl Default for BatchLimits {
@@ -80,6 +91,8 @@ impl Default for BatchLimits {
             max_rows: NonZeroUsize::new(defaults::MAX_BATCH_ROWS)
                 .expect("MAX_BATCH_ROWS is not zero"),
             max_wait: defaults::MAX_BATCH_WAIT,
+            max_row_tokens: NonZeroUsize::new(defaults::MAX_ROW_TOKENS)
+                .expect("MAX_ROW_TOKENS is not zero"),
         }
     }
 }

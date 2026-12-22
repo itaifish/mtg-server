@@ -11,12 +11,13 @@ use arrow_array::types::Float32Type;
 use arrow_array::{Array, RecordBatch};
 use arrow_ipc::reader::StreamReader;
 use mtg_bots_contract::batch::batch_to_observations;
-use mtg_bots_contract::collate::collate;
 use mtg_bots_contract::parity::{compare_row, Tolerance};
 use mtg_bots_contract::tensors::ObsRow;
 
+use crate::infer::config::BatchLimits;
 use crate::infer::error::LoadError;
 use crate::infer::model::Model;
+use crate::infer::rows::run_rows;
 
 /// The columns `schema.json` adds to the observation columns in a parity
 /// file, under `parity.extra_columns`.
@@ -130,12 +131,13 @@ pub fn read(path: &Path) -> Result<ParitySet, LoadError> {
     }
 }
 
-/// Runs the network on the parity rows in chunks of `chunk` rows and
+/// Runs the network on the parity rows in groups of at most
+/// `limits.max_row_tokens` padded row-tokens and
 /// compares every row with the contract's fp32 tolerances.
 pub fn check(
     model: &mut dyn Model,
     set: &ParitySet,
-    chunk: usize,
+    limits: BatchLimits,
 ) -> Result<ParityReport, LoadError> {
     let tolerance = Tolerance::from_spec();
     let mut report = ParityReport {
@@ -144,25 +146,19 @@ pub fn check(
         max_abs_diff: 0.0,
         max_kl: 0.0,
     };
-    for (start, rows) in (0..).step_by(chunk).zip(set.rows.chunks(chunk)) {
-        let inputs = collate(rows);
-        let output = model.run(&inputs)?;
-        output.check(&inputs)?;
-        for (b, row) in rows.iter().enumerate() {
-            let offset = b * inputs.candidates;
-            let actual = &output.logits[offset..offset + row.candidates().len()];
-            let parity = compare_row(
-                &set.logits[start + b],
-                actual,
-                set.values[start + b],
-                output.values[b],
-                &tolerance,
-            )?;
-            report.max_abs_diff = report.max_abs_diff.max(parity.max_abs_diff);
-            report.max_kl = report.max_kl.max(parity.kl);
-            if !tolerance.passes(&parity) {
-                report.failures += 1;
-            }
+    let outputs = run_rows(model, &set.rows, limits)?;
+    for (row, output) in outputs.iter().enumerate() {
+        let parity = compare_row(
+            &set.logits[row],
+            &output.logits,
+            set.values[row],
+            output.value,
+            &tolerance,
+        )?;
+        report.max_abs_diff = report.max_abs_diff.max(parity.max_abs_diff);
+        report.max_kl = report.max_kl.max(parity.kl);
+        if !tolerance.passes(&parity) {
+            report.failures += 1;
         }
     }
     Ok(report)

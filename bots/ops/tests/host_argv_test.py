@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Final
 
 from mtg_ops.control import training_run
+from mtg_ops.gpu_memory import GPU_MEMORY_FLAG, TRAINING_GPU
 from mtg_ops.ladder import ladder_eval_args
 from mtg_ops.run_config import RunConfig
 from mtg_ops.stack import STACK
@@ -88,6 +89,19 @@ def test_actors_reach_the_address_the_inference_service_binds(tmp_path: Path) ->
     bind = infer[infer.index("--bind") + 1]
     port = infer[infer.index("--port") + 1]
     assert containers["actor"].env["MTG_BOTS_INFER_ENDPOINT"] == f"{bind}:{port}"
+
+
+def _flag(argv: list[str], flag: str) -> str:
+    return argv[argv.index(flag) + 1]
+
+
+def test_the_learner_and_the_inference_service_get_their_gpu_budgets() -> None:
+    fixture = json.loads(FIXTURE.read_text())
+    for name, workloads in fixture["runs"].items():
+        learner = _flag(workloads["learner"]["argv"], GPU_MEMORY_FLAG)
+        infer = _flag(workloads["infer"]["argv"], GPU_MEMORY_FLAG)
+        assert int(learner) == TRAINING_GPU.learner_mib, name
+        assert int(infer) == TRAINING_GPU.infer_mib, name
 
 
 def test_every_workload_uses_the_directory_of_its_run() -> None:

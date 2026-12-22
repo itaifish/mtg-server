@@ -8,6 +8,9 @@ use std::path::Path;
 use clap::{CommandFactory, Parser};
 use serde::Deserialize;
 
+use mtg_bot::infer::config::Device;
+use mtg_bot::infer::memory::SessionMemory;
+
 use crate::cli::actor::{cells, mode};
 use crate::{Cli, Command};
 
@@ -15,6 +18,7 @@ use crate::{Cli, Command};
 /// out of their context.
 const FIXTURE: &str = "../ops/tests/fixtures/host_argv.json";
 const BINARY: &str = "mtg-bot";
+const GPU_MEMORY_FLAG: &str = "--gpu-memory-mib";
 
 #[derive(Deserialize)]
 struct Container {
@@ -73,6 +77,11 @@ fn command_line(container: &Container) -> Vec<String> {
     line
 }
 
+fn flag_value(argv: &[String], flag: &str) -> Option<usize> {
+    let position = argv.iter().position(|arg| arg == flag)?;
+    argv.get(position + 1)?.parse().ok()
+}
+
 fn parse(name: &str, line: &[String]) -> Command {
     Cli::try_parse_from(line)
         .unwrap_or_else(|error| panic!("{name}: {line:?} does not parse: {error}"))
@@ -87,6 +96,30 @@ fn every_inference_command_line_parses_to_a_private_address() {
         };
         args.config()
             .unwrap_or_else(|error| panic!("{name}: {error:#}"));
+    }
+}
+
+#[test]
+fn every_inference_command_line_limits_its_gpu_memory() {
+    for (name, run) in fixture().runs {
+        let Command::Infer(args) = parse(&name, &command_line(&run.infer)) else {
+            panic!("{name}: the inference host does not start mtg-bot infer");
+        };
+        let config = args
+            .config()
+            .unwrap_or_else(|error| panic!("{name}: {error:#}"));
+        let Device::Cuda { arena_bytes, .. } = config.device else {
+            panic!("{name}: the inference service does not run on the GPU");
+        };
+        let budget_mib = flag_value(&run.infer.argv, GPU_MEMORY_FLAG)
+            .unwrap_or_else(|| panic!("{name}: no {GPU_MEMORY_FLAG}"));
+        let expected = SessionMemory::split(budget_mib, config.resident_sessions)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(arena_bytes, Some(expected.arena_bytes), "{name}");
+        assert_eq!(
+            config.batch.max_row_tokens, expected.max_row_tokens,
+            "{name}"
+        );
     }
 }
 

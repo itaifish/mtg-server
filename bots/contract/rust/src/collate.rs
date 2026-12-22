@@ -16,7 +16,7 @@
 //!    The network reads a row at or above the part rows it holds as
 //!    `PartId::UNKNOWN`.
 
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 
 use crate::constants::{cat_slot, CAND_NUM, CAND_REFS, CARD_CAPACITY, F_CAT, F_NUM, REF_SHIFT};
 use crate::ids::CardId;
@@ -110,15 +110,17 @@ fn card_input(code: i64) -> i64 {
     }
 }
 
-pub fn collate(rows: &[ObsRow]) -> Collated {
+/// `rows` may hold the rows or references to them, so a caller can collate
+/// a subset of its rows without copying them.
+pub fn collate<R: Borrow<ObsRow>>(rows: &[R]) -> Collated {
     let tokens = rows
         .iter()
-        .map(|row| row.tokens().len())
+        .map(|row| Borrow::<ObsRow>::borrow(row).tokens().len())
         .max()
         .unwrap_or_default();
     let candidates = rows
         .iter()
-        .map(|row| row.candidates().len())
+        .map(|row| Borrow::<ObsRow>::borrow(row).candidates().len())
         .max()
         .unwrap_or_default();
     let batch = rows.len();
@@ -136,7 +138,7 @@ pub fn collate(rows: &[ObsRow]) -> Collated {
         cand_num: vec![0.0; batch * candidates * CAND_NUM],
         cand_mask: vec![false; batch * candidates],
     };
-    for (b, row) in rows.iter().enumerate() {
+    for (b, row) in rows.iter().map(Borrow::<ObsRow>::borrow).enumerate() {
         for (t, token) in row.tokens().iter().enumerate() {
             let position = b * tokens + t;
             out.token_mask[position] = true;

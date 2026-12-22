@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::env;
 use std::fmt::Debug;
 use std::fs;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process;
 
@@ -11,7 +12,7 @@ use mtg_bots_contract::collate::{CheckpointRows, Collated};
 use mtg_bots_contract::constants::{onnx_input, onnx_output, CAND_NUM, CAND_REFS, F_CAT, F_NUM};
 use mtg_bots_contract::stamp::Stamp;
 use ort::environment::Environment;
-use ort::ep::CUDA;
+use ort::ep::{ArenaExtendStrategy, CUDA};
 use ort::session::builder::SessionBuilder;
 use ort::session::{Session, SessionInputValue};
 use ort::value::{Outlet, PrimitiveTensorElementType, TensorRef};
@@ -82,10 +83,18 @@ fn runtime(path: &Path) -> impl Fn(String) -> LoadError + '_ {
     }
 }
 
-pub(crate) fn cuda(device_id: i32) -> CUDA {
-    CUDA::default()
+/// The arena grows in steps that double, up to `arena_bytes`, and then by
+/// what is left. Fewer, larger regions leave less memory the arena cannot
+/// join than one region per request would.
+pub(crate) fn cuda(device_id: i32, arena_bytes: Option<NonZeroUsize>) -> CUDA {
+    let provider = CUDA::default()
         .with_device_id(device_id)
         .with_tf32(CUDA_TF32)
+        .with_arena_extend_strategy(ArenaExtendStrategy::NextPowerOfTwo);
+    match arena_bytes {
+        Some(limit) => provider.with_memory_limit(limit.get()),
+        None => provider,
+    }
 }
 
 /// CPU fallback stays on for the CUDA device, because ONNX Runtime places
@@ -95,8 +104,11 @@ fn builder(environment: &Environment, device: Device) -> Result<SessionBuilder, 
     let builder = Session::builder(environment).map_err(|error| error.to_string())?;
     match device {
         Device::Cpu => Ok(builder),
-        Device::Cuda { device_id } => builder
-            .with_execution_providers([cuda(device_id).build().error_on_failure()])
+        Device::Cuda {
+            device_id,
+            arena_bytes,
+        } => builder
+            .with_execution_providers([cuda(device_id, arena_bytes).build().error_on_failure()])
             .map_err(|error| error.to_string()),
     }
 }

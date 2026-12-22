@@ -13,6 +13,7 @@ from mtg_ops.capacity import GpuCapacity
 from mtg_ops.caps import check_caps
 from mtg_ops.clock import Clock
 from mtg_ops.cloud import Cloud, CommandStatus
+from mtg_ops.gpu_memory import TRAINING_GPU, infer_flags, learner_flags
 from mtg_ops.ladder_runner import LadderRun
 from mtg_ops.ledger import FILES, Active, Ledger
 from mtg_ops.monitor import MonitoredStep, TrainingMonitor
@@ -569,7 +570,12 @@ def training_run(
     """The run parameter for a training step that runs `actors` actor processes. A warm-start
     checkpoint is restored into this run's checkpoint directory, where the learner starts from it
     and, for a probe, the inference service serves it as the frozen opponent."""
-    learner: list[str] = [*training.learner, "--target-games", str(training.target_games)]
+    learner: list[str] = [
+        *training.learner,
+        *learner_flags(TRAINING_GPU),
+        "--target-games",
+        str(training.target_games),
+    ]
     actor: list[str] = list(training.actor)
     if training.throttle is not None:
         learner_throttle, actor_throttle = throttle_args(training.throttle, actors)
@@ -585,7 +591,11 @@ def training_run(
         run_id=training.run_id,
         image_tag=image_tag,
         learner_args=tuple(learner),
-        infer_args=("--checkpoints", PATHS.checkpoints(training.run_id)),
+        infer_args=(
+            "--checkpoints",
+            PATHS.checkpoints(training.run_id),
+            *infer_flags(TRAINING_GPU),
+        ),
         actor_args=tuple(actor),
         restore=restore,
     )

@@ -17,15 +17,13 @@ use ort::environment::Environment;
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::infer::config::Device;
+use crate::infer::config::{BatchLimits, Device};
 use crate::infer::error::LoadError;
 use crate::infer::loader::files;
 use crate::infer::ort_model::OrtModel;
 use crate::infer::parity::{check, read, ParitySet};
 
 pub const GOLDEN: &str = "golden.arrow";
-/// Rows per network run, the service's largest batch.
-pub const CHUNK_ROWS: usize = 1024;
 const CPU_NAME: &str = "cpu";
 const CUDA_NAME: &str = "cuda";
 
@@ -46,9 +44,10 @@ impl DeviceRequest {
     fn device(self) -> Device {
         match self {
             Self::Cpu => Device::Cpu,
-            Self::Cuda { device_id } | Self::CudaIfAvailable { device_id } => {
-                Device::Cuda { device_id }
-            }
+            Self::Cuda { device_id } | Self::CudaIfAvailable { device_id } => Device::Cuda {
+                device_id,
+                arena_bytes: None,
+            },
         }
     }
 
@@ -126,7 +125,7 @@ pub fn check_checkpoint(
         };
         stamp.check(Tables::embedded()).map_err(LoadError::from)?;
         for (file, set) in &sets {
-            let report = check(&mut model, set, CHUNK_ROWS)?;
+            let report = check(&mut model, set, BatchLimits::default())?;
             results.push(FileResult {
                 file: file.clone(),
                 device: request.name(),

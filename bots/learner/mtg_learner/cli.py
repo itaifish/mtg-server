@@ -19,6 +19,7 @@ from mtg_learner.bench import DEFAULT_BATCHES, BenchOptions, run_bench
 from mtg_learner.checkpoint import CheckpointStore, Stage
 from mtg_learner.config import RunConfig, apply_overrides, load_or_create
 from mtg_learner.data import Mode, decode_shard
+from mtg_learner.gpu_memory import cap_gpu_memory
 from mtg_learner.loop import Learner, LoopDeps, Setup, StopRules
 from mtg_learner.metrics import EmfSink
 from mtg_learner.parity import AllParity, CommandParity, OnnxRuntimeParity, ParityGate
@@ -79,6 +80,8 @@ def _train(args: argparse.Namespace, stage: Stage) -> int:
     data_dir = Path(args.data_dir)
     run_dir = data_dir / RUNS / run_id
     device = _device(args.device)
+    if args.gpu_memory_mib is not None and device.type == CUDA:
+        cap_gpu_memory(device, args.gpu_memory_mib)
     fresh = RunConfig(
         run_id=run_id,
         bf16=args.bf16 if args.bf16 is not None else device.type == CUDA,
@@ -164,6 +167,11 @@ def _training_arguments(parser: argparse.ArgumentParser) -> None:
         help="bf16 autocast; default on for cuda",
     )
     parser.add_argument("--compile", action="store_true", help="train through torch.compile")
+    parser.add_argument(
+        "--gpu-memory-mib",
+        type=int,
+        help="the most GPU memory the PyTorch allocator may hold, in MiB; ignored on the cpu",
+    )
     parser.add_argument(
         "--parity-binary",
         help="mtg-bot, run as `mtg-bot parity --checkpoint <dir>` before publishing",

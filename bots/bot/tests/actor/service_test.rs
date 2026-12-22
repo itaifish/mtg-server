@@ -59,6 +59,7 @@ fn serve(root: &TempDir) -> SocketAddr {
         batch: BatchLimits {
             max_rows: NonZeroUsize::new(BATCH_ROWS).expect("not zero"),
             max_wait: BATCH_WAIT,
+            ..BatchLimits::default()
         },
         resident_sessions: NonZeroUsize::new(1).expect("not zero"),
         poll_interval: NEVER,

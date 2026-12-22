@@ -4,7 +4,6 @@
 use std::iter;
 use std::sync::Arc;
 
-use mtg_bots_contract::collate::collate;
 use mtg_bots_contract::tensors::ObsRow;
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
@@ -15,6 +14,7 @@ use crate::infer::config::BatchLimits;
 use crate::infer::error::ServiceError;
 use crate::infer::metrics::Metrics;
 use crate::infer::model::{Model, ModelError};
+use crate::infer::rows::run_rows;
 use crate::infer::scoring::{score_row, RowResult, Selection};
 
 /// Requests may wait in the queue while a batch runs. An actor process waits
@@ -149,7 +149,7 @@ async fn run(
             .unzip();
         metrics.batch_started(jobs.iter().map(|job| job.rows.len()).sum());
         let joined = spawn_blocking(move || {
-            let results = run_batch(model.as_mut(), jobs);
+            let results = run_batch(model.as_mut(), jobs, limits);
             (model, results)
         })
         .await;
@@ -184,7 +184,11 @@ async fn run(
 }
 
 /// Runs one batch and splits its results back into requests.
-pub fn run_batch(model: &mut dyn Model, jobs: Vec<Job>) -> Result<Vec<Vec<RowResult>>, ModelError> {
+pub fn run_batch(
+    model: &mut dyn Model,
+    jobs: Vec<Job>,
+    limits: BatchLimits,
+) -> Result<Vec<Vec<RowResult>>, ModelError> {
     let sizes: Vec<usize> = jobs.iter().map(|job| job.rows.len()).collect();
     let mut selections = Vec::new();
     let mut rows = Vec::new();
@@ -192,18 +196,11 @@ pub fn run_batch(model: &mut dyn Model, jobs: Vec<Job>) -> Result<Vec<Vec<RowRes
         selections.extend((0..job.rows.len()).map(|row| job.selection.row(row)));
         rows.extend(job.rows);
     }
-    let inputs = collate(&rows);
-    let output = model.run(&inputs)?;
-    output.check(&inputs)?;
-    let mut scored = rows
+    let outputs = run_rows(model, &rows, limits)?;
+    let mut scored = outputs
         .iter()
         .zip(selections)
-        .enumerate()
-        .map(|(b, (row, selection))| {
-            let start = b * inputs.candidates;
-            let logits = &output.logits[start..start + row.candidates().len()];
-            score_row(logits, output.values[b], selection)
-        });
+        .map(|(output, selection)| score_row(&output.logits, output.value, selection));
     Ok(sizes
         .into_iter()
         .map(|size| scored.by_ref().take(size).collect())

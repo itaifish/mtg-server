@@ -62,20 +62,26 @@ def _behavior_logp(episodes: Sequence[Episode]) -> NDArray[np.float32]:
 def score(
     runtime: Runtime, episodes: Sequence[Episode], index: FlatIndex, minibatch: int
 ) -> tuple[Tensor, Tensor]:
-    """`pi_prox(a_t | x_t)` as log-probabilities, and `V(x_t)`, for every row in flat order."""
+    """`pi_prox(a_t | x_t)` as log-probabilities, and `V(x_t)`, for every row in flat order.
+
+    Each forward pass holds at most `runtime.backward_tokens` padded row-tokens, as a training
+    piece does. A minibatch of 4,096 rows padded to 512 tokens would otherwise need about
+    30 GiB with no gradient."""
     actions = torch.from_numpy(_concat(episodes, "action")).to(runtime.device)
     logp = torch.empty(len(index), device=runtime.device)
     values = torch.empty(len(index), device=runtime.device)
+    tokens = token_counts(episodes)
     runtime.model.eval()
     with torch.no_grad():
         for start in range(0, len(index), minibatch):
-            flat = np.arange(start, min(start + minibatch, len(index)), dtype=np.int64)
-            batch = index.minibatch(flat)
-            out = runtime.forward(gather(episodes, batch.selections))
-            rows = torch.from_numpy(batch.flat).to(runtime.device)
-            log_probs = masked_log_softmax(out.logits, out.cand_mask)
-            logp[rows] = action_log_prob(log_probs, actions[rows])
-            values[rows] = out.value
+            chunk = np.arange(start, min(start + minibatch, len(index)), dtype=np.int64)
+            for flat in split_by_padded_tokens(chunk, tokens, runtime.backward_tokens):
+                batch = index.minibatch(flat)
+                out = runtime.forward(gather(episodes, batch.selections))
+                rows = torch.from_numpy(batch.flat).to(runtime.device)
+                log_probs = masked_log_softmax(out.logits, out.cand_mask)
+                logp[rows] = action_log_prob(log_probs, actions[rows])
+                values[rows] = out.value
     runtime.model.train()
     return logp, values
 
