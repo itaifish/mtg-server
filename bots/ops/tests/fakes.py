@@ -46,7 +46,8 @@ class FakeCloud:
 
     spend: float | None = 0.0
     spot: float = 0.5
-    images: set[str] = field(default_factory=set)
+    # None means every repository has every tag.
+    images: set[str] | None = None
     objects: dict[str, bytes] = field(default_factory=dict)
     command_status: CommandStatus = CommandStatus.SUCCESS
     run: RunConfig = field(default_factory=RunConfig.idle)
@@ -135,7 +136,7 @@ class FakeCloud:
         return self.spot
 
     def image_exists(self, repository: str, tag: str) -> bool:
-        return f"{repository}:{tag}" in self.images
+        return self.images is None or f"{repository}:{tag}" in self.images
 
     def read_object(self, key: str) -> bytes | None:
         return self.objects.get(key)

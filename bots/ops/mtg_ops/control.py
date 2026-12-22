@@ -68,6 +68,9 @@ TIMING: Final = _Timing()
 
 # The step kinds whose start checks the active step, the running groups and the spend caps.
 GATED: Final = frozenset({StepKind.VERIFY, StepKind.BENCH, StepKind.TRAIN})
+# Hosts in these steps pull the images by tag and restart until the pull works, so a wrong tag
+# bills the fleets for nothing.
+LAUNCHES_IMAGES: Final = frozenset({StepKind.BENCH, StepKind.TRAIN})
 # `advance` moves through the steps that run on AWS and ends with the teardown. The Cloud
 # Desktop steps and the deploy check are started by name.
 ADVANCES_TO: Final = frozenset({StepKind.BENCH, StepKind.TRAIN, StepKind.TEARDOWN})
@@ -152,6 +155,10 @@ class Controller:
         refusal = self._refusal(step, expected, request.yes) if step.kind in GATED else None
         if refusal is not None:
             return refusal
+        missing = self._missing_images(request.image_tag) if step.kind in LAUNCHES_IMAGES else []
+        if missing:
+            self.say(f"Missing images for tag {request.image_tag}: {', '.join(missing)}")
+            return Exit.REFUSED
         handlers: Mapping[StepKind, Callable[[], Exit]] = {
             StepKind.LOCAL: self._local,
             StepKind.TEARDOWN: self.stop,
@@ -317,8 +324,11 @@ class Controller:
             return Exit.NEEDS_YES
         return None
 
+    def _missing_images(self, image_tag: str) -> list[str]:
+        return [repo for repo in Repository if not self.cloud.image_exists(repo, image_tag)]
+
     def _verify(self, image_tag: str) -> Exit:
-        missing = [repo for repo in Repository if not self.cloud.image_exists(repo, image_tag)]
+        missing = self._missing_images(image_tag)
         for fleet, spec in FLEETS.items():
             group = self.cloud.describe_group(spec.asg_name)
             self.say(f"{fleet}: {spec.asg_name} exists, desired {group.desired}")

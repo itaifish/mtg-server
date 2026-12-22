@@ -64,6 +64,14 @@ def test_the_expected_cost_override_counts_against_the_cap(tmp_path: Path) -> No
     assert "Expected cost $130.00" in lines[0]
 
 
+def test_refuses_to_launch_a_tag_that_is_missing_from_a_repository(tmp_path: Path) -> None:
+    cloud = FakeCloud(spend=10.0, images={f"{Repository.CPU}:{TAG}", f"{Repository.GPU}:{TAG}"})
+    controller, _, lines = make(tmp_path, cloud)
+    assert start(controller, StepId.CLONE) is Exit.REFUSED
+    assert lines[-1] == f"Missing images for tag {TAG}: {Repository.LEARNER}"
+    assert cloud.calls == []
+
+
 def test_refuses_to_launch_without_a_spend_datapoint(tmp_path: Path) -> None:
     cloud = FakeCloud(spend=None)
     controller, _, lines = make(tmp_path, cloud)
