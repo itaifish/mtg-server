@@ -5,11 +5,11 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anyhow::Context;
+use anyhow::{anyhow, Context};
 use mtg_bots_contract::episode::CheckpointId;
 use mtg_bots_contract::ids::Tables;
 use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{interval, MissedTickBehavior};
 use tonic::transport::server::TcpIncoming;
 use tonic::transport::{Error as TransportError, Server};
@@ -26,6 +26,12 @@ use crate::infer::request::decode;
 use crate::infer::scoring::{RowResult, Selection};
 use crate::infer::sessions::{SessionSettings, Sessions};
 use crate::infer::watcher::watch;
+
+/// The names the background tasks return when they end.
+mod task {
+    pub const WATCHER: &str = "the latest.json watcher";
+    pub const REPORTER: &str = "the metrics reporter";
+}
 
 pub struct PolicyService {
     sessions: Arc<Sessions>,
@@ -125,6 +131,18 @@ async fn report(metrics: Arc<Metrics>, every: Duration) {
     }
 }
 
+/// Waits for the first of `tasks` to end, and says which one ended or how.
+/// The background tasks loop until the service stops, so any end is a
+/// failure. A panic ends only the task it happens in, and without this the
+/// process would go on serving with no watcher or no metrics.
+pub async fn first_ended(tasks: &mut JoinSet<&'static str>) -> anyhow::Error {
+    match tasks.join_next().await {
+        Some(Ok(name)) => anyhow!("{name} stopped"),
+        Some(Err(error)) => anyhow!("a background task failed: {error}"),
+        None => anyhow!("the service has no background tasks"),
+    }
+}
+
 /// A started service. Dropping it does not stop the listener; call
 /// `shutdown`.
 pub struct RunningServer {
@@ -133,7 +151,7 @@ pub struct RunningServer {
     sessions: Arc<Sessions>,
     stop: oneshot::Sender<()>,
     server: JoinHandle<Result<(), TransportError>>,
-    background: Vec<JoinHandle<()>>,
+    background: JoinSet<&'static str>,
 }
 
 impl RunningServer {
@@ -149,13 +167,17 @@ impl RunningServer {
         &self.sessions
     }
 
+    /// The error that ends the service when the watcher or the reporter
+    /// stops.
+    pub async fn failed(&mut self) -> anyhow::Error {
+        first_ended(&mut self.background).await
+    }
+
     /// Stops accepting requests, waits for the ones in flight and stops the
     /// watcher and the reporter.
-    pub async fn shutdown(self) -> anyhow::Result<()> {
+    pub async fn shutdown(mut self) -> anyhow::Result<()> {
         let _ = self.stop.send(());
-        for task in &self.background {
-            task.abort();
-        }
+        self.background.abort_all();
         self.server
             .await
             .context("the gRPC server task panicked")??;
@@ -194,10 +216,17 @@ pub async fn start(
                 let _ = stopped.await;
             }),
     );
-    let background = vec![
-        tokio::spawn(watch(sessions.clone(), config.poll_interval)),
-        tokio::spawn(report(metrics.clone(), config.metrics_interval)),
-    ];
+    let mut background = JoinSet::new();
+    let (watched, poll) = (sessions.clone(), config.poll_interval);
+    background.spawn(async move {
+        watch(watched, poll).await;
+        task::WATCHER
+    });
+    let (reported, every) = (metrics.clone(), config.metrics_interval);
+    background.spawn(async move {
+        report(reported, every).await;
+        task::REPORTER
+    });
     tracing::info!(%local_addr, "the policy service is listening");
     Ok(RunningServer {
         local_addr,

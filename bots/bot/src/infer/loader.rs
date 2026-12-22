@@ -7,6 +7,7 @@
 //! <root>/<run-id>-u00000042/parity.arrow   parity rows with the PyTorch outputs
 //! ```
 
+use std::cmp::Reverse;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -48,6 +49,26 @@ pub trait CheckpointSource: Send + Sync + 'static {
     /// The checkpoint `latest.json` names, or `None` before the first one.
     fn latest(&self) -> Result<Option<CheckpointId>, LoadError>;
     fn load(&self, checkpoint: &CheckpointId) -> Result<LoadedCheckpoint, LoadError>;
+    /// The checkpoints of the same run with a lower policy version, the
+    /// newest first.
+    fn earlier(&self, checkpoint: &CheckpointId) -> Result<Vec<CheckpointId>, LoadError>;
+}
+
+/// The checkpoints in `candidates` of `checkpoint`'s run with a lower policy
+/// version, the newest first.
+pub fn earlier_of(
+    checkpoint: &CheckpointId,
+    candidates: impl IntoIterator<Item = CheckpointId>,
+) -> Vec<CheckpointId> {
+    let mut earlier: Vec<CheckpointId> = candidates
+        .into_iter()
+        .filter(|candidate| {
+            candidate.run_id() == checkpoint.run_id()
+                && candidate.policy_version() < checkpoint.policy_version()
+        })
+        .collect();
+    earlier.sort_by_key(|candidate| Reverse(candidate.policy_version()));
+    earlier
 }
 
 pub struct DirectorySource {
@@ -108,5 +129,24 @@ impl CheckpointSource for DirectorySource {
             stamp,
             parity,
         })
+    }
+
+    /// Names that do not parse as a checkpoint id, such as the learner's
+    /// staging and orphan directories, are skipped.
+    fn earlier(&self, checkpoint: &CheckpointId) -> Result<Vec<CheckpointId>, LoadError> {
+        let entries = fs::read_dir(&self.root).map_err(io_error(&self.root))?;
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(io_error(&self.root))?;
+            if entry.path().is_dir() {
+                names.extend(
+                    entry
+                        .file_name()
+                        .to_str()
+                        .and_then(|name| name.parse().ok()),
+                );
+            }
+        }
+        Ok(earlier_of(checkpoint, names))
     }
 }

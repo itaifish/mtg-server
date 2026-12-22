@@ -10,6 +10,7 @@ mod metrics_test;
 mod ort_test;
 mod parity_test;
 mod placement_test;
+mod rejected_latest_test;
 mod round_trip_test;
 mod rows_test;
 mod sampling_test;

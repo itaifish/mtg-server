@@ -82,6 +82,7 @@ fn throttle(cursor: &HandCursor, poll: Duration) -> Throttle {
             max_unread_rows: LIMIT,
             poll,
             expected_game_rows: NO_PRIOR,
+            prior_games: NO_PRIOR,
         },
         Box::new(cursor.clone()),
     )
@@ -232,6 +233,7 @@ fn an_actor_behind_a_learner_that_reads_nothing_stops_starting_games() {
             max_unread_rows: 0,
             poll: Duration::ZERO,
             expected_game_rows: NO_PRIOR,
+            prior_games: NO_PRIOR,
         },
         Box::new(cursor),
     ));
@@ -269,6 +271,7 @@ fn an_actor_whose_learner_keeps_up_plays_every_game() {
             max_unread_rows: KEEPS_UP_LIMIT,
             poll: Duration::ZERO,
             expected_game_rows: NO_PRIOR,
+            prior_games: NO_PRIOR,
         },
         Box::new(cursor),
     ));

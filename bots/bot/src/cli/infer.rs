@@ -123,14 +123,19 @@ async fn serve(args: InferArgs) -> anyhow::Result<()> {
         config.device,
         environment(args.onnxruntime.as_deref())?,
     ));
-    let server = start(&config, source).await?;
+    let mut server = start(&config, source).await?;
     let mut terminate =
         signal(SignalKind::terminate()).context("cannot listen for the terminate signal")?;
-    tokio::select! {
-        interrupted = ctrl_c() => interrupted.context("cannot listen for the interrupt signal")?,
-        _ = terminate.recv() => {}
-    }
-    server.shutdown().await
+    let failed = tokio::select! {
+        interrupted = ctrl_c() => {
+            interrupted.context("cannot listen for the interrupt signal")?;
+            None
+        }
+        _ = terminate.recv() => None,
+        error = server.failed() => Some(error),
+    };
+    server.shutdown().await?;
+    failed.map_or(Ok(()), Err)
 }
 
 /// Runs the service on a multi-threaded runtime until SIGTERM or SIGINT.

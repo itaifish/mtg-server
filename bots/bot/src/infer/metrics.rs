@@ -2,7 +2,7 @@
 //! and checkpoint events. The service prints them as CloudWatch embedded
 //! metric format lines on stdout.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -21,6 +21,8 @@ pub mod names {
     pub const LOAD_FAILURES: &str = "CheckpointLoadFailures";
     pub const SWAPS: &str = "CheckpointSwaps";
     pub const SWAP_SECONDS: &str = "CheckpointSwapSeconds";
+    /// 1 while `latest.json` names a checkpoint that failed its checks.
+    pub const LATEST_REJECTED: &str = "LatestCheckpointRejected";
 }
 
 mod units {
@@ -53,6 +55,7 @@ pub struct Snapshot {
     pub load_failures: u64,
     pub swaps: u64,
     pub last_swap_seconds: f64,
+    pub latest_rejected: bool,
 }
 
 struct Window {
@@ -80,6 +83,7 @@ pub struct Metrics {
     parity_failures: AtomicU64,
     load_failures: AtomicU64,
     swaps: AtomicU64,
+    latest_rejected: AtomicBool,
     window: Mutex<Window>,
 }
 
@@ -90,6 +94,7 @@ impl Default for Metrics {
             parity_failures: AtomicU64::new(0),
             load_failures: AtomicU64::new(0),
             swaps: AtomicU64::new(0),
+            latest_rejected: AtomicBool::new(false),
             window: Mutex::new(Window::new()),
         }
     }
@@ -137,6 +142,10 @@ impl Metrics {
         self.window().last_swap = took;
     }
 
+    pub fn set_latest_rejected(&self, rejected: bool) {
+        self.latest_rejected.store(rejected, Ordering::Relaxed);
+    }
+
     fn read(&self, window: &Window) -> Snapshot {
         let millis = |percentile| {
             window.latency_us.value_at_percentile(percentile) as f64 / MICROS_PER_MILLI
@@ -158,6 +167,7 @@ impl Metrics {
             load_failures: self.load_failures.load(Ordering::Relaxed),
             swaps: self.swaps.load(Ordering::Relaxed),
             last_swap_seconds: window.last_swap.as_secs_f64(),
+            latest_rejected: self.latest_rejected.load(Ordering::Relaxed),
         }
     }
 
@@ -178,7 +188,7 @@ impl Metrics {
 
 /// One CloudWatch embedded metric format record.
 pub fn emf(snapshot: &Snapshot, timestamp_ms: u64) -> Value {
-    let metrics: [(&str, &str, Value); 9] = [
+    let metrics: [(&str, &str, Value); 10] = [
         (names::QUEUE_DEPTH, units::COUNT, json!(snapshot.queue_rows)),
         (names::BATCH_SIZE, units::COUNT, json!(snapshot.batch_p50)),
         (
@@ -207,6 +217,11 @@ pub fn emf(snapshot: &Snapshot, timestamp_ms: u64) -> Value {
             names::SWAP_SECONDS,
             units::SECONDS,
             json!(snapshot.last_swap_seconds),
+        ),
+        (
+            names::LATEST_REJECTED,
+            units::COUNT,
+            json!(u8::from(snapshot.latest_rejected)),
         ),
     ];
     let definitions: Vec<Value> = metrics

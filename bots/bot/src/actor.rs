@@ -105,6 +105,15 @@ struct Run {
     metrics_since: Instant,
     policy_failures: u32,
     ended: Vec<Ended>,
+    /// Why the last attempt to start a game started none, if it did.
+    held_back: Option<HeldBack>,
+}
+
+/// Why an actor with a free slot starts no game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeldBack {
+    Throttled,
+    NoCheckpoint,
 }
 
 impl<P: Policy, C: Catalog> Actor<P, C> {
@@ -119,8 +128,10 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
     /// Fills free slots with new games. Returns false when the learner has
     /// published no checkpoint yet or the throttle holds new games back.
     fn fill(&mut self, run: &mut Run) -> Result<bool, ActorError> {
+        run.held_back = None;
         while run.table.free() > 0 && self.starting(run) {
             if !self.throttle_allows(run) {
+                run.held_back = Some(HeldBack::Throttled);
                 return Ok(false);
             }
             let checkpoints = self.catalog.checkpoints()?;
@@ -129,7 +140,10 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
                 .game(run.next_game, checkpoints, self.clock.unix_ms())
             {
                 Ok(spec) => spec,
-                Err(ScheduleError::NoCheckpoint) => return Ok(false),
+                Err(ScheduleError::NoCheckpoint) => {
+                    run.held_back = Some(HeldBack::NoCheckpoint);
+                    return Ok(false);
+                }
                 Err(error) => return Err(error.into()),
             };
             run.next_game += 1;
@@ -247,8 +261,24 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
         if !force && window < self.settings.metrics_interval {
             return Ok(());
         }
-        if let Some(throttle) = &mut self.throttle {
-            run.metrics.backlog(throttle.take(Instant::now()));
+        let backlog = self
+            .throttle
+            .as_mut()
+            .map(|throttle| throttle.take(Instant::now()));
+        match (run.held_back, backlog) {
+            (Some(HeldBack::Throttled), Some(backlog)) => tracing::warn!(
+                "the throttle holds new games back: {} unread rows in {} shards and {} pending rows",
+                backlog.unread_rows,
+                backlog.unread_shards,
+                backlog.pending_rows
+            ),
+            (Some(HeldBack::NoCheckpoint), _) => {
+                tracing::warn!("no checkpoint to play yet");
+            }
+            _ => {}
+        }
+        if let Some(backlog) = backlog {
+            run.metrics.backlog(backlog);
         }
         let record = run.metrics.take(window, self.clock.unix_ms());
         run.metrics_since = Instant::now();
@@ -268,6 +298,7 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
             metrics_since: Instant::now(),
             policy_failures: 0,
             ended: vec![],
+            held_back: None,
         };
         let mut drain_until: Option<Instant> = None;
         loop {

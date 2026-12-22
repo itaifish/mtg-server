@@ -25,6 +25,7 @@ use mtg_bot::policy::ort_local::LocalPolicy;
 use mtg_bot::policy::remote::RemotePolicy;
 use mtg_bot::policy::{NoNetwork, Policy};
 use mtg_bot::schedule::{ActorMode, Schedule, PAST_SHARE};
+use mtg_bot::served_catalog::ServedCatalog;
 use mtg_bot::shard::{ShardLimits, ShardSink};
 use mtg_bot::spot::{imds, stop_on_signals, watch_spot_notice, StopFlag};
 use mtg_bot::store::{DirStore, ObjectStore, S3Store};
@@ -167,16 +168,7 @@ pub(crate) fn mode(args: &ActorArgs) -> anyhow::Result<ActorMode> {
 fn policy(args: &ActorArgs) -> anyhow::Result<Box<dyn Policy>> {
     Ok(match args.policy {
         PolicyArg::Purposeful => Box::new(NoNetwork),
-        PolicyArg::Remote => {
-            let endpoint = args
-                .endpoint
-                .as_deref()
-                .context("--policy remote needs --endpoint or MTG_BOTS_INFER_ENDPOINT")?;
-            Box::new(RemotePolicy::connect(
-                endpoint,
-                infer_defaults::MAX_MESSAGE_BYTES,
-            )?)
-        }
+        PolicyArg::Remote => Box::new(remote(args)?),
         PolicyArg::Local => {
             let root = args
                 .checkpoints
@@ -199,15 +191,30 @@ pub(crate) fn cells(args: &ActorArgs) -> anyhow::Result<Vec<Matchup>> {
         .collect()
 }
 
+fn remote(args: &ActorArgs) -> anyhow::Result<RemotePolicy> {
+    let endpoint = args
+        .endpoint
+        .as_deref()
+        .context("--policy remote needs --endpoint or MTG_BOTS_INFER_ENDPOINT")?;
+    Ok(RemotePolicy::connect(
+        endpoint,
+        infer_defaults::MAX_MESSAGE_BYTES,
+    )?)
+}
+
 /// A behavior-cloning actor plays no checkpoint, so it reads no checkpoint
 /// pointers from the store.
 fn catalog(args: &ActorArgs, mode: &ActorMode) -> anyhow::Result<Box<dyn Catalog>> {
     if !mode.needs_checkpoint() {
         return Ok(Box::new(FixedCatalog::default()));
     }
-    Ok(Box::new(StoreCatalog::new(
-        store(args)?,
-        &args.run_id,
+    let store = StoreCatalog::new(store(args)?, &args.run_id, DEFAULT_REFRESH);
+    if args.policy != PolicyArg::Remote {
+        return Ok(Box::new(store));
+    }
+    Ok(Box::new(ServedCatalog::new(
+        store,
+        remote(args)?,
         DEFAULT_REFRESH,
     )))
 }
@@ -221,6 +228,7 @@ fn throttle(args: &ActorArgs) -> anyhow::Result<Option<Throttle>> {
         max_unread_rows,
         poll: Duration::from_secs_f64(args.throttle_poll_seconds),
         expected_game_rows: args.expected_game_rows,
+        prior_games: u64::try_from(args.games_per_proc)?,
     };
     Ok(Some(Throttle::new(settings, Box::new(cursor))))
 }

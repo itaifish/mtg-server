@@ -17,6 +17,14 @@
 //! limit, so counting only the decisions made so far lets the actor fill
 //! every slot and overshoot the limit once those games end.
 //!
+//! The games that end first are the short ones. If the mean of the finished
+//! games replaced the expected rows at once, one short game could let the
+//! actor fill every slot. With 128 slots, a first game of 40 rows lets the
+//! actor start games until 128 of them are in flight, and when they end
+//! with about 200 rows each the actor holds 25,600 rows against a limit of
+//! 8,192. So the mean starts as `ThrottleSettings::prior_games` games of the
+//! expected rows, and the finished games take over as they add up.
+//!
 //! The cursor is the `cursor.json` of the checkpoint `latest.json` names:
 //!
 //! ```text
@@ -127,6 +135,8 @@ pub struct ThrottleSettings {
     pub poll: Duration,
     /// The rows a game in flight counts as until this actor finishes a game.
     pub expected_game_rows: u64,
+    /// How many finished games `expected_game_rows` weighs as in the mean.
+    pub prior_games: u64,
 }
 
 /// What the throttle saw over one metrics window.
@@ -176,12 +186,15 @@ impl Throttle {
     }
 
     /// The rows the games in flight will write: each game counts as the
-    /// larger of its `decisions` so far and the mean rows of a finished game,
-    /// or the expected rows of a game before any game has finished.
+    /// larger of its `decisions` so far and the mean rows of the finished
+    /// games and the prior games.
     fn expected_rows(&self, decisions: &[u64]) -> u64 {
-        let mean = self
+        let prior = self.settings.prior_games;
+        let rows = self
             .finished_rows
-            .checked_div(self.finished_games)
+            .saturating_add(prior.saturating_mul(self.settings.expected_game_rows));
+        let mean = rows
+            .checked_div(self.finished_games.saturating_add(prior))
             .unwrap_or(self.settings.expected_game_rows);
         decisions.iter().map(|so_far| (*so_far).max(mean)).sum()
     }

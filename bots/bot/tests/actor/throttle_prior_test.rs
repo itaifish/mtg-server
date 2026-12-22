@@ -27,6 +27,7 @@ fn throttle(expected_game_rows: u64) -> Throttle {
             max_unread_rows: LIMIT,
             poll: Duration::ZERO,
             expected_game_rows,
+            prior_games: NO_PRIOR,
         },
         Box::new(NothingRead),
     )

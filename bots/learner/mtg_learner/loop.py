@@ -7,6 +7,7 @@ from it neither loses nor repeats a shard.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -47,6 +48,15 @@ BC_FINAL = "bc-final"
 FINAL_TAGS: dict[Stage, tuple[str, ...]] = {Stage.CLONING: (BC_FINAL,), Stage.PPO: ()}
 PLACEHOLDER_ROWS = 8
 PLACEHOLDER_CANDS = 6
+# Each actor closes a shard every 30 seconds while it plays, so a minute with no new shard means
+# every actor has stopped. A throttled actor starts games again only when the published cursor
+# shows its shards consumed, and the learner only publishes after it consumes. Once that minute
+# passes, the learner trains on the shards it holds, or consumes them when the lag limit dropped
+# every episode in them.
+STARVED_SECONDS = 60.0
+WAIT_REPORT_SECONDS = 60.0
+
+LOG = logging.getLogger(__name__)
 
 
 class Clock(Protocol):
@@ -189,23 +199,28 @@ class Learner:
         last_full = self.deps.clock.now()
         last_full_games = self.progress.games
         updates = 0
+        every = self.config.checkpoint.publish_every_updates
         while True:
             collected = self._collect()
-            if collected is not None and collected.episodes:
+            trained = collected is not None and bool(collected.episodes)
+            if collected is not None and trained:
                 self._train(collected)
                 updates += 1
             elif collected is not None:
                 self._consume(collected)
+            # The actors read the cursor of the published checkpoint. Shards the learner consumed
+            # without training count against their throttle until it is published again.
+            consumed_only = self.stage is Stage.PPO and collected is not None and not trained
             stopping = self._stopping(collected, updates)
             tags, past_pool = self._crossed(last_full_games)
             interval = self.deps.clock.now() - last_full >= self.config.checkpoint.interval_seconds
             full = stopping or interval or bool(tags) or past_pool
             if stopping:
                 tags = (*tags, *FINAL_TAGS[self.stage])
-            publish = self.stage is Stage.PPO and collected is not None and bool(collected.episodes)
-            if full and self._fully_saved():
+            publish = self.stage is Stage.PPO and trained and updates % every == 0
+            if full and self._fully_saved() and not consumed_only:
                 self.deps.checkpoints.add_tags(self.summary.checkpoints[-1], tags)
-            elif full or (publish and updates % self.config.checkpoint.publish_every_updates == 0):
+            elif full or publish or consumed_only:
                 self._checkpoint(full=full, tags=tags, past_pool=past_pool)
             if full:
                 last_full = self.deps.clock.now()
@@ -260,21 +275,36 @@ class Learner:
         return accepted
 
     def _collect(self) -> Collected | None:
-        """Whole shards holding at least the target rows, a smaller final batch once the run
-        goes idle, or None when it is idle with nothing held."""
+        """Whole shards holding at least the target rows, fewer once no shard has arrived for
+        `STARVED_SECONDS` or the run goes idle, or None when it is idle with nothing held."""
+        clock = self.deps.clock
         shards: list[LoadedShard] = []
         episodes: list[Episode] = []
         held: set[ShardKey] = set()
-        idle_since = self.deps.clock.now()
+        arrived = clock.now()
+        reported = arrived
         target = self._target_rows()
-        while sum(episode.length for episode in episodes) < target:
+        while _rows(episodes) < target:
             pending = self.feed.pending(self.cursor, held)
             if not pending:
-                if self.deps.should_stop() or self._idle(idle_since):
+                now = clock.now()
+                if self.deps.should_stop() or self._idle(arrived):
                     break
-                self.deps.clock.sleep(self.config.checkpoint.poll_seconds)
+                if held and now - arrived >= STARVED_SECONDS:
+                    LOG.warning(
+                        "no shard arrived for %.0f s; using %d held shards with %d of %d rows",
+                        now - arrived,
+                        len(held),
+                        _rows(episodes),
+                        target,
+                    )
+                    break
+                if now - reported >= WAIT_REPORT_SECONDS:
+                    self._report_wait(now - arrived, len(held), _rows(episodes), target)
+                    reported = now
+                clock.sleep(self.config.checkpoint.poll_seconds)
                 continue
-            idle_since = self.deps.clock.now()
+            arrived = clock.now()
             for key in pending:
                 held.add(key)
                 shard = self.feed.load(key)
@@ -283,11 +313,32 @@ class Learner:
                     continue
                 shards.append(shard)
                 episodes.extend(self._accept(shard))
-                if sum(episode.length for episode in episodes) >= target:
+                if _rows(episodes) >= target:
                     break
-        if not shards:
+        if not held:
             return None
         return Collected(tuple(shards), tuple(episodes))
+
+    def _report_wait(self, waited: float, held: int, rows: int, target: int) -> None:
+        LOG.warning(
+            "waiting %.0f s for shards at update %d: %d held, %d of %d rows",
+            waited,
+            self.progress.update,
+            held,
+            rows,
+            target,
+        )
+        if self.deps.sink is None:
+            return
+        values = {
+            "WaitingForShardsSeconds": waited,
+            "HeldShards": float(held),
+            "HeldRows": float(rows),
+            "PolicyVersion": float(self.progress.update),
+        }
+        self.deps.sink.emit(
+            values | {name: float(count) for name, count in self.counters.values.items()}
+        )
 
     def _idle(self, since: float) -> bool:
         limit = self.rules.idle_seconds
@@ -376,6 +427,10 @@ class Learner:
         written = self.deps.checkpoints.write(snapshot, self.deps.gates, self.sample)
         self.summary.checkpoints.append(written)
         self.progress = replace(self.progress, parent=written.checkpoint_id)
+
+
+def _rows(episodes: list[Episode]) -> int:
+    return sum(episode.length for episode in episodes)
 
 
 def _sample(episodes: tuple[Episode, ...], rows: int) -> Padded:

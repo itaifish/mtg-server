@@ -22,6 +22,12 @@ for CUDA), `--compile`, `--parity-binary <mtg-bot>`, `--set section.key=<json>` 
 config, `--idle-seconds`, `--target-games` and `--max-updates`. SIGTERM finishes the current
 update and writes a full checkpoint.
 
+While no new shard arrives, the learner logs a warning and emits `WaitingForShardsSeconds`,
+`HeldShards` and `HeldRows` every minute. After a minute with no new shard it trains on the
+shards it holds, even short of `ppo.update_batch`. When the lag limit dropped every episode in
+them, it consumes them and publishes the checkpoint again at the same update, so throttled actors
+see the new cursor and start games again.
+
 Checks: `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy mtg_learner tests`
 and `uv run pytest`.
 

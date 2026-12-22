@@ -31,7 +31,7 @@ under `--data-dir`, laid out like the bucket.
 ```
 runs/<run-id>/shards/yyyy/MM/dd/<actor-id>-<seq>.arrows     tag mtg-bots-data=shard
 runs/<run-id>/episodes/yyyy/MM/dd/<actor-id>-<seq>.zst      tag mtg-bots-data=episode
-runs/<run-id>/checkpoints/latest.json, past_pool.json       read by the actor
+runs/<run-id>/checkpoints/past_pool.json                    read by the actor
 runs/<run-id>/checkpoints/<checkpoint-id>/cursor.json       read by a throttled actor
 ```
 
@@ -45,12 +45,22 @@ With `--max-unread-rows <rows>` (`MTG_BOTS_MAX_UNREAD_ROWS`) a self-play actor w
 learner. Every 5 seconds it reads the learner's cursor from the checkpoint `latest.json` names,
 and counts the rows of the shards it wrote that the cursor has not consumed. Past the limit it starts no
 new game, plays the games in flight to the end, and starts games again once the learner has read
-enough. A game in flight counts as the mean rows of the games the actor finished, and as
-`--expected-game-rows` (206 by default, the toy gate's mean) until the first one ends. The learner drops an episode older than `ppo.max_lag` updates, so without the limit an
+enough. A game in flight counts as the mean rows of the games the actor finished, with
+`--expected-game-rows` (206 by default, the toy gate's mean) counted as `--games-per-proc`
+earlier games, so the short games that end first do not let the actor fill every slot. The
+learner drops an episode older than `ppo.max_lag` updates, so without the limit an
 actor faster than the learner writes shards that are dropped unread. Set the limit to at least
 `ppo.update_batch` divided by the number of actors, or the learner waits for rows no actor
 writes. The `LearnerBacklogShards`, `LearnerBacklogRows` and `ThrottledSeconds` metrics report
-it.
+it, and the actor logs a warning each metrics window that the throttle holds games back.
+
+A remote-policy actor plays the latest checkpoint the inference service serves, which it reads
+from the service every 30 seconds, and reads only `past_pool.json` from the store. The learner
+writes `latest.json` once a checkpoint passes parity on the CPU, and the service checks it again
+on the GPU. When the service rejects one, it keeps serving the one before, reports
+`LatestCheckpointRejected` as 1 and logs an error each minute until `latest.json` names another.
+A service whose latest checkpoint fails at start serves the newest earlier checkpoint that
+passes. The service exits when its `latest.json` watcher or metrics reporter stops.
 
 On SIGTERM, SIGINT or a Spot notice (IMDSv2, polled every 5 seconds) the actor starts no new
 game, plays the games in flight for up to `--drain-seconds` (45 by default), drops the ones still

@@ -22,7 +22,7 @@ use mtg_bot::infer::config::{
 };
 use mtg_bot::infer::error::LoadError;
 use mtg_bot::infer::loader::{
-    files, CheckpointSource, DirectorySource, LatestPointer, LoadedCheckpoint,
+    earlier_of, files, CheckpointSource, DirectorySource, LatestPointer, LoadedCheckpoint,
 };
 use mtg_bot::infer::model::{Model, ModelError, ModelOutput};
 use mtg_bot::infer::ort_model::{self, OrtModel};
@@ -237,6 +237,14 @@ impl CheckpointSource for FakeSource {
             stamp: fake.stamp,
             parity: fake.parity,
         })
+    }
+
+    fn earlier(&self, id: &CheckpointId) -> Result<Vec<CheckpointId>, LoadError> {
+        let checkpoints = self
+            .checkpoints
+            .lock()
+            .expect("no test panics while holding the lock");
+        Ok(earlier_of(id, checkpoints.keys().cloned()))
     }
 }
 

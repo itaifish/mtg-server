@@ -26,6 +26,11 @@ use crate::infer::metrics::Metrics;
 use crate::infer::model::Model;
 use crate::infer::parity;
 
+/// How many earlier checkpoints the service tries when the latest one fails
+/// and no checkpoint serves. Each try loads a network and runs its parity
+/// rows, so the bound keeps a start to seconds.
+const FALLBACK_TRIES: usize = 4;
+
 pub struct Resident {
     checkpoint: CheckpointId,
     stamp: Stamp,
@@ -69,7 +74,7 @@ struct Entry {
 #[derive(Default)]
 struct Registry {
     latest: Option<CheckpointId>,
-    /// The last checkpoint `latest.json` named that failed to load. The
+    /// The checkpoint `latest.json` names, when it failed to load. The
     /// service does not retry it until `latest.json` names another one.
     rejected: Option<CheckpointId>,
     entries: HashMap<CheckpointId, Entry>,
@@ -277,12 +282,56 @@ impl Sessions {
         let resident = self.registry().touch(&checkpoint);
         let resident = match resident {
             Some(resident) => resident,
-            None => self.admit(&checkpoint).await.inspect_err(|_| {
-                self.registry().rejected = Some(checkpoint.clone());
-            })?,
+            None => match self.admit(&checkpoint).await {
+                Ok(resident) => resident,
+                Err(error) => {
+                    self.registry().rejected = Some(checkpoint.clone());
+                    self.metrics.set_latest_rejected(true);
+                    if self.registry().latest.is_none() {
+                        self.fall_back(&checkpoint).await;
+                    }
+                    return Err(error);
+                }
+            },
         };
+        self.registry().rejected = None;
+        self.metrics.set_latest_rejected(false);
         self.install(resident, true);
         self.metrics.swapped(started.elapsed());
         Ok(Refresh::Swapped(checkpoint))
+    }
+
+    /// The checkpoint `latest.json` names, while it is one that failed to
+    /// load.
+    pub fn rejected(&self) -> Option<CheckpointId> {
+        self.registry().rejected.clone()
+    }
+
+    /// Serves the newest earlier checkpoint that passes, so a service whose
+    /// latest checkpoint failed at start still serves the actors.
+    async fn fall_back(&self, rejected: &CheckpointId) {
+        let source = self.source.clone();
+        let named = rejected.clone();
+        let earlier = match spawn_blocking(move || source.earlier(&named)).await {
+            Ok(Ok(earlier)) => earlier,
+            Ok(Err(error)) => {
+                tracing::error!(%error, "cannot list the checkpoints before {rejected}");
+                return;
+            }
+            Err(error) => {
+                tracing::error!(%error, "the checkpoint lister stopped");
+                return;
+            }
+        };
+        for checkpoint in earlier.into_iter().take(FALLBACK_TRIES) {
+            match self.admit(&checkpoint).await {
+                Ok(resident) => {
+                    tracing::warn!(%checkpoint, %rejected, "serving an earlier checkpoint in place of the rejected latest one");
+                    self.install(resident, true);
+                    return;
+                }
+                Err(error) => tracing::error!(%error, "the earlier checkpoint was rejected too"),
+            }
+        }
     }
 }

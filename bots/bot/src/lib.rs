@@ -20,6 +20,7 @@ pub mod players;
 pub mod policy;
 pub mod schedule;
 pub mod seeds;
+pub mod served_catalog;
 pub mod shard;
 pub mod spot;
 pub mod store;
