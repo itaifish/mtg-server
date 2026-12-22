@@ -3,9 +3,11 @@
 Every 30 minutes of training by default, or every N learner updates when the schedule names N,
 one actor host plays a small ladder over Run Command:
 
-- The latest full checkpoint plays the random bot, the purposeful bot and the targets of up to
-  two earlier ladders of the run. The learner never prunes a full checkpoint, so the inference
-  service can still load each one by id.
+- The first ladder of a run plays its target against the random bot and the purposeful bot. Those
+  games tie the run to the random bot's fixed rating of 500.
+- Every later ladder plays its target against the previous ladder's target only, so each version
+  gets its rating from the version before it. The learner never prunes a full checkpoint, so the
+  inference service can still load each one by id.
 - Every bundle plays each pairing in both seat orders on the bundle's game seed, on each of the
   run's four seat-cells, so the seat-swapped games share a seed.
 - `mtg-bot eval` asks the GPU host's inference service for the checkpoint seats, and runs as
@@ -37,7 +39,6 @@ class _LadderSettings:
     # One `mtg-bot eval` process plays this many bundles. A bundle is 4 cells times 8 games, and
     # one core plays about 0.5 remote-policy games a second, so 14 bundles take about 15 minutes.
     bundles_per_process: int = 14
-    earlier_targets: int = 2
     games_in_flight: int = 32
     timeout_seconds: int = 2700
     random_bot: str = "bot:random@1"
@@ -48,6 +49,8 @@ class _LadderSettings:
 
 
 LADDER: Final = _LadderSettings()
+# The first ladder of a run plays these. The fit pins the random bot's rating.
+ANCHOR_OPPONENTS: Final = (LADDER.random_bot, LADDER.purposeful_bot)
 
 
 @dataclass(frozen=True)
@@ -121,12 +124,8 @@ class LadderPlan:
 
 def ladder_plan(target: str, earlier: Sequence[str], actor_processes: int) -> LadderPlan:
     """`earlier` lists the targets of the run's earlier ladders, oldest first."""
-    previous = [item for item in earlier if item != target][-LADDER.earlier_targets :]
-    opponents = (
-        LADDER.random_bot,
-        LADDER.purposeful_bot,
-        *(checkpoint_label(item) for item in previous),
-    )
+    previous = [item for item in earlier if item != target]
+    opponents = (checkpoint_label(previous[-1]),) if previous else ANCHOR_OPPONENTS
     return LadderPlan(
         eval_id=f"{LADDER.eval_prefix}{target}",
         target=target,

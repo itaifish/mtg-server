@@ -24,17 +24,22 @@ def test_the_ladder_takes_at_most_a_tenth_of_the_actor_processes() -> None:
     assert ladder_processes(4) == 1
 
 
-def test_the_target_plays_both_bots_and_the_two_newest_earlier_targets() -> None:
+def test_the_first_ladder_of_a_run_plays_both_bots() -> None:
+    plan = ladder_plan(TARGET, [], 32)
+    assert plan.opponents == ("bot:random@1", "bot:purposeful@1")
+    assert plan.eval_id == f"ladder-{TARGET}"
+
+
+def test_a_later_ladder_plays_only_the_previous_target() -> None:
     plan = ladder_plan(
         TARGET, ["exp1-ppo-u00000100", "exp1-ppo-u00000200", "exp1-ppo-u00000250"], 32
     )
-    assert plan.opponents == (
-        "bot:random@1",
-        "bot:purposeful@1",
-        "checkpoint:exp1-ppo-u00000200",
-        "checkpoint:exp1-ppo-u00000250",
-    )
-    assert plan.eval_id == f"ladder-{TARGET}"
+    assert plan.opponents == ("checkpoint:exp1-ppo-u00000250",)
+
+
+def test_a_repeated_target_plays_the_ladder_before_it() -> None:
+    plan = ladder_plan(TARGET, ["exp1-ppo-u00000200", TARGET], 32)
+    assert plan.opponents == ("checkpoint:exp1-ppo-u00000200",)
 
 
 def test_every_pairing_plays_both_seat_orders_on_one_seed_per_bundle() -> None:
@@ -50,9 +55,9 @@ def test_every_pairing_plays_both_seat_orders_on_one_seed_per_bundle() -> None:
     assert manifest["output"] == "results-1.parquet"
 
 
-def test_a_full_ladder_plays_1344_games() -> None:
-    plan = ladder_plan(TARGET, ["exp1-ppo-u00000100", "exp1-ppo-u00000200"], 32)
-    assert plan.games == 1344
+def test_the_first_ladder_plays_672_games_and_a_later_one_336() -> None:
+    assert ladder_plan(TARGET, [], 32).games == 672
+    assert ladder_plan(TARGET, ["exp1-ppo-u00000200"], 32).games == 336
 
 
 def test_ladder_results_live_outside_the_shard_prefix_the_learner_reads() -> None:

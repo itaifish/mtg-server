@@ -150,12 +150,14 @@ below the table carries made-up values.
 Every 30 minutes of training (`LadderSchedule` in `mtg_ops/ladder.py` also takes a number of
 learner updates), `watch` sends a ladder to one actor host over Run Command:
 
-- The target is the newest full checkpoint (`resume.json`), which the learner never prunes. It
-  plays the random bot, the purposeful bot and the targets of the two previous ladders.
+- The target is the newest full checkpoint (`resume.json`), which the learner never prunes. The
+  first ladder of a run plays it against the random bot and the purposeful bot. Every later ladder
+  plays it against the previous ladder's target only, so each version is rated from the one
+  before it.
 - Every bundle plays each pairing in both seat orders on one game seed, on the four seat-cells of
   Ruby Storm and Esper Goryo's.
-- Three `mtg-bot eval --endpoint` containers of one core each play 14 bundles apiece, 1,344
-  games when the ladder has four opponents. They ask the GPU host's inference service for the
+- Three `mtg-bot eval --endpoint` containers of one core each play 14 bundles apiece: 672 games
+  in the first ladder and 336 in each later one. They ask the GPU host's inference service for the
   checkpoint seats. Three of the step's 32 actor processes is under 10% of the actor fleet.
 - The host uploads `results-<n>.parquet` to `runs/<run>/ladder/<eval id>/` with the tag
   `mtg-bots-data=ladder`. `watch` fits pool Elo over every ladder of the run with
