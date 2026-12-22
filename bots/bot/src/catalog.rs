@@ -114,7 +114,13 @@ impl Catalog for StoreCatalog {
     }
 }
 
-/// A fixed set of checkpoints, for evaluation and tests.
+impl<T: Catalog + ?Sized> Catalog for Box<T> {
+    fn checkpoints(&mut self) -> Result<&Checkpoints, CatalogError> {
+        (**self).checkpoints()
+    }
+}
+
+/// A fixed set of checkpoints, for evaluation, behavior cloning and tests.
 #[derive(Debug, Clone, Default)]
 pub struct FixedCatalog(pub Checkpoints);
 

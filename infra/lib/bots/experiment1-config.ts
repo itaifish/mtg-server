@@ -158,7 +158,7 @@ export interface FleetSpec {
 	readonly workloads: readonly Workload[];
 	/** The GPU host publishes its inference endpoint for the actors. */
 	readonly publishesInferEndpoint: boolean;
-	/** The host syncs local checkpoints to S3 every 15 minutes and on a Spot notice. */
+	/** The host syncs local checkpoints to S3 every 15 seconds and on a Spot notice. */
 	readonly syncsCheckpoints: boolean;
 }
 

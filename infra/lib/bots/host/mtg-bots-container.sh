@@ -53,7 +53,7 @@ learner)
 infer)
 	mapfile -t args < <(jq -r '.infer_args[]' <<<"$run_json")
 	exec docker run "${common[@]}" --gpus all "@@REGISTRY@@/@@REPO_GPU@@:$image_tag" \
-		infer --bind "$private_ip:@@INFER_PORT@@" "${args[@]}"
+		infer --bind "$private_ip" --port @@INFER_PORT@@ "${args[@]}"
 	;;
 actor)
 	endpoint="$(aws ssm get-parameter --region @@REGION@@ --name @@INFER_PARAMETER@@ --query Parameter.Value --output text)"

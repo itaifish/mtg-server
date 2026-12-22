@@ -1,4 +1,4 @@
-"""Learner progress from the checkpoints the GPU host pushes to S3 every 15 minutes."""
+"""Learner progress from the checkpoints the GPU host pushes to S3 every 15 seconds."""
 
 from __future__ import annotations
 

@@ -1,0 +1,759 @@
+{
+  "ladder": {
+    "argv": [
+      "eval",
+      "--manifest",
+      "/var/lib/mtg-bots/ladder/ladder-exp1-ppo-u00000300/manifest-0.json",
+      "--endpoint",
+      "10.42.1.38:50051",
+      "--games-in-flight",
+      "32"
+    ]
+  },
+  "runs": {
+    "3": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-bc",
+          "--policy",
+          "purposeful",
+          "--games-per-proc",
+          "128"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-bc"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-bc/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-bc"
+        }
+      },
+      "learner": {
+        "argv": [
+          "bc",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "1000000"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-bc"
+        }
+      }
+    },
+    "4": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-ppo",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "206"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-ppo"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-ppo"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "1000000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints/exp1-bc-u00000400"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-ppo"
+        }
+      }
+    },
+    "5": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-ppo",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "206"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-ppo"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-ppo"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "2000000",
+          "--set",
+          "ppo.update_batch=131072"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-ppo"
+        }
+      }
+    },
+    "6a:goryos-1m": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-probe-goryos-1m",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--mode",
+          "probe",
+          "--probe-deck",
+          "esper-goryos",
+          "--cell",
+          "esper-goryos/ruby-storm",
+          "--cell",
+          "ruby-storm/esper-goryos",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "103",
+          "--probe-opponent",
+          "checkpoint:exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-1m"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-1m/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-1m"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "200000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-1m/checkpoints/exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-1m"
+        }
+      }
+    },
+    "6a:goryos-2m": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-probe-goryos-2m",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--mode",
+          "probe",
+          "--probe-deck",
+          "esper-goryos",
+          "--cell",
+          "esper-goryos/ruby-storm",
+          "--cell",
+          "ruby-storm/esper-goryos",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "103",
+          "--probe-opponent",
+          "checkpoint:exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-2m"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-2m/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-2m"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "200000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-2m/checkpoints/exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-2m"
+        }
+      }
+    },
+    "6a:goryos-mirror-1m": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-probe-goryos-mirror-1m",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--mode",
+          "probe",
+          "--probe-deck",
+          "esper-goryos",
+          "--cell",
+          "esper-goryos/esper-goryos",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "103",
+          "--probe-opponent",
+          "checkpoint:exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-mirror-1m"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-1m/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-mirror-1m"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "200000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-1m/checkpoints/exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-mirror-1m"
+        }
+      }
+    },
+    "6a:goryos-mirror-2m": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-probe-goryos-mirror-2m",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--mode",
+          "probe",
+          "--probe-deck",
+          "esper-goryos",
+          "--cell",
+          "esper-goryos/esper-goryos",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "103",
+          "--probe-opponent",
+          "checkpoint:exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-mirror-2m"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-2m/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-mirror-2m"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "200000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-2m/checkpoints/exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-goryos-mirror-2m"
+        }
+      }
+    },
+    "6a:storm-1m": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-probe-storm-1m",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--mode",
+          "probe",
+          "--probe-deck",
+          "ruby-storm",
+          "--cell",
+          "ruby-storm/esper-goryos",
+          "--cell",
+          "esper-goryos/ruby-storm",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "103",
+          "--probe-opponent",
+          "checkpoint:exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-1m"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-1m/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-1m"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "200000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-1m/checkpoints/exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-1m"
+        }
+      }
+    },
+    "6a:storm-2m": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-probe-storm-2m",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--mode",
+          "probe",
+          "--probe-deck",
+          "ruby-storm",
+          "--cell",
+          "ruby-storm/esper-goryos",
+          "--cell",
+          "esper-goryos/ruby-storm",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "103",
+          "--probe-opponent",
+          "checkpoint:exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-2m"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-2m/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-2m"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "200000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-2m/checkpoints/exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-2m"
+        }
+      }
+    },
+    "6a:storm-mirror-1m": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-probe-storm-mirror-1m",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--mode",
+          "probe",
+          "--probe-deck",
+          "ruby-storm",
+          "--cell",
+          "ruby-storm/ruby-storm",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "103",
+          "--probe-opponent",
+          "checkpoint:exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-mirror-1m"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-1m/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-mirror-1m"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "200000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-1m/checkpoints/exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-mirror-1m"
+        }
+      }
+    },
+    "6a:storm-mirror-2m": {
+      "actor": {
+        "argv": [
+          "actor",
+          "--run-id",
+          "exp1-probe-storm-mirror-2m",
+          "--policy",
+          "remote",
+          "--games-per-proc",
+          "128",
+          "--mode",
+          "probe",
+          "--probe-deck",
+          "ruby-storm",
+          "--cell",
+          "ruby-storm/ruby-storm",
+          "--max-unread-rows",
+          "8192",
+          "--expected-game-rows",
+          "103",
+          "--probe-opponent",
+          "checkpoint:exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_ACTOR_ID": "i-0123456789abcdef0-1",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_INFER_ENDPOINT": "10.42.1.38:50051",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-mirror-2m"
+        }
+      },
+      "infer": {
+        "argv": [
+          "infer",
+          "--bind",
+          "10.42.1.38",
+          "--port",
+          "50051",
+          "--checkpoints",
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-2m/checkpoints"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-mirror-2m"
+        }
+      },
+      "learner": {
+        "argv": [
+          "ppo",
+          "--parity-binary",
+          "/usr/local/bin/mtg-bot",
+          "--compile",
+          "--target-games",
+          "200000",
+          "--set",
+          "ppo.update_batch=131072",
+          "--init-from",
+          "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-2m/checkpoints/exp1-ppo-u00001500"
+        ],
+        "env": {
+          "AWS_REGION": "us-east-2",
+          "MTG_BOTS_BUCKET": "mtg-bots-990343867959-us-east-2",
+          "MTG_BOTS_DATA_DIR": "/var/lib/mtg-bots",
+          "MTG_BOTS_RUN_ID": "exp1-probe-storm-mirror-2m"
+        }
+      }
+    }
+  }
+}

@@ -69,7 +69,7 @@ fn positive(value: usize, flag: &str) -> anyhow::Result<NonZeroUsize> {
 }
 
 impl InferArgs {
-    fn config(&self) -> anyhow::Result<InferConfig> {
+    pub(crate) fn config(&self) -> anyhow::Result<InferConfig> {
         Ok(InferConfig {
             bind: PrivateAddr::new(SocketAddr::new(self.bind, self.port))?,
             checkpoints: self.checkpoints.clone(),

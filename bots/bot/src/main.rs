@@ -54,3 +54,7 @@ fn main() -> anyhow::Result<ExitCode> {
         Command::Infer(args) => cli::infer::run(args).map(|()| ExitCode::SUCCESS),
     }
 }
+
+#[cfg(test)]
+#[path = "host_argv_test.rs"]
+mod host_argv_test;

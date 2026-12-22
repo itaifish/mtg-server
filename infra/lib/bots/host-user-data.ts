@@ -21,7 +21,7 @@ export const HOST_TIMINGS = {
 	stopSeconds: 60,
 	stopTimeoutSeconds: 90,
 	restartSeconds: 30,
-	checkpointSyncMinutes: 15,
+	checkpointSyncSeconds: 15,
 } as const satisfies Record<string, number>;
 
 interface HostFile {
@@ -100,7 +100,7 @@ export function hostUserData(fleet: FleetSpec, values: HostValues): ec2.UserData
 		STOP_SECONDS: HOST_TIMINGS.stopSeconds,
 		STOP_TIMEOUT_SECONDS: HOST_TIMINGS.stopTimeoutSeconds,
 		RESTART_SECONDS: HOST_TIMINGS.restartSeconds,
-		CHECKPOINT_SYNC_MINUTES: HOST_TIMINGS.checkpointSyncMinutes,
+		CHECKPOINT_SYNC_SECONDS: HOST_TIMINGS.checkpointSyncSeconds,
 	} as const satisfies Record<string, string | number>;
 
 	const files: HostFile[] = [HOST_FILES.container, HOST_FILES.spotWatch, HOST_FILES.spotWatchUnit];

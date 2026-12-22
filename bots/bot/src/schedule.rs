@@ -40,7 +40,7 @@ impl ActorMode {
         }
     }
 
-    fn needs_checkpoint(&self) -> bool {
+    pub fn needs_checkpoint(&self) -> bool {
         !matches!(self, Self::BehaviorCloning)
     }
 }

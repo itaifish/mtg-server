@@ -12,7 +12,7 @@ use std::time::Duration;
 use anyhow::{bail, Context};
 use clap::{Args, ValueEnum};
 use mtg_bot::actor::{defaults, Actor, ActorSettings};
-use mtg_bot::catalog::{StoreCatalog, DEFAULT_REFRESH};
+use mtg_bot::catalog::{Catalog, FixedCatalog, StoreCatalog, DEFAULT_REFRESH};
 use mtg_bot::clock::{Clock, SystemClock};
 use mtg_bot::cloning::DEFAULT_MAX_STEPS;
 use mtg_bot::decks::{deck_named, experiment_cells, parse_cell};
@@ -30,6 +30,7 @@ use mtg_bot::spot::{imds, stop_on_signals, watch_spot_notice, StopFlag};
 use mtg_bot::store::{DirStore, ObjectStore, S3Store};
 use mtg_bot::throttle::{defaults as throttle_defaults, StoreCursor, Throttle, ThrottleSettings};
 use mtg_bots_contract::metadata::ShardMetadata;
+use mtg_engine::soak::Matchup;
 use mtg_env::{EnvConfig, MACRO_VERSION};
 
 /// The engine commit recorded in shard metadata, set at build time by the
@@ -140,7 +141,7 @@ fn store(args: &ActorArgs) -> anyhow::Result<Box<dyn ObjectStore>> {
     }
 }
 
-fn mode(args: &ActorArgs) -> anyhow::Result<ActorMode> {
+pub(crate) fn mode(args: &ActorArgs) -> anyhow::Result<ActorMode> {
     Ok(match (args.policy, args.mode) {
         (PolicyArg::Purposeful, _) => ActorMode::BehaviorCloning,
         (_, ModeArg::Selfplay) => ActorMode::SelfPlay {
@@ -188,6 +189,29 @@ fn policy(args: &ActorArgs) -> anyhow::Result<Box<dyn Policy>> {
     })
 }
 
+pub(crate) fn cells(args: &ActorArgs) -> anyhow::Result<Vec<Matchup>> {
+    if args.cell.is_empty() {
+        return Ok(experiment_cells());
+    }
+    args.cell
+        .iter()
+        .map(|cell| parse_cell(cell).with_context(|| format!("{cell} is not a seat-cell")))
+        .collect()
+}
+
+/// A behavior-cloning actor plays no checkpoint, so it reads no checkpoint
+/// pointers from the store.
+fn catalog(args: &ActorArgs, mode: &ActorMode) -> anyhow::Result<Box<dyn Catalog>> {
+    if !mode.needs_checkpoint() {
+        return Ok(Box::new(FixedCatalog::default()));
+    }
+    Ok(Box::new(StoreCatalog::new(
+        store(args)?,
+        &args.run_id,
+        DEFAULT_REFRESH,
+    )))
+}
+
 fn throttle(args: &ActorArgs) -> anyhow::Result<Option<Throttle>> {
     let Some(max_unread_rows) = args.max_unread_rows else {
         return Ok(None);
@@ -202,18 +226,10 @@ fn throttle(args: &ActorArgs) -> anyhow::Result<Option<Throttle>> {
 }
 
 pub fn run(args: ActorArgs) -> anyhow::Result<()> {
-    let cells = if args.cell.is_empty() {
-        experiment_cells()
-    } else {
-        args.cell
-            .iter()
-            .map(|cell| parse_cell(cell).with_context(|| format!("{cell} is not a seat-cell")))
-            .collect::<anyhow::Result<_>>()?
-    };
     let schedule = Schedule {
         run_id: args.run_id.clone(),
         actor_id: args.actor_id.clone(),
-        cells,
+        cells: cells(&args)?,
         mode: mode(&args)?,
     };
     let metadata = ShardMetadata {
@@ -229,7 +245,7 @@ pub fn run(args: ActorArgs) -> anyhow::Result<()> {
         max_age: Duration::from_secs_f64(args.shard_seconds),
     };
     let sink = ShardSink::new(metadata, store(&args)?, Box::new(SystemClock), limits);
-    let catalog = StoreCatalog::new(store(&args)?, &args.run_id, DEFAULT_REFRESH);
+    let catalog = catalog(&args, &schedule.mode)?;
     let stop = StopFlag::default();
     stop_on_signals(&stop).context("cannot listen for stop signals")?;
     if !args.no_imds {

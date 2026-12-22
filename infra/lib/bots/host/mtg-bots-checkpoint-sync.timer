@@ -1,9 +1,11 @@
 [Unit]
-Description=mtg-bots checkpoint push every @@CHECKPOINT_SYNC_MINUTES@@ minutes
+Description=mtg-bots checkpoint push every @@CHECKPOINT_SYNC_SECONDS@@ seconds
 
 [Timer]
-OnBootSec=@@CHECKPOINT_SYNC_MINUTES@@min
-OnUnitActiveSec=@@CHECKPOINT_SYNC_MINUTES@@min
+OnBootSec=@@CHECKPOINT_SYNC_SECONDS@@s
+OnUnitActiveSec=@@CHECKPOINT_SYNC_SECONDS@@s
+# Without this, systemd may delay each push by up to a minute to batch wakeups.
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target

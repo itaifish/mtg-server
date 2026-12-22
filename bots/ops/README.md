@@ -224,17 +224,20 @@ observed cost: every instance-hour in the usage at its price, over the games cou
 
 ## What the binaries must accept
 
-`run.py` passes these flags, and `mtg-bots-container` adds `--run-id` and the `MTG_BOTS_*`
-variables on the hosts.
+`run.py` passes these flags, and `mtg-bots-container` adds `--run-id`, `--bind`, `--port` and
+the `MTG_BOTS_*` variables on the hosts. `tests/fixtures/host_argv.json` records every command
+line the hosts start for a training step or a ladder, and the `mtg-bot` and `mtg-learner` tests
+parse each one. Run `UPDATE_HOST_ARGV=1 uv run pytest tests/host_argv_test.py` after changing
+one.
 
 | Command | Flags | Output |
 |---|---|---|
 | `mtg-bot bench-env` | `--seconds` (per seat-cell), `--threads`, `--out <file>` | `{"bot", "g_core", "d", "cells": [{"cell", "threads", "seconds", "games", "decisions_per_seat": [play, draw]}]}`; other keys are ignored |
 | `mtg-bot bench-infer` | `--checkpoint <dir>`, `--device cuda`, `--batch` (repeated), `--seconds` (per batch), `--out <file>` | `{"rows": [{"batch", "decisions_per_second", "p50_ms", "p99_ms"}]}` |
-| `mtg-bot actor` | `--run-id`, `--actor-id`, `--policy purposeful\|remote`, `--games-per-proc`, `--max-games`, `--data-dir`; for probes `--mode probe`, `--probe-deck`, `--cell <play>/<draw>` (repeated), `--probe-opponent checkpoint:<id>` | shards |
-| `mtg-bot infer` | `--bind`, `--checkpoints` | |
+| `mtg-bot actor` | `--run-id`, `--actor-id`, `--policy purposeful\|remote`, `--games-per-proc`, `--max-games`, `--data-dir`; for probes `--mode probe`, `--probe-deck`, `--cell <play>/<draw>` (repeated), `--probe-opponent checkpoint:<id>`; for PPO `--max-unread-rows`, `--expected-game-rows` | shards |
+| `mtg-bot infer` | `--bind <private ip>`, `--port`, `--checkpoints` | |
 | `mtg-bot eval` | `--manifest`, `--endpoint`, `--games-in-flight` | the manifest's `output` Parquet file of game records |
-| `mtg-learner bc\|ppo` | `--parity-binary`, `--target-games`, `--init-from` (ppo), `--data-dir`, `--idle-seconds` | checkpoints |
+| `mtg-learner bc\|ppo` | `--parity-binary`, `--compile`, `--target-games`, `--set <section.key=json>`, `--init-from` (ppo), `--data-dir`, `--idle-seconds` | checkpoints |
 | `mtg-learner bench` | `--instance`, `--shards`, `--seconds`, `--compile-settings off on`, `--out-dir` | `bench/<date>/<instance>.json` with `rows` and `failures` |
 
 ## Checks

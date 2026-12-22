@@ -146,6 +146,19 @@ def ratings_key(run_id: str) -> str:
     return f"{PATHS.s3_ladder(run_id)}ratings.jsonl"
 
 
+def ladder_eval_args(manifest: str, endpoint: str) -> tuple[str, ...]:
+    """The `mtg-bot eval` command line of one ladder process."""
+    return (
+        "eval",
+        "--manifest",
+        manifest,
+        "--endpoint",
+        endpoint,
+        "--games-in-flight",
+        str(LADDER.games_in_flight),
+    )
+
+
 def ladder_script(run_id: str, plan: LadderPlan, image_tag: str) -> str:
     """The Run Command script that plays the plan on one actor host and uploads the results."""
     work = f"{STACK.data_dir}/ladder/{plan.eval_id}"
@@ -172,9 +185,9 @@ def ladder_script(run_id: str, plan: LadderPlan, image_tag: str) -> str:
         f"for index in $(seq 0 {plan.processes - 1}); do",
         f'  docker run --rm --name "mtg-bots-ladder-$index" --network host --cpus 1'
         f' -v "{STACK.data_dir}:{STACK.data_dir}"'
-        f" {STACK.registry}/{Repository.CPU}:{image_tag} eval"
-        ' --manifest "$work/manifest-$index.json" --endpoint "$endpoint"'
-        f" --games-in-flight {LADDER.games_in_flight} &",
+        f" {STACK.registry}/{Repository.CPU}:{image_tag} "
+        + " ".join(ladder_eval_args('"$work/manifest-$index.json"', '"$endpoint"'))
+        + " &",
         "  pids+=($!)",
         "done",
         'for pid in "${pids[@]}"; do wait "$pid"; done',

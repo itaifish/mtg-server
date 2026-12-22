@@ -84,8 +84,8 @@ export class HostRoles extends Construct {
 		gpu.addToPolicy(
 			new iam.PolicyStatement({
 				actions: ['s3:PutObject'],
-				resources: [RUN_KEYS.checkpoints, `${BUCKET_PREFIXES.bench}/*`].map((key) =>
-					bucket.arnForObjects(key),
+				resources: [RUN_KEYS.checkpoints, RUN_KEYS.config, `${BUCKET_PREFIXES.bench}/*`].map(
+					(key) => bucket.arnForObjects(key),
 				),
 			}),
 		);
@@ -104,6 +104,15 @@ export class HostRoles extends Construct {
 			new iam.PolicyStatement({
 				actions: ['s3:GetObject'],
 				resources: [bucket.arnForObjects(RUN_KEYS.checkpoints)],
+			}),
+		);
+		// S3 answers a get of a missing key with 403 unless the caller may list that key. Actors
+		// read latest.json before the learner writes one, and must see it as missing.
+		actor.addToPolicy(
+			new iam.PolicyStatement({
+				actions: ['s3:ListBucket'],
+				resources: [bucket.bucketArn],
+				conditions: { StringLike: { 's3:prefix': [RUN_KEYS.checkpoints] } },
 			}),
 		);
 		actor.addToPolicy(
