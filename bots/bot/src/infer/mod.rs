@@ -3,6 +3,8 @@
 
 pub mod batcher;
 pub mod config;
+#[cfg(test)]
+mod cuda_options_test;
 pub mod error;
 pub mod loader;
 pub mod metrics;

@@ -42,6 +42,13 @@ const PROFILE_PREFIX: &str = "mtg-bot-placement";
 /// The probe batch has one row with one token and one candidate. A
 /// candidate kind of 0 is padding, so the probe uses 1.
 const PROBE_CAND_KIND: i64 = 1;
+/// ONNX Runtime runs float32 MatMul and Gemm on the CUDA device in TF32
+/// unless the session turns it off. The `ort` docs say TF32 is off by
+/// default, but ONNX Runtime 1.32 defaults `use_tf32` to true. TF32 keeps 10
+/// mantissa bits of each input. With trained weights, logits reach about
+/// 40, and TF32 moves the log-probabilities by up to 1.5e-2. That is far
+/// outside the parity gate of 1e-4.
+const CUDA_TF32: bool = false;
 
 /// Loads ONNX Runtime from `library`, or from the path in `ORT_DYLIB_PATH`,
 /// or from `libonnxruntime.so` on the library search path. ONNX Runtime
@@ -75,6 +82,12 @@ fn runtime(path: &Path) -> impl Fn(String) -> LoadError + '_ {
     }
 }
 
+pub(crate) fn cuda(device_id: i32) -> CUDA {
+    CUDA::default()
+        .with_device_id(device_id)
+        .with_tf32(CUDA_TF32)
+}
+
 /// CPU fallback stays on for the CUDA device, because ONNX Runtime places
 /// shape arithmetic on the CPU by design and a session with fallback off
 /// fails to load. `OrtModel::load` checks the placement instead.
@@ -83,10 +96,7 @@ fn builder(environment: &Environment, device: Device) -> Result<SessionBuilder, 
     match device {
         Device::Cpu => Ok(builder),
         Device::Cuda { device_id } => builder
-            .with_execution_providers([CUDA::default()
-                .with_device_id(device_id)
-                .build()
-                .error_on_failure()])
+            .with_execution_providers([cuda(device_id).build().error_on_failure()])
             .map_err(|error| error.to_string()),
     }
 }

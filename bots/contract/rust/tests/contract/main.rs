@@ -18,6 +18,7 @@ mod modules_test;
 mod observations_test;
 mod overflow_test;
 mod parity_test;
+mod parity_trained_test;
 mod parts_test;
 mod prefix_hash_test;
 mod proto_test;
