@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from mtg_eval.records import GameRecord
 
 from mtg_ops.clock import Clock
-from mtg_ops.cloud import Cloud, CommandStatus
+from mtg_ops.cloud import Cloud, CommandStatus, InstanceGoneError
 from mtg_ops.ladder import (
     LADDER,
     LadderPlan,
@@ -84,17 +84,25 @@ class LadderRunner:
         if not self.schedule.due(now, update, self._last_start, self._last_update):
             return
         instances = self.cloud.describe_group(FLEETS[Fleet.ACTORS].asg_name).instance_ids
-        if not instances:
+        online = self.cloud.online_instances(instances)
+        host = next((instance for instance in instances if instance in online), None)
+        if host is None:
             return
         plan = ladder_plan(target, earlier, self.run.actor_processes)
         script = ladder_script(self.run.run_id, plan, self.run.image_tag)
-        command_id = self.cloud.send_command(instances[0], script, LADDER.timeout_seconds)
-        self._in_flight = _InFlight(plan, instances[0], command_id)
+        try:
+            command_id = self.cloud.send_command(host, script, LADDER.timeout_seconds)
+        except InstanceGoneError as error:
+            # A Spot interruption can end the host between the listing and the send. The ladder
+            # tries again on the next tick, and training goes on.
+            self.say(f"Ladder {plan.eval_id} did not start: {error}")
+            return
+        self._in_flight = _InFlight(plan, host, command_id)
         self._last_start = now
         self._last_update = update
         self.say(
             f"Ladder {plan.eval_id}: {plan.games} games against {', '.join(plan.opponents)} "
-            f"on {instances[0]} as {command_id}"
+            f"on {host} as {command_id}"
         )
 
     def _update(self, checkpoint_id: str) -> int:

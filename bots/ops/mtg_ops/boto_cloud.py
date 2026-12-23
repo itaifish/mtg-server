@@ -20,6 +20,7 @@ from mtg_ops.cloud import (
     CommandResult,
     CommandStatus,
     GroupState,
+    InstanceGoneError,
     InstanceRecord,
     Lifecycle,
     MetricQuery,
@@ -49,6 +50,7 @@ class _AwsNames:
     missing_object: str = "NoSuchKey"
     missing_image: str = "ImageNotFoundException"
     missing_invocation: str = "InvocationDoesNotExist"
+    invalid_instance: str = "InvalidInstanceId"
     spot: str = "spot"
     default_route: str = "0.0.0.0/0"
     route_exists: str = "RouteAlreadyExists"
@@ -304,11 +306,16 @@ class BotoCloud:
         }
 
     def send_command(self, instance_id: str, script: str, timeout_seconds: int) -> str:
-        response = self._client("ssm").send_command(
-            InstanceIds=[instance_id],
-            DocumentName=AWS.shell_document,
-            Parameters={"commands": [script], "executionTimeout": [str(timeout_seconds)]},
-        )
+        try:
+            response = self._client("ssm").send_command(
+                InstanceIds=[instance_id],
+                DocumentName=AWS.shell_document,
+                Parameters={"commands": [script], "executionTimeout": [str(timeout_seconds)]},
+            )
+        except ClientError as error:
+            if _error_code(error) == AWS.invalid_instance:
+                raise InstanceGoneError(f"{instance_id}: {error}") from error
+            raise
         return str(response["Command"]["CommandId"])
 
     def command_result(self, command_id: str, instance_id: str) -> CommandResult:

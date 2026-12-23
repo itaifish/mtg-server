@@ -130,3 +130,31 @@ def test_a_ladder_that_finds_an_earlier_one_running_says_so_and_waits_for_the_ne
     clock.sleep(LADDER.every_minutes * 60)
     runner.tick()
     assert len(cloud.scripts) == 1
+
+
+ACTOR_HOSTS = tuple(f"i-{FLEETS[Fleet.ACTORS].asg_name}-{index}" for index in range(2))
+
+
+def test_a_ladder_skips_an_actor_host_that_run_command_cannot_reach() -> None:
+    cloud, clock = _cloud(FIRST), FakeClock()
+    cloud.offline.add(ACTOR_HOSTS[0])
+    lines: list[str] = []
+    runner = _runner(cloud, clock, lines)
+    clock.sleep(LADDER.every_minutes * 60)
+    runner.tick()
+    assert list(cloud.scripts) == [ACTOR_HOSTS[1]]
+
+
+def test_a_host_that_ends_before_the_send_skips_the_ladder_and_the_next_tick_retries() -> None:
+    cloud, clock = _cloud(FIRST), FakeClock()
+    cloud.gone.add(ACTOR_HOSTS[0])
+    lines: list[str] = []
+    runner = _runner(cloud, clock, lines)
+    clock.sleep(LADDER.every_minutes * 60)
+    runner.tick()
+    assert cloud.scripts == {}
+    assert any("did not start" in line and ACTOR_HOSTS[0] in line for line in lines)
+
+    cloud.gone.clear()
+    runner.tick()
+    assert list(cloud.scripts) == [ACTOR_HOSTS[0]]

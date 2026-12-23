@@ -12,6 +12,7 @@ from mtg_ops.cloud import (
     CommandResult,
     CommandStatus,
     GroupState,
+    InstanceGoneError,
     InstanceRecord,
     Lifecycle,
     MetricQuery,
@@ -75,6 +76,9 @@ class FakeCloud:
     tags: dict[str, str] = field(default_factory=dict)
     log_events: list[tuple[str, str, str]] = field(default_factory=list)
     results: dict[str, CommandStatus] = field(default_factory=dict)
+    # Hosts that Run Command no longer reaches, and hosts it refuses outright.
+    offline: set[str] = field(default_factory=set)
+    gone: set[str] = field(default_factory=set)
 
     def get_run(self) -> RunConfig:
         return self.run
@@ -146,9 +150,11 @@ class FakeCloud:
         return sorted(key for key in self.objects if key.startswith(prefix))
 
     def online_instances(self, instance_ids: tuple[str, ...]) -> set[str]:
-        return set(instance_ids)
+        return set(instance_ids) - self.offline
 
     def send_command(self, instance_id: str, script: str, timeout_seconds: int) -> str:
+        if instance_id in self.gone:
+            raise InstanceGoneError(f"{instance_id} is not in a valid state")
         self.calls.append(f"send_command {instance_id}")
         self.scripts[instance_id] = script
         return f"command-{instance_id}"

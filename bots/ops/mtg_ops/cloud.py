@@ -126,6 +126,10 @@ class AddressInUseError(RuntimeError):
     """EC2 refused to release an Elastic IP because something still holds it."""
 
 
+class InstanceGoneError(RuntimeError):
+    """Run Command refused an instance that is stopping, terminated or no longer registered."""
+
+
 class Cloud(Protocol):
     def get_run(self) -> RunConfig: ...
 
