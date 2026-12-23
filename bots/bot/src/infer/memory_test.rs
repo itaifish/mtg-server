@@ -4,6 +4,7 @@ use std::num::NonZeroUsize;
 
 use mtg_bots_contract::constants::MAX_TOKENS;
 
+use crate::infer::config::defaults::RESIDENT_SESSIONS;
 use crate::infer::memory::{
     MemoryError, SessionMemory, ARENA_HEADROOM, MIB, ROW_TOKEN_BYTES, TRANSIENT_SESSIONS,
 };
@@ -50,4 +51,14 @@ fn a_budget_without_room_for_one_full_row_is_rejected() {
         .expect_err("the budget is too small");
     assert!(matches!(error, MemoryError::TooSmall { .. }), "{error}");
     assert!(SessionMemory::split(one_row_mib, resident(RESIDENT)).is_ok());
+}
+
+#[test]
+fn the_default_resident_sessions_fit_the_inference_budget_with_room_for_a_full_row() {
+    let memory =
+        SessionMemory::split(BUDGET_MIB, resident(RESIDENT_SESSIONS)).expect("the budget fits");
+    assert!(memory.max_row_tokens.get() >= MAX_TOKENS);
+    assert!(
+        memory.arena_bytes.get() * (RESIDENT_SESSIONS + TRANSIENT_SESSIONS) <= BUDGET_MIB * MIB
+    );
 }

@@ -18,7 +18,11 @@ pub mod defaults {
     /// Without a GPU memory budget, a model run is limited by rows only.
     pub const MAX_ROW_TOKENS: usize = MAX_BATCH_ROWS * super::MAX_TOKENS;
     pub const MAX_BATCH_WAIT: Duration = Duration::from_millis(2);
-    pub const RESIDENT_SESSIONS: usize = 4;
+    /// A PPO step's actors ask for the latest checkpoint, the older ones their
+    /// games started on, past-pool opponents and the two a ladder plays. With 4
+    /// sessions that demand missed on almost every request, and each miss waits
+    /// for a load and its parity check.
+    pub const RESIDENT_SESSIONS: usize = 8;
     pub const POLL_INTERVAL: Duration = Duration::from_secs(10);
     pub const METRICS_INTERVAL: Duration = Duration::from_secs(60);
     /// A request of 1,024 rows at 256 tokens is about 130 MiB. Actors send
