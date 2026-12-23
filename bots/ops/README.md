@@ -160,6 +160,11 @@ learner updates), `watch` sends a ladder to one actor host over Run Command:
   bundles apiece in the first ladder and 28 in each later one, which has one opponent instead of
   two. They ask the GPU host's inference service for the
   checkpoint seats. Three of the step's 32 actor processes is under 10% of the actor fleet.
+- A later ladder's two checkpoints each hold one of the inference service's resident sessions.
+  So a ladder does not start while an earlier ladder's containers run on the host: the script
+  exits with status 75 and `watch` says the ladder did not start. The containers are named
+  `mtg-bots-<eval id>-<n>`, stop at 2,400 s (Run Command's 2,700 s timeout less 300 s for the
+  uploads), and are removed when the script exits for any reason.
 - The host uploads `results-<n>.parquet` to `runs/<run>/ladder/<eval id>/` with the tag
   `mtg-bots-data=ladder`. `watch` fits pool Elo over every ladder of the run with
   `mtg_eval.elo` (random bot at 500 on the MTG Elo Project scale, seed-bundle intervals, faulted

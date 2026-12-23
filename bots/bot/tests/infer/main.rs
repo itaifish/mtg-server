@@ -17,6 +17,7 @@ mod sampling_test;
 mod scoring_test;
 mod serve_parts_test;
 mod serve_stamp_test;
+mod session_load_test;
 mod stamp_test;
 mod support;
 mod swap_test;

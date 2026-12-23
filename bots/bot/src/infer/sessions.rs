@@ -91,7 +91,9 @@ impl Registry {
         })
     }
 
-    fn evict_to(&mut self, cap: NonZeroUsize) {
+    /// Returns how many sessions it evicted.
+    fn evict_to(&mut self, cap: NonZeroUsize) -> usize {
+        let mut evicted = 0;
         while self.entries.len() > cap.get() {
             let oldest = self
                 .entries
@@ -102,10 +104,12 @@ impl Registry {
             match oldest {
                 Some(checkpoint) => {
                     self.entries.remove(&checkpoint);
+                    evicted += 1;
                 }
-                None => return,
+                None => break,
             }
         }
+        evicted
     }
 }
 
@@ -198,6 +202,7 @@ impl Sessions {
         let tables = self.tables;
         let settings = self.settings;
         let id = checkpoint.clone();
+        let started = Instant::now();
         let admitted = spawn_blocking(move || {
             source
                 .load(&id)
@@ -207,11 +212,14 @@ impl Sessions {
         .map_err(|error| LoadError::Task(error.to_string()))
         .and_then(|admitted| admitted);
         match admitted {
-            Ok((model, stamp)) => Ok(Arc::new(Resident {
-                checkpoint: checkpoint.clone(),
-                stamp,
-                batcher: Batcher::spawn(model, self.settings.batch, self.metrics.clone()),
-            })),
+            Ok((model, stamp)) => {
+                self.metrics.session_loaded(started.elapsed());
+                Ok(Arc::new(Resident {
+                    checkpoint: checkpoint.clone(),
+                    stamp,
+                    batcher: Batcher::spawn(model, self.settings.batch, self.metrics.clone()),
+                }))
+            }
             Err(error) => {
                 match error {
                     LoadError::Parity { .. } => self.metrics.parity_failed(),
@@ -237,7 +245,9 @@ impl Sessions {
                 last_used,
             },
         );
-        registry.evict_to(self.settings.resident);
+        let evicted = registry.evict_to(self.settings.resident);
+        drop(registry);
+        self.metrics.sessions_evicted(evicted);
     }
 
     /// The resident checkpoint, loading a past one from the source when no

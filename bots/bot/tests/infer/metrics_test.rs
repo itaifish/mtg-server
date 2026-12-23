@@ -55,3 +55,25 @@ fn the_emf_record_declares_every_metric_it_carries() {
     }
     assert_eq!(record[names::QUEUE_DEPTH], 3);
 }
+
+#[test]
+fn the_window_counts_session_loads_and_evictions_and_the_request_latency() {
+    let metrics = Metrics::default();
+    metrics.session_loaded(Duration::from_millis(250));
+    metrics.session_loaded(Duration::from_millis(900));
+    metrics.sessions_evicted(2);
+    metrics.request_served(Duration::from_millis(40));
+    metrics.request_done(Duration::from_millis(3));
+    let first = metrics.take();
+    assert_eq!((first.session_loads, first.session_evictions), (2, 2));
+    assert!((first.longest_load_seconds - 0.9).abs() < 1e-9, "{first:?}");
+    assert!((first.request_p99_ms - 40.0).abs() < 0.1, "{first:?}");
+    assert!((first.latency_p99_ms - 3.0).abs() < 0.01, "{first:?}");
+    let second = metrics.take();
+    assert_eq!((second.session_loads, second.session_evictions), (0, 0));
+    assert_eq!(second.longest_load_seconds, 0.0);
+    let record = emf(&first, 1_000);
+    assert_eq!(record[names::SESSION_LOADS], 2);
+    assert_eq!(record[names::SESSION_EVICTIONS], 2);
+    assert_eq!(record[names::SESSION_LOAD_SECONDS], 0.9);
+}

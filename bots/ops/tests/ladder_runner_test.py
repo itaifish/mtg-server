@@ -111,3 +111,22 @@ def test_the_ladder_waits_for_the_actor_hosts() -> None:
     runner.tick()
     assert cloud.scripts == {}
     assert json.loads(cloud.objects[f"{CHECKPOINTS}/resume.json"])["checkpoint_id"] == FIRST
+
+
+def test_a_ladder_that_finds_an_earlier_one_running_says_so_and_waits_for_the_next() -> None:
+    cloud, clock = _cloud(FIRST), FakeClock()
+    lines: list[str] = []
+    runner = _runner(cloud, clock, lines)
+    clock.sleep(LADDER.every_minutes * 60)
+    runner.tick()
+    cloud.command_status = CommandStatus.FAILED
+    cloud.command_stderr = f"{LADDER.busy_message}\n"
+    runner.tick()
+    assert any("did not start" in line for line in lines)
+    assert not any(" Failed" in line for line in lines)
+    cloud.scripts.clear()
+    runner.tick()
+    assert cloud.scripts == {}
+    clock.sleep(LADDER.every_minutes * 60)
+    runner.tick()
+    assert len(cloud.scripts) == 1

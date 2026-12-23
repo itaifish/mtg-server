@@ -106,6 +106,12 @@ class LadderRunner:
         if not result.status.finished:
             return
         self._in_flight = None
+        if LADDER.busy_message in result.stderr:
+            self.say(
+                f"Ladder {flight.plan.eval_id} did not start: {LADDER.busy_message}"
+                f" ({flight.instance_id})."
+            )
+            return
         if result.status is not CommandStatus.SUCCESS:
             self.say(f"Ladder {flight.plan.eval_id} {result.status}: {result.stderr}")
             return

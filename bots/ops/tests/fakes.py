@@ -50,6 +50,7 @@ class FakeCloud:
     images: set[str] | None = None
     objects: dict[str, bytes] = field(default_factory=dict)
     command_status: CommandStatus = CommandStatus.SUCCESS
+    command_stderr: str = ""
     run: RunConfig = field(default_factory=RunConfig.idle)
     endpoint: str = STACK.idle_endpoint
     desired: dict[str, int] = field(
@@ -153,7 +154,9 @@ class FakeCloud:
         return f"command-{instance_id}"
 
     def command_result(self, command_id: str, instance_id: str) -> CommandResult:
-        return CommandResult(self.results.get(command_id, self.command_status), "", "")
+        return CommandResult(
+            self.results.get(command_id, self.command_status), "", self.command_stderr
+        )
 
     def get_network(self) -> Network:
         return NETWORK

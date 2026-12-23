@@ -165,6 +165,9 @@ pub struct FakeCheckpoint {
     pub stamp: Stamp,
     pub parity: Option<ParitySet>,
     pub delay: Duration,
+    /// How long `load` takes, as a network load and its checks do on the
+    /// GPU.
+    pub load_delay: Duration,
     pub poison: Option<CardId>,
 }
 
@@ -174,6 +177,7 @@ impl Default for FakeCheckpoint {
             stamp: Stamp::local(),
             parity: None,
             delay: Duration::ZERO,
+            load_delay: Duration::ZERO,
             poison: None,
         }
     }
@@ -227,6 +231,7 @@ impl CheckpointSource for FakeSource {
             .get(id)
             .cloned()
             .ok_or_else(|| LoadError::NotFound(id.clone()))?;
+        thread::sleep(fake.load_delay);
         Ok(LoadedCheckpoint {
             model: Box::new(FakeModel {
                 version: id.policy_version(),

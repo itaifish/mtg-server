@@ -1,5 +1,5 @@
 //! Service metrics: rows waiting for a batch, batch sizes, request latency
-//! and checkpoint events. The service prints them as CloudWatch embedded
+//! and checkpoint and session events. The service prints them as CloudWatch embedded
 //! metric format lines on stdout.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -16,11 +16,21 @@ pub mod names {
     pub const BATCH_SIZE: &str = "InferenceBatchSize";
     pub const LATENCY_P50: &str = "InferenceLatencyP50";
     pub const LATENCY_P99: &str = "InferenceLatencyP99";
+    /// From the moment the service reads a request to its reply. Unlike
+    /// `InferenceLatencyP99`, which starts when the request reaches the
+    /// batcher, this includes the wait for a checkpoint to load.
+    pub const REQUEST_LATENCY_P50: &str = "InferenceRequestLatencyP50";
+    pub const REQUEST_LATENCY_P99: &str = "InferenceRequestLatencyP99";
     pub const ROWS: &str = "InferenceRows";
     pub const PARITY_FAILURES: &str = "ParityFailures";
     pub const LOAD_FAILURES: &str = "CheckpointLoadFailures";
     pub const SWAPS: &str = "CheckpointSwaps";
     pub const SWAP_SECONDS: &str = "CheckpointSwapSeconds";
+    /// Sessions loaded and evicted in the reporting window, and the longest
+    /// load in it.
+    pub const SESSION_LOADS: &str = "SessionLoads";
+    pub const SESSION_EVICTIONS: &str = "SessionEvictions";
+    pub const SESSION_LOAD_SECONDS: &str = "SessionLoadSeconds";
     /// 1 while `latest.json` names a checkpoint that failed its checks.
     pub const LATEST_REJECTED: &str = "LatestCheckpointRejected";
 }
@@ -51,6 +61,11 @@ pub struct Snapshot {
     pub requests: u64,
     pub latency_p50_ms: f64,
     pub latency_p99_ms: f64,
+    pub request_p50_ms: f64,
+    pub request_p99_ms: f64,
+    pub session_loads: u64,
+    pub session_evictions: u64,
+    pub longest_load_seconds: f64,
     pub parity_failures: u64,
     pub load_failures: u64,
     pub swaps: u64,
@@ -61,7 +76,11 @@ pub struct Snapshot {
 struct Window {
     batch_rows: Histogram<u64>,
     latency_us: Histogram<u64>,
+    request_us: Histogram<u64>,
     last_swap: Duration,
+    loads: u64,
+    evictions: u64,
+    longest_load: Duration,
 }
 
 impl Window {
@@ -73,7 +92,11 @@ impl Window {
         Self {
             batch_rows: histogram(MAX_BATCH_ROWS),
             latency_us: histogram(MAX_LATENCY_US),
+            request_us: histogram(MAX_LATENCY_US),
             last_swap: Duration::ZERO,
+            loads: 0,
+            evictions: 0,
+            longest_load: Duration::ZERO,
         }
     }
 }
@@ -104,6 +127,14 @@ fn count(value: usize) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
 }
 
+fn micros(duration: Duration) -> u64 {
+    u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)
+}
+
+fn millis_at(histogram: &Histogram<u64>, percentile: f64) -> f64 {
+    histogram.value_at_percentile(percentile) as f64 / MICROS_PER_MILLI
+}
+
 impl Metrics {
     fn window(&self) -> MutexGuard<'_, Window> {
         self.window.lock().unwrap_or_else(PoisonError::into_inner)
@@ -124,9 +155,24 @@ impl Metrics {
         self.window().batch_rows.saturating_record(count(rows));
     }
 
+    /// The time a request spent in the batcher.
     pub fn request_done(&self, latency: Duration) {
-        let micros = u64::try_from(latency.as_micros()).unwrap_or(u64::MAX);
-        self.window().latency_us.saturating_record(micros);
+        self.window().latency_us.saturating_record(micros(latency));
+    }
+
+    /// The time from reading a request to its reply.
+    pub fn request_served(&self, latency: Duration) {
+        self.window().request_us.saturating_record(micros(latency));
+    }
+
+    pub fn session_loaded(&self, took: Duration) {
+        let mut window = self.window();
+        window.loads += 1;
+        window.longest_load = window.longest_load.max(took);
+    }
+
+    pub fn sessions_evicted(&self, sessions: usize) {
+        self.window().evictions += count(sessions);
     }
 
     pub fn parity_failed(&self) {
@@ -147,9 +193,6 @@ impl Metrics {
     }
 
     fn read(&self, window: &Window) -> Snapshot {
-        let millis = |percentile| {
-            window.latency_us.value_at_percentile(percentile) as f64 / MICROS_PER_MILLI
-        };
         let batches = &window.batch_rows;
         Snapshot {
             queue_rows: self.queue_rows.load(Ordering::Relaxed),
@@ -161,8 +204,13 @@ impl Metrics {
             batch_p50: batches.value_at_percentile(MEDIAN),
             batch_max: batches.max(),
             requests: window.latency_us.len(),
-            latency_p50_ms: millis(MEDIAN),
-            latency_p99_ms: millis(P99),
+            latency_p50_ms: millis_at(&window.latency_us, MEDIAN),
+            latency_p99_ms: millis_at(&window.latency_us, P99),
+            request_p50_ms: millis_at(&window.request_us, MEDIAN),
+            request_p99_ms: millis_at(&window.request_us, P99),
+            session_loads: window.loads,
+            session_evictions: window.evictions,
+            longest_load_seconds: window.longest_load.as_secs_f64(),
             parity_failures: self.parity_failures.load(Ordering::Relaxed),
             load_failures: self.load_failures.load(Ordering::Relaxed),
             swaps: self.swaps.load(Ordering::Relaxed),
@@ -188,7 +236,7 @@ impl Metrics {
 
 /// One CloudWatch embedded metric format record.
 pub fn emf(snapshot: &Snapshot, timestamp_ms: u64) -> Value {
-    let metrics: [(&str, &str, Value); 10] = [
+    let metrics: [(&str, &str, Value); 15] = [
         (names::QUEUE_DEPTH, units::COUNT, json!(snapshot.queue_rows)),
         (names::BATCH_SIZE, units::COUNT, json!(snapshot.batch_p50)),
         (
@@ -200,6 +248,16 @@ pub fn emf(snapshot: &Snapshot, timestamp_ms: u64) -> Value {
             names::LATENCY_P99,
             units::MILLISECONDS,
             json!(snapshot.latency_p99_ms),
+        ),
+        (
+            names::REQUEST_LATENCY_P50,
+            units::MILLISECONDS,
+            json!(snapshot.request_p50_ms),
+        ),
+        (
+            names::REQUEST_LATENCY_P99,
+            units::MILLISECONDS,
+            json!(snapshot.request_p99_ms),
         ),
         (names::ROWS, units::COUNT, json!(snapshot.rows)),
         (
@@ -217,6 +275,21 @@ pub fn emf(snapshot: &Snapshot, timestamp_ms: u64) -> Value {
             names::SWAP_SECONDS,
             units::SECONDS,
             json!(snapshot.last_swap_seconds),
+        ),
+        (
+            names::SESSION_LOADS,
+            units::COUNT,
+            json!(snapshot.session_loads),
+        ),
+        (
+            names::SESSION_EVICTIONS,
+            units::COUNT,
+            json!(snapshot.session_evictions),
+        ),
+        (
+            names::SESSION_LOAD_SECONDS,
+            units::SECONDS,
+            json!(snapshot.longest_load_seconds),
         ),
         (
             names::LATEST_REJECTED,

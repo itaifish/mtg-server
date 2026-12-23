@@ -3,7 +3,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context};
 use mtg_bots_contract::episode::CheckpointId;
@@ -36,6 +36,7 @@ mod task {
 pub struct PolicyService {
     sessions: Arc<Sessions>,
     tables: &'static Tables,
+    metrics: Arc<Metrics>,
 }
 
 fn row_result(result: RowResult) -> proto::RowResult {
@@ -53,11 +54,22 @@ fn row_result(result: RowResult) -> proto::RowResult {
 }
 
 impl PolicyService {
-    pub fn new(sessions: Arc<Sessions>, tables: &'static Tables) -> Self {
-        Self { sessions, tables }
+    pub fn new(sessions: Arc<Sessions>, tables: &'static Tables, metrics: Arc<Metrics>) -> Self {
+        Self {
+            sessions,
+            tables,
+            metrics,
+        }
     }
 
     pub async fn act(&self, request: ActRequest) -> Result<ActResponse, ServiceError> {
+        let started = Instant::now();
+        let response = self.serve(request).await;
+        self.metrics.request_served(started.elapsed());
+        response
+    }
+
+    async fn serve(&self, request: ActRequest) -> Result<ActResponse, ServiceError> {
         let checkpoint: CheckpointId = request
             .checkpoint_id
             .parse()
@@ -205,9 +217,13 @@ pub async fn start(
         .with_context(|| format!("cannot listen on {}", config.bind.get()))?
         .with_nodelay(Some(true));
     let local_addr = incoming.local_addr()?;
-    let service = PolicyServer::new(PolicyService::new(sessions.clone(), tables))
-        .max_decoding_message_size(config.max_message_bytes)
-        .max_encoding_message_size(config.max_message_bytes);
+    let service = PolicyServer::new(PolicyService::new(
+        sessions.clone(),
+        tables,
+        metrics.clone(),
+    ))
+    .max_decoding_message_size(config.max_message_bytes)
+    .max_encoding_message_size(config.max_message_bytes);
     let (stop, stopped) = oneshot::channel::<()>();
     let server = tokio::spawn(
         Server::builder()
