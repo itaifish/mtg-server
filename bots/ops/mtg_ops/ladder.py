@@ -6,8 +6,8 @@ one actor host plays a small ladder over Run Command:
 - The first ladder of a run plays its target against the random bot and the purposeful bot. Those
   games tie the run to the random bot's fixed rating of 500.
 - Every later ladder plays its target against the previous ladder's target only, so each version
-  gets its rating from the version before it. The learner never prunes a full checkpoint, so the
-  inference service can still load each one by id.
+  gets its rating from the version before it. S3 keeps every checkpoint, and the inference
+  service fetches one by id when the GPU host's disk no longer holds it.
 - Every bundle plays each pairing in both seat orders on the bundle's game seed, on each of the
   run's four seat-cells, so the seat-swapped games share a seed.
 - `mtg-bot eval` asks the GPU host's inference service for the checkpoint seats, and runs as

@@ -34,6 +34,14 @@ class Boto3Objects:
             for entry in page.get("Contents", []):
                 yield str(entry["Key"])
 
+    def sizes(self, bucket: str, prefix: str) -> dict[str, int]:
+        paginator = self.client.get_paginator("list_objects_v2")
+        return {
+            str(entry["Key"]): int(entry["Size"])
+            for page in paginator.paginate(Bucket=bucket, Prefix=prefix)
+            for entry in page.get("Contents", [])
+        }
+
     def get(self, bucket: str, key: str) -> bytes:
         body: bytes = self.client.get_object(Bucket=bucket, Key=key)["Body"].read()
         return body

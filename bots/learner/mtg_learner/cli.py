@@ -14,11 +14,13 @@ from types import FrameType
 
 import torch
 
+from mtg_learner.archive import Archive, DiskOnly, S3Archive
 from mtg_learner.batch import Episode
 from mtg_learner.bench import DEFAULT_BATCHES, BenchOptions, run_bench
-from mtg_learner.checkpoint import CheckpointStore, Stage
+from mtg_learner.checkpoint import CHECKPOINTS, CheckpointStore, Stage
 from mtg_learner.config import RunConfig, apply_overrides, load_or_create
 from mtg_learner.data import Mode, decode_shard
+from mtg_learner.disk import DiskWatch
 from mtg_learner.gpu_memory import cap_gpu_memory
 from mtg_learner.loop import Learner, LoopDeps, Setup, StopRules
 from mtg_learner.metrics import EmfSink
@@ -68,6 +70,15 @@ def _shard_store(source: str | None, run_dir: Path, run_id: str) -> ShardStore:
     return LocalShardStore(Path(source) if source else run_dir / SHARDS)
 
 
+def _archive(run_id: str) -> Archive:
+    """S3 is the record of a run with a bucket, where the host pushes its checkpoints."""
+    bucket = os.environ.get(BUCKET_VAR)
+    if not bucket:
+        return DiskOnly()
+    location = S3Location.parse(f"{S3_SCHEME}://{bucket}/{RUNS}/{run_id}/{CHECKPOINTS}/")
+    return S3Archive(location, Boto3Objects())
+
+
 def _gates(binary: str | None) -> AllParity:
     gates: list[ParityGate] = [OnnxRuntimeParity()]
     if binary:
@@ -90,11 +101,13 @@ def _train(args: argparse.Namespace, stage: Stage) -> int:
     config = load_or_create(run_dir / CONFIG_FILE, apply_overrides(fresh, args.set))
     stop = StopFlag()
     stop.install()
+    sink = EmfSink(run_id)
+    DiskWatch(data_dir, sink).start()
     deps = LoopDeps(
         store=_shard_store(args.shards, run_dir, run_id),
-        checkpoints=CheckpointStore(run_dir, run_id),
+        checkpoints=CheckpointStore(run_dir, run_id, _archive(run_id)),
         gates=_gates(args.parity_binary),
-        sink=EmfSink(run_id),
+        sink=sink,
         should_stop=stop,
     )
     rules = StopRules(

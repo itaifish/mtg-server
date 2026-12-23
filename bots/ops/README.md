@@ -150,7 +150,7 @@ below the table carries made-up values.
 Every 30 minutes of training (`LadderSchedule` in `mtg_ops/ladder.py` also takes a number of
 learner updates), `watch` sends a ladder to one actor host over Run Command:
 
-- The target is the newest full checkpoint (`resume.json`), which the learner never prunes. The
+- The target is the newest full checkpoint (`resume.json`), which S3 keeps. The
   first ladder of a run plays it against the random bot and the purposeful bot. Every later ladder
   plays it against the previous ladder's target only, so each version is rated from the one
   before it.

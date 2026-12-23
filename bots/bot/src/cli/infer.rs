@@ -1,5 +1,6 @@
 //! `mtg-bot infer`: the gRPC inference service.
 
+use std::env;
 use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
@@ -11,10 +12,12 @@ use clap::{Args, ValueEnum};
 use mtg_bot::infer::config::{
     defaults, BatchLimits, Device, InferConfig, ParityPolicy, PrivateAddr,
 };
-use mtg_bot::infer::loader::DirectorySource;
+use mtg_bot::infer::fetch::FetchingSource;
+use mtg_bot::infer::loader::{CheckpointSource, DirectorySource};
 use mtg_bot::infer::memory::SessionMemory;
 use mtg_bot::infer::ort_model::environment;
 use mtg_bot::infer::server::start;
+use mtg_bot::store::S3Store;
 use tokio::runtime::Builder;
 use tokio::signal::ctrl_c;
 use tokio::signal::unix::{signal, SignalKind};
@@ -41,6 +44,10 @@ pub struct InferArgs {
     /// The directory holding latest.json and the checkpoint directories.
     #[arg(long)]
     checkpoints: PathBuf,
+    /// The run bucket. A checkpoint missing from `--checkpoints` is fetched
+    /// from it.
+    #[arg(long, env = "MTG_BOTS_BUCKET")]
+    bucket: Option<String>,
     #[arg(long, value_enum, default_value_t = DeviceArg::Cuda)]
     device: DeviceArg,
     #[arg(long, default_value_t = defaults::CUDA_DEVICE)]
@@ -116,13 +123,26 @@ impl InferArgs {
     }
 }
 
-async fn serve(args: InferArgs) -> anyhow::Result<()> {
-    let config = args.config()?;
-    let source = Arc::new(DirectorySource::new(
+/// The S3 client starts a separate runtime, and a runtime cannot start
+/// inside another, so this runs before the service's runtime starts.
+fn source(args: &InferArgs, config: &InferConfig) -> anyhow::Result<Arc<dyn CheckpointSource>> {
+    let local = DirectorySource::new(
         &config.checkpoints,
         config.device,
         environment(args.onnxruntime.as_deref())?,
-    ));
+    );
+    let Some(bucket) = &args.bucket else {
+        return Ok(Arc::new(local));
+    };
+    let remote = S3Store::from_environment(bucket, None)?;
+    Ok(Arc::new(FetchingSource::new(
+        local,
+        Box::new(remote),
+        env::temp_dir(),
+    )))
+}
+
+async fn serve(config: InferConfig, source: Arc<dyn CheckpointSource>) -> anyhow::Result<()> {
     let mut server = start(&config, source).await?;
     let mut terminate =
         signal(SignalKind::terminate()).context("cannot listen for the terminate signal")?;
@@ -140,9 +160,11 @@ async fn serve(args: InferArgs) -> anyhow::Result<()> {
 
 /// Runs the service on a multi-threaded runtime until SIGTERM or SIGINT.
 pub fn run(args: InferArgs) -> anyhow::Result<()> {
+    let config = args.config()?;
+    let source = source(&args, &config)?;
     Builder::new_multi_thread()
         .enable_all()
         .build()
         .context("cannot start the async runtime")?
-        .block_on(serve(args))
+        .block_on(serve(config, source))
 }

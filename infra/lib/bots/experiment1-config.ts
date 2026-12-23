@@ -167,6 +167,14 @@ export type Workload = 'learner' | 'infer' | 'actor';
 /** Actors run one process per core of a `c8g.4xlarge`. */
 export const ACTOR_PROCESSES_PER_HOST = 16;
 
+/**
+ * The GPU hosts hold the Deep Learning AMI's files, the Docker images (about 6 GB) and the
+ * checkpoints on one root volume. The learner keeps about 2 GB of checkpoints on disk, and only
+ * after S3 holds the rest. When the push to S3 fails, every checkpoint stays on disk at about
+ * 145 MB for each full one.
+ */
+export const GPU_ROOT_VOLUME_GB = 200;
+
 export const FLEETS = {
 	gpu: {
 		asgName: 'mtg-bots-exp1-gpu',
@@ -177,7 +185,7 @@ export const FLEETS = {
 		// and the inference service fit in that.
 		instanceTypes: ['g6.2xlarge', 'g5.2xlarge', 'g6.4xlarge', 'g5.4xlarge'],
 		maxCapacity: 1,
-		rootVolumeGb: 100,
+		rootVolumeGb: GPU_ROOT_VOLUME_GB,
 		ami: 'dlamiX86',
 		profile: 'gpu',
 		workloads: ['learner', 'infer'],
@@ -188,7 +196,7 @@ export const FLEETS = {
 		asgName: 'mtg-bots-exp1-bench-l40s',
 		instanceTypes: ['g6e.xlarge', 'g6e.2xlarge'],
 		maxCapacity: 1,
-		rootVolumeGb: 100,
+		rootVolumeGb: GPU_ROOT_VOLUME_GB,
 		ami: 'dlamiX86',
 		profile: 'gpu',
 		workloads: [],

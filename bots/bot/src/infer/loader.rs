@@ -89,9 +89,27 @@ impl DirectorySource {
     pub fn checkpoint_dir(&self, checkpoint: &CheckpointId) -> PathBuf {
         self.root.join(checkpoint.to_string())
     }
+
+    /// Loads the network and parity rows in `dir`, which holds the files of
+    /// one checkpoint wherever it is.
+    pub fn load_dir(&self, dir: &Path) -> Result<LoadedCheckpoint, LoadError> {
+        let (model, stamp) =
+            OrtModel::load(&self.environment, &dir.join(files::MODEL), self.device)?;
+        let parity_path = dir.join(files::PARITY);
+        let parity = if parity_path.is_file() {
+            Some(parity::read(&parity_path)?)
+        } else {
+            None
+        };
+        Ok(LoadedCheckpoint {
+            model: Box::new(model),
+            stamp,
+            parity,
+        })
+    }
 }
 
-fn io_error(path: &Path) -> impl Fn(io::Error) -> LoadError + '_ {
+pub(crate) fn io_error(path: &Path) -> impl Fn(io::Error) -> LoadError + '_ {
     move |source| LoadError::Io {
         path: path.to_owned(),
         source,
@@ -116,19 +134,7 @@ impl CheckpointSource for DirectorySource {
         if !dir.is_dir() {
             return Err(LoadError::NotFound(checkpoint.clone()));
         }
-        let (model, stamp) =
-            OrtModel::load(&self.environment, &dir.join(files::MODEL), self.device)?;
-        let parity_path = dir.join(files::PARITY);
-        let parity = if parity_path.is_file() {
-            Some(parity::read(&parity_path)?)
-        } else {
-            None
-        };
-        Ok(LoadedCheckpoint {
-            model: Box::new(model),
-            stamp,
-            parity,
-        })
+        self.load_dir(&dir)
     }
 
     /// Names that do not parse as a checkpoint id, such as the learner's

@@ -51,9 +51,7 @@ TEMPLATE_VALUES: Final = {
 _FAKE_AWS: Final = r"""#!/bin/bash
 if [[ "$1" == s3 ]]; then
 	printf '%s\n' "$*" >>"$FAKE_STATE/s3.log"
-	# No S3 object exists, so `aws s3 ls` of a key finds nothing.
-	[[ "$2" != ls ]]
-	exit
+	exec python3 "$(dirname "$0")/fake-s3" "$@"
 fi
 service="$1 $2"
 shift 2
@@ -92,17 +90,70 @@ run) shift; printf '%s\0' "$@" >"$FAKE_STATE/docker-run" ;;
 esac
 """
 
-# The scripts create and chown directories under the data directory, which needs root.
+# `aws s3 sync`, `cp` and `ls` against a directory under $FAKE_STATE/bucket that stands for the
+# bucket. `sync` applies `--exclude` and `--include` in order, with the last match deciding, as
+# the AWS CLI does.
+_FAKE_S3: Final = f"""#!/usr/bin/env python3
+import fnmatch
+import os
+import shutil
+import sys
+from pathlib import Path
+
+BUCKET = Path(os.environ["FAKE_STATE"]) / "bucket"
+SCHEME = "s3://{STACK.bucket}/"
+
+
+def path(location):
+    return BUCKET / location[len(SCHEME):] if location.startswith(SCHEME) else Path(location)
+
+
+def copy(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+
+
+def included(name, filters):
+    keep = True
+    for option, pattern in filters:
+        if fnmatch.fnmatchcase(name, pattern):
+            keep = option == "--include"
+    return keep
+
+
+verb, source, *rest = sys.argv[2:]
+if verb == "ls":
+    sys.exit(0 if path(source).exists() else 1)
+target, options = rest[0], rest[1:]
+if verb == "cp":
+    copy(path(source), path(target))
+    sys.exit(0)
+filters = [
+    (options[i], options[i + 1])
+    for i in range(len(options) - 1)
+    if options[i] in ("--exclude", "--include")
+]
+root = path(source)
+for file in sorted(root.rglob("*")) if root.is_dir() else []:
+    name = file.relative_to(root).as_posix()
+    if file.is_file() and included(name, filters):
+        copy(file, path(target) / name)
+"""
+
+# The scripts create and chown directories under the data directory, which needs root. A host
+# given a data directory runs the real `mkdir`.
 _NO_OP: Final = "#!/bin/bash\nexit 0\n"
 
 _FAKES: Final = {
     "aws": _FAKE_AWS,
+    "fake-s3": _FAKE_S3,
     "curl": _FAKE_CURL,
     "docker": _FAKE_DOCKER,
     "install": _NO_OP,
     "mkdir": _NO_OP,
     "chown": _NO_OP,
 }
+REAL_MKDIR: Final = "mkdir"
 
 
 @dataclass(frozen=True)
@@ -116,24 +167,30 @@ class Container:
         return {"env": self.env, "argv": self.argv}
 
 
-def render(name: str) -> str:
+def render(name: str, data_dir: Path | None = None) -> str:
     text = (HOST_DIR / name).read_text()
-    rendered = PLACEHOLDER.sub(lambda match: TEMPLATE_VALUES[match.group(1)], text)
+    values = TEMPLATE_VALUES if data_dir is None else TEMPLATE_VALUES | {"DATA_DIR": str(data_dir)}
+    rendered = PLACEHOLDER.sub(lambda match: values[match.group(1)], text)
     if PLACEHOLDER.search(rendered):
         raise AssertionError(f"{name} has a placeholder the test does not fill")
     return rendered
 
 
 class Host:
-    """A fake host under `root`. The scripts it runs see `run` in the run parameter."""
+    """A fake host under `root`. The scripts it runs see `run` in the run parameter. With
+    `data_dir`, the scripts use it in place of the host's data directory and write real files."""
 
-    def __init__(self, root: Path, run: RunConfig) -> None:
+    def __init__(self, root: Path, run: RunConfig, data_dir: Path | None = None) -> None:
         self.root = root
         self.state = root / "state"
+        self.bucket = self.state / "bucket"
         self.bin = root / "bin"
+        self.data_dir = data_dir
         self.bin.mkdir(parents=True)
         (self.state / "ssm").mkdir(parents=True)
         for command, body in _FAKES.items():
+            if data_dir is not None and command == REAL_MKDIR:
+                continue
             path = self.bin / command
             path.write_text(body)
             path.chmod(0o755)
@@ -144,7 +201,7 @@ class Host:
 
     def _run(self, name: str, *args: str) -> None:
         script = self.root / name
-        script.write_text(render(name))
+        script.write_text(render(name, self.data_dir))
         env = {
             **os.environ,
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
@@ -157,9 +214,17 @@ class Host:
 
     def restore(self) -> list[list[str]]:
         """The `aws s3` commands that `mtg-bots-checkpoint-sync restore` runs."""
-        self._run(SYNC_SCRIPT, "restore")
-        log = (self.state / "s3.log").read_text().splitlines()
-        return [line.split(" ") for line in log]
+        return self._sync("restore")
+
+    def push(self) -> list[list[str]]:
+        """The `aws s3` commands that `mtg-bots-checkpoint-sync push` runs."""
+        return self._sync("push")
+
+    def _sync(self, mode: str) -> list[list[str]]:
+        log = self.state / "s3.log"
+        log.unlink(missing_ok=True)
+        self._run(SYNC_SCRIPT, mode)
+        return [line.split(" ") for line in log.read_text().splitlines()] if log.exists() else []
 
     def start(self, workload: str, index: str = "0") -> Container:
         self._run(CONTAINER_SCRIPT, workload, index)

@@ -12,11 +12,16 @@ use tonic::{Code, Status};
 use crate::infer::batcher::BatchError;
 use crate::infer::model::ModelError;
 use crate::infer::parity::ParityReport;
+use crate::store::StoreError;
 
 #[derive(Debug, Error)]
 pub enum LoadError {
     #[error("checkpoint {0} has no directory under the checkpoint root")]
     NotFound(CheckpointId),
+    #[error("checkpoint {0} is neither under the checkpoint root nor in S3")]
+    NotFetched(CheckpointId),
+    #[error("cannot fetch the checkpoint from S3: {0}")]
+    Fetch(#[from] StoreError),
     #[error("cannot read {path}: {source}")]
     Io { path: PathBuf, source: io::Error },
     #[error("{path} is not a checkpoint pointer: {source}")]
@@ -91,7 +96,7 @@ impl ServiceError {
             | Self::Observations(_)
             | Self::UniformCount { .. }
             | Self::StampDiffers { .. } => Code::InvalidArgument,
-            Self::Load(LoadError::NotFound(_)) => Code::NotFound,
+            Self::Load(LoadError::NotFound(_) | LoadError::NotFetched(_)) => Code::NotFound,
             Self::Load(_) => Code::FailedPrecondition,
             Self::Batch(_) => Code::Internal,
         }

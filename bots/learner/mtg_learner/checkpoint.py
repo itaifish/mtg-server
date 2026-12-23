@@ -12,8 +12,8 @@ Layout, written in this order:
 A reader that follows `latest.json` therefore only sees complete checkpoints that passed parity.
 `latest.json` names the newest policy, which actors need after every update to stay within the
 lag limit. `resume.json` names the newest full checkpoint, which also holds the optimizer
-state. A policy-only checkpoint is about 19 MB, so the store keeps the newest few and prunes
-older ones that no tag, past-pool entry or `resume.json` names.
+state. After each publish the store prunes the directories outside the working set that
+`mtg_learner.retention` defines, and only what its archive already holds.
 """
 
 from __future__ import annotations
@@ -21,11 +21,12 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import torch
 from mtg_contract.columnar import Padded
@@ -34,16 +35,17 @@ from mtg_contract.spec import SCHEMA_PATH, spec
 from mtg_contract.version import ENCODER_VERSION, SCHEMA_VERSION, local_spec_sha256
 from torch import nn
 
+from mtg_learner.archive import STATE_FILE, Archive, DiskOnly
 from mtg_learner.config import RunConfig
 from mtg_learner.cursor import ShardCursor
 from mtg_learner.export import export_onnx, model_stamp
 from mtg_learner.model import PolicyNet
 from mtg_learner.parity import POLICY_FILE, AllParity, ParityResult, file_sha256
 from mtg_learner.parity_file import PARITY_FILE, write_parity_file
+from mtg_learner.retention import RETENTION, OnDisk, Pins, Prune, Retention, prune_plan
 from mtg_learner.trained_features import TrainedFeatures
 
 CHECKPOINTS = "checkpoints"
-STATE_FILE = "state.pt"
 CURSOR_FILE = "cursor.json"
 MANIFEST_FILE = "manifest.json"
 LATEST_FILE = "latest.json"
@@ -57,7 +59,6 @@ IMAGE_DIGEST_VAR = "MTG_BOTS_IMAGE_DIGEST"
 TIME_FORMAT = "%Y%m%dT%H%M%SZ"
 TEMP_SUFFIX = ".tmp"
 POLICY_FILES = (POLICY_FILE, PARITY_FILE, CURSOR_FILE)
-KEEP_POLICY_ONLY = 16
 
 
 class Stage(StrEnum):
@@ -163,12 +164,29 @@ def _now() -> str:
     return datetime.now(UTC).strftime(TIME_FORMAT)
 
 
-def _is_checkpoint(path: Path, run_id: str) -> bool:
+def _on_disk(path: Path, run_id: str) -> OnDisk | None:
+    """The checkpoint of this run in `path`. Staging, orphan and warm-start directories are not."""
     try:
         checkpoint = CheckpointId.parse(path.name)
     except ValueError:
-        return False
-    return path.is_dir() and checkpoint.run_id == run_id
+        return None
+    if not path.is_dir() or checkpoint.run_id != run_id:
+        return None
+    return OnDisk(path.name, checkpoint.policy_version, (path / STATE_FILE).exists())
+
+
+def _files(path: Path) -> dict[str, int]:
+    return {file.name: file.stat().st_size for file in path.iterdir() if file.is_file()}
+
+
+def _drop_state(path: Path) -> None:
+    (path / STATE_FILE).unlink()
+
+
+PRUNERS: Final[Mapping[Prune, Callable[[Path], object]]] = {
+    Prune.DROP_STATE: _drop_state,
+    Prune.REMOVE: shutil.rmtree,
+}
 
 
 def _raw_module(model: nn.Module) -> nn.Module:
@@ -184,9 +202,17 @@ def _policy_net(model: nn.Module) -> PolicyNet:
 
 
 class CheckpointStore:
-    def __init__(self, run_dir: Path, run_id: str) -> None:
+    def __init__(
+        self,
+        run_dir: Path,
+        run_id: str,
+        archive: Archive | None = None,
+        retention: Retention = RETENTION,
+    ) -> None:
         self.run_id = run_id
         self.root = run_dir / CHECKPOINTS
+        self.archive: Archive = DiskOnly() if archive is None else archive
+        self.retention = retention
 
     def path(self, checkpoint_id: str) -> Path:
         return self.root / checkpoint_id
@@ -260,25 +286,31 @@ class CheckpointStore:
             write_atomic(self.root / RESUME_FILE, pointer.to_json())
         write_atomic(self.root / LATEST_FILE, pointer.to_json())
 
-    def _kept(self) -> set[str]:
-        pointers = [self.latest(), self.resume_point()]
-        kept = {pointer.checkpoint_id for pointer in pointers if pointer is not None}
+    def _pins(self) -> Pins:
+        latest, resume = self.latest(), self.resume_point()
         tags = self.root / TAGS_DIR
-        if tags.exists():
-            kept |= {Latest.from_json(path.read_text()).checkpoint_id for path in tags.iterdir()}
-        return kept | set(self.past_pool())
+        tagged = (
+            {Latest.from_json(path.read_text()).checkpoint_id for path in tags.iterdir()}
+            if tags.exists()
+            else set()
+        )
+        return Pins(
+            latest=None if latest is None else latest.checkpoint_id,
+            resume=None if resume is None else resume.checkpoint_id,
+            tags=frozenset(tagged),
+            past_pool=tuple(self.past_pool()),
+        )
 
     def _prune(self) -> None:
-        """Removes policy-only checkpoints beyond the newest `KEEP_POLICY_ONLY`."""
-        kept = self._kept()
-        policy_only = sorted(
-            path
+        on_disk = [
+            found
             for path in self.root.iterdir()
-            if _is_checkpoint(path, self.run_id) and not (path / STATE_FILE).exists()
-        )
-        for path in policy_only[:-KEEP_POLICY_ONLY]:
-            if path.name not in kept:
-                shutil.rmtree(path)
+            if (found := _on_disk(path, self.run_id)) is not None
+        ]
+        for checkpoint_id, prune in prune_plan(on_disk, self._pins(), self.retention).items():
+            path = self.path(checkpoint_id)
+            if self.archive.holds(checkpoint_id, _files(path)):
+                PRUNERS[prune](path)
 
 
 def _state(snapshot: Snapshot, model: nn.Module) -> dict[str, Any]:

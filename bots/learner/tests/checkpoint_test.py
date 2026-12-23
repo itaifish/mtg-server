@@ -8,12 +8,11 @@ from conftest import SMALL_MODEL, small_config
 from mtg_contract.columnar import Padded
 from torch import nn
 
+from mtg_learner.archive import STATE_FILE
 from mtg_learner.checkpoint import (
-    KEEP_POLICY_ONLY,
     LATEST_FILE,
     MANIFEST_FILE,
     RESUME_FILE,
-    STATE_FILE,
     CheckpointStore,
     Progress,
     Snapshot,
@@ -23,6 +22,7 @@ from mtg_learner.cursor import ShardCursor
 from mtg_learner.model import PolicyNet
 from mtg_learner.parity import POLICY_FILE, AllParity, OnnxRuntimeParity, ParityResult, file_sha256
 from mtg_learner.placeholder import placeholder_sample
+from mtg_learner.retention import RETENTION
 from mtg_learner.shards import ShardKey
 
 RUN = "run"
@@ -92,15 +92,15 @@ def test_a_failed_parity_never_moves_latest(tmp_path: Path) -> None:
 def test_policy_only_checkpoints_are_pruned_but_full_ones_stay(tmp_path: Path) -> None:
     store = CheckpointStore(tmp_path, RUN)
     store.write(_snapshot(0, True), GATES, _sample())
-    for update in range(1, KEEP_POLICY_ONLY + 4):
+    for update in range(1, RETENTION.recent + 4):
         store.write(_snapshot(update, False), GATES, _sample())
     root = tmp_path / "checkpoints"
     policy_only = [path for path in root.glob("run-u*") if not (path / STATE_FILE).exists()]
-    assert len(policy_only) == KEEP_POLICY_ONLY
+    assert len(policy_only) == RETENTION.recent
     assert (root / "run-u00000000" / STATE_FILE).exists()
     resume = json.loads((root / RESUME_FILE).read_text())
     assert resume["checkpoint_id"] == "run-u00000000"
-    assert json.loads((root / LATEST_FILE).read_text())["policy_version"] == KEEP_POLICY_ONLY + 3
+    assert json.loads((root / LATEST_FILE).read_text())["policy_version"] == RETENTION.recent + 3
 
 
 def test_rewriting_an_unpublished_id_moves_the_old_directory_aside(tmp_path: Path) -> None:

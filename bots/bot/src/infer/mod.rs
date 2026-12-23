@@ -6,6 +6,7 @@ pub mod config;
 #[cfg(test)]
 mod cuda_options_test;
 pub mod error;
+pub mod fetch;
 pub mod loader;
 pub mod memory;
 #[cfg(test)]

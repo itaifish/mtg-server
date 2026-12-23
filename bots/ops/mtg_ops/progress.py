@@ -13,8 +13,8 @@ from mtg_ops.steps import PATHS, Tag
 @dataclass(frozen=True)
 class _PointerFiles:
     latest: str = "latest.json"
-    # The newest full checkpoint. The learner never prunes a full checkpoint, so the inference
-    # service can still load it after newer checkpoints replace `latest.json`.
+    # The newest full checkpoint. S3 keeps every checkpoint, so the inference service can still
+    # load it after newer checkpoints replace `latest.json`.
     resume: str = "resume.json"
     manifest: str = "manifest.json"
 

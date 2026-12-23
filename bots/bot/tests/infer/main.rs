@@ -5,6 +5,7 @@
 mod batching_test;
 mod bench_infer_test;
 mod config_test;
+mod fetch_test;
 mod latency_test;
 mod metrics_test;
 mod ort_test;

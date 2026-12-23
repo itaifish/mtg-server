@@ -5,6 +5,12 @@ set -euo pipefail
 
 # The uid and gid that every mtg-bots image runs as (bots/docker/*.Dockerfile).
 container_uid=10001
+# In Docker's default blocking mode, a container's write to stdout waits while the awslogs
+# driver cannot send to CloudWatch Logs, so a CloudWatch Logs outage stops training. In
+# non-blocking mode Docker holds up to this many bytes of log lines in memory and drops lines past
+# it. The lines are logs and EMF metric records only. Checkpoints, shards and pointer files go to
+# S3 and do not pass through the log.
+log_buffer=16m
 
 workload="$1"
 index="${2:-0}"
@@ -35,6 +41,8 @@ aws ecr get-login-password --region @@REGION@@ |
 common=(
 	--rm --name "mtg-bots-$workload-$index" --network host
 	--log-driver awslogs
+	--log-opt mode=non-blocking
+	--log-opt "max-buffer-size=$log_buffer"
 	--log-opt awslogs-region=@@REGION@@
 	--log-opt "awslogs-group=@@LOG_GROUP_PREFIX@@/$workload"
 	--log-opt "awslogs-stream=$instance_id-$index"
