@@ -41,7 +41,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-bc/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -103,7 +105,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -169,7 +173,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-ppo/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -243,7 +249,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-probe-goryos-1m/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -319,7 +327,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-probe-goryos-2m/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -393,7 +403,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-1m/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -467,7 +479,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-probe-goryos-mirror-2m/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -543,7 +557,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-probe-storm-1m/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -619,7 +635,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-probe-storm-2m/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -693,7 +711,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-1m/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",
@@ -767,7 +787,9 @@
           "--checkpoints",
           "/var/lib/mtg-bots/runs/exp1-probe-storm-mirror-2m/checkpoints",
           "--gpu-memory-mib",
-          "9216"
+          "9216",
+          "--resident-sessions",
+          "16"
         ],
         "env": {
           "AWS_REGION": "us-east-2",

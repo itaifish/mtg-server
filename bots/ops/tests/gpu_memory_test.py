@@ -8,6 +8,7 @@ import pytest
 
 from mtg_ops.gpu_memory import (
     GPU_GIB,
+    INFER_SESSIONS,
     MIB_PER_GIB,
     SPLIT,
     TRAINING_GPU,
@@ -15,6 +16,7 @@ from mtg_ops.gpu_memory import (
     gpu_budget,
     infer_flags,
     learner_flags,
+    row_tokens_per_session,
 )
 from mtg_ops.stack import FLEETS, Fleet
 
@@ -56,4 +58,22 @@ def test_a_type_without_a_gpu_size_is_refused() -> None:
 
 def test_each_process_gets_its_budget_as_one_flag() -> None:
     assert learner_flags(TRAINING_GPU) == ("--gpu-memory-mib", str(LEARNER_MIB))
-    assert infer_flags(TRAINING_GPU) == ("--gpu-memory-mib", str(INFER_MIB))
+    assert infer_flags(TRAINING_GPU) == (
+        "--gpu-memory-mib",
+        str(INFER_MIB),
+        "--resident-sessions",
+        str(INFER_SESSIONS.resident),
+    )
+
+
+FULL_ROW_TOKENS = 512
+
+
+def test_every_resident_session_still_fits_a_full_row_of_tokens() -> None:
+    assert row_tokens_per_session(TRAINING_GPU.infer_mib) >= FULL_ROW_TOKENS
+
+
+def test_too_many_sessions_for_the_budget_are_refused() -> None:
+    small = GpuBudget(learner_mib=TRAINING_GPU.learner_mib, infer_mib=FULL_ROW_TOKENS)
+    with pytest.raises(ValueError, match="no room for one row"):
+        infer_flags(small)
