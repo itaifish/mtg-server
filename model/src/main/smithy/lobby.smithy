@@ -38,6 +38,21 @@ structure CreateGameInput {
     /// Makes the game the first game of a match. Without it the game stands
     /// alone.
     matchLength: MatchLength
+
+    /// Seats the trained bot as the opponent and starts the game. No other
+    /// player can join. Refused while GetBotOpponent reports the bot as not
+    /// available.
+    botOpponent: BotOpponent
+}
+
+/// The deck the trained bot plays. A game with a bot allows each deck at most
+/// 128 distinct cards, main deck and sideboard counted apart.
+structure BotOpponent {
+    @required
+    decklist: Decklist
+
+    /// Cards outside the game that wish effects can reach. At most 15.
+    sideboard: Sideboard
 }
 
 @output
@@ -97,6 +112,34 @@ structure JoinGameOutput {
 
     /// Set when the game is the first game of a match.
     matchId: String
+}
+
+/// Whether this server can seat the trained bot as an opponent.
+@readonly
+@http(method: "GET", uri: "/bot-opponent")
+operation GetBotOpponent {
+    input: GetBotOpponentInput
+    output: GetBotOpponentOutput
+    errors: [
+        ServerError
+    ]
+}
+
+@input
+structure GetBotOpponentInput {}
+
+@output
+structure GetBotOpponentOutput {
+    @required
+    available: Boolean
+
+    /// Why the bot is not available. Absent when it is.
+    unavailableReason: String
+
+    /// The ids of the preset decks the bot was trained to play and to play
+    /// against. It accepts any other deck too.
+    @required
+    trainedDeckIds: StringList
 }
 
 /// Leave a game lobby. Only allowed during WAITING_FOR_PLAYERS.

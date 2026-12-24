@@ -1237,7 +1237,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
         "INTEG_TEST_API_KEY=$(aws apigateway get-api-key --api-key \\"$INTEG_TEST_API_KEY_ID\\" --include-value --query value --output text)",
         "cd integration-tests",
         "npm ci",
-        "API_URL=\\"$API_URL\\" INTEG_TEST_API_KEY=\\"$INTEG_TEST_API_KEY\\" npm test"
+        "API_URL=\\"$API_URL\\" INTEG_TEST_API_KEY=\\"$INTEG_TEST_API_KEY\\" EXPECT_BOT_OPPONENT=1 npm test"
       ]
     }
   }
@@ -1433,7 +1433,7 @@ exports[`MtgPipelineStack matches snapshot 1`] = `
         "INTEG_TEST_API_KEY=$(aws apigateway get-api-key --api-key \\"$INTEG_TEST_API_KEY_ID\\" --include-value --query value --output text)",
         "cd integration-tests",
         "npm ci",
-        "API_URL=\\"$API_URL\\" INTEG_TEST_API_KEY=\\"$INTEG_TEST_API_KEY\\" npm test"
+        "API_URL=\\"$API_URL\\" INTEG_TEST_API_KEY=\\"$INTEG_TEST_API_KEY\\" EXPECT_BOT_OPPONENT=1 npm test"
       ]
     }
   }

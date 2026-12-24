@@ -45,6 +45,12 @@ const GENERATE_SDK_COMMANDS = [
 	'git clone --depth 1 --branch "$SMITHY_RS_TAG" https://github.com/smithy-lang/smithy-rs.git smithy-rs',
 	'./gradlew assemble --no-daemon',
 ];
+/**
+ * The image of every stage ships the trained bot's model. A model that does not load leaves the
+ * server running with the bot turned off, and the integration tests pass against such a server
+ * unless this is set.
+ */
+const EXPECT_BOT_OPPONENT = 'EXPECT_BOT_OPPONENT=1';
 /** Each ts-jest worker type-checks a full CDK app, so the 7 GB synth box runs two at a time. */
 const INFRA_TEST_COMMAND = 'npm test -- --maxWorkers=2';
 
@@ -144,7 +150,7 @@ export class MtgPipelineStack extends cdk.Stack {
 							'INTEG_TEST_API_KEY=$(aws apigateway get-api-key --api-key "$INTEG_TEST_API_KEY_ID" --include-value --query value --output text)',
 							'cd integration-tests',
 							'npm ci',
-							'API_URL="$API_URL" INTEG_TEST_API_KEY="$INTEG_TEST_API_KEY" npm test',
+							`API_URL="$API_URL" INTEG_TEST_API_KEY="$INTEG_TEST_API_KEY" ${EXPECT_BOT_OPPONENT} npm test`,
 						],
 					}),
 				],

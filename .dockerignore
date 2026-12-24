@@ -5,7 +5,13 @@
 !server/
 !engine/
 !mtg-server-sdk/
-!bots/contract/rust/
-!bots/env/Cargo.toml
-!bots/encode/Cargo.toml
+!bots/contract/
+bots/contract/python/
+bots/contract/scripts/
+bots/contract/fixtures/
+!bots/env/
+!bots/encode/
 !bots/bot/Cargo.toml
+!bots/bot/build.rs
+!bots/bot/src/
+!frontend/src/utils/presetDecks.json

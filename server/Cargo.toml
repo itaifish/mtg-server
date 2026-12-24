@@ -3,8 +3,25 @@ name = "mtg-server"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+# The trained bot's network on ONNX Runtime. The library is loaded at run time
+# from the path in ORT_DYLIB_PATH, so the build needs no ONNX Runtime. Without
+# this feature the lobby says that no bot is available.
+trained-bot = ["dep:mtg-bot", "dep:ort"]
+
 [dependencies]
-mtg-engine = { path = "../engine" }
+# The soak feature has the mulligan heuristic and the purposeful bot, which the
+# bot seat falls back on.
+mtg-engine = { path = "../engine", features = ["soak"] }
+mtg-env = { path = "../bots/env" }
+# The server reads only the views, the encoder and the id tables, so a build
+# without `trained-bot` does not compile arrow-rs. With `trained-bot`, mtg-bot
+# turns the contract's arrow feature back on, and the build also compiles the
+# rest of mtg-bot's dependencies, parquet, tonic and clap among them.
+mtg-bots-contract = { path = "../bots/contract/rust", default-features = false }
+mtg-bot = { path = "../bots/bot", optional = true }
+# The same release as mtg-bot, which chooses its features.
+ort = { version = "=2.0.0-rc.15", default-features = false, optional = true }
 mtg-server-sdk = { path = "../mtg-server-sdk" }
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-sdk-s3 = "1"
@@ -19,6 +36,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }
 rand = "0.8"
+rand_chacha = "0.3"
 anyhow = "1"
 urlencoding = "2"
 thiserror = "1"

@@ -1,9 +1,10 @@
 use rand::seq::{IteratorRandom, SliceRandom};
 use rand::Rng;
 
+use crate::action::GameAction;
 use crate::engine::actions::pregame::{
     begin_with_opening_hand_permanent, choose_first_player, keep_hand, may_begin_with, mulligan,
-    set_ready,
+    revealable_opening_hand_cards, set_ready,
 };
 use crate::engine::actions::ActionError;
 use crate::game::card::ObjectId;
@@ -82,6 +83,36 @@ fn opening_hand_permanents(state: &mut GameState) -> Result<Option<String>, Fail
     Ok(Some(format!("{player_id} begins the game with {name}")))
 }
 
+/// What the mulligan heuristic does with a player's opening hand.
+enum HandChoice {
+    Mulligan { lands: usize, mana: usize },
+    Keep { bottom: Vec<ObjectId> },
+}
+
+/// CR 103.5: a hand the deck cannot play from goes back, at most
+/// `MAX_MULLIGANS` times. A kept hand loses one random card for each
+/// mulligan taken.
+fn hand_choice(rng: &mut impl Rng, state: &GameState, player: &str) -> HandChoice {
+    let mulligans = state
+        .get_player(player)
+        .map_or(0, |player| player.pregame.mulligan_count);
+    let hand: Vec<ObjectId> = state.player_zones[player].hand.iter().copied().collect();
+    let zones = &state.player_zones[player];
+    let definition = |id: &ObjectId| &state.objects[id].definition;
+    let hand_count = ManaCount::of(hand.iter().map(definition));
+    let deck_count = ManaCount::of(zones.library.iter().chain(&zones.hand).map(definition));
+    if mulligans < MAX_MULLIGANS && !hand_count.is_keepable(deck_count) {
+        return HandChoice::Mulligan {
+            lands: hand_count.lands,
+            mana: hand_count.mana,
+        };
+    }
+    let count = usize::try_from(mulligans).unwrap_or(usize::MAX);
+    HandChoice::Keep {
+        bottom: hand.into_iter().choose_multiple(rng, count),
+    }
+}
+
 fn mulligan_or_keep(rng: &mut impl Rng, state: &mut GameState) -> Result<Option<String>, Failure> {
     let Some(player) = state
         .living_turn_order
@@ -95,25 +126,53 @@ fn mulligan_or_keep(rng: &mut impl Rng, state: &mut GameState) -> Result<Option<
     else {
         return Ok(None);
     };
-    let mulligans = state
-        .get_player(&player)
-        .map_or(0, |player| player.pregame.mulligan_count);
-    let hand: Vec<ObjectId> = state.player_zones[&player].hand.iter().copied().collect();
-    let zones = &state.player_zones[&player];
-    let definition = |id: &ObjectId| &state.objects[id].definition;
-    let hand_count = ManaCount::of(hand.iter().map(definition));
-    let deck_count = ManaCount::of(zones.library.iter().chain(&zones.hand).map(definition));
-    if mulligans < MAX_MULLIGANS && !hand_count.is_keepable(deck_count) {
-        mulligan(state, &player).map_err(|error| rejected("taking a mulligan", error))?;
-        return Ok(Some(format!(
-            "{player} mulligans a hand with {} lands and {} mana cards",
-            hand_count.lands, hand_count.mana
-        )));
+    match hand_choice(rng, state, &player) {
+        HandChoice::Mulligan { lands, mana } => {
+            mulligan(state, &player).map_err(|error| rejected("taking a mulligan", error))?;
+            Ok(Some(format!(
+                "{player} mulligans a hand with {lands} lands and {mana} mana cards"
+            )))
+        }
+        HandChoice::Keep { bottom } => {
+            keep_hand(state, &player, &bottom).map_err(|error| rejected("keeping", error))?;
+            Ok(Some(format!(
+                "{player} keeps and puts {} on the bottom",
+                bottom.len()
+            )))
+        }
     }
-    let count = usize::try_from(mulligans).unwrap_or(usize::MAX);
-    let bottom: Vec<ObjectId> = hand.into_iter().choose_multiple(rng, count);
-    keep_hand(state, &player, &bottom).map_err(|error| rejected("keeping", error))?;
-    Ok(Some(format!(
-        "{player} keeps and puts {count} on the bottom"
-    )))
+}
+
+/// The pregame action the heuristic takes for `player_id` now, as the action
+/// a server logs. Nothing is applied. The player takes the first turn when
+/// the choice is that player's, takes a mulligan or keeps like `step`, and
+/// then reveals or begins with each card of the opening hand that allows it
+/// (CR 103.6). `None` when the game does not wait on that player for one of
+/// these.
+pub fn action_for(rng: &mut impl Rng, state: &GameState, player_id: &str) -> Option<GameAction> {
+    match state.status {
+        GameStatus::ChoosingPlayOrder => (state.play_order_chooser.as_deref() == Some(player_id))
+            .then(|| GameAction::ChooseFirstPlayer {
+                first_player_id: player_id.to_string(),
+            }),
+        GameStatus::ResolvingMulligans => {
+            let waits = state
+                .get_player(player_id)
+                .is_some_and(|player| !player.pregame.has_kept);
+            waits.then(|| match hand_choice(rng, state, player_id) {
+                HandChoice::Mulligan { .. } => GameAction::Mulligan,
+                HandChoice::Keep { bottom } => GameAction::KeepHand {
+                    cards_to_bottom: bottom,
+                },
+            })
+        }
+        GameStatus::InProgress if state.pending_decision.is_none() => {
+            revealable_opening_hand_cards(state, player_id)
+                .first()
+                .map(|object_id| GameAction::RevealOpeningHand {
+                    object_id: *object_id,
+                })
+        }
+        GameStatus::InProgress | GameStatus::WaitingForPlayers | GameStatus::Finished => None,
+    }
 }

@@ -7,12 +7,17 @@ use mtg_server_sdk::{input, output};
 
 use crate::store::GameStore;
 
+mod bot_opponent;
 mod cards;
 mod gameplay;
 mod lobby;
 mod matches;
 
+pub use bot_opponent::get_bot_opponent;
+#[cfg(test)]
+pub(crate) use bot_opponent::NO_ROOM_FOR_A_BOT_GAME_MESSAGE;
 pub use cards::{get_card, get_card_image, list_implemented_cards};
+pub(crate) use gameplay::lose_on_time;
 pub use gameplay::{get_game_state, get_legal_actions, submit_action};
 pub use lobby::{create_game, join_game, leave_game, list_games, set_ready};
 pub use matches::{
@@ -43,6 +48,8 @@ pub async fn ping(
     })
 }
 
+#[cfg(test)]
+mod tests_bot_opponent;
 #[cfg(test)]
 mod tests_cards;
 #[cfg(test)]

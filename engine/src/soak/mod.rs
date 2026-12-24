@@ -107,6 +107,8 @@ mod tests_module_words;
 #[cfg(test)]
 mod tests_opening_hand;
 #[cfg(test)]
+mod tests_pregame_action;
+#[cfg(test)]
 mod tests_purposeful_bot;
 #[cfg(test)]
 mod tests_sideboarding;
@@ -223,6 +225,7 @@ pub use matchup::{
     TOOLBOX_MATCHUPS, VALAKUT_MATCHUPS,
 };
 pub use matchup::{Deck, Matchup, DECK_NAMES};
+pub use pregame::action_for as pregame_action_for;
 pub use pregame::step as pregame_step;
 pub use renew::renew_hidden_object_id;
 pub use runner::TURN_CAP;

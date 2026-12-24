@@ -113,6 +113,7 @@ where
         let current_game_id = stored.state.current_game().game_id.clone();
         let current_game = get_game::<E>(store, &current_game_id).await?;
         stored.state.record_game(&current_game.state);
+        stored.state.settle_bot_seats();
         enforce_sideboarding_limit(&mut stored.state);
         let value = change(&mut stored)?;
         let settled =

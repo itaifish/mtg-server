@@ -13,7 +13,7 @@ import {
 import type { Seat } from '../api/playerTokens';
 import { GameStatus, MatchStatus } from '../types/enums';
 import type { GameFormat, MatchLength, TimeBank } from '../types/enums';
-import type { GetGameStateResponse, MatchView } from '../types/api';
+import type { BotOpponentDeck, GetGameStateResponse, MatchView } from '../types/api';
 import type { DecklistEntry } from '../types/models';
 
 export const SEAT_GONE_MESSAGE =
@@ -138,6 +138,8 @@ export interface GameSetup {
   decklist: DecklistEntry[];
   sideboard: DecklistEntry[];
   timeBank?: TimeBank;
+  /** Set when the opponent was the trained bot, so a rematch seats it again. */
+  botOpponent?: BotOpponentDeck;
 }
 
 /** The server-side pairing a waiting rematch lobby belongs to. */
@@ -204,6 +206,7 @@ export interface LobbyActions {
     sideboard?: DecklistEntry[],
     timeBank?: TimeBank,
     matchLength?: MatchLength,
+    botOpponent?: BotOpponentDeck,
   ) => Promise<string | null>;
   joinGame: (
     client: MtgApiClient,
@@ -338,6 +341,7 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => {
     sideboard = [],
     timeBank,
     matchLength,
+    botOpponent,
   ) => {
     set({ isCreating: true, error: null });
     try {
@@ -349,13 +353,14 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => {
         sideboard,
         timeBank,
         matchLength,
+        ...(botOpponent && { botOpponent }),
       });
       set({
         gameId: res.gameId,
         playerId: res.playerId,
         playerName,
         isCreating: false,
-        lastSetup: { format, gameName, decklist, sideboard, timeBank },
+        lastSetup: { format, gameName, decklist, sideboard, timeBank, ...(botOpponent && { botOpponent }) },
         rematchContext: null,
       });
       return res.gameId;
@@ -378,10 +383,11 @@ export const useLobbyStore = create<LobbyState & LobbyActions>()((set, get) => {
         isJoining: false,
         // A lobby reached from a rematch or an invite link can be missing
         // from the polled list. The setup of the last game then stands, with
-        // the deck this join brought.
+        // the deck this join brought. A person sits in the other seat of a
+        // joined lobby, so the bot of the last game is dropped.
         lastSetup: listed
           ? { format: listed.format, gameName: listed.name, decklist, sideboard }
-          : previous && { ...previous, decklist, sideboard },
+          : previous && { ...previous, botOpponent: undefined, decklist, sideboard },
         rematchContext: null,
       });
     } catch (e) {

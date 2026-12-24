@@ -10,6 +10,7 @@ use thiserror::Error;
 use crate::player_tokens::PlayerTokens;
 use crate::reconnect::Db;
 
+use self::bot_driver::BOT_DRIVER_SCHEMA;
 use self::cache::GameCache;
 use self::locks::{GameGuard, GameLocks};
 use self::matches::{
@@ -19,9 +20,11 @@ use self::saved_by::THIS_BUILD;
 use self::search::contains_pattern;
 use self::write::{Base, Landed, Reply, WriteId};
 
+mod bot_driver;
 mod cache;
 mod cards;
 mod locks;
+mod log_after;
 pub mod matches;
 pub mod saved_by;
 mod search;
@@ -193,6 +196,10 @@ impl GameStore {
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS saved_by TEXT",
             "ALTER TABLE games ADD COLUMN IF NOT EXISTS started_by TEXT",
         ] {
+            db.execute(statement, &[]).await?;
+        }
+
+        for statement in &BOT_DRIVER_SCHEMA {
             db.execute(statement, &[]).await?;
         }
 
@@ -453,10 +460,6 @@ impl GameStore {
     /// The starting state and every logged action of the game, read in one
     /// statement so that the two agree. `None` when the game does not exist
     /// or has not started.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "nothing in the server reads the log yet")
-    )]
     pub async fn game_log(&self, game_id: &str) -> Result<Option<GameLog>, anyhow::Error> {
         let row = self
             .db
@@ -630,7 +633,11 @@ mod tests_lost_reply;
 #[cfg(test)]
 mod tests_postgres;
 #[cfg(test)]
+pub(crate) mod tests_postgres_bot_driver;
+#[cfg(test)]
 mod tests_postgres_log;
+#[cfg(test)]
+mod tests_postgres_log_after;
 #[cfg(test)]
 mod tests_postgres_match_seats;
 #[cfg(test)]

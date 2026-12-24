@@ -54,6 +54,9 @@ pub struct Player {
     /// CR 104.3a
     #[serde(default, skip_serializing_if = "is_false")]
     pub conceded: bool,
+    /// The server plays this seat. No person holds a token for it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bot: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -88,6 +91,15 @@ impl Player {
             city_blessing: false,
             lost_to_effect: false,
             conceded: false,
+            bot: false,
+        }
+    }
+
+    /// A seat the server plays.
+    pub fn bot(id: impl Into<PlayerId>, name: impl Into<String>) -> Self {
+        Self {
+            bot: true,
+            ..Self::new(id, name)
         }
     }
 }

@@ -15,6 +15,7 @@ use mtg_server_sdk::model::{ActionInput, GameClockInfo, PlayerClockInfo};
 use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 
+use crate::bot::{BotDrivers, BotGame};
 use crate::conversions::{
     ability_index, announced_x, auto_pass_mode, cast_way, game_state_output_for_format,
     legal_action_info_for, mode_index, object_id, object_ids, pending_decision_info, Convert,
@@ -38,7 +39,7 @@ fn wall_clock() -> Timestamp {
 
 /// CR 104.3a: a player whose time ran out by `now` loses as if that player
 /// had conceded. Returns the loss for the action log.
-pub(super) fn lose_on_time(
+pub(crate) fn lose_on_time(
     state: &mut GameState,
     now: Timestamp,
 ) -> Result<Option<LoggedAction>, ActionError> {
@@ -149,9 +150,13 @@ pub(super) fn game_state_view(
 pub async fn get_game_state(
     input: input::GetGameStateInput,
     Extension(store): Extension<Arc<GameStore>>,
+    Extension(bots): Extension<Arc<BotDrivers>>,
 ) -> Result<output::GetGameStateOutput, GetGameStateError> {
     let now = wall_clock();
     let game = read_game::<GetGameStateError>(&store, &input.game_id, now).await?;
+    if let Some(game) = BotGame::of(&game.state) {
+        bots.kick(&store, game);
+    }
 
     let viewer = input
         .player_token
@@ -372,6 +377,7 @@ pub(super) fn check_expected_action_count(
 pub async fn submit_action(
     input: input::SubmitActionInput,
     Extension(store): Extension<Arc<GameStore>>,
+    Extension(bots): Extension<Arc<BotDrivers>>,
 ) -> Result<output::SubmitActionOutput, SubmitActionError> {
     let hold_priority = input.hold_priority.unwrap_or(false);
     let now = wall_clock();
@@ -379,6 +385,7 @@ pub async fn submit_action(
     // removes a player, so the loop ends. After a loss, the request expects
     // the game as that loss left it.
     let mut expected = input.expected_action_count;
+    let mut bot_game = None;
     loop {
         let outcome = mutate_game::<_, SubmitActionError, _>(&store, &input.game_id, |game| {
             authorize_player::<SubmitActionError>(
@@ -410,12 +417,16 @@ pub async fn submit_action(
                     Outcome::Retry(game.state.action_count as i32)
                 }
             };
+            bot_game = BotGame::of(&game.state);
             Ok((
                 outcome,
                 Commit::SaveAction(Box::new(submission.into_logged())),
             ))
         })
         .await?;
+        if let Some(game) = bot_game.take() {
+            bots.kick(&store, game);
+        }
         match outcome {
             Outcome::Applied(action_count, status) => {
                 return Ok(output::SubmitActionOutput {
@@ -476,10 +487,14 @@ pub(super) fn legal_actions_view(
 pub async fn get_legal_actions(
     input: input::GetLegalActionsInput,
     Extension(store): Extension<Arc<GameStore>>,
+    Extension(bots): Extension<Arc<BotDrivers>>,
 ) -> Result<output::GetLegalActionsOutput, GetLegalActionsError> {
     let StoredGame { state, tokens, .. } =
         read_game::<GetLegalActionsError>(&store, &input.game_id, wall_clock()).await?;
     authorize_player::<GetLegalActionsError>(&tokens, &input.player_id, &input.player_token)?;
+    if let Some(game) = BotGame::of(&state) {
+        bots.kick(&store, game);
+    }
 
     Ok(legal_actions_view(
         &state,

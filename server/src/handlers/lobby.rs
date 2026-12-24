@@ -18,6 +18,7 @@ use mtg_server_sdk::server::request::extension::Extension;
 use mtg_server_sdk::{input, output};
 use uuid::Uuid;
 
+use crate::bot::{BotDrivers, BotGame};
 use crate::conversions::{deck_entries, entry_parts, sideboard_entries, Convert, ConvertInto};
 use crate::game_seed::GameSeed;
 use crate::handler_helpers::{
@@ -26,6 +27,7 @@ use crate::handler_helpers::{
 use crate::player_tokens::PlayerTokens;
 use crate::store::{GameStore, StoredGame};
 
+use super::bot_opponent::{check_room, seat_bot};
 use super::matches::view::requested_deck;
 use super::matches::{new_match, retried, sync_lobby_seats};
 
@@ -140,6 +142,7 @@ pub async fn create_game(
     input: input::CreateGameInput,
     Extension(store): Extension<Arc<GameStore>>,
     Extension(game_seed): Extension<GameSeed>,
+    Extension(bots): Extension<Arc<BotDrivers>>,
 ) -> Result<output::CreateGameOutput, CreateGameError> {
     let game_id = Uuid::new_v4().to_string();
     let player_id = Uuid::new_v4().to_string();
@@ -163,6 +166,24 @@ pub async fn create_game(
         input.decklist.inner(),
         sideboard,
     )?;
+    let bot_seat = match &input.bot_opponent {
+        Some(opponent) => {
+            check_room(&bots)?;
+            let human_deck = (
+                input.decklist.inner().as_slice(),
+                sideboard.unwrap_or_default(),
+            );
+            Some(seat_bot(
+                bots.opponent(),
+                &mut state,
+                format,
+                &player_id,
+                human_deck,
+                opponent,
+            )?)
+        }
+        None => None,
+    };
 
     state.timing.clock = input
         .time_bank
@@ -174,12 +195,16 @@ pub async fn create_game(
     let player_token = tokens.issue(&player_id);
 
     let game = StoredGame::new(state, tokens, format);
+    let bot_game = BotGame::of(&game.state);
     let match_id = match input.match_length.as_ref().map(MatchLength::convert) {
         Some(length) => {
             let deck = requested_deck(input.decklist.inner(), sideboard.unwrap_or_default())
                 .map_err(InvalidInput)?;
-            let stored_match =
+            let mut stored_match =
                 new_match(&game, length, MatchSeat::new(&player_id, player_name, deck));
+            if let Some(seat) = bot_seat {
+                stored_match.state.add_seat(seat);
+            }
             store
                 .create_match(&game, &stored_match)
                 .await
@@ -195,7 +220,12 @@ pub async fn create_game(
         }
     };
 
-    tracing::info!(%game_id, %player_id, ?format, ?match_id, "game created");
+    let against_bot = input.bot_opponent.is_some();
+    if let Some(game) = bot_game {
+        bots.kick(&store, game);
+    }
+
+    tracing::info!(%game_id, %player_id, ?format, ?match_id, against_bot, "game created");
     Ok(output::CreateGameOutput {
         game_id,
         player_id,

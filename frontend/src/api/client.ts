@@ -3,6 +3,7 @@ import type {
   ConcedeMatchRequest,
   CreateGameRequest,
   CreateGameResponse,
+  GetBotOpponentResponse,
   GetCardResponse,
   GetGameStateRequest,
   GetGameStateResponse,
@@ -190,10 +191,16 @@ export class MtgApiClient {
         sideboard: req.sideboard ?? [],
         timeBank: req.timeBank,
         matchLength: req.matchLength,
+        botOpponent: req.botOpponent,
       },
     });
     rememberPlayerToken(res.gameId, res.playerId, res.playerToken);
     return res;
+  }
+
+  /** Whether the server can seat the trained bot as an opponent. */
+  async getBotOpponent(): Promise<GetBotOpponentResponse> {
+    return this.request('GET', '/bot-opponent');
   }
 
   async joinGame(req: JoinGameRequest): Promise<JoinGameResponse> {

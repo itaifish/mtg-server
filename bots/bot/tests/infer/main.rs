@@ -7,6 +7,7 @@ mod bench_infer_test;
 mod config_test;
 mod fetch_test;
 mod latency_test;
+mod load_with_test;
 mod metrics_test;
 mod ort_test;
 mod parity_test;

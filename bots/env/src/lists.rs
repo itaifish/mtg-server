@@ -45,6 +45,37 @@ pub(crate) fn starting_copies(
     ListCopies::new(main.chain(sideboard)).map_err(|error| error.to_string())
 }
 
+/// The copies of `player_id` in a game that is past its mulligans and has
+/// taken no action yet. Every card the player owns outside the sideboard is
+/// a main deck copy, wherever the mulligans left it.
+pub(crate) fn kept_copies(
+    state: &GameState,
+    player_id: &str,
+    tables: &Tables,
+) -> Result<SeatCopies, String> {
+    let zones = state
+        .player_zones
+        .get(player_id)
+        .ok_or_else(|| format!("the game has no zones for {player_id}"))?;
+    let copies = state
+        .objects
+        .values()
+        .filter(|card| card.owner == player_id)
+        .map(|card| {
+            let section = if zones.sideboard.contains(&card.id) {
+                Section::Sideboard
+            } else {
+                Section::Main
+            };
+            let printed = tables
+                .cards
+                .id(&card.definition.name)
+                .unwrap_or(CardId::UNKNOWN);
+            (card.copy_key(), section, printed)
+        });
+    ListCopies::new(copies).map_err(|error| error.to_string())
+}
+
 /// The seat's deck tokens. A main deck copy is seen while the seat sees it
 /// outside the library, unless the opponent controls it face down. A
 /// sideboard copy is accounted for once it leaves the sideboard, wherever it

@@ -7,6 +7,10 @@ import type { MatchLength } from '@/types/enums';
 import { deckNameFor, rememberDeckName } from './deckNames';
 
 const NOT_FOUND_STATUS = 404;
+/** The words a failed rematch shows. */
+export const REMATCH_TEXT = {
+  notStarted: 'The rematch could not be started.',
+} as const;
 /** The server's limit on a game name (`GameName` in the Smithy model). */
 export const MAX_GAME_NAME_LENGTH = 64;
 /** How many characters of the finished game's id tag the rematch name. */
@@ -107,6 +111,28 @@ export async function startRematch(
     lobbyGameId,
   });
 
+  if (setup.botOpponent) {
+    // The bot never asks for a rematch, so no lobby is offered or awaited:
+    // a new game against the bot starts at once.
+    const createdGameId = await store.createGame(
+      client,
+      setup.format,
+      name,
+      playerName,
+      setup.decklist,
+      setup.sideboard,
+      setup.timeBank,
+      match.kind === 'finished' ? match.length : undefined,
+      setup.botOpponent,
+    );
+    if (createdGameId === null) {
+      return { kind: 'failed', message: useLobbyStore.getState().error ?? REMATCH_TEXT.notStarted };
+    }
+    const deckName = deckNameFor(finishedGameId);
+    if (deckName) rememberDeckName(createdGameId, deckName);
+    return { kind: 'created', gameId: createdGameId };
+  }
+
   try {
     const open = await store.readRematchLobby(client, gameId, playerId);
     if (open !== null && open !== finishedGameId) {
@@ -129,7 +155,7 @@ export async function startRematch(
       match.kind === 'finished' ? match.length : undefined,
     );
     if (createdGameId === null) {
-      return { kind: 'failed', message: useLobbyStore.getState().error ?? 'The rematch could not be started.' };
+      return { kind: 'failed', message: useLobbyStore.getState().error ?? REMATCH_TEXT.notStarted };
     }
     const context = contextFor(createdGameId);
     const lobbyPlayerId = useLobbyStore.getState().playerId;

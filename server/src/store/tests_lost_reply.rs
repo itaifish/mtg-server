@@ -24,6 +24,7 @@ use uuid::Uuid;
 use super::matches::StoredMatch;
 use super::tests_postgres::{connect, db, remove, store};
 use super::{GameStore, StoredGame, WriteOutcome};
+use crate::bot::{BotDrivers, BotOpponent};
 use crate::game_seed::GameSeed;
 use crate::handler_helpers::{mutate_game, Commit};
 use crate::handlers::{create_game, join_game, leave_game, set_ready};
@@ -72,6 +73,7 @@ fn create_input(match_length: Option<&str>) -> CreateGameInput {
         sideboard: None,
         time_bank: None,
         match_length: match_length.map(|length| MatchLength::try_from(length).unwrap()),
+        bot_opponent: None,
     }
 }
 
@@ -89,6 +91,7 @@ pub(super) async fn create(store: &Arc<GameStore>, match_length: Option<&str>) -
         create_input(match_length),
         Extension(store.clone()),
         Extension(seed()),
+        Extension(BotDrivers::new(BotOpponent::configured(None, None), seed())),
     )
     .await
     .unwrap_or_else(|_| panic!("create the game"))

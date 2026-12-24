@@ -21,6 +21,22 @@ export interface CreateGameRequest {
   timeBank?: TimeBank;
   /** Makes the game the first game of a match. */
   matchLength?: MatchLength;
+  /** Seats the trained bot as the opponent and starts the game. */
+  botOpponent?: BotOpponentDeck;
+}
+
+/** The deck the trained bot plays. */
+export interface BotOpponentDeck {
+  decklist: DecklistEntry[];
+  sideboard?: DecklistEntry[];
+}
+
+export interface GetBotOpponentResponse {
+  available: boolean;
+  /** Why the server offers no bot. Absent when it offers one. */
+  unavailableReason?: string;
+  /** The ids of the preset decks the bot was trained on. It plays any other deck too. */
+  trainedDeckIds: string[];
 }
 
 export interface CreateGameResponse {

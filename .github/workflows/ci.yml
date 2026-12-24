@@ -22,6 +22,9 @@ env:
   RUST_TOOLCHAIN: "1.100.0"
   CODEGEN_ARTIFACT: codegen
   SERVER_URL: http://localhost:13734
+  # An exported policy with random weights, the parity fixture of mtg-bot. The
+  # integration and e2e servers load it, so the bot tests play the network.
+  BOT_FIXTURE_MODEL: bots/bot/fixtures/parity/fixture-u00000001/policy.onnx
 
 jobs:
   codegen:
@@ -74,6 +77,18 @@ jobs:
         run: |
           cargo clippy -p mtg-engine --all-targets --no-deps --locked -- -D warnings
           cargo clippy -p mtg-engine --all-targets --no-deps --locked --features soak -- -D warnings
+      # The Docker image builds the server with the trained-bot feature. The
+      # runs above leave out the code behind it.
+      - name: cargo clippy for the server with the trained bot
+        run: cargo clippy -p mtg-server --all-targets --no-deps --locked --features trained-bot -- -D warnings
+      # bots/bot/scripts/onnxruntime.sh installs ONNX Runtime with uv. The
+      # trained-bot tests load it and the network fixture of mtg-bot.
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - name: cargo test for the server with the trained bot
+        run: |
+          ORT_DYLIB_PATH="$(bots/bot/scripts/onnxruntime.sh)"
+          export ORT_DYLIB_PATH
+          cargo test -p mtg-server --locked --features trained-bot bot::
       - name: cargo test
         run: cargo test -p mtg-server -p mtg-engine --locked
 
@@ -155,6 +170,8 @@ jobs:
       RUST_LOG: info
       # Every game shuffles the same way, so a failure here replays with ./test-local.sh and the same seed.
       MTG_GAME_SEED: "1"
+      # The bot tests fail when the server does not offer the bot.
+      EXPECT_BOT_OPPONENT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -184,8 +201,16 @@ jobs:
         env:
           MTG_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: cargo test -p mtg-server --locked -- --ignored --skip soak --test-threads 1
+      # bots/bot/scripts/onnxruntime.sh installs ONNX Runtime with uv. The
+      # server loads it when it starts.
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - name: Install ONNX Runtime
+        run: |
+          ORT_DYLIB_PATH="$(bots/bot/scripts/onnxruntime.sh)"
+          echo "ORT_DYLIB_PATH=$ORT_DYLIB_PATH" >> "$GITHUB_ENV"
+          echo "MTG_BOT_POLICY_PATH=$GITHUB_WORKSPACE/$BOT_FIXTURE_MODEL" >> "$GITHUB_ENV"
       - name: Build the server
-        run: cargo build --bin mtg-server --locked
+        run: cargo build -p mtg-server --bin mtg-server --locked --features trained-bot
       - name: Start the server
         run: |
           nohup target/debug/mtg-server > server.log 2>&1 &
@@ -231,6 +256,8 @@ jobs:
       RUST_LOG: info
       # The browser test plays the line this seed deals: Alice opens with Sacred Foundry.
       MTG_GAME_SEED: "4"
+      # The bot test fails when the server does not offer the bot.
+      EXPECT_BOT_OPPONENT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -240,9 +267,17 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # bots/bot/scripts/onnxruntime.sh installs ONNX Runtime with uv. The
+      # server loads it when it starts.
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - name: Install ONNX Runtime
+        run: |
+          ORT_DYLIB_PATH="$(bots/bot/scripts/onnxruntime.sh)"
+          echo "ORT_DYLIB_PATH=$ORT_DYLIB_PATH" >> "$GITHUB_ENV"
+          echo "MTG_BOT_POLICY_PATH=$GITHUB_WORKSPACE/$BOT_FIXTURE_MODEL" >> "$GITHUB_ENV"
       - name: Build the server
         run: |
-          if ! cargo build --release --bin mtg-server --locked > "$RUNNER_TEMP/e2e-server-build.log" 2>&1; then
+          if ! cargo build --release -p mtg-server --bin mtg-server --locked --features trained-bot > "$RUNNER_TEMP/e2e-server-build.log" 2>&1; then
             tail -n 100 "$RUNNER_TEMP/e2e-server-build.log"
             exit 1
           fi

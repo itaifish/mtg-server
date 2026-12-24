@@ -21,7 +21,10 @@ impl MatchState {
         let players = self
             .seats
             .iter()
-            .map(|seat| Player::new(seat.player_id.clone(), seat.name.clone()))
+            .map(|seat| Player {
+                bot: seat.bot,
+                ..Player::new(seat.player_id.clone(), seat.name.clone())
+            })
             .collect();
         let mut state = GameState::new(
             game_id,

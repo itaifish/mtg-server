@@ -704,11 +704,16 @@ fn canonical(
     Ok((point, ordered))
 }
 
+#[path = "env_adopt.rs"]
+mod adopt;
 #[path = "env_surgery.rs"]
 mod surgery;
 
 pub use surgery::{FaceDownZone, Rewritten};
 
+#[cfg(test)]
+#[path = "env_adopt_test.rs"]
+mod adopt_test;
 #[cfg(test)]
 #[path = "env_completing_test.rs"]
 mod completing_test;

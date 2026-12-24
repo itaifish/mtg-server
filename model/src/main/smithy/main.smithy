@@ -17,6 +17,7 @@ service MtgService {
         LeaveGame
         ListGames
         SetReady
+        GetBotOpponent
         // Gameplay
         GetGameState
         GetCardImage

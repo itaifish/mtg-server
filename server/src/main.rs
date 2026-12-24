@@ -11,6 +11,7 @@ use tower::Layer;
 use tracing::{info, warn};
 
 use crate::body_limit::{BodyLimitLayer, BODY_READ_TIMEOUT, MAX_REQUEST_BODY_BYTES};
+use crate::bot::{BotDrivers, BotOpponent, BOT_POLICY_PATH_ENV_VAR, POLICY_LOADER};
 use crate::game_seed::{GameSeed, GAME_SEED_ENV_VAR};
 use crate::store::GameStore;
 use crate::telemetry::TelemetryLayer;
@@ -20,6 +21,7 @@ use crate::telemetry::TelemetryLayer;
 #[cfg(test)]
 mod admin;
 mod body_limit;
+mod bot;
 mod conversions;
 mod db;
 mod game_seed;
@@ -59,9 +61,19 @@ async fn main() {
         .expect("failed to initialize game store");
     store.migrate_card_lookup().await;
 
+    let bot_opponent = BotOpponent::configured(
+        env::var(BOT_POLICY_PATH_ENV_VAR).ok().as_deref(),
+        POLICY_LOADER,
+    );
+    if let Some(why) = bot_opponent.unavailable() {
+        warn!(reason = why.reason(), "no bot opponent is offered");
+    }
+    let bots = BotDrivers::new(bot_opponent, game_seed);
+
     let config = MtgServiceConfig::builder()
         .layer(AddExtensionLayer::new(store))
         .layer(AddExtensionLayer::new(game_seed))
+        .layer(AddExtensionLayer::new(bots))
         .http_plugin(HttpPlugins::new().insert_operation_extension())
         .build();
 
@@ -72,6 +84,7 @@ async fn main() {
         .leave_game(handlers::leave_game)
         .list_games(handlers::list_games)
         .set_ready(handlers::set_ready)
+        .get_bot_opponent(handlers::get_bot_opponent)
         .get_card_image(handlers::get_card_image)
         .get_card(handlers::get_card)
         .list_implemented_cards(handlers::list_implemented_cards)

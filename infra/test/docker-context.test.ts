@@ -18,9 +18,17 @@ const IMAGE_INPUTS = [
 	'engine/src/lib.rs',
 	'mtg-server-sdk/src/lib.rs',
 	'bots/contract/rust/Cargo.toml',
+	'bots/contract/schema.json',
+	'bots/contract/card_ids.csv',
+	'bots/contract/policy.proto',
 	'bots/env/Cargo.toml',
+	'bots/env/src/lib.rs',
 	'bots/encode/Cargo.toml',
+	'bots/encode/src/lib.rs',
 	'bots/bot/Cargo.toml',
+	'bots/bot/build.rs',
+	'bots/bot/src/lib.rs',
+	'frontend/src/utils/presetDecks.json',
 ];
 
 const FILES_OUTSIDE_THE_IMAGE = [
@@ -34,8 +42,13 @@ const FILES_OUTSIDE_THE_IMAGE = [
 	'model/build/model.json',
 	'smithy-rs/README.md',
 	'.git/HEAD',
-	'bots/bot/src/main.rs',
-	'bots/env/src/lib.rs',
+	'frontend/src/utils/decklist.ts',
+	'bots/bot/tests/parity.rs',
+	'bots/bot/fixtures/fake_policy.onnx',
+	'bots/contract/python/pyproject.toml',
+	'bots/contract/fixtures/encode_vectors.json',
+	'bots/contract/scripts/build_ids.py',
+	'bots/learner/pyproject.toml',
 ];
 
 function writeFile(root: string, relativePath: string, content: string): void {

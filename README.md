@@ -59,6 +59,8 @@ Other variables the server reads once at startup (`server/src/main.rs`):
 | `STORE_CARDS_BY_NAME` | `true` stores registry cards by name in each game row. Unset or `false` stores the full definition. [docs/runbook.md](docs/runbook.md) has the rollout order. |
 | `STAGE` | The stage name in the logs and metrics. It defaults to `local` (`server/src/telemetry/mod.rs`). |
 | `RUST_LOG` | The log level. |
+| `MTG_BOT_POLICY_PATH` | The path of the trained bot's `policy.onnx`. With it, the lobby offers "Play vs bot". See "Play against the bot" below. |
+| `ORT_DYLIB_PATH` | The path of the ONNX Runtime library (`libonnxruntime.so`) that runs the bot's network. The Docker image sets it. |
 
 ### 4. Run the frontend
 
@@ -79,6 +81,26 @@ MTG_GAME_SEED=42 ./dev.sh
 ```
 
 The server refuses to start when the value is not a number (`server/src/game_seed/`). With the same seed and the same decklists, two games shuffle the same way and pick the same player to choose who goes first. Leave it unset on a deployed stage: with a pinned seed every player can work out the order of every library.
+
+### Play against the bot
+
+The lobby's "Play vs bot" option starts a game against the Experiment 1 policy network. The person picks both decks. The network was trained only on games between Ruby Storm and Esper Goryo's, and the deck pickers mark those two.
+
+The option is on only when the server has the network:
+
+1. Build the server with the `trained-bot` feature. The Docker image does. A server built without it reports "This server was built without the trained bot."
+2. Install ONNX Runtime 1.32.0 for the CPU and set `ORT_DYLIB_PATH` to the library. `bots/bot/scripts/onnxruntime.sh` installs it and prints the path. The Docker image has it at `/usr/local/lib/libonnxruntime.so`.
+3. Set `MTG_BOT_POLICY_PATH` to the `policy.onnx` of a checkpoint. The Docker image sets it to `/models/policy.onnx`, which the build downloads from the GitHub release `bot-<checkpoint id>` and checks against the SHA-256 in the `Dockerfile`. To ship another checkpoint, publish its `policy.onnx` as a release and change `BOT_MODEL_CHECKPOINT` and `BOT_MODEL_SHA256` before the change reaches main. The image does not build until the release exists. A change to `SCHEMA_VERSION` or `ENCODER_VERSION`, or to an existing row of an id table in `bots/contract/`, needs a model that was exported after the change. Publish that model as a new release and change `BOT_MODEL_CHECKPOINT` and `BOT_MODEL_SHA256` in the same commit. CI does not catch a missing release, because CI loads only the fixture model. The deployed server refuses the old model when it starts and offers no bot, and the pipeline's integration tests then fail.
+
+```bash
+ORT_DYLIB_PATH="$(bots/bot/scripts/onnxruntime.sh)" \
+MTG_BOT_POLICY_PATH=bots/bot/fixtures/parity/fixture-u00000001/policy.onnx \
+cargo run --bin mtg-server --features trained-bot
+```
+
+That fixture has random weights, so it plays legal but aimless games.
+
+The server plays the bot's seat (`server/src/bot/`). The mulligan heuristic of the soak tests plays its pregame, as in training. When the network fails or picks a candidate that is not listed, the purposeful bot of the soak tests plays that decision, and the log says so. When a decision panics, the bot concedes the game.
 
 ## Tests
 
@@ -257,12 +279,14 @@ npm run e2e:local
 
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`. One job runs `./gradlew assemble` and hands the generated code to the others. The other jobs:
 
-- `rust`: `cargo fmt`, `cargo clippy` and `cargo test` on Rust 1.100.0.
+- `rust`: `cargo fmt`, `cargo clippy` and `cargo test` on Rust 1.100.0. One clippy run and the `bot::` tests build the server with the `trained-bot` feature.
 - `frontend`: `npm test`, `npm run lint` and `npm run build`.
 - `infra`: lint, `npm test` and `cdk synth`.
 - `docker`: builds the image.
 - `integration`: the integration tests against a Postgres service container, with `MTG_GAME_SEED=1`.
-- `e2e`: the browser tests with `MTG_GAME_SEED=4`, so it runs the two specs that name seed 4.
+- `e2e`: the browser tests with `MTG_GAME_SEED=4`, so it runs the specs that name seed 4.
+
+The `integration` and `e2e` servers are built with the `trained-bot` feature and load `bots/bot/fixtures/parity/fixture-u00000001/policy.onnx`, an exported policy with random weights. The bot tests in `integration-tests/src/bot-opponent.integ.test.ts` and `frontend/e2e/vs-bot.e2e.ts` start a game against it. Against a server that offers no bot, the same files check that the option is off with its reason. Both jobs set `EXPECT_BOT_OPPONENT=1`, and the pipeline sets it for the integration tests after each deploy. The bot tests then fail when the server does not offer the bot. A server offers the bot only after the network chose a candidate of a probe decision, so a network that loads but cannot decide fails these tests too.
 
 The soaks, the Postgres tests and the load test do not run in CI.
 

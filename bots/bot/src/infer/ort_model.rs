@@ -36,8 +36,12 @@ const INPUTS: [&str; 9] = [
 const OUTPUTS: [&str; 2] = [onnx_output::LOGITS, onnx_output::VALUE];
 
 const ORT_ENVIRONMENT: &str = "mtg-bot-infer";
-const ORT_LIBRARY_VARIABLE: &str = "ORT_DYLIB_PATH";
+/// The environment variable with the path of the ONNX Runtime library.
+pub const ORT_LIBRARY_VARIABLE: &str = "ORT_DYLIB_PATH";
 const ORT_LIBRARY: &str = "libonnxruntime.so";
+/// Microsoft's builds of ONNX Runtime collect usage telemetry unless the
+/// environment turns it off. The actors and the game server send none.
+const ORT_TELEMETRY: bool = false;
 /// ONNX Runtime appends `_<timestamp>.json` to the profile path it is given.
 const PROFILE_PREFIX: &str = "mtg-bot-placement";
 /// The probe batch has one row with one token and one candidate. A
@@ -65,6 +69,7 @@ pub fn environment(library: Option<&Path>) -> Result<Environment, LoadError> {
     ort::init_from(&library)
         .map_err(|error| LoadError::Environment(error.to_string()))?
         .with_name(ORT_ENVIRONMENT)
+        .with_telemetry(ORT_TELEMETRY)
         .build()
         .map_err(|error| LoadError::Environment(error.to_string()))
 }
@@ -254,10 +259,22 @@ impl OrtModel {
         path: &Path,
         device: Device,
     ) -> Result<(Self, Stamp), LoadError> {
+        Self::load_with(environment, path, device, Ok)
+    }
+
+    /// Loads like `load`, with `configure` applied to the session builder
+    /// after the device's settings and before the network is read.
+    pub fn load_with(
+        environment: &Environment,
+        path: &Path,
+        device: Device,
+        configure: impl FnOnce(SessionBuilder) -> Result<SessionBuilder, String>,
+    ) -> Result<(Self, Stamp), LoadError> {
         if let Device::Cuda { .. } = device {
             check_placement(environment, path, device)?;
         }
         let session = builder(environment, device)
+            .and_then(configure)
             .and_then(|mut builder| {
                 builder
                     .commit_from_file(path)

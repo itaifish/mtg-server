@@ -10,6 +10,7 @@ use crate::game::state::{GameClock, GameState, GameStatus, Timestamp};
 pub use self::deck::{DeckCard, MatchDeck};
 pub use self::sideboarding::SIDEBOARDING_TIME_LIMIT;
 
+mod bot_seats;
 mod deck;
 mod next_game;
 mod sideboarding;
@@ -81,6 +82,13 @@ pub struct MatchSeat {
     /// same cards between main deck and sideboard.
     pub registered: MatchDeck,
     pub deck_submitted: bool,
+    /// The server plays this seat.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bot: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl MatchSeat {
@@ -91,6 +99,15 @@ impl MatchSeat {
             registered: deck.clone(),
             deck,
             deck_submitted: false,
+            bot: false,
+        }
+    }
+
+    /// A seat the server plays.
+    pub fn bot(player_id: impl Into<PlayerId>, name: impl Into<String>, deck: MatchDeck) -> Self {
+        Self {
+            bot: true,
+            ..Self::new(player_id, name, deck)
         }
     }
 }
@@ -393,6 +410,8 @@ impl MatchState {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_bot_seats;
 #[cfg(test)]
 mod tests_concession;
 #[cfg(test)]
