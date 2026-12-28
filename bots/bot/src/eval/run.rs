@@ -92,6 +92,7 @@ fn specs(manifest: &Manifest) -> Vec<(Slot, GameSpec)> {
                         game_seed: seed,
                         episode_id: id,
                         seats: [plan(&pairing.play), plan(&pairing.draw)],
+                        scenario: None,
                     },
                 ));
             }

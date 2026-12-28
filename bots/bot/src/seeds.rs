@@ -12,6 +12,8 @@ pub mod domain {
     pub const OPPONENT: &[u8] = b"mtg-bot-opponent-v1";
     pub const EPISODE_ID: &[u8] = b"mtg-bot-episode-id-v1";
     pub const EVAL_SEED: &[u8] = b"mtg-bot-eval-seed-v1";
+    pub const SCENARIO: &[u8] = b"mtg-bot-scenario-v1";
+    pub const RECIPE_DEAL: &[u8] = b"mtg-bot-recipe-deal-v1";
 }
 
 const WORD_BYTES: usize = 8;

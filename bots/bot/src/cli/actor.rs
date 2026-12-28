@@ -24,6 +24,9 @@ use mtg_bot::infer::ort_model::environment;
 use mtg_bot::policy::ort_local::LocalPolicy;
 use mtg_bot::policy::remote::RemotePolicy;
 use mtg_bot::policy::{NoNetwork, Policy};
+use mtg_bot::reward::{defaults as reward_defaults, RewardError, RewardSettings};
+use mtg_bot::scenario::draw::{DrawError, ScenarioDraw};
+use mtg_bot::scenario::set::{lines, recipes};
 use mtg_bot::schedule::{ActorMode, Schedule, PAST_SHARE};
 use mtg_bot::served_catalog::ServedCatalog;
 use mtg_bot::shard::{ShardLimits, ShardSink};
@@ -129,7 +132,20 @@ pub struct ActorArgs {
     /// this actor has finished a game.
     #[arg(long, default_value_t = throttle_defaults::EXPECTED_GAME_ROWS)]
     expected_game_rows: u64,
+    /// The part of a win's reward that depends on how early the winner
+    /// won. 0 scores every win the same.
+    #[arg(long, default_value_t = reward_defaults::SPEED_BONUS)]
+    speed_bonus: f32,
+    /// The part of a win's reward that depends on the winner's life lead.
+    #[arg(long, default_value_t = reward_defaults::LIFE_BONUS)]
+    life_bonus: f32,
+    /// The chance that a self-play game starts from a scenario of
+    /// `bots/bot/scenarios`.
+    #[arg(long, default_value_t = NO_SCENARIOS)]
+    scenario_share: f64,
 }
+
+const NO_SCENARIOS: f64 = 0.0;
 
 fn store(args: &ActorArgs) -> anyhow::Result<Box<dyn ObjectStore>> {
     match (&args.bucket, &args.data_dir) {
@@ -233,12 +249,40 @@ fn throttle(args: &ActorArgs) -> anyhow::Result<Option<Throttle>> {
     Ok(Some(Throttle::new(settings, Box::new(cursor))))
 }
 
+pub(crate) fn reward(args: &ActorArgs) -> Result<RewardSettings, RewardError> {
+    RewardSettings::new(args.speed_bonus, args.life_bonus)
+}
+
+/// The scenario games of the actor. An actor with no scenario share
+/// reads no scenario.
+pub(crate) fn scenarios(
+    args: &ActorArgs,
+    mode: &ActorMode,
+    cells: &[Matchup],
+) -> anyhow::Result<ScenarioDraw> {
+    if args.scenario_share == NO_SCENARIOS {
+        return Ok(ScenarioDraw::default());
+    }
+    if !matches!(mode, ActorMode::SelfPlay { .. }) {
+        return Err(DrawError::Mode.into());
+    }
+    Ok(ScenarioDraw::new(
+        args.scenario_share,
+        lines()?,
+        recipes()?,
+        cells,
+    )?)
+}
+
 pub fn run(args: ActorArgs) -> anyhow::Result<()> {
+    let cells = cells(&args)?;
+    let mode = mode(&args)?;
     let schedule = Schedule {
         run_id: args.run_id.clone(),
         actor_id: args.actor_id.clone(),
-        cells: cells(&args)?,
-        mode: mode(&args)?,
+        scenarios: scenarios(&args, &mode, &cells)?,
+        cells,
+        mode,
     };
     let metadata = ShardMetadata {
         engine_commit: ENGINE_COMMIT.unwrap_or(UNKNOWN_COMMIT).to_owned(),
@@ -267,6 +311,7 @@ pub fn run(args: ActorArgs) -> anyhow::Result<()> {
                 env: EnvConfig::default(),
                 search_steps: args.search_steps,
                 encoder: GameEncoder::default(),
+                reward: reward(&args)?,
             },
             drain: Duration::from_secs_f64(args.drain_seconds),
             metrics_interval: Duration::from_secs_f64(args.metrics_seconds),
@@ -295,3 +340,7 @@ pub fn run(args: ActorArgs) -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "actor_reward_test.rs"]
+mod reward_test;

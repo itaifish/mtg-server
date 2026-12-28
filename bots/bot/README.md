@@ -37,7 +37,7 @@ runs/<run-id>/checkpoints/<checkpoint-id>/cursor.json       read by a throttled 
 
 A shard is an Arrow IPC stream with zstd buffers, one record batch per episode. It closes after
 256 episodes or 30 seconds. The episode log holds one JSON line per game: the episode id, game
-seed, decks, players, result and the engine action log. `<seq>` is the actor's start time in
+seed, decks, players, result, final life totals and the engine action log. `<seq>` is the actor's start time in
 milliseconds times 1,000,000 plus the shards it closed before, so a restarted actor never reuses
 a key.
 
@@ -53,6 +53,17 @@ actor faster than the learner writes shards that are dropped unread. Set the lim
 `ppo.update_batch` divided by the number of actors, or the learner waits for rows no actor
 writes. The `LearnerBacklogShards`, `LearnerBacklogRows` and `ThrottledSeconds` metrics report
 it, and the actor logs a warning each metrics window that the throttle holds games back.
+
+A recorded seat's reward is on its last row. `--speed-bonus` and `--life-bonus` (both 0 by
+default) move part of a win's reward to how early the winner won and to its life lead
+(`src/reward.rs`). The loser gets the negative, and a draw or a game at the turn cap gets 0.
+Evaluation and the ladder read the game's result, not this reward.
+
+With `--scenario-share <p>` a self-play actor starts a game from a scripted position with
+probability `p` (`scenarios/README.md`). `GamesPerSecond` and `DecisionsPerSecond` count those
+games and the decisions made after their takeover. `TimeoutRate` is over the games that start
+at their first decision. `LineScenarioGames` and `RecipeScenarioGames` count the scenario games
+of each kind.
 
 A remote-policy actor plays the latest checkpoint the inference service serves, which it reads
 from the service every 30 seconds, and reads only `past_pool.json` from the store. The learner

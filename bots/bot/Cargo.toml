@@ -4,6 +4,13 @@ version = "0.1.0"
 edition = "2021"
 description = "The mtg-server bot binary: actors, the inference service, evaluation, parity and the environment benchmark"
 
+[features]
+default = ["scenarios"]
+# Compiles the files of `scenarios/` into the crate (`src/scenario/set.rs`).
+# The game server links this crate without the feature, so a change to a
+# scenario file does not change the server's image.
+scenarios = []
+
 [dependencies]
 anyhow = "1"
 arrow-array = "60"
@@ -43,6 +50,11 @@ tonic-prost-build = "0.14"
 [dev-dependencies]
 arrow-buffer = "60"
 
+[[bin]]
+name = "mtg-bot"
+path = "src/main.rs"
+required-features = ["scenarios"]
+
 [[test]]
 name = "infer"
 path = "tests/infer/main.rs"
@@ -50,6 +62,7 @@ path = "tests/infer/main.rs"
 [[test]]
 name = "actor"
 path = "tests/actor/main.rs"
+required-features = ["scenarios"]
 
 [[test]]
 name = "parity"

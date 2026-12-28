@@ -186,8 +186,41 @@ _NO_FLEETS: Final = MappingProxyType(dict.fromkeys(Fleet, 0))
 _TRAIN_FLEETS: Final = MappingProxyType({Fleet.GPU: 1, Fleet.BENCH_L40S: 0, Fleet.ACTORS: 2})
 _BENCH_FLEETS: Final = MappingProxyType({Fleet.GPU: 1, Fleet.BENCH_L40S: 1, Fleet.ACTORS: 1})
 
+
+@dataclass(frozen=True)
+class _SelfPlay:
+    """What the actors of a PPO run add to plain self-play (`bots/bot/src/reward.rs`,
+    `bots/bot/scenarios/README.md`).
+
+    A win is worth `1 - speed_bonus - life_bonus` plus the share of each bonus it earns, and a
+    loss the negative, so a reward stays inside the value head's range. The speed bonus is small
+    next to the base: a failed early all-in loses far more than the bonus gains.
+    """
+
+    # The whole bonus for a win on the winner's turn 2, none from its turn 8 on.
+    speed_bonus: float = 0.10
+    # In proportion to the winner's life lead over 20 life.
+    life_bonus: float = 0.05
+    # The share of self-play games that start from a scripted position.
+    scenario_share: float = 0.15
+
+    @property
+    def reward_args(self) -> tuple[str, ...]:
+        return ("--speed-bonus", str(self.speed_bonus), "--life-bonus", str(self.life_bonus))
+
+    @property
+    def scenario_args(self) -> tuple[str, ...]:
+        return ("--scenario-share", str(self.scenario_share))
+
+
+SELF_PLAY: Final = _SelfPlay()
+
 _PURPOSEFUL: Final = ("--policy", "purposeful", "--games-per-proc", str(RUNS.games_per_proc))
 _REMOTE: Final = ("--policy", "remote", "--games-per-proc", str(RUNS.games_per_proc))
+# A probe plays one deck against a frozen opponent in fixed seat-cells, so it takes the reward
+# and no scenario games.
+_PROBE_ACTOR: Final = (*_REMOTE, *SELF_PLAY.reward_args)
+_SELFPLAY_ACTOR: Final = (*_PROBE_ACTOR, *SELF_PLAY.scenario_args)
 _PARITY: Final = ("--parity-binary", PATHS.mtg_bot)
 
 
@@ -258,7 +291,7 @@ STEPS: Final = MappingProxyType(
                     RUNS.main,
                     ("ppo", *_LEARNER_FLAGS),
                     GAMES["1M"],
-                    _REMOTE,
+                    _SELFPLAY_ACTOR,
                     warm_start=WarmStart(RUNS.clone, Tag.BC_FINAL),
                     throttle=_SELFPLAY_THROTTLE,
                 ),
@@ -274,7 +307,7 @@ STEPS: Final = MappingProxyType(
                     RUNS.main,
                     ("ppo", *_LEARNER_FLAGS),
                     GAMES["2M"],
-                    _REMOTE,
+                    _SELFPLAY_ACTOR,
                     throttle=_SELFPLAY_THROTTLE,
                 ),
             ),
@@ -353,7 +386,7 @@ PROBES: Final = tuple(
 def probe_training(probe: Probe) -> Training:
     pilot = WarmStart(RUNS.main, probe.milestone)
     cells = [arg for cell in probe.cells for arg in ("--cell", cell)]
-    actor = (*_REMOTE, "--mode", "probe", "--probe-deck", probe.deck, *cells)
+    actor = (*_PROBE_ACTOR, "--mode", "probe", "--probe-deck", probe.deck, *cells)
     return Training(
         run_id=f"{RUNS.probe_prefix}-{probe.name}",
         learner=("ppo", *_LEARNER_FLAGS),

@@ -1,6 +1,6 @@
 use mtg_bots_contract::constants::{cat_slot, CAND_NUM, F_CAT, F_NUM, NO_REF};
 use mtg_bots_contract::episode::{
-    CheckpointId, Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Opponent, Outcome, Steps,
+    CheckpointId, Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Opponent, Reward, Steps,
 };
 use mtg_bots_contract::error::ContractError;
 use mtg_bots_contract::ids::DeckId;
@@ -110,9 +110,9 @@ fn opponents_round_trip_through_their_text() {
 #[test]
 fn episode_ends_map_to_rewards_and_flags() {
     let table = [
-        (EpisodeEnd::Terminal(Outcome::Win), 1.0, true, false),
-        (EpisodeEnd::Terminal(Outcome::Loss), -1.0, true, false),
-        (EpisodeEnd::Terminal(Outcome::Draw), 0.0, true, false),
+        (EpisodeEnd::Terminal(Reward::WIN), 1.0, true, false),
+        (EpisodeEnd::Terminal(Reward::LOSS), -1.0, true, false),
+        (EpisodeEnd::Terminal(Reward::DRAW), 0.0, true, false),
         (EpisodeEnd::TurnCap, 0.0, false, true),
     ];
     for (end, reward, terminal, turn_cap) in table {
@@ -122,12 +122,8 @@ fn episode_ends_map_to_rewards_and_flags() {
             end
         );
     }
-    for (reward, terminal, turn_cap) in [
-        (0.0, true, true),
-        (0.0, false, false),
-        (1.0, false, true),
-        (0.5, true, false),
-    ] {
+    for (reward, terminal, turn_cap) in [(0.0, true, true), (0.0, false, false), (1.0, false, true)]
+    {
         assert!(EpisodeEnd::from_flags(reward, terminal, turn_cap).is_err());
     }
 }

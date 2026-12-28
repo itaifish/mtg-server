@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from enum import Enum
+from typing import ClassVar
 
 from mtg_contract.labels import PrivilegedLabels
 from mtg_contract.sampling import to_float32
@@ -17,6 +17,9 @@ CHECKPOINT_OPPONENT = "checkpoint"
 BOT_OPPONENT = "bot"
 OPPONENT_SEPARATOR = ":"
 BOT_VERSION_SEPARATOR = "@"
+MIN_REWARD = -1.0
+MAX_REWARD = 1.0
+DRAW_REWARD = 0.0
 
 
 @dataclass(frozen=True)
@@ -83,23 +86,29 @@ def parse_opponent(text: str) -> Opponent:
     raise ValueError(f"{text!r} is not checkpoint:<checkpoint-id> or bot:<name>@<version>")
 
 
-class EpisodeEnd(Enum):
-    """Both kinds of end are terminal for value targets. The turn cap is a draw."""
+@dataclass(frozen=True)
+class EpisodeEnd:
+    """Both kinds of end are terminal for value targets. The turn cap is a draw.
 
-    WIN = (1.0, True)
-    LOSS = (-1.0, True)
-    DRAW = (0.0, True)
-    TURN_CAP = (0.0, False)
+    `reward` is the seat's reward on the last row. The value head ends in a tanh, so a reward
+    outside `[MIN_REWARD, MAX_REWARD]` is a target the network cannot reach.
+    """
 
-    @property
-    def reward(self) -> float:
-        reward, _ = self.value
-        return reward
+    reward: float
+    terminal: bool
 
-    @property
-    def terminal(self) -> bool:
-        _, terminal = self.value
-        return terminal
+    WIN: ClassVar["EpisodeEnd"]
+    LOSS: ClassVar["EpisodeEnd"]
+    DRAW: ClassVar["EpisodeEnd"]
+    TURN_CAP: ClassVar["EpisodeEnd"]
+
+    def __post_init__(self) -> None:
+        in_range = MIN_REWARD <= self.reward <= MAX_REWARD
+        if not in_range or (self.turn_cap and self.reward != DRAW_REWARD):
+            raise ValueError(
+                f"reward {self.reward}, terminal {self.terminal} and turn_cap {self.turn_cap} "
+                "are not a valid end"
+            )
 
     @property
     def turn_cap(self) -> bool:
@@ -107,13 +116,17 @@ class EpisodeEnd(Enum):
 
     @classmethod
     def from_flags(cls, reward: float, terminal: bool, turn_cap: bool) -> "EpisodeEnd":
-        if terminal != turn_cap:
-            for end in cls:
-                if end.reward == reward and end.terminal == terminal:
-                    return end
-        raise ValueError(
-            f"reward {reward}, terminal {terminal} and turn_cap {turn_cap} are not a valid end"
-        )
+        if terminal == turn_cap:
+            raise ValueError(
+                f"reward {reward}, terminal {terminal} and turn_cap {turn_cap} are not a valid end"
+            )
+        return cls(reward, terminal)
+
+
+EpisodeEnd.WIN = EpisodeEnd(MAX_REWARD, True)
+EpisodeEnd.LOSS = EpisodeEnd(MIN_REWARD, True)
+EpisodeEnd.DRAW = EpisodeEnd(DRAW_REWARD, True)
+EpisodeEnd.TURN_CAP = EpisodeEnd(DRAW_REWARD, False)
 
 
 @dataclass(frozen=True)

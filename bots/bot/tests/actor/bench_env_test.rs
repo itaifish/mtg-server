@@ -5,6 +5,7 @@ use mtg_bot::cloning::DEFAULT_MAX_STEPS;
 use mtg_bot::game::GameSettings;
 use mtg_bot::game_encoder::GameEncoder;
 use mtg_bot::players::BotKind;
+use mtg_bot::reward::RewardSettings;
 use mtg_engine::soak::{Deck, Matchup};
 use mtg_env::EnvConfig;
 
@@ -29,6 +30,7 @@ fn a_cell_stops_at_its_deadline_in_the_middle_of_a_game() {
             env: EnvConfig::default(),
             search_steps: DEFAULT_MAX_STEPS,
             encoder: GameEncoder::default(),
+            reward: RewardSettings::default(),
         },
         first_seed: 0,
         engine_commit: None,

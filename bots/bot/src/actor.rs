@@ -181,8 +181,14 @@ impl<P: Policy, C: Catalog> Actor<P, C> {
                         .iter()
                         .map(|count| u64::from(*count))
                         .sum();
-                    run.metrics
-                        .game_finished(decisions, finished.outcome.turn_cap);
+                    match &finished.spec.scenario {
+                        Some(scripted) => run
+                            .metrics
+                            .scenario_game_finished(scripted.scenario.kind(), decisions),
+                        None => run
+                            .metrics
+                            .game_finished(decisions, finished.outcome.turn_cap),
+                    }
                     run.metrics.tokens_dropped(finished.dropped_tokens());
                     run.summary.games_finished += 1;
                     if let Some(throttle) = &mut self.throttle {

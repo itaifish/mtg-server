@@ -28,6 +28,7 @@ fn scripted(seed: u64) -> Game {
         game_seed: seed,
         episode_id: episode_id(0, &[b"table", &seed.to_le_bytes()]),
         seats: [plan.clone(), plan],
+        scenario: None,
     };
     Game::new(spec, &short_games()).expect("the game starts")
 }

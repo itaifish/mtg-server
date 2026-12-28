@@ -5,11 +5,13 @@
 use mtg_bots_contract::episode::CheckpointId;
 use mtg_bots_contract::vocab::{Mode, Seat, Vocabulary};
 use mtg_engine::soak::{Deck, Matchup};
+use mtg_env::POLICY_STREAM;
 use thiserror::Error;
 
 use crate::catalog::Checkpoints;
-use crate::game::{GameSpec, SeatPlan};
+use crate::game::{GameSpec, ScenarioStart, SeatPlan};
 use crate::players::{BotKind, Player};
+use crate::scenario::draw::ScenarioDraw;
 use crate::seeds::{domain, episode_id, index, uniform, word};
 
 /// The share of self-play games against a past checkpoint (Steps 4 and 5).
@@ -24,7 +26,8 @@ pub enum ActorMode {
     BehaviorCloning,
     /// The latest checkpoint against itself, both seats recorded, or with
     /// probability `past_share` against a past checkpoint, the latest seat
-    /// recorded (Steps 4 and 5).
+    /// recorded (Steps 4 and 5). In a scenario game the past checkpoint
+    /// never takes the Storm seat.
     SelfPlay { past_share: f64 },
     /// The latest checkpoint of the probe run plays `deck` against the
     /// frozen `opponent`, and only its seat is recorded (Step 6a).
@@ -61,10 +64,21 @@ pub struct Schedule {
     pub actor_id: String,
     pub cells: Vec<Matchup>,
     pub mode: ActorMode,
+    pub scenarios: ScenarioDraw,
 }
 
 fn plan(player: Player, record: bool) -> SeatPlan {
     SeatPlan { player, record }
+}
+
+/// The seats of a scenario game. Only the rows of a recorded seat train,
+/// and the scripted steps set up the Storm seat. A past checkpoint is not
+/// recorded, so it takes the other seat.
+fn scenario_seats(mut seats: [SeatPlan; 2], storm_seat: Seat) -> [SeatPlan; 2] {
+    if !seats[storm_seat.index()].record {
+        seats.swap(storm_seat.index(), storm_seat.opponent().index());
+    }
+    seats
 }
 
 impl Schedule {
@@ -115,11 +129,31 @@ impl Schedule {
                 (cell, seats)
             }
         };
-        Ok(GameSpec {
-            matchup,
-            game_seed: word(domain::GAME_SEED, &parts),
-            episode_id: episode_id(unix_ms, &parts),
-            seats,
+        let game_seed = word(domain::GAME_SEED, &parts);
+        let scripted = match &self.mode {
+            ActorMode::SelfPlay { .. } => self.scenarios.pick(&parts),
+            ActorMode::BehaviorCloning | ActorMode::Probe { .. } => None,
+        };
+        let episode_id = episode_id(unix_ms, &parts);
+        Ok(match scripted {
+            Some((scenario, takeover)) => GameSpec {
+                matchup: scenario.matchup,
+                game_seed: scenario.fixed_seed().unwrap_or(game_seed),
+                episode_id,
+                seats: scenario_seats(seats, scenario.storm_seat),
+                scenario: Some(ScenarioStart {
+                    scenario,
+                    takeover,
+                    policy_seed: game_seed ^ POLICY_STREAM,
+                }),
+            },
+            None => GameSpec {
+                matchup,
+                game_seed,
+                episode_id,
+                seats,
+                scenario: None,
+            },
         })
     }
 

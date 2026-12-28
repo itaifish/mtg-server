@@ -1,0 +1,317 @@
+# ruby-storm/ruby-storm, seed 9997740349175619178. The play seat plays Ruby Storm and wins on its turn 2,
+# game turn 3, in 309 steps. The other seat plays a land each turn and passes.
+# Written by bots/bot/tests/actor/scenario_generate_test.rs.
+play: ruby-storm
+draw: ruby-storm
+storm: play
+deal: seed 9997740349175619178
+
+t1 play: play_land Arid Mesa
+t1 play: activate_ability Arid Mesa
+t1 play: mode
+t1 play: yes
+t2 draw: play_land Blood Crypt
+t2 draw: no
+t3 play: play_land Wooded Foothills
+t3 play: activate_ability Wooded Foothills
+t3 play: mode
+t3 play: yes
+t3 play: cast_spell Pyretic Ritual #1
+t3 play: mana_source Sacred Foundry 8
+t3 play: mana_source Blood Crypt 8
+t3 play: cast_spell Ruby Medallion
+t3 play: cast_spell Pyretic Ritual
+t3 play: cast_spell Reckless Impulse
+t3 play: pass_priority
+t3 play: cast_spell Manamorphose
+t3 play: pass_priority
+t3 play: mode
+t3 play: mode 3
+t3 play: cast_spell Artist's Talent
+t3 play: pass_priority
+t3 play: cast_spell Desperate Ritual
+t3 play: yes
+t3 play: cast_spell Hex Magic
+t3 play: yes
+t3 play: pass_priority
+t3 play: cast_spell Desperate Ritual
+t3 play: yes
+t3 play: cast_spell Past in Flames
+t3 play: yes
+t3 play: cast_spell Pyretic Ritual #1
+t3 play: yes
+t3 play: cast_spell Ral, Monsoon Mage
+t3 play: pass_priority
+t3 play: cast_spell Pyretic Ritual
+t3 play: order_next Artist's Talent
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: cast_spell Hex Magic #1
+t3 play: order_next Artist's Talent
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: cast_spell Reckless Impulse
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: cast_spell Ruby Medallion
+t3 play: yes
+t3 play: activate_ability Ral, Monsoon Mage #3
+t3 play: cast_spell Manamorphose
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: mode
+t3 play: mode
+t3 play: cast_spell Past in Flames
+t3 play: pass_priority
+t3 play: yes
+t3 play: choose_object Bloodstained Mire
+t3 play: pass_priority
+t3 play: cast_spell Pyretic Ritual
+t3 play: yes
+t3 play: choose_object Manamorphose
+t3 play: cast_spell Valakut Awakening #1
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: done
+t3 play: cast_spell Twinned Vision
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: cast_spell Ruby Medallion
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: cast_spell Ral, Monsoon Mage
+t3 play: cast_spell Reckless Impulse
+t3 play: order_next Artist's Talent
+t3 play: yes
+t3 play: choose_object Ral, Monsoon Mage #2
+t3 play: yes
+t3 play: cast_spell Wish
+t3 play: yes
+t3 play: mode
+t3 play: cast_spell Wrenn's Resolve
+t3 play: yes
+t3 play: activate_ability Ral, Monsoon Mage #3
+t3 play: cast_spell Hex Magic
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: cast_spell Pyretic Ritual
+t3 play: pass_priority
+t3 play: yes
+t3 play: pass_priority
+t3 play: cast_spell Desperate Ritual #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Desperate Ritual #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Hex Magic #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Desperate Ritual #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Hex Magic #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Past in Flames #1
+t3 play: way_normal
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Reckless Impulse #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Hex Magic #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Wrenn's Resolve #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Past in Flames #1
+t3 play: way_normal
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Pyretic Ritual #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Reckless Impulse #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Wish #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: mode
+t3 play: cast_spell Wrenn's Resolve #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Pyretic Ritual
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Wish
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: mode
+t3 play: cast_spell Wrenn's Resolve #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Desperate Ritual #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Hex Magic
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Desperate Ritual
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Ral, Monsoon Mage #1
+t3 play: pass_priority
+t3 play: cast_spell Past in Flames #1
+t3 play: order_next Artist's Talent
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Desperate Ritual
+t3 play: order_next Artist's Talent
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Past in Flames #1
+t3 play: order_next Artist's Talent
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Past in Flames
+t3 play: order_next Artist's Talent
+t3 play: pass_priority
+t3 play: yes
+t3 play: choose_object Ral, Monsoon Mage #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Ral, Monsoon Mage
+t3 play: pass_priority
+t3 play: cast_spell Reckless Impulse
+t3 play: order_next Artist's Talent
+t3 play: pass_priority
+t3 play: yes
+t3 play: choose_object Ral, Monsoon Mage #1
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Wrenn's Resolve
+t3 play: pass_priority
+t3 play: no
+t3 play: pass_priority
+t3 play: cast_spell Grapeshot
+t3 play: target_player opponent
+t3 play: order_next Artist's Talent
+t3 play: pass_priority
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority

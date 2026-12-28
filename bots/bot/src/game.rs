@@ -3,11 +3,10 @@
 //! them in batches, so a game here never calls a network itself.
 
 use std::iter::once;
+use std::sync::Arc;
 use std::time::Instant;
 
-use mtg_bots_contract::episode::{
-    CheckpointId, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Outcome as SeatOutcome,
-};
+use mtg_bots_contract::episode::{CheckpointId, Episode, EpisodeEnd, EpisodeGame, EpisodeId};
 use mtg_bots_contract::labels::PrivilegedLabels;
 use mtg_bots_contract::sampling::policy_uniform;
 use mtg_bots_contract::tensors::ObsRow;
@@ -24,12 +23,27 @@ use crate::players::{BotKind, Player};
 use crate::policy::random::random_choice;
 use crate::policy::soak::{BotError, PurposefulBot};
 use crate::policy::{Act, RowOutcome};
+use crate::reward::{FinalLife, RewardSettings};
+use crate::scenario::replay::{start, ReplayError};
+use crate::scenario::Scenario;
 
 /// Who plays a seat and whether its decisions go into a shard.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeatPlan {
     pub player: Player,
     pub record: bool,
+}
+
+/// The scripted start of a scenario game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScenarioStart {
+    pub scenario: Arc<Scenario>,
+    /// How many steps of the scenario the game plays before its seats
+    /// decide.
+    pub takeover: usize,
+    /// The key of the policy sampling stream. Games of one line scenario
+    /// share a game seed, and a separate key lets them play out differently.
+    pub policy_seed: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +53,8 @@ pub struct GameSpec {
     pub episode_id: EpisodeId,
     /// Indexed by `Seat::index`.
     pub seats: [SeatPlan; 2],
+    /// `None` for a game that starts at its first decision.
+    pub scenario: Option<ScenarioStart>,
 }
 
 impl GameSpec {
@@ -53,6 +69,7 @@ pub struct GameSettings {
     /// The step budget of one behavior-cloning path search.
     pub search_steps: usize,
     pub encoder: GameEncoder,
+    pub reward: RewardSettings,
 }
 
 #[derive(Debug, Error)]
@@ -71,6 +88,8 @@ pub enum GameError {
     Unlisted,
     #[error(transparent)]
     Deck(#[from] UnknownDeck),
+    #[error(transparent)]
+    Scenario(#[from] ReplayError),
 }
 
 /// Why a game was given up, for the actor's counters.
@@ -94,9 +113,11 @@ impl GameError {
             Self::Bot(BotError::Unmappable(_)) => Failure::BcUnmappable,
             Self::Bot(BotError::Failed(_)) => Failure::BotFailure,
             Self::Refusal(_) => Failure::Refusal,
-            Self::Encode(_) | Self::BadAction { .. } | Self::Unlisted | Self::Deck(_) => {
-                Failure::Bug
-            }
+            Self::Encode(_)
+            | Self::BadAction { .. }
+            | Self::Unlisted
+            | Self::Deck(_)
+            | Self::Scenario(_) => Failure::Bug,
         }
     }
 }
@@ -136,11 +157,19 @@ pub struct Pending<'a> {
 pub struct FinishedGame {
     pub spec: GameSpec,
     pub outcome: Outcome,
+    /// The life totals at the end, which the reward reads.
+    pub life: FinalLife,
     /// One per recorded seat that made at least one decision.
     pub episodes: Vec<Episode>,
-    /// Indexed by `Seat::index`: the seat's non-forced decisions.
+    /// Indexed by `Seat::index`: the non-forced decisions the seat's player
+    /// made. The scripted steps of a scenario are not among them.
     pub decisions: [u32; 2],
     pub actions: Vec<LoggedAction>,
+    /// How many of `actions` a scenario scripted.
+    pub scripted_actions: usize,
+    /// The spells the Storm seat of a scenario cast on the scenario's kill
+    /// turn, the scripted ones included.
+    pub last_turn_spells: u32,
 }
 
 impl FinishedGame {
@@ -164,7 +193,8 @@ pub struct AbandonedGame {
     pub failure: Failure,
     pub message: String,
     pub turns: u32,
-    /// Indexed by `Seat::index`: the seat's non-forced decisions so far.
+    /// Indexed by `Seat::index`: the non-forced decisions the seat's player
+    /// made so far.
     pub decisions: [u32; 2],
 }
 
@@ -175,6 +205,12 @@ pub struct Game {
     recorders: [Option<Recorder>; 2],
     waiting: Option<Waiting>,
     encoder: GameEncoder,
+    reward: RewardSettings,
+    policy_seed: u64,
+    /// Indexed by `Seat::index`: the scripted steps of each seat.
+    scripted: [u32; 2],
+    scripted_actions: usize,
+    last_turn_spells: u32,
 }
 
 fn encode(
@@ -202,18 +238,55 @@ fn encode(
     Ok((decision, order))
 }
 
-fn seat_end(outcome: &Outcome, seat: Seat) -> EpisodeEnd {
-    match outcome.winner {
-        Some(winner) if winner == seat => EpisodeEnd::Terminal(SeatOutcome::Win),
-        Some(_) => EpisodeEnd::Terminal(SeatOutcome::Loss),
-        None if outcome.turn_cap => EpisodeEnd::TurnCap,
-        None => EpisodeEnd::Terminal(SeatOutcome::Draw),
+/// In `Seat::index` order.
+const SEATS: [Seat; 2] = [Seat::Play, Seat::Draw];
+
+fn final_life(env: &Env) -> FinalLife {
+    let view = env.observe(Seat::Play);
+    FinalLife {
+        life: SEATS.map(|seat| view.player(seat).life),
     }
+}
+
+/// The spells the Storm seat of a scenario game has cast this turn, while
+/// the game is on the scenario's last turn.
+fn last_turn_spells(spec: &GameSpec, env: &Env) -> Option<u32> {
+    let scenario = &spec.scenario.as_ref()?.scenario;
+    let state = env.state();
+    (Some(state.turn_number) == scenario.last_turn()).then(|| {
+        state
+            .turn_trackers
+            .spells_cast_by(env.player_id(scenario.storm_seat))
+    })
+}
+
+/// The seat's decisions less its scripted ones.
+fn played(env: &Env, scripted: [u32; 2]) -> [u32; 2] {
+    let all = env.counts().policy;
+    SEATS.map(|seat| all[seat.index()].saturating_sub(scripted[seat.index()]))
 }
 
 impl Game {
     pub fn new(spec: GameSpec, settings: &GameSettings) -> Result<Self, GameError> {
-        let env = Env::new(&preset_lists(spec.matchup), spec.game_seed, &settings.env)?;
+        let (env, policy_seed) = match &spec.scenario {
+            Some(scripted) => (
+                start(
+                    &scripted.scenario,
+                    spec.game_seed,
+                    &settings.env,
+                    scripted.takeover,
+                )?,
+                scripted.policy_seed,
+            ),
+            None => {
+                let env = Env::new(&preset_lists(spec.matchup), spec.game_seed, &settings.env)?;
+                let policy_seed = env.policy_seed();
+                (env, policy_seed)
+            }
+        };
+        let scripted = env.counts().policy;
+        let scripted_actions = env.action_log().len();
+        let last_turn_spells = last_turn_spells(&spec, &env).unwrap_or(0);
         let (first, second) = (spec.matchup.first, spec.matchup.second);
         let seat_labels: [PrivilegedLabels; 2] = [labels(first, second)?, labels(second, first)?];
         let purposeful = spec
@@ -229,7 +302,7 @@ impl Game {
             let game = EpisodeGame {
                 id: spec.episode_id,
                 game_seed: spec.game_seed,
-                policy_seed: env.policy_seed(),
+                policy_seed,
                 seat,
                 labels: seat_labels[seat.index()],
                 opponent: spec.seat(seat.opponent()).player.opponent(),
@@ -253,6 +326,11 @@ impl Game {
             recorders,
             waiting: None,
             encoder: settings.encoder.clone(),
+            reward: settings.reward,
+            policy_seed,
+            scripted,
+            scripted_actions,
+            last_turn_spells,
         })
     }
 
@@ -262,6 +340,12 @@ impl Game {
 
     pub fn env(&self) -> &Env {
         &self.env
+    }
+
+    /// Indexed by `Seat::index`: the non-forced decisions each seat's
+    /// player made so far.
+    pub fn decisions(&self) -> [u32; 2] {
+        played(&self.env, self.scripted)
     }
 
     /// The network decision the game waits on, if any.
@@ -305,7 +389,7 @@ impl Game {
         match self.spec.seat(seat).player.clone() {
             Player::Checkpoint(_) => {
                 let (decision, order) = encode(&self.encoder, &self.env, seat)?;
-                let uniform = policy_uniform(self.env.policy_seed(), seat, self.env.game_step());
+                let uniform = policy_uniform(self.policy_seed, seat, self.env.game_step());
                 self.waiting = Some(Waiting {
                     seat,
                     decision,
@@ -349,6 +433,9 @@ impl Game {
 
     fn step(&mut self, seat: Seat, choice: CandidateIndex) -> Result<(), GameError> {
         self.env.step(seat, choice)?;
+        if let Some(spells) = last_turn_spells(&self.spec, &self.env) {
+            self.last_turn_spells = self.last_turn_spells.max(spells);
+        }
         Ok(())
     }
 
@@ -375,7 +462,8 @@ impl Game {
 
     /// Gives the game up after `error`.
     pub fn abandon(self, error: &GameError) -> AbandonedGame {
-        abandoned(self.spec, &self.env, error)
+        let decisions = self.decisions();
+        abandoned(self.spec, &self.env, decisions, error)
     }
 
     /// The game's result and its episodes. Call once `is_over` is true.
@@ -384,28 +472,39 @@ impl Game {
             spec,
             env,
             recorders,
+            reward,
+            scripted,
+            scripted_actions,
+            last_turn_spells,
             ..
         } = self;
+        let decisions = played(&env, scripted);
         let outcome = env.outcome().unwrap_or(Outcome {
             winner: None,
             turn_cap: false,
             turns: env.state().turn_number,
         });
+        let life = final_life(&env);
         let mut episodes = vec![];
-        for (seat, recorder) in [Seat::Play, Seat::Draw].into_iter().zip(recorders) {
+        for (seat, recorder) in SEATS.into_iter().zip(recorders) {
             let Some(recorder) = recorder else {
                 continue;
             };
-            match recorder.finish(seat_end(&outcome, seat)) {
+            match recorder.finish(reward.end(&outcome, life, seat)) {
                 Ok(episode) => episodes.extend(episode),
-                Err(error) => return Err(Box::new(abandoned(spec, &env, &error.into()))),
+                Err(error) => {
+                    return Err(Box::new(abandoned(spec, &env, decisions, &error.into())))
+                }
             }
         }
         Ok(FinishedGame {
             outcome,
+            life,
             episodes,
-            decisions: env.counts().policy,
+            decisions,
             actions: env.action_log().to_vec(),
+            scripted_actions,
+            last_turn_spells,
             spec,
         })
     }
@@ -424,12 +523,12 @@ impl AbandonedGame {
     }
 }
 
-fn abandoned(spec: GameSpec, env: &Env, error: &GameError) -> AbandonedGame {
+fn abandoned(spec: GameSpec, env: &Env, decisions: [u32; 2], error: &GameError) -> AbandonedGame {
     AbandonedGame {
         failure: error.failure(),
         message: error.to_string(),
         turns: env.state().turn_number,
-        decisions: env.counts().policy,
+        decisions,
         spec,
     }
 }

@@ -8,6 +8,7 @@ use hdrhistogram::Histogram;
 use serde_json::{json, Map, Value};
 
 use crate::game::Failure;
+use crate::scenario::Kind;
 use crate::throttle::Backlog;
 
 pub mod names {
@@ -31,6 +32,8 @@ pub mod names {
     pub const UNREAD_ROWS: &str = "LearnerBacklogRows";
     pub const PENDING_ROWS: &str = "PendingRows";
     pub const THROTTLED_SECONDS: &str = "ThrottledSeconds";
+    pub const LINE_SCENARIO_GAMES: &str = "LineScenarioGames";
+    pub const RECIPE_SCENARIO_GAMES: &str = "RecipeScenarioGames";
 }
 
 mod units {
@@ -58,9 +61,17 @@ const FAILURE_METRICS: [(Failure, &str); 6] = [
     (Failure::Bug, names::ACTOR_BUGS),
 ];
 
+/// The counter of the finished scenario games of each kind, indexed by
+/// `Kind::index`.
+const SCENARIO_METRICS: [&str; Kind::ALL.len()] =
+    [names::LINE_SCENARIO_GAMES, names::RECIPE_SCENARIO_GAMES];
+
 /// The counts since the last report.
 pub struct ActorMetrics {
+    /// The finished games that started at their first decision.
     games: u64,
+    /// The finished scenario games, indexed by `Kind::index`.
+    scenario_games: [u64; Kind::ALL.len()],
     turn_caps: u64,
     decisions: u64,
     rows: u64,
@@ -83,6 +94,7 @@ impl Default for ActorMetrics {
     fn default() -> Self {
         Self {
             games: 0,
+            scenario_games: [0; Kind::ALL.len()],
             turn_caps: 0,
             decisions: 0,
             rows: 0,
@@ -110,6 +122,15 @@ impl ActorMetrics {
         self.games += 1;
         self.decisions += decisions;
         self.turn_caps += u64::from(turn_cap);
+    }
+
+    /// A finished scenario game with the decisions its players made after
+    /// the takeover. It adds to the game and decision rates. The timeout
+    /// rate is over the games that started at their first decision, so a
+    /// scenario game never moves it.
+    pub fn scenario_game_finished(&mut self, kind: Kind, decisions: u64) {
+        self.scenario_games[kind.index()] += 1;
+        self.decisions += decisions;
     }
 
     /// Tokens the encoder's overflow policy dropped from a finished game.
@@ -151,8 +172,9 @@ impl ActorMetrics {
         self.backlog = Some(backlog);
     }
 
+    /// Every finished game, scenario games included.
     pub fn games(&self) -> u64 {
-        self.games
+        self.games + self.scenario_games.iter().sum::<u64>()
     }
 
     /// One EMF record for the counts over `window`, after which the counts
@@ -164,7 +186,7 @@ impl ActorMetrics {
             (
                 names::GAMES_PER_SECOND,
                 units::COUNT_PER_SECOND,
-                json!(self.games as f64 / seconds),
+                json!(self.games() as f64 / seconds),
             ),
             (
                 names::DECISIONS_PER_SECOND,
@@ -204,6 +226,9 @@ impl ActorMetrics {
             ),
         ];
         for ((_, name), count) in FAILURE_METRICS.iter().zip(self.failures) {
+            metrics.push((name, units::COUNT, json!(count)));
+        }
+        for (name, count) in SCENARIO_METRICS.iter().zip(self.scenario_games) {
             metrics.push((name, units::COUNT, json!(count)));
         }
         if let Some(backlog) = self.backlog {

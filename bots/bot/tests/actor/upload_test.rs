@@ -48,6 +48,7 @@ fn cloning_game() -> FinishedGame {
         game_seed: 7,
         episode_id: episode_id(0, &[b"upload"]),
         seats: [plan.clone(), plan],
+        scenario: None,
     };
     let mut game = Game::new(spec, &short_games()).expect("the game starts");
     game.advance().expect("the bots play");

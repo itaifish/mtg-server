@@ -145,51 +145,66 @@ impl FromStr for Opponent {
     }
 }
 
-/// The result of a game that the rules ended, for the seat of the episode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
-    Win,
-    Loss,
-    Draw,
+/// A seat's reward for a game the rules ended. The value head ends in a
+/// tanh, so a reward outside `[-1, 1]` is a target the network cannot reach.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reward(f32);
+
+impl Reward {
+    pub const MIN: f32 = -1.0;
+    pub const MAX: f32 = 1.0;
+    /// The rewards of a game scored by its result alone.
+    pub const WIN: Self = Self(Self::MAX);
+    pub const LOSS: Self = Self(Self::MIN);
+    pub const DRAW: Self = Self(0.0);
+
+    pub fn new(value: f32) -> Result<Self, ContractError> {
+        if (Self::MIN..=Self::MAX).contains(&value) {
+            Ok(Self(value))
+        } else {
+            Err(ContractError::RewardRange { reward: value })
+        }
+    }
+
+    pub fn value(self) -> f32 {
+        self.0
+    }
+
+    /// The reward of the other seat. The game is zero-sum.
+    pub fn opponent(self) -> Self {
+        Self(-self.0)
+    }
 }
 
 /// How the game ended. Both ends are terminal for value targets: the turn
 /// cap is a draw with reward 0, and the learner never bootstraps past it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum EpisodeEnd {
-    Terminal(Outcome),
+    /// The rules ended the game, and the seat of the episode got this reward.
+    Terminal(Reward),
     /// The game reached `TURN_CAP` turns.
     TurnCap,
 }
 
 impl EpisodeEnd {
-    pub const WIN_REWARD: f32 = 1.0;
-    pub const LOSS_REWARD: f32 = -1.0;
-    pub const DRAW_REWARD: f32 = 0.0;
-
     pub fn reward(self) -> f32 {
         match self {
-            Self::Terminal(Outcome::Win) => Self::WIN_REWARD,
-            Self::Terminal(Outcome::Loss) => Self::LOSS_REWARD,
-            Self::Terminal(Outcome::Draw) | Self::TurnCap => Self::DRAW_REWARD,
+            Self::Terminal(reward) => reward.value(),
+            Self::TurnCap => Reward::DRAW.value(),
         }
     }
 
     pub fn from_flags(reward: f32, terminal: bool, turn_cap: bool) -> Result<Self, ContractError> {
-        let end = match (terminal, turn_cap) {
-            (true, false) if reward == Self::WIN_REWARD => Self::Terminal(Outcome::Win),
-            (true, false) if reward == Self::LOSS_REWARD => Self::Terminal(Outcome::Loss),
-            (true, false) if reward == Self::DRAW_REWARD => Self::Terminal(Outcome::Draw),
-            (false, true) if reward == Self::DRAW_REWARD => Self::TurnCap,
-            _ => {
-                return Err(ContractError::BadEnd {
-                    reward,
-                    terminal,
-                    turn_cap,
-                })
-            }
+        let bad = ContractError::BadEnd {
+            reward,
+            terminal,
+            turn_cap,
         };
-        Ok(end)
+        match (terminal, turn_cap) {
+            (true, false) => Reward::new(reward).map(Self::Terminal).map_err(|_| bad),
+            (false, true) if reward == Reward::DRAW.value() => Ok(Self::TurnCap),
+            _ => Err(bad),
+        }
     }
 }
 

@@ -175,7 +175,7 @@ def play(
             int(choice.action == goods[game, step]) for step, choice in enumerate(choices[game])
         )
         end = task.end(good_picks)
-        wins += int(end is EpisodeEnd.WIN)
+        wins += int(end == EpisodeEnd.WIN)
         decisions = tuple(
             Decision(
                 step, 1, spec().code("decision_kind", DECISION_KIND), rows[game][step], c.action

@@ -1,6 +1,6 @@
 use mtg_bots_contract::constants::stamp_key;
 use mtg_bots_contract::episode::{
-    CheckpointId, EpisodeEnd, EpisodeGame, EpisodeId, Opponent, Outcome, Steps,
+    CheckpointId, EpisodeEnd, EpisodeGame, EpisodeId, Opponent, Reward, Steps,
 };
 use mtg_bots_contract::labels::{ListHash, PrivilegedLabels};
 use mtg_bots_contract::metadata::ShardMetadata;
@@ -78,7 +78,7 @@ fn cloned_writer() -> EpisodeWriter<Cloned> {
 #[test]
 fn a_cloned_episode_round_trips_through_a_shard() {
     let episode = cloned_writer()
-        .finish(EpisodeEnd::Terminal(Outcome::Win))
+        .finish(EpisodeEnd::Terminal(Reward::WIN))
         .expect("valid")
         .expect("not empty");
     assert!(matches!(episode.steps(), Steps::Cloned(_)));
@@ -126,7 +126,7 @@ fn a_policy_episode_keeps_its_checkpoint_logp_and_value() {
 #[test]
 fn the_episode_batch_carries_the_encoder_version() {
     let episode = cloned_writer()
-        .finish(EpisodeEnd::Terminal(Outcome::Loss))
+        .finish(EpisodeEnd::Terminal(Reward::LOSS))
         .expect("valid")
         .expect("not empty");
     let batch = episode_batch(&episode, &metadata(Mode::BehaviorCloning)).expect("builds");
@@ -142,7 +142,7 @@ fn the_episode_batch_carries_the_encoder_version() {
 fn a_seat_with_no_decisions_writes_no_episode() {
     let writer = EpisodeWriter::new(game(), Cloned);
     assert!(writer
-        .finish(EpisodeEnd::Terminal(Outcome::Draw))
+        .finish(EpisodeEnd::Terminal(Reward::DRAW))
         .expect("valid")
         .is_none());
 }

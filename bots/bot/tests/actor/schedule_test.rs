@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use mtg_bot::catalog::Checkpoints;
 use mtg_bot::decks::experiment_cells;
 use mtg_bot::players::{BotKind, Player};
+use mtg_bot::scenario::draw::ScenarioDraw;
 use mtg_bot::schedule::{ActorMode, Schedule, ScheduleError, PAST_SHARE};
 use mtg_bots_contract::vocab::{Seat, Vocabulary};
 use mtg_engine::soak::Deck;
@@ -20,6 +21,7 @@ fn schedule(mode: ActorMode) -> Schedule {
         actor_id: ACTOR_ID.to_owned(),
         cells: experiment_cells(),
         mode,
+        scenarios: ScenarioDraw::default(),
     }
 }
 

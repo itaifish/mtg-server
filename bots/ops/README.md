@@ -242,7 +242,7 @@ one.
 |---|---|---|
 | `mtg-bot bench-env` | `--seconds` (per seat-cell), `--threads`, `--out <file>` | `{"bot", "g_core", "d", "cells": [{"cell", "threads", "seconds", "games", "decisions_per_seat": [play, draw]}]}`; other keys are ignored |
 | `mtg-bot bench-infer` | `--checkpoint <dir>`, `--device cuda`, `--batch` (repeated), `--seconds` (per batch), `--out <file>` | `{"rows": [{"batch", "decisions_per_second", "p50_ms", "p99_ms"}]}` |
-| `mtg-bot actor` | `--run-id`, `--actor-id`, `--policy purposeful\|remote`, `--games-per-proc`, `--max-games`, `--data-dir`; for probes `--mode probe`, `--probe-deck`, `--cell <play>/<draw>` (repeated), `--probe-opponent checkpoint:<id>`; for PPO `--max-unread-rows`, `--expected-game-rows` | shards |
+| `mtg-bot actor` | `--run-id`, `--actor-id`, `--policy purposeful\|remote`, `--games-per-proc`, `--max-games`, `--data-dir`; for probes `--mode probe`, `--probe-deck`, `--cell <play>/<draw>` (repeated), `--probe-opponent checkpoint:<id>`; for PPO `--max-unread-rows`, `--expected-game-rows`, `--speed-bonus`, `--life-bonus`; for self-play also `--scenario-share` | shards |
 | `mtg-bot infer` | `--bind <private ip>`, `--port`, `--checkpoints` | |
 | `mtg-bot eval` | `--manifest`, `--endpoint`, `--games-in-flight` | the manifest's `output` Parquet file of game records |
 | `mtg-learner bc\|ppo` | `--parity-binary`, `--compile`, `--target-games`, `--set <section.key=json>`, `--init-from` (ppo), `--data-dir`, `--idle-seconds` | checkpoints |

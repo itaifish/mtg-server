@@ -1,0 +1,99 @@
+# Openings of Ruby Storm that can win on its second turn. Each game draws the
+# cards of the slots, shuffles the rest of the deck from the game seed, and
+# plays the steps up to one of the takeover lines. README.md has the format.
+#
+# Each recipe has two takeover lines, and a game draws each with the same
+# chance. After the first one the policy plays the whole second turn, so it
+# chooses whether to try the win. After the second one the first ritual and
+# the cost reducer are already cast.
+
+# Two lands pay for the first ritual. Its three red mana pay for the cost
+# reducer, and the second ritual or Manamorphose and the impulse then cost
+# one less. The seventh card of the hand is any card of the rest of the deck.
+recipe: reducer
+deck: ruby-storm
+hand land one: Mountain; Sacred Foundry; Blood Crypt
+hand land two: Mountain; Sacred Foundry; Blood Crypt
+hand ritual: Pyretic Ritual; Desperate Ritual
+hand reducer: Ruby Medallion; Ral, Monsoon Mage
+hand second ritual: Pyretic Ritual; Desperate Ritual; Manamorphose
+hand impulse: Reckless Impulse; Wrenn's Resolve
+fill: yes; mana_source *; pass_priority
+turn 1: play_land {land one} #1
+takeover
+turn 2: play_land {land two} #1
+turn 2: cast_spell {ritual} #1
+turn 2: cast_spell {reducer} #1
+takeover
+
+# Ral, Monsoon Mage, four rituals and Past in Flames. With Ral out a ritual
+# costs one red mana and each instant or sorcery flips a coin. A won flip
+# after six or more spells returns Ral with 8 loyalty for his last ability.
+# The eight cards do not fit a hand, so Past in Flames is the top card of the
+# library, which the seat draws by its second turn.
+recipe: ral
+deck: ruby-storm
+hand land one: Mountain; Sacred Foundry; Blood Crypt
+hand land two: Mountain; Sacred Foundry; Blood Crypt
+hand ral: Ral, Monsoon Mage
+hand ritual one: Pyretic Ritual; Desperate Ritual
+hand ritual two: Pyretic Ritual; Desperate Ritual
+hand ritual three: Pyretic Ritual; Desperate Ritual
+hand ritual four: Pyretic Ritual; Desperate Ritual
+top finisher: Past in Flames
+fill: yes; mana_source *; pass_priority
+turn 1: play_land {land one} #1
+takeover
+turn 2: play_land {land two} #1
+turn 2: cast_spell {ritual one} #1
+turn 2: cast_spell {ral} #1
+takeover
+
+# What the other seat does before the takeover. Each recipe game draws one of
+# the openings that fit the other seat's deck.
+
+# The other seat plays a land each turn and shows nothing else.
+opening: quiet
+opponent fill: play_land *; no; pass_priority
+
+# The other seat is on the play. It plays a land each turn and casts a cost
+# reducer on its second turn, which the Storm seat sees at the start of its
+# second turn. Its hand also holds two rituals and an impulse, so it can win
+# on its third turn.
+opening: set up
+opponent deck: ruby-storm
+opponent seat: play
+opponent hand their land one: Mountain; Sacred Foundry; Blood Crypt
+opponent hand their land two: Mountain; Sacred Foundry; Blood Crypt
+opponent hand their reducer: Ruby Medallion; Ral, Monsoon Mage
+opponent hand their ritual one: Pyretic Ritual; Desperate Ritual
+opponent hand their ritual two: Pyretic Ritual; Desperate Ritual
+opponent hand their impulse: Reckless Impulse; Wrenn's Resolve
+opponent fill: yes; mana_source *; pass_priority
+opponent turn 1: play_land {their land one} #1
+opponent turn 2: play_land {their land two} #1
+opponent turn 2: cast_spell {their reducer} #1
+
+# The other seat is on the play. On its second turn it casts Faithful Mending
+# and discards two copies of Atraxa, so the Storm seat starts its second turn
+# against two lands and a legendary creature in the graveyard. Goryo's
+# Vengeance stays in the other seat's hand.
+#
+# The discard lists the hand in an order that changes from game to game, and
+# the second card must come after the first in it. Two different cards could
+# therefore be listed the wrong way around. Two copies of one card cannot.
+opening: set up graveyard
+opponent deck: esper-goryos
+opponent seat: play
+opponent hand their white land: Plains; Godless Shrine; Hallowed Fountain
+opponent hand their blue land: Island; Watery Grave; Breeding Pool
+opponent hand their mending: Faithful Mending
+opponent hand their creature: Atraxa, Grand Unifier
+opponent hand their second creature: Atraxa, Grand Unifier
+opponent hand their vengeance: Goryo's Vengeance
+opponent fill: yes; mana_source *; pass_priority
+opponent turn 1: play_land {their white land} #1
+opponent turn 2: play_land {their blue land} #1
+opponent turn 2: cast_spell {their mending} #1
+opponent turn 2: choose_object {their creature} #1
+opponent turn 2: choose_object {their second creature} #1

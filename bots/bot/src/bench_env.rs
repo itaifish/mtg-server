@@ -196,6 +196,7 @@ fn spec(cell: Matchup, seed: u64, bot: BotKind) -> GameSpec {
         game_seed: seed,
         episode_id: episode_id(0, &[&seed.to_le_bytes()]),
         seats: [plan.clone(), plan],
+        scenario: None,
     }
 }
 

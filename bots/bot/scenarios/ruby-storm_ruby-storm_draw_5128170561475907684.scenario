@@ -1,0 +1,233 @@
+# ruby-storm/ruby-storm, seed 5128170561475907684. The draw seat plays Ruby Storm and wins on its turn 2,
+# game turn 4, in 225 steps. The other seat plays a land each turn and passes.
+# Written by bots/bot/tests/actor/scenario_generate_test.rs.
+play: ruby-storm
+draw: ruby-storm
+storm: draw
+deal: seed 5128170561475907684
+
+t1 play: play_land Arid Mesa
+t1 play: pass_priority
+t1 play: pass_priority
+t1 play: pass_priority
+t1 play: pass_priority
+t1 play: pass_priority
+t2 play: pass_priority
+t2 play: pass_priority
+t2 draw: play_land Bloodstained Mire
+t2 draw: activate_ability Bloodstained Mire
+t2 play: pass_priority
+t2 draw: mode
+t2 play: pass_priority
+t2 draw: yes
+t2 play: pass_priority
+t2 play: pass_priority
+t2 play: pass_priority
+t2 play: pass_priority
+t2 play: pass_priority
+t2 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: play_land Bloodstained Mire
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t3 play: pass_priority
+t4 play: pass_priority
+t4 play: pass_priority
+t4 draw: play_land Sacred Foundry
+t4 draw: yes
+t4 draw: cast_spell Pyretic Ritual
+t4 draw: mana_source Sacred Foundry 8
+t4 draw: mana_source Elegant Parlor 8
+t4 play: pass_priority
+t4 draw: cast_spell Ruby Medallion #1
+t4 play: pass_priority
+t4 draw: cast_spell Desperate Ritual
+t4 play: pass_priority
+t4 draw: cast_spell Wrenn's Resolve
+t4 play: pass_priority
+t4 draw: cast_spell Manamorphose
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: mode
+t4 draw: cast_spell Ruby Medallion
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Manamorphose
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: mode 3
+t4 draw: cast_spell Manamorphose
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: mode 3
+t4 draw: cast_spell Desperate Ritual
+t4 play: pass_priority
+t4 draw: cast_spell Past in Flames #1
+t4 play: pass_priority
+t4 draw: cast_spell Past in Flames #1
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Pyretic Ritual
+t4 play: pass_priority
+t4 draw: cast_spell Past in Flames #1
+t4 draw: way_normal
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Desperate Ritual #1
+t4 play: pass_priority
+t4 draw: cast_spell Past in Flames
+t4 draw: way_normal
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Manamorphose #1
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: mode 3
+t4 draw: cast_spell Manamorphose #1
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: mode 3
+t4 draw: cast_spell Manamorphose
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: mode 3
+t4 draw: cast_spell Desperate Ritual
+t4 play: pass_priority
+t4 draw: cast_spell Ral, Monsoon Mage
+t4 play: pass_priority
+t4 draw: cast_spell Wrenn's Resolve #1
+t4 play: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Wish
+t4 play: pass_priority
+t4 draw: yes
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: activate_ability Ral, Monsoon Mage #3
+t4 play: pass_priority
+t4 draw: cast_spell Desperate Ritual
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Wrenn's Resolve
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Hex Magic
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Past in Flames
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Pyretic Ritual
+t4 play: pass_priority
+t4 draw: cast_spell Hex Magic
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Wrenn's Resolve #1
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Desperate Ritual
+t4 play: pass_priority
+t4 draw: cast_spell Wish
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: cast_spell Past in Flames
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Pyretic Ritual
+t4 play: pass_priority
+t4 draw: cast_spell Reckless Impulse
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: cast_spell Manamorphose
+t4 play: pass_priority
+t4 draw: mode
+t4 draw: mode
+t4 draw: cast_spell Pyretic Ritual
+t4 play: pass_priority
+t4 draw: cast_spell Wrenn's Resolve
+t4 play: pass_priority
+t4 draw: cast_spell Grapeshot
+t4 draw: target_player opponent
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: choose_player opponent
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority
+t4 draw: pass_priority
+t4 play: pass_priority

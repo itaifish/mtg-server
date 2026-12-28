@@ -12,6 +12,7 @@ use mtg_bot::decks::{cell_label, experiment_cells};
 use mtg_bot::game::{Game, GameSettings, GameSpec, SeatPlan};
 use mtg_bot::game_encoder::GameEncoder;
 use mtg_bot::players::{BotKind, Player};
+use mtg_bot::reward::RewardSettings;
 use mtg_bot::seeds::episode_id;
 use mtg_bots_contract::metadata::ShardMetadata;
 use mtg_bots_contract::shard::ShardWriter;
@@ -38,6 +39,7 @@ fn spec(cell: Matchup, seed: u64) -> GameSpec {
         game_seed: seed,
         episode_id: episode_id(0, &[&seed.to_le_bytes()]),
         seats: [plan.clone(), plan],
+        scenario: None,
     }
 }
 
@@ -81,6 +83,7 @@ fn digest() -> String {
         },
         search_steps: DEFAULT_MAX_STEPS,
         encoder: GameEncoder::default(),
+        reward: RewardSettings::default(),
     };
     let mut lines = vec![];
     for cell in experiment_cells() {

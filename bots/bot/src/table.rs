@@ -70,7 +70,7 @@ impl GameTable {
             .iter()
             .flatten()
             .map(|game| {
-                let counts = game.env().counts().policy;
+                let counts = game.decisions();
                 Seat::ALL
                     .iter()
                     .filter(|seat| game.spec().seat(**seat).record)

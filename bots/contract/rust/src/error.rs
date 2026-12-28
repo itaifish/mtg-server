@@ -91,6 +91,8 @@ pub enum ContractError {
         terminal: bool,
         turn_cap: bool,
     },
+    #[error("reward {reward} is outside [-1, 1]")]
+    RewardRange { reward: f32 },
     #[error("{opponent:?} is not checkpoint:<checkpoint-id> or bot:<name>@<version>")]
     BadOpponent { opponent: String },
     #[error("row {row} has a game_step that is not after the previous row's")]

@@ -104,6 +104,7 @@ fn a_purposeful_game_records_one_cloning_row_per_sub_point() {
         game_seed: 1,
         episode_id: episode_id(0, &[b"cloning"]),
         seats: [plan.clone(), plan],
+        scenario: None,
     };
     let mut game = Game::new(spec, &short_games()).expect("the game starts");
     game.advance().expect("the bots play the game out");

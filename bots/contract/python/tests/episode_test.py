@@ -78,8 +78,8 @@ def test_malformed_opponents_fail(text: str) -> None:
 
 
 def test_episode_ends_map_to_rewards_and_flags() -> None:
-    for end in EpisodeEnd:
-        assert EpisodeEnd.from_flags(end.reward, end.terminal, end.turn_cap) is end
+    for end in (EpisodeEnd.WIN, EpisodeEnd.LOSS, EpisodeEnd.DRAW, EpisodeEnd.TURN_CAP):
+        assert EpisodeEnd.from_flags(end.reward, end.terminal, end.turn_cap) == end
     for reward, terminal, turn_cap in [(0.0, True, True), (0.0, False, False), (1.0, False, True)]:
         with pytest.raises(ValueError, match="not a valid end"):
             EpisodeEnd.from_flags(reward, terminal, turn_cap)

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use mtg_bots_contract::constants::{cat_slot, CAND_NUM, F_CAT, F_NUM, NO_REF};
 use mtg_bots_contract::episode::{
-    Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, Outcome, PolicyStep, Steps,
+    Decision, Episode, EpisodeEnd, EpisodeGame, EpisodeId, PolicyStep, Reward, Steps,
 };
 use mtg_bots_contract::ids::{CardId, DeckId, Tables};
 use mtg_bots_contract::labels::{ListHash, PrivilegedLabels};
@@ -202,9 +202,9 @@ pub fn obs(golden: &GoldenObs) -> ObsRow {
 }
 
 const ENDS: [(&str, EpisodeEnd); 4] = [
-    ("win", EpisodeEnd::Terminal(Outcome::Win)),
-    ("loss", EpisodeEnd::Terminal(Outcome::Loss)),
-    ("draw", EpisodeEnd::Terminal(Outcome::Draw)),
+    ("win", EpisodeEnd::Terminal(Reward::WIN)),
+    ("loss", EpisodeEnd::Terminal(Reward::LOSS)),
+    ("draw", EpisodeEnd::Terminal(Reward::DRAW)),
     ("turn_cap", EpisodeEnd::TurnCap),
 ];
 

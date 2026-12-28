@@ -26,6 +26,8 @@ use mtg_bot::infer::proto::{
     row_result, ActRequest, ActResponse, Empty, RowAct, RowResult, Session, SessionList,
 };
 use mtg_bot::policy::Policy;
+use mtg_bot::reward::RewardSettings;
+use mtg_bot::scenario::draw::ScenarioDraw;
 use mtg_bot::schedule::{ActorMode, Schedule};
 use mtg_bot::shard::{ShardLimits, ShardSink};
 use mtg_bot::spot::StopFlag;
@@ -83,6 +85,7 @@ pub fn short_games() -> GameSettings {
         },
         search_steps: DEFAULT_MAX_STEPS,
         encoder: GameEncoder::default(),
+        reward: RewardSettings::default(),
     }
 }
 
@@ -142,6 +145,7 @@ pub fn actor<P: Policy>(
         actor_id: ACTOR_ID.to_owned(),
         cells: experiment_cells(),
         mode: mode.clone(),
+        scenarios: ScenarioDraw::default(),
     };
     let clock: Arc<dyn Clock> = Arc::new(clock());
     let limits = ShardLimits {

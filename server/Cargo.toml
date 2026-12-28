@@ -19,7 +19,9 @@ mtg-env = { path = "../bots/env" }
 # turns the contract's arrow feature back on, and the build also compiles the
 # rest of mtg-bot's dependencies, parquet, tonic and clap among them.
 mtg-bots-contract = { path = "../bots/contract/rust", default-features = false }
-mtg-bot = { path = "../bots/bot", optional = true }
+# Without mtg-bot's default `scenarios` feature the build does not read
+# `bots/bot/scenarios`, which only the `mtg-bot` binary plays.
+mtg-bot = { path = "../bots/bot", optional = true, default-features = false }
 # The same release as mtg-bot, which chooses its features.
 ort = { version = "=2.0.0-rc.15", default-features = false, optional = true }
 mtg-server-sdk = { path = "../mtg-server-sdk" }

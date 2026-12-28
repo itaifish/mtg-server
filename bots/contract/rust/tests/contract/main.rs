@@ -22,6 +22,7 @@ mod parity_trained_test;
 mod parts_test;
 mod prefix_hash_test;
 mod proto_test;
+mod reward_test;
 mod sampling_test;
 mod schema_test;
 mod shard_test;

@@ -9,6 +9,7 @@ use mtg_bot::cloning::DEFAULT_MAX_STEPS;
 use mtg_bot::game::{Failure, Game, GameSettings, GameSpec, SeatPlan};
 use mtg_bot::game_encoder::GameEncoder;
 use mtg_bot::players::{BotKind, Player};
+use mtg_bot::reward::RewardSettings;
 use mtg_bot::seeds::episode_id;
 use mtg_engine::soak::{Deck, Matchup};
 use mtg_env::EnvConfig;
@@ -33,11 +34,13 @@ fn play(seed: u64) {
         game_seed: seed,
         episode_id: episode_id(0, &[&seed.to_le_bytes()]),
         seats: [plan.clone(), plan],
+        scenario: None,
     };
     let settings = GameSettings {
         env: EnvConfig::default(),
         search_steps: DEFAULT_MAX_STEPS,
         encoder: GameEncoder::default(),
+        reward: RewardSettings::default(),
     };
     let mut game = Game::new(spec, &settings).expect("the game starts");
     if let Err(error) = game.advance() {

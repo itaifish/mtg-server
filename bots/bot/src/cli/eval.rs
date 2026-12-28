@@ -20,6 +20,7 @@ use mtg_bot::infer::ort_model::environment;
 use mtg_bot::policy::ort_local::LocalPolicy;
 use mtg_bot::policy::remote::RemotePolicy;
 use mtg_bot::policy::{NoNetwork, Policy};
+use mtg_bot::reward::RewardSettings;
 use mtg_env::EnvConfig;
 use serde_json::json;
 
@@ -76,6 +77,7 @@ pub fn run(args: EvalArgs) -> anyhow::Result<()> {
             env: EnvConfig::default(),
             search_steps: DEFAULT_MAX_STEPS,
             encoder: GameEncoder::default(),
+            reward: RewardSettings::default(),
         },
     };
     let records = run_eval(&manifest, &mut policy, &options)?;

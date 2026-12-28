@@ -1,0 +1,118 @@
+# ruby-storm/ruby-storm, seed 9076226781251030777. The play seat plays Ruby Storm and wins on its turn 2,
+# game turn 3, in 110 steps. The other seat plays a land each turn and passes.
+# Written by bots/bot/tests/actor/scenario_generate_test.rs.
+play: ruby-storm
+draw: ruby-storm
+storm: play
+deal: seed 9076226781251030777
+
+t1 play: play_land Arid Mesa
+t1 play: pass_priority
+t1 play: pass_priority
+t1 play: pass_priority
+t1 play: pass_priority
+t1 play: pass_priority
+t2 play: pass_priority
+t2 play: pass_priority
+t2 draw: play_land Arid Mesa #1
+t2 draw: pass_priority
+t2 play: pass_priority
+t2 draw: pass_priority
+t2 play: pass_priority
+t2 play: pass_priority
+t2 draw: pass_priority
+t2 play: pass_priority
+t2 draw: pass_priority
+t2 play: pass_priority
+t2 draw: pass_priority
+t2 play: pass_priority
+t3 play: pass_priority
+t3 draw: pass_priority
+t3 play: pass_priority
+t3 draw: pass_priority
+t3 play: play_land Wooded Foothills
+t3 play: activate_ability Arid Mesa
+t3 play: pass_priority
+t3 draw: pass_priority
+t3 play: mode 1
+t3 play: activate_ability Wooded Foothills
+t3 draw: pass_priority
+t3 play: mode
+t3 play: yes
+t3 play: cast_spell Desperate Ritual #1
+t3 play: mana_source Mountain 8
+t3 play: mana_source Sacred Foundry 8
+t3 draw: pass_priority
+t3 play: cast_spell Ral, Monsoon Mage
+t3 draw: pass_priority
+t3 play: cast_spell Desperate Ritual
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 play: cast_spell Pyretic Ritual
+t3 draw: pass_priority
+t3 play: yes
+t3 draw: pass_priority
+t3 play: activate_ability Ral, Monsoon Mage #1
+t3 draw: pass_priority
+t3 play: cast_spell Past in Flames
+t3 draw: pass_priority
+t3 play: cast_spell Desperate Ritual #1
+t3 play: pass_priority
+t3 draw: pass_priority
+t3 play: cast_spell Wish
+t3 play: pass_priority
+t3 draw: pass_priority
+t3 play: mode 1
+t3 play: cast_spell Desperate Ritual
+t3 play: pass_priority
+t3 draw: pass_priority
+t3 play: cast_spell Pyretic Ritual
+t3 draw: pass_priority
+t3 play: cast_spell Grapeshot
+t3 play: target_player opponent
+t3 draw: pass_priority
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 play: cast_spell Past in Flames
+t3 draw: pass_priority
+t3 play: cast_spell Grapeshot
+t3 play: target_player opponent
+t3 draw: pass_priority
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 play: choose_player opponent
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority
+t3 draw: pass_priority

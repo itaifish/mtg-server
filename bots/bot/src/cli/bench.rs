@@ -11,6 +11,7 @@ use mtg_bot::decks::{experiment_cells, parse_cell};
 use mtg_bot::game::GameSettings;
 use mtg_bot::game_encoder::GameEncoder;
 use mtg_bot::players::BotKind;
+use mtg_bot::reward::RewardSettings;
 use mtg_env::EnvConfig;
 
 const ENGINE_COMMIT: Option<&str> = option_env!("MTG_BOTS_ENGINE_COMMIT");
@@ -59,6 +60,7 @@ pub fn run(args: BenchEnvArgs) -> anyhow::Result<()> {
             env: EnvConfig::default(),
             search_steps: args.search_steps,
             encoder: GameEncoder::default(),
+            reward: RewardSettings::default(),
         },
         first_seed: args.first_seed,
         engine_commit: ENGINE_COMMIT.map(str::to_owned),

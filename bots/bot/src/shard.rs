@@ -85,7 +85,30 @@ struct EpisodeLine<'a> {
     winner: Option<&'static str>,
     turn_cap: bool,
     turns: u32,
+    /// The life totals at the end, the seat on the play first.
+    life: [i32; 2],
+    /// Set for a scenario game only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scenario: Option<ScenarioLine<'a>>,
     actions: &'a [LoggedAction],
+}
+
+/// How a scenario game started. `actions` holds its scripted steps too.
+#[derive(Debug, Serialize)]
+struct ScenarioLine<'a> {
+    name: &'a str,
+    kind: &'static str,
+    storm_seat: &'static str,
+    /// The opening the other seat of a recipe played.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opponent_opening: Option<&'a str>,
+    /// The scenario's steps played before the takeover.
+    takeover: usize,
+    /// The engine actions of the game before the takeover.
+    scripted_actions: usize,
+    /// The spells the Storm seat cast on the scenario's last turn, the
+    /// scripted ones included.
+    last_turn_spells: u32,
 }
 
 /// What a closed shard held, for the actor's metrics.
@@ -167,6 +190,16 @@ impl ShardSink {
             winner: game.outcome.winner.map(|seat| Seat::NAMES[seat.index()]),
             turn_cap: game.outcome.turn_cap,
             turns: game.outcome.turns,
+            life: game.life.life,
+            scenario: game.spec.scenario.as_ref().map(|scripted| ScenarioLine {
+                name: &scripted.scenario.name,
+                kind: scripted.scenario.kind().name(),
+                storm_seat: Seat::NAMES[scripted.scenario.storm_seat.index()],
+                opponent_opening: scripted.scenario.opponent_opening.as_deref(),
+                takeover: scripted.takeover,
+                scripted_actions: game.scripted_actions,
+                last_turn_spells: game.last_turn_spells,
+            }),
             actions: &game.actions,
         };
         let mut text = serde_json::to_vec(&line)?;
