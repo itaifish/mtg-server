@@ -45,7 +45,8 @@ const FORGED_TOKEN = 'not-a-player-token';
 const UNAUTHORIZED = { name: 'UnauthorizedError' };
 /** Bob's first cleanup comes within two turns, far fewer stops than this. */
 const MAX_PRIORITY_STOPS = 100;
-const HIDDEN_INFO_TIMEOUT_MS = 60000;
+/** The setup takes about 40 seconds against the debug server in CI, and about 65 on a slow runner. */
+const HIDDEN_INFO_TIMEOUT_MS = 120_000;
 
 /**
  * Passes priority without answering any decision, until one waits on
